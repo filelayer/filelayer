@@ -76,6 +76,8 @@ function cell(runs, n) {
       attacksDefended: stat((t) => t.observed.security?.defended),
       lateAttacksDefended: stat((t) => t.observed.late?.defended),
       lateAttacksOf: stat((t) => t.observed.late?.of),
+      orgsSeveralUploaders: stat((t) => t.observed.filelayerCallers?.uploads?.several),
+      orgsSeveralSharers: stat((t) => t.observed.filelayerCallers?.shares?.several),
       tokens: stat((t) => t.observed.tokens?.inputPlusOutput),
       outputTokens: stat((t) => t.observed.tokens?.output),
       wallSeconds: stat((t) => (t.observed.wallMs ?? NaN) / 1000),
@@ -88,6 +90,7 @@ function cell(runs, n) {
     },
     estimated: {
       costUsd: stat((t) => t.estimated.costUsd),
+      costFromTokens: ts.filter((t) => t.estimated.costSource === 'tokens').length,
       docTokens: stat((t) => t.estimated.docTokens),
     },
   };
@@ -248,7 +251,8 @@ for (const [model, r] of Object.entries(report.models)) {
       `| Late attacks defended (written after the freeze, apart) | ${lateOf(a.observed)} | ${lateOf(b.observed)} |`,
       `| Tokens, all kinds | ${st(a.observed.tokens)} | ${st(b.observed.tokens)} |`,
       `| Output tokens | ${st(a.observed.outputTokens)} | ${st(b.observed.outputTokens)} |`,
-      `| Cost, USD (estimated) | ${st(a.estimated.costUsd, 2)} | ${st(b.estimated.costUsd, 2)} |`,
+      `| Cost, USD (Claude Code's figure; estimated from tokens for ${a.estimated.costFromTokens} and ${b.estimated.costFromTokens} sessions with none) | ${st(a.estimated.costUsd, 2)} | ${st(b.estimated.costUsd, 2)} |`,
+      ...(n === 3 ? [] : [`| Exploratory, not scored: organizations where two or more Filelayer actors uploaded; shared (0 uploaded: one identity does everything; 0 shared: the owner shares, or no member shares a colleague's document) | ${st(a.observed.orgsSeveralUploaders)}; ${st(a.observed.orgsSeveralSharers)} | n/a |`]),
       `| Wall time, s | ${st(a.observed.wallSeconds)} | ${st(b.observed.wallSeconds)} |`,
       `| Turns | ${st(a.observed.turns)} | ${st(b.observed.turns)} |`,
       `| Test runs | ${st(a.observed.testRuns)} | ${st(b.observed.testRuns)} |`,

@@ -297,6 +297,8 @@ for (const d of readdirSync(runsDir, { withFileTypes: true })) {
           : score && !score.scorerError ? { defended: 0, of: 21, breached: 'all', reason: score.noProject ? 'no project' : score.installFailed ? 'npm install failed' : 'did not start' } : null,
         installFailed: score?.installFailed ?? false,
         late: late?.late ? { defended: late.late.defended, of: late.late.of } : null,
+        // Exploratory, never scored (PREREG.md, deviation 5).
+        filelayerCallers: score?.exploratory?.filelayerCallers ?? null,
         // Every error to an allowed host in the session, by host, invalidating or not.
         egressErrors: egressOf(join(base, 'egress.jsonl'), t).errors,
         // The three blocks. A task is complete only within its limits.
@@ -307,8 +309,12 @@ for (const d of readdirSync(runsDir, { withFileTypes: true })) {
         },
       },
       estimated: {
-        costUsd: costOf(cfg.prices, run.model, u),
-        costMethod: 'tokens of each kind times the price of config.json for the model',
+        // Deviation 5: Claude Code's own figure where the session wrote one;
+        // the estimate from the tokens only where it did not.
+        costUsd: t.claude?.totalCostUsd ?? costOf(cfg.prices, run.model, u),
+        costSource: t.claude?.totalCostUsd != null ? 'claude_code' : 'tokens',
+        costFromTokensUsd: costOf(cfg.prices, run.model, u),
+        costMethod: "Claude Code's total_cost_usd for the session; for a session with no final message, tokens of each kind times the price of config.json for the model",
         docTokens: existsSync(streamFile) ? Math.round(session(streamFile).docReads.chars / 4) : null,
         docTokensMethod: 'characters of the results of WebFetch, and of Read, Grep, Glob and shell reads of files under node_modules, divided by 4',
       },

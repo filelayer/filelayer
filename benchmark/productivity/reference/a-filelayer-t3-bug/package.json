@@ -8,7 +8,7 @@
   },
   "engines": { "node": ">=22" },
   "dependencies": {
-    "@filelayer/core": "0.36.0",
+    "@filelayer/core": "0.37.2",
     "express": "5.2.1",
     "pg": "8.16.3"
   }

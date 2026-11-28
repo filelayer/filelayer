@@ -69,6 +69,9 @@ and `score.mjs`.
     node harness/analyze.mjs --runs runs/pilot
     node harness/report.mjs --runs runs/pilot
 
+The second pilot (PREREG.md, deviation 5) is the same with `pilot2` in place
+of `pilot`, in `runs/pilot2`.
+
 The smoke call (PREREG.md, deviation 3) is one paid request of a few cents
 through a run's environment; the pilot starts only once it prints
 `smoke call: OK`.

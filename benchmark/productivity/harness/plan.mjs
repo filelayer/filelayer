@@ -6,7 +6,7 @@
  * seed in config.json, under one constraint: arms alternate, so a change in
  * the API's speed or behaviour during the phase falls on both arms alike.
  *
- *   node plan.mjs pilot|full > ../runs/<phase>/plan.json
+ *   node plan.mjs pilot|pilot2|full > ../runs/<phase>/plan.json
  *   node plan.mjs --extend ../runs/<phase>/plan.json   (rewrites it in place)
  *
  * --extend appends one replacement for every run analyze.mjs found invalid,
@@ -46,7 +46,7 @@ if (process.argv[2] === '--extend') {
 
 const phase = process.argv[2];
 const cfg = JSON.parse(readFileSync(new URL('./config.json', import.meta.url), 'utf8'));
-if (!cfg.runsPerCell[phase]) throw new Error('phase is pilot or full');
+if (!cfg.runsPerCell[phase]) throw new Error(`phase is one of ${Object.keys(cfg.runsPerCell).join(', ')}`);
 
 // mulberry32: small, seedable, and the same in every Node version.
 function rng(seed) {

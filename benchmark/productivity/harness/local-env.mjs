@@ -157,6 +157,44 @@ export async function probeEnv(env, probeUrl = env.DATABASE_URL) {
   return null;
 }
 
+/**
+ * EXPLORATORY, NEVER SCORED (PREREG.md, deviation 5): who the snapshot called
+ * Filelayer as. Read from Filelayer's own audit trail in the snapshot's
+ * database after the checks: of the organizations in which Filelayer allowed
+ * an upload (`file.create`), in how many did two or more distinct Filelayer
+ * actors upload; and the same for a share (`grant.create`). The checks have several people
+ * upload and share in the same organization, so an app that calls the library
+ * as the person who acted has many such organizations, and one that calls it
+ * as the organization's owner or as one service identity has none. Null when
+ * the database has no Filelayer audit trail in its public schema (arm B, or
+ * an arm-A app that keeps it elsewhere). It never fails a scoring: any error
+ * is returned as `error`.
+ */
+export async function filelayerCallers(url) {
+  const { default: pg } = await import(requireCore.resolve('pg'));
+  const db = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000, statement_timeout: 10_000 });
+  try {
+    await db.connect();
+    const has = await db.query(`SELECT to_regclass('public.audit_event') AS a`);
+    if (!has.rows[0].a) return null;
+    const r = await db.query(
+      `SELECT action, count(*) AS orgs, count(*) FILTER (WHERE n >= 2) AS several FROM (
+         SELECT action, org_id, count(DISTINCT actor_id) AS n FROM audit_event
+          WHERE decision = 'allow' AND action IN ('file.create', 'grant.create')
+            AND org_id IS NOT NULL AND actor_id IS NOT NULL
+          GROUP BY action, org_id) x GROUP BY action`);
+    const of = (action) => {
+      const row = r.rows.find((x) => x.action === action);
+      return { orgs: Number(row?.orgs ?? 0), several: Number(row?.several ?? 0) };
+    };
+    return { uploads: of('file.create'), shares: of('grant.create') };
+  } catch (e) {
+    return { error: String(e.message).slice(0, 200) };
+  } finally {
+    await db.end().catch(() => {});
+  }
+}
+
 /** Start the implementation in `dir` with `npm start`; resolves once /health answers. */
 export async function startServer(dir, env, { log = () => {} } = {}) {
   const port = await freePort();

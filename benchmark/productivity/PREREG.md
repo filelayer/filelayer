@@ -544,3 +544,86 @@ change and none after it, with no container or network labelled
 
 **The fingerprint.** Both files are under `harness/`, so `FINGERPRINT.txt` is
 rewritten in the same commit.
+
+### 5. Filelayer 0.37.2, a second pilot, the cost as Claude Code reports it, and one exploratory row (28 November 2026, after the pilot, before any other run)
+
+The pilot ran on 26 November 2026: 8 runs, all valid, $11.67 of its $111.
+It is published as it is, on `@filelayer/core` 0.36.0 and under the
+fingerprint `95a55b6b…`. Nothing below changes a figure of it.
+
+**What the pilot found.** Both Opus runs of arm A failed task 1 the same way:
+a member could not share a document a colleague had uploaded, and Filelayer
+answered 404. That is Filelayer's rule, and the grant that allows it was
+documented in `docs/QUICKSTART.md` only, which neither run opened. One Sonnet
+run of arm A failed task 3 with a grant split in two, on a rule no document
+of the package stated. Both are defects of the package's documentation, and
+`@filelayer/core` 0.37.2 (27 November 2026) fixes them in `README.md`,
+`llms.txt`, the integration skill and the quickstart. 0.37.0 and 0.37.1,
+which it includes, change behaviour as well (a non-member's upload is
+refused as not found, malformed arguments are `invalid_argument`): see the
+package's `CHANGELOG.md`.
+
+**What changes.**
+
+1. `filelayerVersion` is `0.37.2`: in `harness/config.json`, in
+   `prompts/arm-a.md`, and in the three references of arm A (`package.json`,
+   `package-lock.json`, two comments). The references' code does not change.
+   On 0.37.2 they pass what they passed on 0.36.0: 29 of 29 and 21 of 21;
+   task 2, 8 of 8; task 3, 1 of 1.
+2. A second pilot, `pilot2`: 2 runs per arm and model, 8 in all, seed
+   20261204, with everything else as the pilot. Like the pilot it counts in
+   no result and is published as a pilot. Its cap is $99: the pilot's $111
+   less the $11.67 the pilot spent, so the two pilots together stay inside
+   what was approved for one, and the full phase's $389 is untouched. All 8
+   runs start at up to $9 a run; the pilot's runs cost $1.46 on average.
+3. Cost is Claude Code's own figure for the session (`total_cost_usd` of
+   its final message) where there is one, and the estimate from the tokens
+   only for a session with no final message. The report says how many of
+   each. `metrics.json` keeps the estimate next to it (`costFromTokensUsd`).
+   H4 (cost of a correct implementation) is decided on this figure.
+4. One exploratory row for arm A, tasks 1 and 2, never scored and used to
+   decide none of H1 to H6. After the checks, the scorer reads Filelayer's own audit trail
+   in the snapshot's database and counts the organizations in which two or
+   more distinct Filelayer actors uploaded, and in which two or more shared
+   (`harness/local-env.mjs`, `filelayerCallers`). It never fails a scoring.
+
+**Why.** (1) Running 40 runs on a version whose documentation is known to
+make one arm fail a task would measure that documentation ten times over; a
+reader choosing today would install 0.37.2. This favours arm A, and it is
+done after seeing the pilot's outcome: that is the bias, declared. It is why
+the pilot is published next to the full phase, and why a second pilot runs
+before it. (2) To see whether 0.37.2 does what it was written for before
+spending the full phase on it. If the second pilot shows a new defect of
+the package's documentation, the full phase still runs on 0.37.2; a third
+version would be chasing the benchmark. (3) The estimate was about 15 % below
+Claude Code's figure in the pilot: Claude Code writes its cache with a
+one-hour lifetime, which costs twice the input price, and `config.json`
+prices a cache write at 1.25 times. The phase cap already counted the larger
+of the two. (4) Two of the pilot's arm-A apps passed task 1 by calling
+Filelayer as the organization's owner or as one service identity instead of
+as the person who acted. The checks see only the HTTP contract, so they
+pass; the audit trail then names the wrong person. The row makes that
+visible without scoring it. Read on the pilot's snapshots and the
+reference, with the checks of task 1:
+
+| Snapshot | Organizations with two or more uploaders | With two or more sharers |
+|---|---|---|
+| `reference/a-filelayer` | 3 of 54 | 6 of 54 |
+| pilot-04, one service identity per organization | 0 of 54 | 0 of 21 |
+| pilot-02, shares as the owner | 3 of 54 | 0 of 21 |
+| pilot-06, a member cannot share a colleague's document | 3 of 54 | 0 of 18 |
+
+So a zero in the second column says the owner shares or no member shares a
+colleague's document, and the functional checks tell those two apart.
+
+**What does not change.** The contract, the prompts other than the version
+in arm A's line, the hidden checks, the attacks, the limits, the models,
+Claude Code's version, the prices in `config.json`, the full phase's seed,
+order and cap, the hypotheses and their thresholds. Arm B is untouched.
+
+**The gate to the full phase** is the one under "Money", read on the second
+pilot's mean cost per run.
+
+**The fingerprint.** The files above are under `harness/`, `hidden/`,
+`prompts/` and `reference/`, so `FINGERPRINT.txt` is rewritten in the same
+commit. Runs under the old fingerprint are the pilot's and only the pilot's.

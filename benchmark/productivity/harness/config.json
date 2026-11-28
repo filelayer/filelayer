@@ -10,13 +10,15 @@
     "a",
     "b"
   ],
-  "filelayerVersion": "0.36.0",
+  "filelayerVersion": "0.37.2",
   "runsPerCell": {
     "pilot": 2,
+    "pilot2": 2,
     "full": 10
   },
   "seed": {
     "pilot": 20261201,
+    "pilot2": 20261204,
     "full": 20261208
   },
   "tasks": {
@@ -53,8 +55,11 @@
   "approvedCeilingUsd": 500,
   "phaseCapUsd": {
     "pilot": 111,
+    "pilot2": 99,
     "full": 389
   },
+  "pilotSpentUsd": 11.67,
+  "$comment_pilot2": "Deviation 5: a second pilot on 0.37.2, paid from what the first left of its own cap. 111 less the 11.67 the first pilot spent is 99.33; its cap is 99.",
   "scoring": {
     "installMinutes": 10,
     "globalTimeoutMinutes": 240

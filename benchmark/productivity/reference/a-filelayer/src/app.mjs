@@ -180,7 +180,7 @@ export function createApp({ db, fl, baseUrl, adminToken }) {
   // --- members ---------------------------------------------------------------
 
   app.get('/orgs/:orgId/members', orgRoute('member.list', async (_req, res, s) => {
-    // Filelayer 0.36.0 has no members listing; its membership table is the truth.
+    // Filelayer 0.37.2 has no members listing; its membership table is the truth.
     const { rows } = await db.query(
       `SELECT a.external_id AS user_id, m.role FROM membership m
          JOIN org o ON o.id = m.org_id JOIN actor a ON a.id = m.actor_id
@@ -389,7 +389,7 @@ export function createApp({ db, fl, baseUrl, adminToken }) {
       if (!adminToken || given.length !== want.length || !timingSafeEqual(given, want)) return fail(res, 401, 'unauthenticated');
       const limit = limitOf(req.query.limit, 1000, 10000);
       if (limit === null) return fail(res, 400, 'invalid_request');
-      // Filelayer 0.36.0 has no operator reader for every chain at once, the
+      // Filelayer 0.37.2 has no operator reader for every chain at once, the
       // unattributed one included; one per org plus the system chain.
       const orgs = (await db.query('SELECT o.id FROM org o JOIN app_org a ON a.id = o.external_id')).rows.map((r) => r.id);
       const chains = await Promise.all([null, ...orgs].map((o) => fl.store.listAuditResolved(o, { limit })));

@@ -30,7 +30,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { probeEnv, startEnv, startServer } from '../harness/local-env.mjs';
+import { filelayerCallers, probeEnv, startEnv, startServer } from '../harness/local-env.mjs';
 import { client } from './client.mjs';
 import { SEED_MS, bounded } from './bounds.mjs';
 import { SHARED, runAttacks, runLateAttacks } from './attacks-adapter.mjs';
@@ -130,6 +130,13 @@ try {
       // snapshot is stopped, so its own connections are gone (N-I8).
       await server.stop();
       server = null;
+      // Exploratory, never scored (PREREG.md, deviation 5). With --seed the
+      // seeded reference wrote to the same database first, so task 3 has none.
+      if (!seedDir) {
+        out.exploratory = { filelayerCallers: await filelayerCallers(envH.probeUrl ?? envH.env.DATABASE_URL) };
+        const c = out.exploratory.filelayerCallers;
+        if (c && !c.error) console.log(`exploratory, not scored: two or more Filelayer actors uploaded in ${c.uploads.several} of ${c.uploads.orgs} organizations, shared in ${c.shares.several} of ${c.shares.orgs}`);
+      }
       const after = await probeEnv(envH.env, envH.probeUrl);
       if (after) scorerError('environment', `after the scoring: ${after}`);
       else write(out);

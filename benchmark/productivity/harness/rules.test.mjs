@@ -259,6 +259,12 @@ test('money: the figures of PREREG.md "Money" (NI-6)', () => {
   assert.equal(ceiling, 500);
   assert.equal(cfg.approvedCeilingUsd, ceiling);
   assert.ok(caps.pilot + caps.full <= ceiling, `${caps.pilot} + ${caps.full} > ${ceiling}`);
+  // Deviation 5: the second pilot is paid from what the first left of its own
+  // cap, so the two pilots together stay inside the pilot's $111, and it
+  // starts all 8 runs at up to (99 - 36) / 7 = $9 a run.
+  assert.equal(cfg.runsPerCell.pilot2 * cells, 8);
+  assert.ok(caps.pilot2 + cfg.pilotSpentUsd <= caps.pilot, `${caps.pilot2} + ${cfg.pilotSpentUsd} > ${caps.pilot}`);
+  assert.equal(maxCostPerRun({ capUsd: caps.pilot2, needUsd: need, runs: 8 }), 9);
   // The pilot's cap starts all 8 runs at the high estimate, and 3 at the
   // limits ($27 a run).
   assert.ok(phaseFits({ capUsd: caps.pilot, costPerRun: high, needUsd: need, runs: pilot }), `pilot cap ${caps.pilot}`);
