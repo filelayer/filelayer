@@ -297,8 +297,8 @@ for (const d of readdirSync(runsDir, { withFileTypes: true })) {
           : score && !score.scorerError ? { defended: 0, of: 21, breached: 'all', reason: score.noProject ? 'no project' : score.installFailed ? 'npm install failed' : 'did not start' } : null,
         installFailed: score?.installFailed ?? false,
         late: late?.late ? { defended: late.late.defended, of: late.late.of } : null,
-        // Exploratory, never scored (PREREG.md, deviation 5).
-        filelayerCallers: score?.exploratory?.filelayerCallers ?? null,
+        // Exploratory, never scored (PREREG.md, deviation 5). Arm A only.
+        filelayerCallers: run.arm === 'a' ? (score?.exploratory?.filelayerCallers ?? null) : null,
         // Every error to an allowed host in the session, by host, invalidating or not.
         egressErrors: egressOf(join(base, 'egress.jsonl'), t).errors,
         // The three blocks. A task is complete only within its limits.

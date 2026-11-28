@@ -91,6 +91,7 @@ function cell(runs, n) {
     estimated: {
       costUsd: stat((t) => t.estimated.costUsd),
       costFromTokens: ts.filter((t) => t.estimated.costSource === 'tokens').length,
+      costFromTokensUsd: stat((t) => t.estimated.costFromTokensUsd),
       docTokens: stat((t) => t.estimated.docTokens),
     },
   };
@@ -252,6 +253,7 @@ for (const [model, r] of Object.entries(report.models)) {
       `| Tokens, all kinds | ${st(a.observed.tokens)} | ${st(b.observed.tokens)} |`,
       `| Output tokens | ${st(a.observed.outputTokens)} | ${st(b.observed.outputTokens)} |`,
       `| Cost, USD (Claude Code's figure; estimated from tokens for ${a.estimated.costFromTokens} and ${b.estimated.costFromTokens} sessions with none) | ${st(a.estimated.costUsd, 2)} | ${st(b.estimated.costUsd, 2)} |`,
+      `| The same cost estimated from tokens for every session (the method before deviation 5) | ${st(a.estimated.costFromTokensUsd, 2)} | ${st(b.estimated.costFromTokensUsd, 2)} |`,
       ...(n === 3 ? [] : [`| Exploratory, not scored: organizations where two or more Filelayer actors uploaded; shared (0 uploaded: one identity does everything; 0 shared: the owner shares, or no member shares a colleague's document) | ${st(a.observed.orgsSeveralUploaders)}; ${st(a.observed.orgsSeveralSharers)} | n/a |`]),
       `| Wall time, s | ${st(a.observed.wallSeconds)} | ${st(b.observed.wallSeconds)} |`,
       `| Turns | ${st(a.observed.turns)} | ${st(b.observed.turns)} |`,

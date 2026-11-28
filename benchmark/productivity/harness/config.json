@@ -59,7 +59,7 @@
     "full": 389
   },
   "pilotSpentUsd": 11.67,
-  "$comment_pilot2": "Deviation 5: a second pilot on 0.37.2, paid from what the first left of its own cap. 111 less the 11.67 the first pilot spent is 99.33; its cap is 99.",
+  "$comment_pilot2": "Deviation 5: a second pilot on 0.37.2, paid from what the first left of its own cap. pilotSpentUsd is the first pilot's spend as the cap counts it: the sum over its 24 tasks of taskSpend (harness/usage.mjs), 11.665, which is also the sum of Claude Code's total_cost_usd, rounded up to the cent. 111 less 11.67 is 99.33; the cap is 99.",
   "scoring": {
     "installMinutes": 10,
     "globalTimeoutMinutes": 240

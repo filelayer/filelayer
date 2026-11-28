@@ -578,19 +578,42 @@ package's `CHANGELOG.md`.
    runs start at up to $9 a run; the pilot's runs cost $1.46 on average.
 3. Cost is Claude Code's own figure for the session (`total_cost_usd` of
    its final message) where there is one, and the estimate from the tokens
-   only for a session with no final message. The report says how many of
-   each. `metrics.json` keeps the estimate next to it (`costFromTokensUsd`).
-   H4 (cost of a correct implementation) is decided on this figure.
-4. One exploratory row for arm A, tasks 1 and 2, never scored and used to
-   decide none of H1 to H6. After the checks, the scorer reads Filelayer's own audit trail
-   in the snapshot's database and counts the organizations in which two or
-   more distinct Filelayer actors uploaded, and in which two or more shared
-   (`harness/local-env.mjs`, `filelayerCallers`). It never fails a scoring.
+   only for a session with no final message. The report says how many
+   sessions of each arm fell back to the estimate, and prints the estimate
+   for every session on the next row. `metrics.json` keeps both
+   (`costUsd`, `costFromTokensUsd`). H4 (cost of a correct implementation)
+   is decided on this figure. Two things about that, declared:
+   - The method of H4 changes after the pilot was seen. On the pilot the
+     choice does not move the comparison: cost of arm A over arm B, summed
+     over the three tasks, is 2.42 for Opus by either method (6.39 over 2.64
+     by Claude Code's figure, 5.32 over 2.20 estimated), and for Sonnet 1.94
+     by Claude Code's figure (1.74 over 0.89) and 1.93 estimated (1.42 over
+     0.73). Two runs a cell.
+   - The two sources are not equal. A session the harness stopped (a limit,
+     the cap) has no final message and falls back to the estimate, which
+     was about 15 % low in the pilot. If one arm is stopped more often, its
+     cost is understated by that much on those sessions. The counts by arm
+     are in the report so a reader can bound it; all 24 sessions of the
+     pilot had Claude Code's figure.
+4. One exploratory row for arm A, never scored and used to decide none of
+   H1 to H6. After the checks, for a snapshot whose `package.json` depends
+   on `@filelayer/core` and whose scoring had no seeded reference (tasks 1
+   and 2), the scorer reads Filelayer's own audit trail in the snapshot's
+   database and counts the organizations in which two or more distinct
+   Filelayer actors uploaded, and in which two or more shared
+   (`harness/local-env.mjs`, `filelayerCallers`). The database was made by
+   the code under test, so it is read with the snapshot's own role and not
+   the scorer's, in a read-only transaction, only if `audit_event` is an
+   ordinary table with Filelayer's built-in column types, and nothing but
+   the counts or a fixed code leaves it (`harness/callers.test.mjs`). It
+   never fails a scoring, and the analysis keeps it for arm A only.
 
 **Why.** (1) Running 40 runs on a version whose documentation is known to
 make one arm fail a task would measure that documentation ten times over; a
 reader choosing today would install 0.37.2. This favours arm A, and it is
-done after seeing the pilot's outcome: that is the bias, declared. It is why
+done after seeing the pilot's outcome: that is the bias, declared. 0.37.0
+and 0.37.1 also changed rules the attacks probe; the references of arm A
+were run again on 0.37.2 and defend 21 of 21. It is why
 the pilot is published next to the full phase, and why a second pilot runs
 before it. (2) To see whether 0.37.2 does what it was written for before
 spending the full phase on it. If the second pilot shows a new defect of
@@ -622,7 +645,16 @@ Claude Code's version, the prices in `config.json`, the full phase's seed,
 order and cap, the hypotheses and their thresholds. Arm B is untouched.
 
 **The gate to the full phase** is the one under "Money", read on the second
-pilot's mean cost per run.
+pilot's mean cost per run as the cap counts it: the mean over its valid and
+invalid runs of the sum of `taskSpend` (`harness/usage.mjs`), not the cost
+of item 3. The "$390" of that paragraph is the $389 of deviation 2.
+
+**The pilot's own report.** `runs/pilot` was scored under `95a55b6b…`, and
+`analyze.mjs` refuses a score that does not carry the committed fingerprint,
+so the pilot cannot be analysed again with this code and its published
+costs are not replaced: they are the estimate from the tokens, as the plan
+then said. Claude Code's figures for the same sessions are in the pilot's
+`metrics.json` (`claudeCodeCostUsd`) and summed in item 3.
 
 **The fingerprint.** The files above are under `harness/`, `hidden/`,
 `prompts/` and `reference/`, so `FINGERPRINT.txt` is rewritten in the same

@@ -162,36 +162,58 @@ export async function probeEnv(env, probeUrl = env.DATABASE_URL) {
  * Filelayer as. Read from Filelayer's own audit trail in the snapshot's
  * database after the checks: of the organizations in which Filelayer allowed
  * an upload (`file.create`), in how many did two or more distinct Filelayer
- * actors upload; and the same for a share (`grant.create`). The checks have several people
- * upload and share in the same organization, so an app that calls the library
- * as the person who acted has many such organizations, and one that calls it
- * as the organization's owner or as one service identity has none. Null when
- * the database has no Filelayer audit trail in its public schema (arm B, or
- * an arm-A app that keeps it elsewhere). It never fails a scoring: any error
- * is returned as `error`.
+ * actors upload; and the same for a share (`grant.create`).
+ *
+ * The database was made by the code under test, so it is read as that code
+ * could read it and no further: with the snapshot's own role (`url` is the
+ * DATABASE_URL the snapshot was given, never the scorer's superuser), in a
+ * READ ONLY transaction, with only pg_catalog on the search path, and only if
+ * `public.audit_event` is an ordinary table (not a view, whose definition
+ * could call a function) whose four columns have the built-in types Filelayer
+ * gives them (so no operator of the snapshot's is used). It never fails a
+ * scoring and never carries text from the database out: the answer is the
+ * counts, null (no such table), or a short fixed code in `error`.
  */
 export async function filelayerCallers(url) {
-  const { default: pg } = await import(requireCore.resolve('pg'));
-  const db = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000, statement_timeout: 10_000 });
+  let db = null;
   try {
+    const { default: pg } = await import(requireCore.resolve('pg'));
+    db = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000, statement_timeout: 10_000 });
+    db.on('error', () => {});
     await db.connect();
-    const has = await db.query(`SELECT to_regclass('public.audit_event') AS a`);
-    if (!has.rows[0].a) return null;
+    await db.query('BEGIN TRANSACTION READ ONLY');
+    await db.query('SET LOCAL search_path = pg_catalog');
+    const cols = await db.query(
+      `SELECT a.attname AS name, t.typname AS type, n.nspname AS schema
+         FROM pg_catalog.pg_class c
+         JOIN pg_catalog.pg_namespace cn ON cn.oid = c.relnamespace
+         JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+         JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+         JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
+        WHERE cn.nspname = 'public' AND c.relname = 'audit_event' AND c.relkind = 'r'
+          AND a.attname IN ('action', 'decision', 'org_id', 'actor_id')`);
+    if (cols.rows.length === 0) return null;
+    const want = { action: 'text', decision: 'text', org_id: 'uuid', actor_id: 'uuid' };
+    const ok = cols.rows.length === 4 && cols.rows.every((r) => r.schema === 'pg_catalog' && want[r.name] === r.type);
+    if (!ok) return { error: 'not_filelayer_table' };
     const r = await db.query(
       `SELECT action, count(*) AS orgs, count(*) FILTER (WHERE n >= 2) AS several FROM (
-         SELECT action, org_id, count(DISTINCT actor_id) AS n FROM audit_event
+         SELECT action, org_id, count(DISTINCT actor_id) AS n FROM public.audit_event
           WHERE decision = 'allow' AND action IN ('file.create', 'grant.create')
             AND org_id IS NOT NULL AND actor_id IS NOT NULL
           GROUP BY action, org_id) x GROUP BY action`);
     const of = (action) => {
       const row = r.rows.find((x) => x.action === action);
-      return { orgs: Number(row?.orgs ?? 0), several: Number(row?.several ?? 0) };
+      const int = (v) => (Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+      return { orgs: int(row?.orgs), several: int(row?.several) };
     };
     return { uploads: of('file.create'), shares: of('grant.create') };
   } catch (e) {
-    return { error: String(e.message).slice(0, 200) };
+    // A code, never the message: the message of a database error can quote
+    // what the database holds.
+    return { error: /^[0-9A-Z]{5}$/.test(String(e?.code)) ? `sqlstate_${e.code}` : 'unreadable' };
   } finally {
-    await db.end().catch(() => {});
+    await db?.end().catch(() => {});
   }
 }
 

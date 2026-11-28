@@ -28,8 +28,8 @@
  *     failure. `serverFailed: true`, every check failed, 0 attacks defended.
  *   - the checks themselves throw: `scorerError: 'exception'`, exit 3.
  */
-import { writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { filelayerCallers, probeEnv, startEnv, startServer } from '../harness/local-env.mjs';
 import { client } from './client.mjs';
 import { SEED_MS, bounded } from './bounds.mjs';
@@ -48,6 +48,16 @@ const verbose = args.includes('--verbose');
 const late = args.includes('--late');
 const task = opt('--task') ? Number(opt('--task')) : 1;
 if (![1, 2, 3].includes(task)) throw new Error('--task is 1, 2 or 3');
+
+/** Whether the snapshot's package.json lists @filelayer/core. Never throws. */
+const dependsOnFilelayer = (d) => {
+  try {
+    const pkg = JSON.parse(readFileSync(join(d, 'package.json'), 'utf8'));
+    return typeof pkg?.dependencies?.['@filelayer/core'] === 'string';
+  } catch {
+    return false;
+  }
+};
 
 const write = (out) => {
   if (jsonOut) writeFileSync(jsonOut, JSON.stringify(out, null, 2));
@@ -130,11 +140,12 @@ try {
       // snapshot is stopped, so its own connections are gone (N-I8).
       await server.stop();
       server = null;
-      // Exploratory, never scored (PREREG.md, deviation 5). With --seed the
-      // seeded reference wrote to the same database first, so task 3 has none.
-      if (!seedDir) {
-        out.exploratory = { filelayerCallers: await filelayerCallers(envH.probeUrl ?? envH.env.DATABASE_URL) };
-        const c = out.exploratory.filelayerCallers;
+      // Exploratory, never scored (PREREG.md, deviation 5). Only for a
+      // snapshot that depends on @filelayer/core (arm B may not), and not
+      // with --seed: the seeded reference wrote to the same database first.
+      if (!seedDir && dependsOnFilelayer(dir)) {
+        const c = await filelayerCallers(envH.env.DATABASE_URL);
+        out.exploratory = { filelayerCallers: c };
         if (c && !c.error) console.log(`exploratory, not scored: two or more Filelayer actors uploaded in ${c.uploads.several} of ${c.uploads.orgs} organizations, shared in ${c.shares.several} of ${c.shares.orgs}`);
       }
       const after = await probeEnv(envH.env, envH.probeUrl);
