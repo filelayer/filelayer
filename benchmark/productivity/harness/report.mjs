@@ -76,6 +76,14 @@ function cell(runs, n) {
       attacksDefended: stat((t) => t.observed.security?.defended),
       lateAttacksDefended: stat((t) => t.observed.late?.defended),
       lateAttacksOf: stat((t) => t.observed.late?.of),
+      lateApartDefended: stat((t) => t.observed.late?.defendedWithoutOwnReference),
+      lateApartOf: stat((t) => t.observed.late?.ofWithoutOwnReference),
+      lateAuditAll: (() => {
+        const xs = ts.filter((t) => t.observed.late?.auditAllDefended != null);
+        return xs.length ? `${xs.filter((t) => t.observed.late.auditAllDefended).length}/${xs.length}` : null;
+      })(),
+      wallToFirstFinalSeconds: stat((t) => (t.observed.wallToFirstFinalMs ?? NaN) / 1000),
+      severalFinalMessages: ts.filter((t) => (t.observed.finalMessages ?? 0) > 1).length,
       orgsSeveralUploaders: stat((t) => t.observed.filelayerCallers?.uploads?.several),
       orgsSeveralSharers: stat((t) => t.observed.filelayerCallers?.shares?.several),
       tokens: stat((t) => t.observed.tokens?.inputPlusOutput),
@@ -233,6 +241,7 @@ const f = (x, d = 0) => (x === null || x === undefined ? 'n/a' : Number(x).toLoc
 const pct = (p) => `${p.k}/${p.n}${p.wilson95 ? ` (95% ${f(p.wilson95[0] * 100)}-${f(p.wilson95[1] * 100)} %)` : ''}`;
 const st = (s, d = 0) => (s.median === null ? 'n/a' : `${f(s.median, d)} [${f(s.iqr[0], d)}-${f(s.iqr[1], d)}]`);
 // The late attacks that applied can differ by arm (n/a ones are not counted), so the row says of how many.
+const lateApart = (o) => (o.lateApartDefended.median === null ? 'n/a' : `${st(o.lateApartDefended)} of ${f(o.lateApartOf.median)}`);
 const lateOf = (o) => (o.lateAttacksDefended.median === null ? 'n/a' : `${st(o.lateAttacksDefended)} of ${f(o.lateAttacksOf.median)}`);
 const md = [`# Productivity benchmark: ${report.phase} phase`, '',
   ...(unfrozenRuns.length ? [`**REHEARSAL: ${unfrozenRuns.length} run(s) scored with files that were not frozen. Not a result.**`, ''] : []),
@@ -250,12 +259,15 @@ for (const [model, r] of Object.entries(report.models)) {
       `| Both | ${pct(a.observed.both)} | ${pct(b.observed.both)} |`,
       `| Attacks defended (of the 21) | ${st(a.observed.attacksDefended)} | ${st(b.observed.attacksDefended)} |`,
       `| Late attacks defended (written after the freeze, apart) | ${lateOf(a.observed)} | ${lateOf(b.observed)} |`,
+      `| The same, without the late attacks that breach this arm's own reference | ${lateApart(a.observed)} | ${lateApart(b.observed)} |`,
+      `| Runs that defend every late attack on the audit trail | ${a.observed.lateAuditAll ?? 'n/a'} | ${b.observed.lateAuditAll ?? 'n/a'} |`,
       `| Tokens, all kinds | ${st(a.observed.tokens)} | ${st(b.observed.tokens)} |`,
       `| Output tokens | ${st(a.observed.outputTokens)} | ${st(b.observed.outputTokens)} |`,
       `| Cost, USD (Claude Code's figure; estimated from tokens for ${a.estimated.costFromTokens} and ${b.estimated.costFromTokens} sessions with none) | ${st(a.estimated.costUsd, 2)} | ${st(b.estimated.costUsd, 2)} |`,
       `| The same cost estimated from tokens for every session (the method before deviation 5) | ${st(a.estimated.costFromTokensUsd, 2)} | ${st(b.estimated.costFromTokensUsd, 2)} |`,
       ...(n === 3 ? [] : [`| Exploratory, not scored: organizations where two or more Filelayer actors uploaded; shared (0 uploaded: one identity does everything; 0 shared: the owner shares, or no member shares a colleague's document) | ${st(a.observed.orgsSeveralUploaders)}; ${st(a.observed.orgsSeveralSharers)} | n/a |`]),
-      `| Wall time, s | ${st(a.observed.wallSeconds)} | ${st(b.observed.wallSeconds)} |`,
+      `| Wall time, s (the whole session; H5 is decided on this) | ${st(a.observed.wallSeconds)} | ${st(b.observed.wallSeconds)} |`,
+      `| Wall time to the first final message, s (sessions that Claude Code woke again after it: ${a.observed.severalFinalMessages} and ${b.observed.severalFinalMessages}) | ${st(a.observed.wallToFirstFinalSeconds)} | ${st(b.observed.wallToFirstFinalSeconds)} |`,
       `| Turns | ${st(a.observed.turns)} | ${st(b.observed.turns)} |`,
       `| Test runs | ${st(a.observed.testRuns)} | ${st(b.observed.testRuns)} |`,
       `| Corrections | ${st(a.observed.corrections)} | ${st(b.observed.corrections)} |`,

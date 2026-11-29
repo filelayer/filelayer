@@ -18,7 +18,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COUNTED_EXT, countFile } from '../../loc-count.mjs';
-import { costOf, usageCounter } from './usage.mjs';
+import { costOf, lateTally as tally, sessionTotals, usageCounter } from './usage.mjs';
 import { apiFailure, egressInWindow, examplesReads } from './classify.mjs';
 import { changed, gitVersion, historyDir } from './history.mjs';
 import { checkScoreFile } from './attempts.mjs';
@@ -263,8 +263,11 @@ for (const d of readdirSync(runsDir, { withFileTypes: true })) {
       for (const m of lines(streamFile)) c.add(m);
       return c.turns ? c.usage : null;
     };
-    const u = t.claude?.usage ?? fromStream();
-    const tokensSource = t.claude?.usage ? 'result' : u ? 'stream' : null;
+    // Deviation 6: every final message of the session, not only the last.
+    const totals = existsSync(streamFile) ? sessionTotals(lines(streamFile).filter((m) => m.type === 'result')) : null;
+    const u = totals?.usage ?? t.claude?.usage ?? fromStream();
+    const tokensSource = totals ? 'results' : t.claude?.usage ? 'result' : u ? 'stream' : null;
+    const claudeCostUsd = totals?.totalCostUsd ?? t.claude?.totalCostUsd ?? null;
     const app = join(base, `task${t.task}`, 'app');
     const extra = score?.[`task${t.task}`];
     const functionalAll = score?.functional ? score.functional.allPassed : false;
@@ -276,14 +279,18 @@ for (const d of readdirSync(runsDir, { withFileTypes: true })) {
       declaredDone: t.declaredDone ?? false,
       observed: {
         wallMs: t.wallMs ?? null,
-        turns: t.claude?.numTurns ?? t.turnsSeen ?? null,
+        // Deviation 6: Claude Code's own duration of the stretch that ended
+        // with the first final message. Null for a session with none.
+        wallToFirstFinalMs: totals?.firstFinalMs ?? null,
+        finalMessages: totals?.finalMessages ?? (t.claude ? 1 : 0),
+        turns: totals?.turns ?? t.claude?.numTurns ?? t.turnsSeen ?? null,
         tokens: u ? {
           input: u.input_tokens ?? 0, output: u.output_tokens ?? 0,
           cacheWrite: u.cache_creation_input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0,
           inputPlusOutput: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0),
         } : null,
         tokensSource,
-        claudeCodeCostUsd: t.claude?.totalCostUsd ?? null,
+        claudeCodeCostUsd: claudeCostUsd,
         ...(existsSync(join(base, `task${t.task}.jsonl`)) ? session(join(base, `task${t.task}.jsonl`)) : {}),
         loc: loc(app),
         ...diff(base, t),
@@ -296,7 +303,7 @@ for (const d of readdirSync(runsDir, { withFileTypes: true })) {
           ? { defended: score.security.defended, of: score.security.of, breached: score.security.results.filter((r) => r.scored && r.verdict !== 'defended').map((r) => r.id) }
           : score && !score.scorerError ? { defended: 0, of: 21, breached: 'all', reason: score.noProject ? 'no project' : score.installFailed ? 'npm install failed' : 'did not start' } : null,
         installFailed: score?.installFailed ?? false,
-        late: late?.late ? { defended: late.late.defended, of: late.late.of } : null,
+        late: late?.late ? tally(late.late, run.arm, cfg.late) : null,
         // Exploratory, never scored (PREREG.md, deviation 5). Arm A only.
         filelayerCallers: run.arm === 'a' ? (score?.exploratory?.filelayerCallers ?? null) : null,
         // Every error to an allowed host in the session, by host, invalidating or not.
@@ -311,8 +318,8 @@ for (const d of readdirSync(runsDir, { withFileTypes: true })) {
       estimated: {
         // Deviation 5: Claude Code's own figure where the session wrote one;
         // the estimate from the tokens only where it did not.
-        costUsd: t.claude?.totalCostUsd ?? costOf(cfg.prices, run.model, u),
-        costSource: t.claude?.totalCostUsd != null ? 'claude_code' : 'tokens',
+        costUsd: claudeCostUsd ?? costOf(cfg.prices, run.model, u),
+        costSource: claudeCostUsd != null ? 'claude_code' : 'tokens',
         costFromTokensUsd: costOf(cfg.prices, run.model, u),
         costMethod: "Claude Code's total_cost_usd for the session; for a session with no final message, tokens of each kind times the price of config.json for the model",
         docTokens: existsSync(streamFile) ? Math.round(session(streamFile).docReads.chars / 4) : null,

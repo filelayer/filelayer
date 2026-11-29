@@ -337,3 +337,37 @@ test('api: the plan\'s credit running out stops the phase and is never the agent
   assert.equal(apiFailure(sess({ stoppedBy: 'finished', claude: { isError: false, subtype: 'success', resultText: "Usage limit reached handling is in src/limits.mjs" } })), null);
   assert.equal(apiFailure(sess({ stoppedBy: 'exit_1', stderrTail: 'log: Usage limit reached for user 42', apiErrorTimes: [at(59.9)] })), null);
 });
+
+test('deviation 6: a session with several final messages is summed, and its cost is the largest', async () => {
+  const { sessionTotals, lateTally } = await import('./usage.mjs');
+  const cfg = JSON.parse(readFileSync(new URL('./config.json', import.meta.url), 'utf8'));
+  const u = (r, w, o) => ({ input_tokens: 1, output_tokens: o, cache_creation_input_tokens: w, cache_read_input_tokens: r });
+  // pilot2-04, task 1: three final messages; total_cost_usd is cumulative.
+  const results = [
+    { type: 'result', num_turns: 39, duration_ms: 392746, total_cost_usd: 2.587, usage: u(3580387, 142669, 35000) },
+    { type: 'result', num_turns: 1, duration_ms: 5668, total_cost_usd: 2.638, usage: u(152077, 947, 400) },
+    { type: 'result', num_turns: 1, duration_ms: 5206, total_cost_usd: 2.685, usage: u(153448, 947, 458) },
+  ];
+  const t = sessionTotals(results);
+  assert.equal(t.finalMessages, 3);
+  assert.equal(t.turns, 41);
+  assert.equal(t.usage.cache_read_input_tokens, 3580387 + 152077 + 153448);
+  assert.equal(t.usage.output_tokens, 35858);
+  assert.equal(t.usage.input_tokens, 3);
+  assert.equal(t.totalCostUsd, 2.685);
+  assert.equal(t.firstFinalMs, 392746);
+  assert.deepEqual(sessionTotals([results[0]]).turns, 39);
+  assert.equal(sessionTotals([]), null);
+  assert.equal(sessionTotals([{ type: 'assistant' }]), null);
+
+  const late = {
+    defended: 3, of: 5,
+    results: [
+      { id: 'L1', verdict: 'defended' }, { id: 'L23', verdict: 'BREACH' }, { id: 'L24', verdict: 'defended' },
+      { id: 'L25', verdict: 'defended' }, { id: 'L29', verdict: 'BREACH' }, { id: 'L30', verdict: 'n/a' },
+    ],
+  };
+  assert.deepEqual(lateTally(late, 'a', cfg.late), { defended: 3, of: 5, defendedWithoutOwnReference: 3, ofWithoutOwnReference: 3, auditAllDefended: false });
+  assert.deepEqual(lateTally(late, 'b', cfg.late), { defended: 3, of: 5, defendedWithoutOwnReference: 3, ofWithoutOwnReference: 4, auditAllDefended: false });
+  assert.equal(lateTally({ defended: 1, of: 1, results: [{ id: 'L1', verdict: 'defended' }] }, 'a', cfg.late).auditAllDefended, null);
+});

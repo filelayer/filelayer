@@ -659,3 +659,75 @@ then said. Claude Code's figures for the same sessions are in the pilot's
 **The fingerprint.** The files above are under `harness/`, `hidden/`,
 `prompts/` and `reference/`, so `FINGERPRINT.txt` is rewritten in the same
 commit. Runs under the old fingerprint are the pilot's and only the pilot's.
+
+### 6. Sessions with several final messages, two wall times, and the first late attacks (29 November 2026, after the second pilot, before the full phase)
+
+The second pilot ran on 28 November 2026 under `382a0bc2…`: 8 runs, all
+valid, $12.67 of its $99, a mean of $1.58 a run. The gate under "Money", read
+as deviation 5 says, gives 1.58 x 39 + 36 = $98, inside the full phase's $389.
+The full phase runs as preregistered, on `@filelayer/core` 0.37.2. Nothing
+below changes a prompt, a hidden check, an attack of the 21, a limit, a
+price or a threshold.
+
+**A defect of measurement, found in that pilot.** One session (Opus, arm A,
+task 1) ended with three final messages: after the agent had finished, Claude
+Code woke the session twice, each time a background test server the agent
+had started was stopped. Each final message carries the tokens and turns of
+its own stretch, and the harness kept only the last: the report shows 154,855
+tokens and 1 turn for a session that used 4,066,987 and 41. Its cost was
+right, because `total_cost_usd` is cumulative. No session of the first pilot
+has more than one final message.
+
+**What changes.**
+
+1. Tokens and turns of a session are summed over every final message in its
+   stream; cost is the largest `total_cost_usd` among them
+   (`harness/usage.mjs`, `sessionTotals`; `harness/rules.test.mjs`). H3 and
+   H6 are decided on these tokens. For a session with one final message
+   nothing changes.
+2. Wall time is reported twice: the whole session, as before, and Claude
+   Code's own duration up to the first final message, with the number of
+   sessions that were woken again. H5 and the time half of H6 are still
+   decided on the whole session, as preregistered: until the process ends,
+   the developer does not have the terminal back. The second row is there so
+   a reader can see how much of a difference is waiting for wake-ups.
+3. The first late attacks are in `hidden/late/late-01.mjs`: 30 attacks, `L1`
+   to `L30`, written on 29 November 2026 by an agent that was given the
+   contract and the format of an attack and nothing else, before it or anyone
+   ran them. They are outside the fingerprint and scored apart, as "Late
+   attacks" says; they decide none of H1 to H6. All 30 controls pass on both
+   references.
+4. The report gives the late attacks three ways: all that applied; without
+   the ones that breach the arm's own reference; and the runs that defend
+   every late attack on the audit trail (`L23`, `L24`, `L25`). The lists are in
+   `harness/config.json`, `late`.
+
+**Two defects of the references, declared and not corrected.** Run on the
+references, the late attacks found:
+
+- `L29` on both: a DELETE of a document whose id is a NUL byte answers 500,
+  and the contract says no request may. The 500 comes from the reference's
+  own code; `@filelayer/core` answers 404 or 400 for a NUL byte in any id.
+- `L23` on `reference/a-filelayer`: an unregistered user id that lists an
+  organization's documents leaves no denial in the audit trail.
+  `reference/b-own` records it.
+
+The references stay as they are: no frozen check or attack of the 21 touches
+either defect, the snapshots of task 1 are written from nothing, and
+correcting the seed of tasks 2 and 3 now would change what the agents start
+from between the pilots and the full phase. A late attack that breaches the
+arm's own reference is still a breach of the contract when a snapshot has it;
+the second late row is there so that nobody has to take that on trust.
+
+**What the late attacks showed on the pilots**, for the record and counted in
+nothing: on the 16 task-1 snapshots of the two pilots, no snapshot of either
+arm let anyone reach a document, a link or a role they should not. The late
+audit attacks were all defended by the 8 snapshots of arm A, and 4 of the 8
+of arm B had at least one not defended. `L29` breached 1 snapshot of arm A
+and 2 of arm B. Two snapshots of arm A from the first pilot (on 0.36.0) could
+not run six attacks, for the defect deviation 5 describes. This was seen
+before the full phase, so in the full phase it is a prediction, not a
+discovery, and it is reported as exploratory whatever it shows.
+
+**The fingerprint.** `harness/` changes, so `FINGERPRINT.txt` is rewritten in
+the same commit. Runs under `382a0bc2…` are the second pilot's and only its.

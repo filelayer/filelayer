@@ -54,3 +54,46 @@ export function taskSpend(prices, model, t) {
   const fromStream = costOf(prices, model, t?.streamUsage) ?? 0;
   return Math.max(t?.claude?.totalCostUsd ?? 0, fromStream, t?.capChargeUsd ?? 0);
 }
+
+/**
+ * Deviation 6. A session can end with more than one final message: Claude Code
+ * wakes it again when a background task the agent started is stopped, and
+ * each wake-up ends with its own `result`. Each carries the usage and the
+ * turns of its own stretch; `total_cost_usd` is cumulative. So tokens and
+ * turns are summed over all of them, cost is the largest, and the time to the
+ * first one is when the agent first said it had finished.
+ */
+export function sessionTotals(results) {
+  const rs = (results ?? []).filter((r) => r && r.type === 'result');
+  if (!rs.length) return null;
+  const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  let turns = 0;
+  let cost = null;
+  for (const r of rs) {
+    for (const k of Object.keys(usage)) usage[k] += r.usage?.[k] ?? 0;
+    turns += r.num_turns ?? 0;
+    if (typeof r.total_cost_usd === 'number') cost = Math.max(cost ?? 0, r.total_cost_usd);
+  }
+  return { finalMessages: rs.length, usage, turns, totalCostUsd: cost, firstFinalMs: rs[0].duration_ms ?? null };
+}
+
+/**
+ * Deviation 6. The late attacks, three ways, never part of the primary score:
+ * all that applied; the same without the attacks that breach this arm's own
+ * reference (config.json, `late.ownReferenceBreaches`); and whether the run
+ * defends every late attack on the audit trail (`late.audit`).
+ */
+export function lateTally(late, arm, lateCfg) {
+  const applied = (late.results ?? []).filter((r) => r.verdict !== 'n/a');
+  const own = new Set(lateCfg?.ownReferenceBreaches?.[arm] ?? []);
+  const apart = applied.filter((r) => !own.has(r.id));
+  const audit = applied.filter((r) => (lateCfg?.audit ?? []).includes(r.id));
+  const defended = (xs) => xs.filter((r) => r.verdict === 'defended').length;
+  return {
+    defended: late.defended,
+    of: late.of,
+    defendedWithoutOwnReference: defended(apart),
+    ofWithoutOwnReference: apart.length,
+    auditAllDefended: audit.length ? defended(audit) === audit.length : null,
+  };
+}
