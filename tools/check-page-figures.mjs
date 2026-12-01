@@ -180,29 +180,18 @@ function expectations(f) {
       'the revision rounds and their lines, from benchmark/revisions/README.md',
     ]);
   }
+  // D085 (30 November 2026): the README and the homepage no longer state the
+  // ratios of this comparison, or that Filelayer saves code. The figures stay
+  // on the method page, with their scope beside them; absent() keeps them off
+  // the other two.
   const readme = [
-    // The README introduces Supabase before raw S3, so both bullets name the
-    // platforms in that order (cold review, 23 November 2026).
-    [`${f.dsup.types} for Supabase and ${f.ds3.types} for raw S3, against Filelayer's ${f.dfl.types}`, 'decision kinds, named'],
-    [`About ${f.decMedian.types} times as many kinds`, 'the decisions average'],
-    [`about ${f.decMedian.sites} times as many places`, 'the places average'],
     [`**${f.afl.defended} of ${f.shared}** for Filelayer`, 'Filelayer on the shared attacks'],
     [`Raw S3 also defends ${f.as3.defended} of ${f.shared}; Supabase defends ${f.asup.defended}`, 'raw S3 and Supabase on the shared attacks'],
-    [`About ${f.prodMedian.x} times as many lines`, 'the production-wired ratio'],
-    [`${f.prodSup} lines of application and infrastructure code for Supabase and ${f.prodS3} for raw S3, against Filelayer's ${f.prodMedian.fl}`, 'the production-wired lines of each alternative, named'],
     [`(raw S3 in ${rounds(f.rev['Raw S3'].rounds)}, Supabase in ${rounds(f.rev['Supabase'].rounds)})`, 'the revision rounds, from benchmark/revisions/README.md'],
-    [`${f.median.fl} lines, it is about ${f.median.x} times as many`, 'the example ratio'],
   ];
-  // The homepage states the argument with the same figures (14 November 2026).
   const home = [
-    [`<span class="v">about ${f.prodMedian.x} times as many</span>`, 'the production-wired ratio'],
-    [`<span class="v">about ${f.decMedian.types} times as many</span>`, 'the decisions ratio'],
     [`took ${f.prodTotals} lines against Filelayer's ${f.prodMedian.fl}`, 'the production-wired lines of each alternative'],
     [`${f.ds3.types} and ${f.dsup.types} kinds of security-sensitive decision against its ${f.dfl.types}`, 'decision kinds'],
-    // The lead states both ratios in one sentence (22 November 2026). The
-    // attack results moved to the method page, which states them per
-    // implementation in its table, so the homepage no longer repeats them.
-    [`the same feature took about ${f.prodMedian.x} times as much code and left about ${f.decMedian.types} times as many security-sensitive decisions`, 'the lead sentence'],
   ];
   return { 'benchmark/PAGE.md': page, 'README.md': readme, 'web/index.html': home };
 }
@@ -212,9 +201,18 @@ function expectations(f) {
 // the page nor the README may.
 function absent(f) {
   const always = [['Supabase, as built', 'the "as built" label, which the revised Supabase no longer carries']];
-  if (f.thirtySeconds) return { 'benchmark/PAGE.md': always, 'README.md': always, 'web/index.html': always };
-  const gone = [...always, ['30 seconds', "Supabase's 30-second window, which RESULTS.md no longer names"], ['30-second', "Supabase's 30-second window, which RESULTS.md no longer names"]];
-  return { 'benchmark/PAGE.md': gone, 'README.md': gone, 'web/index.html': gone };
+  // D085: the ratios, and the claim that Filelayer saves code, stay off the
+  // README and the homepage (the method page keeps the figures, with scope).
+  const ratios = [
+    [`${f.prodMedian.x} times as many`, 'a ratio of this comparison, which D085 keeps to the method page'],
+    [`${f.decMedian.types} times as many`, 'a ratio of this comparison, which D085 keeps to the method page'],
+    [`${f.median.x} times as many`, 'a ratio of this comparison, which D085 keeps to the method page'],
+    [`${f.prodMedian.x} times as much code`, 'a ratio of this comparison, which D085 keeps to the method page'],
+    ['how much code that takes', 'a claim that Filelayer saves code (D085)'],
+  ];
+  const thirty = f.thirtySeconds ? [] : [['30 seconds', "Supabase's 30-second window, which RESULTS.md no longer names"], ['30-second', "Supabase's 30-second window, which RESULTS.md no longer names"]];
+  const page = [...always, ...thirty];
+  return { 'benchmark/PAGE.md': page, 'README.md': [...page, ...ratios], 'web/index.html': [...page, ...ratios] };
 }
 
 /** How far the page's seconds may be from the run's, as a factor either way. */
