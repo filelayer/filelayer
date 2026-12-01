@@ -34,6 +34,17 @@ Every design choice below traces to a Supabase doc page, current as of
 | Service key bypasses RLS entirely; never ship it to a client | [Storage Access Control § Bypassing access controls](https://supabase.com/docs/guides/storage/security/access-control) |
 | `SECURITY DEFINER` helpers with `set search_path = ''`; wrap `auth.uid()` in `(select …)` | [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security) |
 
+> Correction, 2 December 2026, added after this report was written: Supabase's
+> documentation now says more than "cannot be revoked". Individual signed URLs
+> still cannot be revoked; to invalidate one, delete, move or rename the
+> underlying object. To revoke all of them, rotate the project's URL signing
+> key and then revoke the previous key; existing signed URLs then fail with
+> `InvalidJWT`, though copies already served from the CDN can still be served
+> until that cache is purged
+> ([Serving assets](https://supabase.com/docs/guides/storage/serving/downloads),
+> [URL signing keys](https://supabase.com/docs/guides/storage/security/signing-keys),
+> both checked 1 December 2026). The docs no longer tell you to contact support.
+
 One deliberate deviation, made in Supabase's favour: the RBAC guide's headline
 pattern puts the role in a **JWT custom claim**. We use a **table lookup**
 instead, because claims are stale until token refresh. This is the *more
@@ -419,6 +430,10 @@ So: **immediate revocation is achievable on Supabase, but only by building a
 stateful gateway in front of the stateless primitive, and the last 30 seconds
 of it costs you a blunt object-rename with collateral damage.** The platform
 provides no revocation; the application provides all of it.
+
+> Correction, 2 December 2026: the platform now documents per-object
+> invalidation and a project-wide revocation of signed URLs; see the correction
+> note under the table in "Documented best practice followed" above.
 
 **And note what is *not* achievable at all:** test 28 shows that soft-deleting a
 document does **not** invalidate signed URLs already issued for it. Under
