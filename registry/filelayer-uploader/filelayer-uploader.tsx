@@ -15,8 +15,12 @@ export function FilelayerUploader({
   label = "Upload a file",
   onUploaded,
 }: {
-  /** Default: the project's defaultAccess setting, which is private unless changed. */
-  access?: "private" | "workspace";
+  /**
+   * Default: the project's defaultAccess setting, which is private unless
+   * changed. "public" needs allowPublic in the project's settings; without it
+   * the upload is refused with public_access_disabled.
+   */
+  access?: "private" | "workspace" | "public";
   /** Where the handler is mounted. Default /api/filelayer. */
   baseUrl?: string;
   label?: string;
