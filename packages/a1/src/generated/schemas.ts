@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 48713332ed4b0f66). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -307,7 +307,7 @@ export const SCHEMAS = {
           "items": {
             "$ref": "#/$defs/SignedPart"
           },
-          "description": "Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest."
+          "description": "Multipart, in the answer to uploads.create only. Signed requests for the first parts; ask uploads.signParts for the rest."
         }
       }
     },

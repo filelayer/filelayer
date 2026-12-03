@@ -1,0 +1,607 @@
+// The conformance battery of slice A1. Part one runs every example of every operation in the spec
+// against the self-hosted core, through the mounted handler, and compares the answer with the
+// example. Part two holds the rules the examples cannot show: isolation between workspaces, the
+// role table, links, public files, uploads and the trash. Every answer, in both parts, is checked
+// against the spec: a success against the operation's output schema, an error against the codes
+// the operation may answer.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { parse } from 'yaml';
+import { filelayer, DiskStorage, type ActorContext, type Settings } from '../src/index.ts';
+import { ROUTES, ERRORS, GLOBAL_ERRORS, type OperationName } from '../src/generated/api.ts';
+import { SCHEMAS } from '../src/generated/schemas.ts';
+import { matches } from '../src/validate.ts';
+
+const SPEC = parse(readFileSync(new URL('../spec/filelayer.yaml', import.meta.url), 'utf8'), { maxAliasCount: -1 }) as {
+  operations: Record<string, { internal?: boolean; examples: Example[] }>;
+};
+interface Example {
+  name: string;
+  request: { path?: Record<string, string>; query?: Record<string, unknown>; body?: Record<string, unknown> };
+  response: { status: number; body?: unknown };
+}
+
+const APP = 'http://app.test';
+let db: PGlite;
+let dir: string;
+let storage: DiskStorage;
+let n = 0;
+const covered = new Map<OperationName, Set<number>>();
+
+type FL = ReturnType<typeof filelayer>;
+interface Who { user: string; workspace: string; role?: ActorContext['role'] }
+
+function instance(settings: Settings = {}): FL {
+  return filelayer({
+    database: db,
+    storage,
+    publicUrl: APP,
+    signingSecret: 'conformance',
+    settings,
+    resolveActor: (request) => {
+      const user = request.headers.get('x-test-user');
+      const workspace = request.headers.get('x-test-workspace');
+      if (!user || !workspace) return null;
+      const role = request.headers.get('x-test-role');
+      return { user, workspace, ...(role === 'none' ? { role: null } : role ? { role: role as NonNullable<ActorContext['role']> } : {}) };
+    },
+  });
+}
+
+/** A workspace and its people, named uniquely so every test lives in its own. */
+function team(): { ws: string; ana: Who; ben: Who; vic: Who; ada: Who; out: Who } {
+  n += 1;
+  const ws = `org_${n}`;
+  return {
+    ws,
+    ana: { user: `ana_${n}`, workspace: ws },
+    ben: { user: `ben_${n}`, workspace: ws },
+    vic: { user: `vic_${n}`, workspace: ws, role: 'viewer' },
+    ada: { user: `ada_${n}`, workspace: ws, role: 'admin' },
+    out: { user: `out_${n}`, workspace: `other_${n}` },
+  };
+}
+
+interface Answer { status: number; headers: Headers; json: any; bytes: Uint8Array }
+
+async function call(fl: FL, op: OperationName, req: { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown; as?: Who; headers?: Record<string, string>; method?: string } = {}): Promise<Answer> {
+  const r = ROUTES[op];
+  const path = r.path.replace(/\{(\w+)\}/g, (_m, k: string) => encodeURIComponent(req.path?.[k] ?? ''));
+  const url = new URL(`${APP}${fl.options.mount}${path}`);
+  for (const [k, v] of Object.entries(req.query ?? {})) url.searchParams.set(k, String(v));
+  const headers: Record<string, string> = { ...(req.headers ?? {}) };
+  if (req.as) {
+    headers['x-test-user'] = req.as.user;
+    headers['x-test-workspace'] = req.as.workspace;
+    if (req.as.role !== undefined) headers['x-test-role'] = req.as.role === null ? 'none' : req.as.role;
+  }
+  const method = req.method ?? r.method;
+  const hasBody = method === 'POST' || method === 'PUT';
+  if (hasBody) headers['content-type'] = 'application/json';
+  const res = await fl.handlers.fetch(new Request(url, { method, headers, ...(hasBody ? { body: JSON.stringify(req.body ?? {}) } : {}) }));
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const type = res.headers.get('content-type') ?? '';
+  const json = type.startsWith('application/json') && bytes.length ? JSON.parse(new TextDecoder().decode(bytes)) : null;
+  conforms(op, method, res.status, json);
+  if (!covered.has(op)) covered.set(op, new Set());
+  covered.get(op)!.add(res.status);
+  return { status: res.status, headers: res.headers, json, bytes };
+}
+
+/** Every answer against the spec: a success validates against the output schema, an error is one this operation may answer, in the one shape. */
+function conforms(op: OperationName, method: string, status: number, json: any): void {
+  const r = ROUTES[op];
+  const successes: readonly number[] = typeof r.success === 'number' ? [r.success] : r.success;
+  if (status < 400) {
+    assert.ok(successes.includes(status), `${op}: ${status} is not one of its success statuses ${successes}`);
+    const output = (SCHEMAS.operations as Record<string, { output: object | null }>)[op]!.output;
+    if (output && method !== 'HEAD' && json !== null) {
+      const v = matches(output, json);
+      assert.ok(v.ok, `${op}: the answer does not match its output schema: ${v.errors.join('; ')}`);
+    }
+    return;
+  }
+  assert.ok(json && json.error, `${op}: error ${status} without the error body`);
+  const e = json.error;
+  assert.deepEqual(Object.keys(e).filter((k) => !['param', 'details'].includes(k)).sort(), ['code', 'fix', 'message', 'requestId']);
+  const allowed: string[] = [...r.errors, ...GLOBAL_ERRORS];
+  assert.ok(allowed.includes(e.code), `${op}: answered ${e.code}, which it does not list`);
+  assert.equal(status, ERRORS[e.code as keyof typeof ERRORS].status, `${op}: ${e.code} with status ${status}`);
+  assert.equal(e.fix, ERRORS[e.code as keyof typeof ERRORS].fix);
+}
+
+async function sendBytes(fl: FL, put: { url: string; headers: Record<string, string> }, bytes: Uint8Array): Promise<Response> {
+  const headers = { ...put.headers };
+  delete headers['content-length'];
+  return fl.handlers.fetch(new Request(put.url, { method: "PUT", headers, body: new Uint8Array(bytes) }));
+}
+
+function bytesOf(size: number, seed = 7): Uint8Array<ArrayBuffer> {
+  const b = new Uint8Array(size);
+  for (let i = 0; i < size; i++) b[i] = (i * 31 + seed) & 0xff;
+  return b;
+}
+
+/** Upload a whole file the way a browser would: create, PUT, complete. */
+async function upload(fl: FL, as: Who, name: string, bytes: Uint8Array, extra: Record<string, unknown> = {}): Promise<any> {
+  const u = await call(fl, 'uploads.create', { as, body: { name, size: bytes.length, contentType: 'application/pdf', ...extra } });
+  assert.equal(u.status, 201, JSON.stringify(u.json));
+  if (u.json.strategy === 'single') {
+    if (bytes.length) assert.equal((await sendBytes(fl, u.json.put, bytes)).status, 200);
+    else assert.equal((await sendBytes(fl, u.json.put, bytes)).status, 200);
+  } else {
+    for (const part of u.json.parts) {
+      const from = (part.partNumber - 1) * u.json.partSize;
+      assert.equal((await sendBytes(fl, part.put, bytes.subarray(from, from + part.size))).status, 200);
+    }
+  }
+  const done = await call(fl, 'uploads.complete', { as, path: { uploadId: u.json.id } });
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  return done.json;
+}
+
+async function link(fl: FL, as: Who, fileId: string, body: Record<string, unknown> = {}): Promise<{ id: string; secret: string; json: any }> {
+  const s = await call(fl, 'shares.link', { as, path: { fileId }, body });
+  assert.equal(s.status, 201, JSON.stringify(s.json));
+  return { id: s.json.id, secret: s.json.url.split('/l/')[1], json: s.json };
+}
+
+async function auditCount(action: string, decision: string, user: string): Promise<number> {
+  const r = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM filelayer.audit_event e JOIN filelayer.actor a ON a.id = e.actor_id WHERE e.action = $1 AND e.decision = $2 AND a.external_id = $3`, [action, decision, user]);
+  return r.rows[0]!.n;
+}
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'filelayer-a1-'));
+  storage = new DiskStorage(dir);
+  db = new PGlite();
+  await instance().ready();
+});
+
+after(async () => {
+  await db.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+// ------------------------------------------------------------------ part one: the spec's examples
+
+/** What the example's world needs before its request runs, and the ids it maps to real ones. */
+type Fixture = (fl: FL, as: Who) => Promise<Record<string, string>>;
+const EXAMPLE_IDS = { contract: 'file_01jdz3v8k5r3y8n0d6v7x1c2bf', logo: 'file_01jdz3v8k7t5a0q2f8x9z3e4dh', upload: 'upl_01jdz3v8k4q2x7m9c5t6w0b1ae', share: 'shr_01jdz3v8k6s4z9p1e7w8y2d3cg', secret: 'Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk' };
+const contract = async (fl: FL, as: Who) => ({ [EXAMPLE_IDS.contract]: (await upload(fl, as, 'contract.pdf', bytesOf(48213))).id });
+async function multipartThreeOfFive(fl: FL, as: Who): Promise<Record<string, string>> {
+  const size = 37748736;
+  const u = await call(fl, 'uploads.create', { as, body: { name: 'big.bin', size } });
+  const bytes = bytesOf(size);
+  for (const part of u.json.parts.filter((p: { partNumber: number }) => [1, 2, 4].includes(p.partNumber))) {
+    const from = (part.partNumber - 1) * u.json.partSize;
+    assert.equal((await sendBytes(fl, part.put, bytes.subarray(from, from + part.size))).status, 200);
+  }
+  return { [EXAMPLE_IDS.upload]: u.json.id, [EXAMPLE_IDS.contract]: u.json.fileId };
+}
+const FIXTURES: Record<string, Fixture> = {
+  'uploads.create': async () => ({}),
+  'uploads.get': multipartThreeOfFive,
+  'uploads.signParts': multipartThreeOfFive,
+  'uploads.complete': async (fl, as) => {
+    const u = await call(fl, 'uploads.create', { as, body: { name: 'contract.pdf', size: 48213, contentType: 'application/pdf' } });
+    assert.equal((await sendBytes(fl, u.json.put, bytesOf(48213))).status, 200);
+    return { [EXAMPLE_IDS.upload]: u.json.id, [EXAMPLE_IDS.contract]: u.json.fileId };
+  },
+  'uploads.abort': async (fl, as) => ({ [EXAMPLE_IDS.upload]: (await call(fl, 'uploads.create', { as, body: { name: 'x', size: 3 } })).json.id }),
+  'files.list': contract,
+  'files.get': contract,
+  'files.downloadUrl': contract,
+  'files.content': contract,
+  'files.delete': contract,
+  'files.restore': async (fl, as) => {
+    const ids = await contract(fl, as);
+    assert.equal((await call(fl, 'files.delete', { as, path: { fileId: ids[EXAMPLE_IDS.contract]! } })).status, 204);
+    return ids;
+  },
+  'files.setAccess': async (fl, as) => ({ [EXAMPLE_IDS.logo]: (await upload(fl, as, 'logo.png', bytesOf(12044), { contentType: 'image/png' })).id }),
+  'public.content': async (fl, as) => {
+    const id = (await upload(fl, as, 'logo.png', bytesOf(12044), { contentType: 'image/png', access: 'public' })).id;
+    return { [EXAMPLE_IDS.logo]: id };
+  },
+  'shares.link': contract,
+  'shares.list': contract,
+  'shares.revoke': async (fl, as) => {
+    const ids = await contract(fl, as);
+    return { ...ids, [EXAMPLE_IDS.share]: (await link(fl, as, ids[EXAMPLE_IDS.contract]!)).id };
+  },
+  'links.content': async (fl, as) => {
+    const ids = await contract(fl, as);
+    return { ...ids, [EXAMPLE_IDS.secret]: (await link(fl, as, ids[EXAMPLE_IDS.contract]!)).secret };
+  },
+};
+
+const VOLATILE_TIME = new Set(['createdAt', 'updatedAt', 'expiresAt', 'trashedAt', 'purgeAfter']);
+const VOLATILE_URL = new Set(['url', 'publicUrl']);
+const ID = /^(file|upl|shr)_[0-9a-z]{26}$/;
+
+/** The answer equals the example, up to what cannot be the same: times, signed URLs, and ids the example world did not fix. */
+function sameAs(actual: unknown, example: unknown, map: Record<string, string>, at: string): void {
+  if (Array.isArray(example)) {
+    assert.ok(Array.isArray(actual), `${at}: not an array`);
+    assert.equal(actual.length, example.length, `${at}: length`);
+    example.forEach((e, i) => sameAs(actual[i], e, map, `${at}[${i}]`));
+    return;
+  }
+  if (example && typeof example === 'object') {
+    assert.ok(actual && typeof actual === 'object' && !Array.isArray(actual), `${at}: not an object`);
+    assert.deepEqual(Object.keys(actual).sort(), Object.keys(example).sort(), `${at}: keys`);
+    for (const [k, e] of Object.entries(example)) {
+      const a = (actual as Record<string, unknown>)[k];
+      if (VOLATILE_TIME.has(k) && e !== null) assert.ok(typeof a === 'string' && !Number.isNaN(Date.parse(a)), `${at}.${k}: a time`);
+      else if (VOLATILE_URL.has(k)) assert.ok(typeof a === 'string' && URL.canParse(a), `${at}.${k}: a URL`);
+      else sameAs(a, e, map, `${at}.${k}`);
+    }
+    return;
+  }
+  if (typeof example === 'string' && ID.test(example)) {
+    if (map[example]) assert.equal(actual, map[example], `${at}: the id of the example's world`);
+    else assert.ok(typeof actual === 'string' && actual.startsWith(example.split('_')[0]! + '_') && ID.test(actual), `${at}: an id of the same kind`);
+    return;
+  }
+  assert.equal(actual, map[example as string] ?? example, `${at}`);
+}
+
+for (const [op, spec] of Object.entries(SPEC.operations)) {
+  for (const ex of spec.examples) {
+    test(`example ${op}: ${ex.name}`, async () => {
+      const fl = instance({ allowPublic: true });
+      if (spec.internal) {
+        // Managed-only operations are not served by the self-hosted handler.
+        const a = await call(fl, op as OperationName, { path: ex.request.path ?? {}, body: ex.request.body ?? {}, as: team().ana });
+        assert.equal(a.status, 404);
+        return;
+      }
+      const t = team();
+      const as: Who = { user: 'user_ana', workspace: t.ws };
+      const map: Record<string, string> = { ...(await FIXTURES[op]!(fl, as)), org_acme: t.ws };
+      const sub = (o: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, typeof v === 'string' ? map[v] ?? v : v]));
+      const a = await call(fl, op as OperationName, { path: sub(ex.request.path) as Record<string, string>, query: sub(ex.request.query), body: sub(ex.request.body), as });
+      const r = ROUTES[op as OperationName];
+      if (Array.isArray(r.success)) {
+        // A byte route: the example shows a redirect; a store that cannot sign answers the bytes. Both are success statuses of the spec.
+        assert.ok((r.success as readonly number[]).includes(a.status), `${a.status}`);
+        assert.ok(a.bytes.length > 0);
+        return;
+      }
+      assert.equal(a.status, ex.response.status, JSON.stringify(a.json));
+      if (ex.response.body !== undefined) sameAs(a.json, ex.response.body, map, op);
+      else assert.equal(a.bytes.length, 0);
+    });
+  }
+}
+
+// ------------------------------------------------------------------ part two: the rules
+
+test('isolation: a file of another workspace is not found, with the same body as a file that does not exist', async () => {
+  const fl = instance({ allowPublic: true });
+  const t = team();
+  const f = await upload(fl, t.ana, 'a.pdf', bytesOf(100), { access: 'workspace' });
+  const ghost = 'file_' + '0'.repeat(26);
+  const strip = (j: any) => ({ ...j.error, requestId: undefined });
+  for (const fileId of [f.id, ghost]) {
+    for (const [op, body] of [['files.get', undefined], ['files.content', undefined], ['files.downloadUrl', {}], ['files.delete', undefined], ['files.restore', undefined],
+      ['files.setAccess', { access: 'public' }], ['shares.link', {}], ['shares.list', undefined]] as const) {
+      const a = await call(fl, op, { as: t.out, path: { fileId }, body });
+      assert.equal(a.status, 404, `${op} on ${fileId}`);
+      assert.deepEqual(strip(a.json), strip({ error: { code: 'not_found', message: ERRORS.not_found.meaning, fix: ERRORS.not_found.fix } }));
+    }
+  }
+  const list = await call(fl, 'files.list', { as: t.out });
+  assert.deepEqual(list.json.files, []);
+  // The same external workspace name in another project cannot exist here; a second workspace that reuses a user's name sees nothing either.
+  const sameUser = await call(fl, 'files.list', { as: { user: t.ana.user, workspace: t.out.workspace } });
+  assert.deepEqual(sameUser.json.files, []);
+  // Uploads and shares are workspace-scoped too.
+  const u = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'b', size: 1 } });
+  for (const op of ['uploads.get', 'uploads.complete', 'uploads.abort'] as const) assert.equal((await call(fl, op, { as: t.out, path: { uploadId: u.json.id } })).status, 404, op);
+  assert.equal((await call(fl, 'uploads.signParts', { as: t.out, path: { uploadId: u.json.id }, body: { partNumbers: [1] } })).status, 404);
+  const s = await link(fl, t.ana, f.id);
+  assert.equal((await call(fl, 'shares.revoke', { as: t.out, path: { shareId: s.id } })).status, 404);
+  assert.equal((await call(fl, 'links.content', { path: { secret: s.secret } })).status, 200);
+});
+
+test('isolation: a signed-in user who is not a member sees nothing, and the refusal is recorded', async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'a.pdf', bytesOf(10), { access: 'workspace' });
+  const gone: Who = { ...t.ben, role: null };
+  assert.equal((await call(fl, 'files.list', { as: gone })).status, 404);
+  assert.equal((await call(fl, 'files.get', { as: gone, path: { fileId: f.id } })).status, 404);
+  assert.equal((await call(fl, 'uploads.create', { as: gone, body: { name: 'x', size: 1 } })).status, 404);
+  assert.equal(await auditCount('file.get', 'deny', t.ben.user), 1);
+  assert.equal(await auditCount('file.list', 'deny', t.ben.user), 1);
+  // Membership follows what the app asserts: back as a member, the file is visible again.
+  assert.equal((await call(fl, 'files.get', { as: t.ben, path: { fileId: f.id } })).status, 200);
+});
+
+test('roles: a viewer reads but does not upload, trash or share', async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'a.pdf', bytesOf(10), { access: 'workspace' });
+  assert.equal((await call(fl, 'files.get', { as: t.vic, path: { fileId: f.id } })).status, 200);
+  const up = await call(fl, 'uploads.create', { as: t.vic, body: { name: 'x', size: 1 } });
+  assert.equal(up.status, 403);
+  assert.equal(up.json.error.details.reason, 'role_too_low');
+  const del = await call(fl, 'files.delete', { as: t.vic, path: { fileId: f.id } });
+  assert.equal(del.status, 403);
+  assert.equal(del.json.error.details.reason, 'role_too_low');
+  assert.equal((await call(fl, 'shares.link', { as: t.vic, path: { fileId: f.id }, body: {} })).status, 403);
+});
+
+test('roles: a member sees workspace files and not others\' private ones, and acts only on their own', async () => {
+  const fl = instance();
+  const t = team();
+  const shared = await upload(fl, t.ana, 'shared.pdf', bytesOf(10), { access: 'workspace' });
+  const mine = await upload(fl, t.ana, 'mine.pdf', bytesOf(10));
+  assert.equal((await call(fl, 'files.get', { as: t.ben, path: { fileId: mine.id } })).status, 404);
+  const listed = await call(fl, 'files.list', { as: t.ben });
+  assert.deepEqual(listed.json.files.map((f: { id: string }) => f.id), [shared.id]);
+  const del = await call(fl, 'files.delete', { as: t.ben, path: { fileId: shared.id } });
+  assert.equal(del.status, 403);
+  assert.equal(del.json.error.details.reason, 'not_owner');
+  assert.equal((await call(fl, 'files.setAccess', { as: t.ben, path: { fileId: shared.id }, body: { access: 'private' } })).status, 403);
+  assert.equal((await call(fl, 'shares.link', { as: t.ben, path: { fileId: shared.id }, body: {} })).status, 403);
+  // linkSharing members lets any non-viewer link a workspace file, never a private one.
+  const open = instance({ linkSharing: 'members' });
+  assert.equal((await call(open, 'shares.link', { as: t.ben, path: { fileId: shared.id }, body: {} })).status, 201);
+  assert.equal((await call(open, 'shares.link', { as: t.vic, path: { fileId: shared.id }, body: {} })).status, 403);
+});
+
+test('roles: admins act on files they see, and see private ones only when adminPrivateAccess is read', async () => {
+  const fl = instance();
+  const t = team();
+  const shared = await upload(fl, t.ana, 'shared.pdf', bytesOf(10), { access: 'workspace' });
+  const priv = await upload(fl, t.ana, 'priv.pdf', bytesOf(10));
+  assert.equal((await call(fl, 'files.get', { as: t.ada, path: { fileId: priv.id } })).status, 404);
+  assert.equal((await call(instance({ adminPrivateAccess: 'read' }), 'files.get', { as: t.ada, path: { fileId: priv.id } })).status, 200);
+  assert.equal((await call(fl, 'files.delete', { as: t.ada, path: { fileId: shared.id } })).status, 204);
+  assert.equal((await call(fl, 'files.restore', { as: t.ada, path: { fileId: shared.id } })).status, 200);
+});
+
+test('the actor comes from resolveActor only', async () => {
+  const fl = instance();
+  const t = team();
+  assert.equal((await call(fl, 'files.list', {})).status, 401);
+  const h = await call(fl, 'files.list', { as: t.ana, headers: { 'filelayer-workspace': t.out.workspace } });
+  assert.equal(h.status, 400);
+  assert.equal(h.json.error.param, 'filelayer-workspace');
+  const b = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'x', size: 1, actor: t.out } });
+  assert.equal(b.status, 400);
+  assert.equal(b.json.error.param, 'body.actor');
+});
+
+test('links: the download limit, HEAD, revocation and the trash', async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'a.pdf', bytesOf(1000));
+  const s = await link(fl, t.ana, f.id, { maxDownloads: 2 });
+  assert.equal(s.json.url, `${APP}/api/filelayer/l/${s.secret}`);
+  assert.equal((await call(fl, 'links.content', { path: { secret: s.secret }, method: 'HEAD' })).status, 200);
+  const first = await call(fl, 'links.content', { path: { secret: s.secret } });
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.bytes, bytesOf(1000));
+  assert.equal((await call(fl, 'links.content', { path: { secret: s.secret } })).status, 200);
+  const used = await call(fl, 'links.content', { path: { secret: s.secret } });
+  assert.equal(used.status, 404);
+  const listed = await call(fl, 'shares.list', { as: t.ana, path: { fileId: f.id } });
+  assert.equal(listed.json.shares[0].downloadCount, 2);
+  assert.equal(listed.json.shares[0].active, false);
+  assert.ok(!('url' in listed.json.shares[0]));
+
+  const r = await link(fl, t.ana, f.id);
+  assert.equal((await call(fl, 'shares.revoke', { as: t.ana, path: { shareId: r.id } })).status, 204);
+  const revoked = await call(fl, 'links.content', { path: { secret: r.secret } });
+  const unknown = await call(fl, 'links.content', { path: { secret: 'x'.repeat(43) } });
+  assert.equal(revoked.status, 404);
+  assert.deepEqual({ ...revoked.json.error, requestId: 0 }, { ...unknown.json.error, requestId: 0 });
+
+  const k = await link(fl, t.ana, f.id);
+  assert.equal((await call(fl, 'files.delete', { as: t.ana, path: { fileId: f.id } })).status, 204);
+  assert.equal((await call(fl, 'links.content', { path: { secret: k.secret } })).status, 404);
+  assert.equal((await call(fl, 'files.restore', { as: t.ana, path: { fileId: f.id } })).status, 200);
+  assert.equal((await call(fl, 'links.content', { path: { secret: k.secret } })).status, 404, 'restoring brings the file back, not its links');
+});
+
+test('links: two requests cannot both take the last download', async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'a.pdf', bytesOf(10));
+  const s = await link(fl, t.ana, f.id, { maxDownloads: 1 });
+  const answers = await Promise.all(Array.from({ length: 6 }, () => call(fl, 'links.content', { path: { secret: s.secret } })));
+  assert.deepEqual(answers.map((a) => a.status).sort(), [200, 404, 404, 404, 404, 404]);
+});
+
+test('links: lifetimes are bounded by linkLifetimeMax', async () => {
+  const fl = instance({ linkLifetimeMax: '7d' });
+  const t = team();
+  const f = await upload(fl, t.ana, 'a.pdf', bytesOf(10));
+  const long = await call(fl, 'shares.link', { as: t.ana, path: { fileId: f.id }, body: { expiresIn: '8d' } });
+  assert.equal(long.status, 400);
+  assert.equal(long.json.error.param, 'body.expiresIn');
+  const s = await link(fl, t.ana, f.id, { expiresIn: '1h' });
+  assert.ok(Math.abs(Date.parse(s.json.expiresAt) - Date.now() - 3600_000) < 60_000);
+});
+
+test('public files: opt-in, a stable URL, taken back on the next request, never active content inline', async () => {
+  const off = instance();
+  const t = team();
+  const f = await upload(off, t.ana, 'logo.svg', bytesOf(50), { contentType: 'image/svg+xml' });
+  assert.equal((await call(off, 'files.setAccess', { as: t.ana, path: { fileId: f.id }, body: { access: 'public' } })).status, 403);
+  assert.equal((await call(off, 'uploads.create', { as: t.ana, body: { name: 'x', size: 1, access: 'public' } })).json.error.code, 'public_access_disabled');
+
+  const fl = instance({ allowPublic: true });
+  const pub = await call(fl, 'files.setAccess', { as: t.ana, path: { fileId: f.id }, body: { access: 'public' } });
+  assert.equal(pub.json.publicUrl, `${APP}/api/filelayer/p/${f.id}/logo.svg`);
+  const served = await call(fl, 'public.content', { path: { fileId: f.id, name: 'anything' } });
+  assert.equal(served.status, 200);
+  assert.match(served.headers.get('content-disposition')!, /^attachment/);
+  assert.equal(served.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal((await call(fl, 'files.get', { as: t.ben, path: { fileId: f.id } })).status, 200, 'public implies readable by the workspace');
+  assert.equal((await call(fl, 'files.setAccess', { as: t.ana, path: { fileId: f.id }, body: { access: 'private' } })).json.publicUrl, undefined);
+  assert.equal((await call(fl, 'public.content', { path: { fileId: f.id, name: 'logo.svg' } })).status, 404);
+});
+
+test('delivery: ranges, and an inline image', async () => {
+  const fl = instance({ allowPublic: true });
+  const t = team();
+  const f = await upload(fl, t.ana, 'p.png', bytesOf(1000), { contentType: 'image/png' });
+  const part = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, headers: { range: 'bytes=10-19' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 10-19/1000');
+  assert.deepEqual(part.bytes, bytesOf(1000).subarray(10, 20));
+  const tail = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, headers: { range: 'bytes=-5' } });
+  assert.deepEqual(tail.bytes, bytesOf(1000).subarray(995));
+  const bad = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, headers: { range: 'bytes=5000-' } });
+  assert.equal(bad.status, 416);
+  assert.equal(bad.headers.get('content-range'), 'bytes */1000');
+  const inline = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, query: { disposition: 'inline' } });
+  assert.match(inline.headers.get('content-disposition')!, /^inline/);
+  const url = await call(fl, 'files.downloadUrl', { as: t.ana, path: { fileId: f.id }, body: {} });
+  const got = await fl.handlers.fetch(new Request(url.json.url));
+  assert.equal(got.status, 200);
+  assert.deepEqual(new Uint8Array(await got.arrayBuffer()), bytesOf(1000));
+  // Every other spelling of the signature is refused, including the last character, whose spare bits base64url ignores.
+  const token = url.json.url.split('/_get/')[1] as string;
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  for (const at of [0, token.indexOf('.') - 1, token.indexOf('.') + 1, token.length - 1]) {
+    const v = B64.indexOf(token[at]!);
+    // The three characters that differ from it only in the low two bits: the spare bits of a last character.
+    for (const c of [B64[v ^ 1]!, B64[v ^ 2]!, B64[v ^ 3]!]) {
+      const forged = await fl.handlers.fetch(new Request(url.json.url.replace(token, token.slice(0, at) + c + token.slice(at + 1))));
+      assert.equal(forged.status, 404, `changed at ${at} to ${c}`);
+    }
+  }
+});
+
+test('uploads: what storage holds decides, never what the client claims', async () => {
+  const fl = instance();
+  const t = team();
+  const u = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'a', size: 100 } });
+  const early = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
+  assert.equal(early.status, 409);
+  assert.equal(early.json.error.code, 'upload_incomplete');
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(99))).status, 409, 'fewer bytes than declared');
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(101))).status, 409, 'more bytes than declared');
+  assert.equal((await call(fl, 'files.get', { as: t.ana, path: { fileId: u.json.fileId } })).status, 404, 'not readable before complete');
+  // A store written to directly (as a signed S3 URL is) can hold the wrong size; complete reads it and refuses.
+  const row = (await db.query<{ storage_key: string }>(`SELECT v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id JOIN filelayer.workspace w ON w.id = f.workspace_id WHERE w.external_id = $1 AND f.name = 'a'`, [t.ws])).rows[0]!;
+  await storage.write(row.storage_key, new Blob([new Uint8Array(bytesOf(50))]).stream(), 'application/octet-stream', 1000);
+  const short = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
+  assert.equal(short.json.error.code, 'upload_size_mismatch');
+  assert.deepEqual(short.json.error.details, { declared: 100, received: 50 });
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(100))).status, 200);
+  const done = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
+  assert.equal(done.status, 200);
+  const again = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
+  assert.deepEqual(again.json, done.json, 'completing a completed upload returns the same file');
+  assert.equal((await call(fl, 'uploads.abort', { as: t.ana, path: { uploadId: u.json.id } })).json.error.code, 'upload_closed');
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(100))).status, 409, 'a closed upload takes no more bytes');
+  // Another member cannot finish someone else's upload.
+  const v = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'b', size: 1 } });
+  assert.equal((await call(fl, 'uploads.complete', { as: t.ben, path: { uploadId: v.json.id } })).status, 404);
+  // An aborted upload never appears.
+  assert.equal((await call(fl, 'uploads.abort', { as: t.ana, path: { uploadId: v.json.id } })).status, 204);
+  assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 1);
+});
+
+test('uploads: multipart, resumed', async () => {
+  const fl = instance({ multipartThresholdBytes: 5 * 1024 * 1024 });
+  const t = team();
+  const bytes = bytesOf(9 * 1024 * 1024, 3);
+  const u = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'big.bin', size: bytes.length } });
+  assert.equal(u.json.strategy, 'multipart');
+  assert.equal(u.json.partCount, 2);
+  const [p1] = u.json.parts;
+  assert.equal((await sendBytes(fl, p1.put, bytes.subarray(0, p1.size))).status, 200);
+  const state = await call(fl, 'uploads.get', { as: t.ana, path: { uploadId: u.json.id } });
+  assert.deepEqual(state.json.received, [1]);
+  const missing = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
+  assert.deepEqual(missing.json.error.details.missingParts, [2]);
+  const signed = await call(fl, 'uploads.signParts', { as: t.ana, path: { uploadId: u.json.id }, body: { partNumbers: [2] } });
+  assert.equal((await sendBytes(fl, signed.json.parts[0].put, bytes.subarray(p1.size))).status, 200);
+  const done = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
+  assert.equal(done.json.size, bytes.length);
+  const got = await call(fl, 'files.content', { as: t.ana, path: { fileId: done.json.id } });
+  assert.deepEqual(got.bytes, bytes);
+});
+
+test('uploads: settings are enforced at create, and idempotency keys replay or refuse', async () => {
+  const fl = instance({ maxUploadBytes: 1000, allowedContentTypes: ['image/*', 'application/pdf'] });
+  const t = team();
+  const big = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'a', size: 1001, contentType: 'application/pdf' } });
+  assert.equal(big.json.error.code, 'payload_too_large');
+  assert.equal(big.json.error.details.limit, 1000);
+  assert.equal((await call(fl, 'uploads.create', { as: t.ana, body: { name: 'a', size: 1, contentType: 'text/html' } })).json.error.code, 'unsupported_media_type');
+  assert.equal((await call(fl, 'uploads.create', { as: t.ana, body: { name: 'a', size: 1, contentType: 'image/png' } })).status, 201);
+  const key = { 'idempotency-key': `k-${n}` };
+  const a = await call(fl, 'uploads.create', { as: t.ana, headers: key, body: { name: 'a', size: 1, contentType: 'image/png' } });
+  const b = await call(fl, 'uploads.create', { as: t.ana, headers: key, body: { name: 'a', size: 1, contentType: 'image/png' } });
+  assert.equal(b.json.id, a.json.id);
+  const c = await call(fl, 'uploads.create', { as: t.ana, headers: key, body: { name: 'other', size: 1, contentType: 'image/png' } });
+  assert.equal(c.json.error.code, 'idempotency_key_reused');
+  const bad = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'a', size: 1, colour: 'red' } });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.error.param, 'body.colour');
+});
+
+test('trash: out of the list, into the trash list, restorable; retention holds', async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'a.pdf', bytesOf(10));
+  assert.equal((await call(fl, 'files.delete', { as: t.ana, path: { fileId: f.id } })).status, 204);
+  assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
+  assert.equal((await call(fl, 'files.get', { as: t.ana, path: { fileId: f.id } })).status, 404);
+  const trash = await call(fl, 'files.list', { as: t.ana, query: { state: 'trashed' } });
+  assert.equal(trash.json.files[0].state, 'trashed');
+  assert.ok(trash.json.files[0].purgeAfter);
+  assert.equal((await call(fl, 'files.delete', { as: t.ana, path: { fileId: f.id } })).status, 404, 'trashing twice');
+  assert.equal((await call(fl, 'files.restore', { as: t.ana, path: { fileId: f.id } })).json.state, 'ready');
+
+  const held = await upload(fl, t.ana, 'held.pdf', bytesOf(10));
+  const raw = held.id.slice(5);
+  await db.query(`UPDATE filelayer.file SET retain_until = now() + interval '1 day' WHERE workspace_id = (SELECT id FROM filelayer.workspace WHERE external_id = $1)`, [t.ws]);
+  const refused = await call(fl, 'files.delete', { as: t.ana, path: { fileId: held.id } });
+  assert.equal(refused.json.error.code, 'retention_hold', raw);
+});
+
+test('lists: pages and cursors', async () => {
+  const fl = instance();
+  const t = team();
+  const ids = [];
+  for (let i = 0; i < 3; i++) ids.push((await upload(fl, t.ana, `f${i}.pdf`, bytesOf(5))).id);
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await call(fl, 'files.list', { as: t.ana, query: { limit: 2, ...(cursor ? { cursor } : {}) } });
+    seen.push(...page.json.files.map((f: { id: string }) => f.id));
+    cursor = page.json.nextCursor ?? undefined;
+  } while (cursor);
+  assert.deepEqual(seen, [...ids].reverse(), 'newest first, each once');
+  assert.equal((await call(fl, 'files.list', { as: t.ana, query: { cursor: 'not-a-cursor' } })).json.error.code, 'bad_cursor');
+  assert.equal((await call(fl, 'files.list', { as: t.ana, query: { limit: 0 } })).status, 400);
+});
+
+test('every operation is exercised, and the audit records what the spec says it records', async () => {
+  const served = (Object.keys(ROUTES) as OperationName[]).filter((op) => !ROUTES[op].internal);
+  for (const op of served) assert.ok(covered.has(op), `${op} was never called`);
+  const actions = await db.query<{ action: string }>('SELECT DISTINCT action FROM filelayer.audit_event');
+  const recorded = new Set(actions.rows.map((r) => r.action));
+  for (const op of served) {
+    const audit = ROUTES[op].audit;
+    if (audit) assert.ok(recorded.has(audit), `${op}: ${audit} was never recorded`);
+  }
+  const publicReads = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event WHERE action LIKE 'public%'`);
+  assert.equal(publicReads.rows[0]!.n, 0, 'public downloads are not audited per request');
+});

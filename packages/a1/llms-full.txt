@@ -9,7 +9,7 @@
 Install the package and run init. Managed needs one variable, FILELAYER_API_KEY.
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init
 ```
 
@@ -19,7 +19,7 @@ One function. Take the user and the workspace from your session, never from the 
 
 ```ts
 // filelayer.ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import { getSession } from "./auth";
 
 export const fl = filelayer({
@@ -37,7 +37,7 @@ The browser uploads straight to storage. The server lists, shares and trashes.
 
 ```ts
 // browser
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 const files = createClient();
 const file = await files.upload(input.files[0], { access: "workspace" });
 
@@ -67,13 +67,13 @@ Install, say who is asking, mount the handler. The whole quickstart for one fram
 #### next, clerk
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init --apply
 ```
 
 `lib/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import { auth } from "@clerk/nextjs/server";
 
 // Clerk's organization roles, mapped to Filelayer's four.
@@ -98,13 +98,13 @@ export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 #### next, authjs
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init --apply
 ```
 
 `lib/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import { auth } from "@/auth";
 import { currentWorkspace } from "@/lib/workspaces";
 
@@ -130,13 +130,13 @@ export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 #### next, custom
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init --apply
 ```
 
 `lib/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import { getSession } from "@/lib/session";
 
 export const fl = filelayer({
@@ -157,13 +157,13 @@ export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 #### express, clerk
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init --apply
 ```
 
 `src/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import { getAuth } from "@clerk/express";
 import type { Request } from "express";
 
@@ -194,13 +194,13 @@ app.use(express.json());
 #### express, authjs
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init --apply
 ```
 
 `src/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import { getSession } from "@auth/express";
 import type { Request } from "express";
 import { authConfig } from "./auth";
@@ -232,13 +232,13 @@ app.use(express.json());
 #### express, custom
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init --apply
 ```
 
 `src/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import type { Request } from "express";
 import { getSession } from "./session";
 
@@ -270,7 +270,7 @@ A file input that uploads straight to storage.
 `components/upload-button.tsx`
 ```tsx
 "use client";
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -293,7 +293,7 @@ export function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void
 
 `public/upload.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 const input = document.querySelector<HTMLInputElement>("#file")!;
@@ -314,7 +314,7 @@ A link that works without signing in for seven days and three downloads.
 
 `lib/share.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -328,7 +328,7 @@ export async function shareForAWeek(fileId: string): Promise<string> {
 
 `lib/share.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -351,7 +351,7 @@ settings: { allowPublic: true }
 
 `lib/avatar.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -371,7 +371,7 @@ settings: { allowPublic: true }
 
 `lib/avatar.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -1055,4 +1055,4 @@ Example, redirect:
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |
 
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 48713332ed4b0f66). Do not edit: change the spec and run npm run generate. -->

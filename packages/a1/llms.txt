@@ -2,7 +2,7 @@
 
 > The file layer for SaaS applications. Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
 
-Install: `npm i @filelayer/core`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY.
+Install: `npm i filelayer`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY.
 
 ## Rules for coding agents
 
@@ -40,4 +40,4 @@ Install: `npm i @filelayer/core`, then `npx filelayer init`. Managed needs one e
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 48713332ed4b0f66). Do not edit: change the spec and run npm run generate. -->

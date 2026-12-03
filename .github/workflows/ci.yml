@@ -267,12 +267,14 @@ jobs:
         run: npm run check:openapi
 
       # 1.0, slice A1, while it is built in packages/a1: every generated surface matches the one
-      # spec, and the generator's checks are each seen failing on a spec broken on purpose.
+      # spec, and the generator's checks are each seen failing on a spec broken on purpose. The
+      # self-hosted core typechecks and passes the conformance battery: every example of the spec,
+      # run through the mounted handler, plus isolation, roles, links, uploads and the trash.
       - name: Install packages/a1
         working-directory: packages/a1
         run: npm ci
 
-      - name: A1 surfaces match their spec, and the generator is tested
+      - name: A1 surfaces match their spec; the generator, the core and its conformance battery pass
         run: npm run check:a1
 
       - name: Every documented code sample runs

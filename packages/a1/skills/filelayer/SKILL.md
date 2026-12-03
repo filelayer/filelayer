@@ -1,9 +1,9 @@
 ---
 name: filelayer
-description: "Add user files to a SaaS app with @filelayer/core: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
+description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 48713332ed4b0f66). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -16,7 +16,7 @@ Private user files per workspace: direct uploads, listing, downloads, share link
 Install the package and run init. Managed needs one variable, FILELAYER_API_KEY.
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init
 ```
 
@@ -26,7 +26,7 @@ One function. Take the user and the workspace from your session, never from the 
 
 ```ts
 // filelayer.ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import { getSession } from "./auth";
 
 export const fl = filelayer({
@@ -44,7 +44,7 @@ The browser uploads straight to storage. The server lists, shares and trashes.
 
 ```ts
 // browser
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 const files = createClient();
 const file = await files.upload(input.files[0], { access: "workspace" });
 

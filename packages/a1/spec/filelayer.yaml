@@ -24,7 +24,7 @@ info:
   skillDescription: "Add user files to a SaaS app with {{package}}: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
   apiVersion: v1
   # The package name is not final. Every generated sample takes it from this one field.
-  package: "@filelayer/core"     # every {{package}} in this file is replaced by this value
+  package: "filelayer"     # every {{package}} in this file is replaced by this value
   modes:
     managed:
       what: Filelayer runs the core, the database and the storage. The app holds one API key.
@@ -225,7 +225,7 @@ types:
       partSize:  {type: integer, minimum: 5242880, description: "Multipart only. Every part has this size except the last."}
       partCount: {type: integer, minimum: 1, maximum: 10000}
       received:  {type: array, items: {type: integer, minimum: 1}, description: "Multipart only. The part numbers the storage already holds, as the storage reports them."}
-      parts:     {type: array, items: {$ref: "#/types/SignedPart"}, description: "Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest."}
+      parts:     {type: array, items: {$ref: "#/types/SignedPart"}, description: "Multipart, in the answer to uploads.create only. Signed requests for the first parts; ask uploads.signParts for the rest."}
   Share:
     type: object
     additionalProperties: false
