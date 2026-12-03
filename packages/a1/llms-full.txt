@@ -58,6 +58,331 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 - Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.
 - Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would.
 
+## Examples, by framework and auth library
+
+### setup
+
+Install, say who is asking, mount the handler. The whole quickstart for one framework and one auth library.
+
+#### next, clerk
+
+```sh
+npm i @filelayer/core
+npx filelayer init --apply
+```
+
+`lib/filelayer.ts`
+```ts
+import { filelayer } from "@filelayer/core";
+import { auth } from "@clerk/nextjs/server";
+
+// Clerk's organization roles, mapped to Filelayer's four.
+const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+
+export const fl = filelayer({
+  resolveActor: async () => {
+    const { userId, orgId, orgRole } = await auth();
+    if (!userId || !orgId) return null;
+    return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
+  },
+});
+```
+
+`app/api/filelayer/[...path]/route.ts`
+```ts
+import { fl } from "@/lib/filelayer";
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+```
+
+#### next, authjs
+
+```sh
+npm i @filelayer/core
+npx filelayer init --apply
+```
+
+`lib/filelayer.ts`
+```ts
+import { filelayer } from "@filelayer/core";
+import { auth } from "@/auth";
+import { currentWorkspace } from "@/lib/workspaces";
+
+export const fl = filelayer({
+  resolveActor: async () => {
+    const session = await auth();
+    const userId = session?.user?.id;
+    if (!userId) return null;
+    // Your app's own record of the workspace this user is working in, and their role in it.
+    const workspace = await currentWorkspace(userId);
+    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
+  },
+});
+```
+
+`app/api/filelayer/[...path]/route.ts`
+```ts
+import { fl } from "@/lib/filelayer";
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+```
+
+#### next, custom
+
+```sh
+npm i @filelayer/core
+npx filelayer init --apply
+```
+
+`lib/filelayer.ts`
+```ts
+import { filelayer } from "@filelayer/core";
+import { getSession } from "@/lib/session";
+
+export const fl = filelayer({
+  resolveActor: async (request: Request) => {
+    const session = await getSession(request);
+    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
+  },
+});
+```
+
+`app/api/filelayer/[...path]/route.ts`
+```ts
+import { fl } from "@/lib/filelayer";
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+```
+
+#### express, clerk
+
+```sh
+npm i @filelayer/core
+npx filelayer init --apply
+```
+
+`src/filelayer.ts`
+```ts
+import { filelayer } from "@filelayer/core";
+import { getAuth } from "@clerk/express";
+import type { Request } from "express";
+
+const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+
+export const fl = filelayer({
+  resolveActor: (req: Request) => {
+    const { userId, orgId, orgRole } = getAuth(req);
+    if (!userId || !orgId) return null;
+    return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
+  },
+});
+```
+
+`src/app.ts`
+```ts
+import express from "express";
+import { clerkMiddleware } from "@clerk/express";
+import { fl } from "./filelayer";
+
+export const app = express();
+app.use(clerkMiddleware());
+// Before any body parser: the handler reads its own requests.
+app.use(fl.options.mount, fl.handlers.express);
+app.use(express.json());
+```
+
+#### express, authjs
+
+```sh
+npm i @filelayer/core
+npx filelayer init --apply
+```
+
+`src/filelayer.ts`
+```ts
+import { filelayer } from "@filelayer/core";
+import { getSession } from "@auth/express";
+import type { Request } from "express";
+import { authConfig } from "./auth";
+import { currentWorkspace } from "./workspaces";
+
+export const fl = filelayer({
+  resolveActor: async (req: Request) => {
+    const session = await getSession(req, authConfig);
+    const userId = session?.user?.id;
+    if (!userId) return null;
+    // Your app's own record of the workspace this user is working in, and their role in it.
+    const workspace = await currentWorkspace(userId);
+    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
+  },
+});
+```
+
+`src/app.ts`
+```ts
+import express from "express";
+import { fl } from "./filelayer";
+
+export const app = express();
+// Before any body parser: the handler reads its own requests.
+app.use(fl.options.mount, fl.handlers.express);
+app.use(express.json());
+```
+
+#### express, custom
+
+```sh
+npm i @filelayer/core
+npx filelayer init --apply
+```
+
+`src/filelayer.ts`
+```ts
+import { filelayer } from "@filelayer/core";
+import type { Request } from "express";
+import { getSession } from "./session";
+
+export const fl = filelayer({
+  resolveActor: async (req: Request) => {
+    const session = await getSession(req);
+    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
+  },
+});
+```
+
+`src/app.ts`
+```ts
+import express from "express";
+import { fl } from "./filelayer";
+
+export const app = express();
+// Before any body parser: the handler reads its own requests.
+app.use(fl.options.mount, fl.handlers.express);
+app.use(express.json());
+```
+
+### upload
+
+A file input that uploads straight to storage.
+
+#### next
+
+`components/upload-button.tsx`
+```tsx
+"use client";
+import { createClient } from "@filelayer/core/client";
+
+const files = createClient();
+
+export function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {
+  return (
+    <input
+      type="file"
+      onChange={async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const uploaded = await files.upload(file);
+        onUploaded?.(uploaded.id);
+      }}
+    />
+  );
+}
+```
+
+#### express
+
+`public/upload.ts`
+```ts
+import { createClient } from "@filelayer/core/client";
+
+const files = createClient();
+const input = document.querySelector<HTMLInputElement>("#file")!;
+
+input.addEventListener("change", async () => {
+  const file = input.files?.[0];
+  if (!file) return;
+  const uploaded = await files.upload(file);
+  console.log("uploaded", uploaded.id);
+});
+```
+
+### share
+
+A link that works without signing in for seven days and three downloads.
+
+#### next
+
+`lib/share.ts`
+```ts
+import { createClient } from "@filelayer/core/client";
+
+const files = createClient();
+
+export async function shareForAWeek(fileId: string): Promise<string> {
+  const link = await files.share(fileId, { expiresIn: "7d", maxDownloads: 3 });
+  return link.url!;
+}
+```
+
+#### express
+
+`lib/share.ts`
+```ts
+import { createClient } from "@filelayer/core/client";
+
+const files = createClient();
+
+export async function shareForAWeek(fileId: string): Promise<string> {
+  const link = await files.share(fileId, { expiresIn: "7d", maxDownloads: 3 });
+  return link.url!;
+}
+```
+
+### publicAsset
+
+An avatar or a logo, served from a stable public URL. Needs allowPublic in the settings.
+
+#### next
+
+```ts
+// In the filelayer({ ... }) call:
+settings: { allowPublic: true }
+```
+
+`lib/avatar.ts`
+```ts
+import { createClient } from "@filelayer/core/client";
+
+const files = createClient();
+
+// Returns the URL to store as the user's avatar.
+export async function uploadAvatar(image: File): Promise<string> {
+  const uploaded = await files.upload(image, { access: "public" });
+  return uploaded.publicUrl!;
+}
+```
+
+#### express
+
+```ts
+// In the filelayer({ ... }) call:
+settings: { allowPublic: true }
+```
+
+`lib/avatar.ts`
+```ts
+import { createClient } from "@filelayer/core/client";
+
+const files = createClient();
+
+// Returns the URL to store as the user's avatar.
+export async function uploadAvatar(image: File): Promise<string> {
+  const uploaded = await files.upload(image, { access: "public" });
+  return uploaded.publicUrl!;
+}
+```
+
+
 Every operation, setting and error, generated from the one spec. Nothing here is hand written.
 
 ## Who is asking
@@ -730,4 +1055,4 @@ Example, redirect:
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |
 
-<!-- Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->

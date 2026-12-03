@@ -6,13 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import ts from 'typescript';
 
 export const SPEC_PATH = fileURLToPath(new URL('../spec/filelayer.yaml', import.meta.url));
 
 const SECTIONS = ['spec', 'slice', 'info', 'conventions', 'settings', 'types', 'errors', 'globalErrors',
   'operations', 'sdk', 'buildTools', 'guides', 'generation'];
 const OP_KEYS = ['summary', 'sdk', 'http', 'actor', 'allowed', 'audit', 'input', 'output', 'errors', 'examples'];
-const DOC_ONLY = new Set(['what']);
+const DOC_ONLY = new Set(['what', 'laterThanA1']);
 
 /** The spec as text and as data, with every {{package}} replaced by info.package. */
 export function loadSpec(text = readFileSync(SPEC_PATH, 'utf8')) {
@@ -176,8 +177,78 @@ export function checkSpec(spec) {
     }
   }
 
+  problems.push(...checkExamples(spec));
+
   for (const [name, out] of Object.entries(spec.generation.outputs)) {
     for (const src of out.from) if (!(src.split('.')[0] in spec)) fail(`generation.${name}: reads unknown section ${src}`);
+  }
+  return problems;
+}
+
+/** guides.examples, expanded: task -> framework -> auth -> [{ path, code }]. "*" stands for every auth. */
+export function expandExamples(spec) {
+  const g = spec.guides;
+  const out = {};
+  for (const [task, byFramework] of Object.entries(g.examples)) {
+    out[task] = {};
+    for (const fw of g.frameworks) {
+      out[task][fw] = {};
+      for (const auth of g.auths) {
+        const files = byFramework[fw]?.[auth] ?? byFramework[fw]?.['*'];
+        if (files) out[task][fw][auth] = files.map((f) => ({ path: f.path, code: f.code }));
+      }
+    }
+  }
+  return out;
+}
+
+function enumOf(schema) {
+  return schema?.enum ?? [];
+}
+
+function checkExamples(spec) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const g = spec.guides;
+  for (const k of ['frameworks', 'auths', 'examples', 'laterThanA1']) if (!(k in g)) { fail(`guides.${k} is missing`); return problems; }
+  for (const [task, byFramework] of Object.entries(g.examples)) {
+    if (typeof byFramework.summary !== 'string') fail(`guides.examples.${task} has no summary`);
+    for (const fw of Object.keys(byFramework)) {
+      if (fw === 'summary') continue;
+      if (!g.frameworks.includes(fw)) fail(`guides.examples.${task}: framework ${fw} is not one of guides.frameworks`);
+      for (const auth of Object.keys(byFramework[fw])) {
+        if (auth !== '*' && !g.auths.includes(auth)) fail(`guides.examples.${task}.${fw}: auth ${auth} is not one of guides.auths`);
+      }
+    }
+    for (const fw of g.frameworks) {
+      for (const auth of g.auths) {
+        const files = byFramework[fw]?.[auth] ?? byFramework[fw]?.['*'];
+        if (!files?.length) { fail(`guides.examples.${task} has nothing for ${fw} with ${auth}`); continue; }
+        for (const f of files) {
+          if (typeof f.path !== 'string' || typeof f.code !== 'string') { fail(`guides.examples.${task}.${fw}.${auth}: a file without path or code`); continue; }
+          if (f.path === '(shell)') continue;
+          const jsx = f.path.endsWith('.tsx');
+          const r = ts.transpileModule(f.code, { reportDiagnostics: true, fileName: jsx ? 'x.tsx' : 'x.ts', compilerOptions: { jsx: ts.JsxEmit.Preserve, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
+          for (const d of r.diagnostics ?? []) fail(`guides.examples.${task}.${fw}.${auth} ${f.path}: does not parse: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`);
+        }
+      }
+    }
+  }
+  const tools = spec.buildTools;
+  const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  if (tools.example && !same(enumOf(tools.example.input.properties?.task), Object.keys(g.examples))) fail('buildTools.example task values differ from guides.examples');
+  for (const t of ['init', 'example']) {
+    const props = tools[t]?.input?.properties ?? {};
+    const extra = t === 'init' ? ['auto'] : [];
+    if (!same(enumOf(props.framework), [...extra, ...g.frameworks])) fail(`buildTools.${t} framework values differ from guides.frameworks`);
+    if (!same(enumOf(props.auth), [...extra, ...g.auths])) fail(`buildTools.${t} auth values differ from guides.auths`);
+    for (const [key, later] of [['framework', g.laterThanA1.frameworks], ['auth', g.laterThanA1.auths]]) {
+      if (!same(props[key]?.laterThanA1 ?? [], later)) fail(`buildTools.${t}.${key}: laterThanA1 differs from guides.laterThanA1`);
+      for (const v of later) if (enumOf(props[key]).includes(v)) fail(`buildTools.${t}.${key}: ${v} is later than A1 and must not be offered`);
+    }
+  }
+  for (const [fn, tool] of Object.entries(spec.sdk.build?.exports ?? {})) {
+    if (!(tool in tools)) fail(`sdk.build exports ${fn} for unknown build tool ${tool}`);
   }
   return problems;
 }

@@ -43,6 +43,11 @@ const MUTATIONS = [
   ['a duplicate route', 'http: {method: POST, path: "/files/{fileId}/restore"', 'http: {method: PUT, path: "/files/{fileId}/access"', /duplicate route/],
   ['an operation without an audit field', '    audit: file.restore\n', '', /files\.restore: lacks audit/],
   ['an error without a fix', 'upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted.", fix: "Completed: use the file. Aborted: create a new upload."}', 'upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted."}', /error upload_closed lacks fix/],
+  ['example code that does not parse', '                  const { userId, orgId, orgRole } = await auth();\n                  if (!userId || !orgId) return null;', '                  const { userId, orgId, orgRole } = await auth(;\n                  if (!userId || !orgId) return null;', /guides\.examples\.setup\.next\.clerk lib\/filelayer\.ts: does not parse/],
+  ['a framework and auth pair with no example', "        custom:\n          - *express_install\n", "        nobody:\n          - *express_install\n", /guides\.examples\.setup has nothing for express with custom/],
+  ['a value later than A1 offered by init', 'enum: [auto, next, express], laterThanA1: [hono, fastify]', 'enum: [auto, next, express, hono], laterThanA1: [hono, fastify]', /buildTools\.init\.framework: hono is later than A1/],
+  ['an example task the tool does not offer', 'task:      {type: string, enum: [setup, upload, share, publicAsset]', 'task:      {type: string, enum: [setup, upload, share]', /buildTools\.example task values differ/],
+  ['a build export for a tool that does not exist', 'proveIsolation: prove_isolation}', 'proveIsolation: prove_isolations}', /sdk\.build exports proveIsolation for unknown build tool prove_isolations/],
 ];
 
 for (const [name, from, to, expected] of MUTATIONS) {
@@ -112,4 +117,24 @@ test('every build tool is in the MCP list and every error is in it with its fix'
   const mcp = JSON.parse(readFileSync(join(ROOT, 'mcp/build-tools.json'), 'utf8'));
   assert.deepEqual(mcp.tools.map((t) => t.name), Object.keys(spec.buildTools));
   for (const [code, e] of Object.entries(spec.errors)) assert.equal(mcp.errors[code].fix, e.fix);
+});
+
+test('the MCP list carries every example and the import of the three build functions', () => {
+  const { spec } = loadSpec(text);
+  const mcp = JSON.parse(readFileSync(join(ROOT, 'mcp/build-tools.json'), 'utf8'));
+  for (const task of Object.keys(spec.guides.examples)) {
+    for (const fw of spec.guides.frameworks) {
+      for (const auth of spec.guides.auths) assert.ok(mcp.examples[task][fw][auth].length > 0, `${task}/${fw}/${auth}`);
+    }
+  }
+  assert.ok(mcp.examples.setup.next.clerk.some((f) => f.path === 'app/api/filelayer/[...path]/route.ts'));
+  const imports = Object.fromEntries(mcp.tools.filter((t) => t.import).map((t) => [t.name, t.import.export]));
+  assert.deepEqual(imports, { init: 'init', check: 'check', prove_isolation: 'proveIsolation' });
+  assert.ok(!JSON.stringify(mcp).includes('"hono"'), 'a value later than A1 reached the MCP list');
+});
+
+test('the public file type is FileObject', () => {
+  const { spec } = loadSpec(text);
+  assert.ok('FileObject' in spec.types);
+  assert.ok(!('File' in spec.types));
 });

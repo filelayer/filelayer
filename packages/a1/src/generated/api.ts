@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -35,7 +35,7 @@ export type Metadata = {
   [key: string]: string | number | boolean;
 };
 
-export type File = {
+export type FileObject = {
   id: FileId;
   name: FileName;
   size: number;
@@ -382,7 +382,7 @@ export type UploadsCompleteOptions = {
   /** Who is asking, as the application knows them. */
   actor: ActorContext;
 };
-export type UploadsCompleteResult = File;
+export type UploadsCompleteResult = FileObject;
 
 /** Give up an upload. The parts already sent are removed and the file never appears. */
 
@@ -409,7 +409,7 @@ export type FilesListOptions = {
   state?: "ready" | "trashed";
 };
 export type FilesListResult = {
-  files: Array<File>;
+  files: Array<FileObject>;
   nextCursor: string | null;
 };
 
@@ -422,7 +422,7 @@ export type FilesGetOptions = {
   /** Who is asking, as the application knows them. */
   actor: ActorContext;
 };
-export type FilesGetResult = File;
+export type FilesGetResult = FileObject;
 
 /** A short-lived URL that downloads the file. For server code that hands a link to a signed-in user. */
 
@@ -472,7 +472,7 @@ export type FilesRestoreOptions = {
   /** Who is asking, as the application knows them. */
   actor: ActorContext;
 };
-export type FilesRestoreResult = File;
+export type FilesRestoreResult = FileObject;
 
 /** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. */
 
@@ -484,7 +484,7 @@ export type FilesSetAccessOptions = {
   actor: ActorContext;
   access: Access;
 };
-export type FilesSetAccessResult = File;
+export type FilesSetAccessResult = FileObject;
 
 /** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler. */
 
@@ -818,5 +818,97 @@ export const ROUTES = {
     "internal": true
   }
 } as const satisfies Record<OperationName, unknown>;
+
+/** Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write. */
+
+export type InitInput = {
+  mode?: "managed" | "selfHosted";
+  framework?: "auto" | "next" | "express";
+  auth?: "auto" | "clerk" | "authjs" | "custom";
+  /** Write the files. Without it nothing is written. */
+  apply?: boolean;
+};
+export type InitResult = {
+  /** Whether the files were written. */
+  applied: boolean;
+  files: Array<{
+    path: string;
+    action: "create" | "modify";
+    diff?: string;
+  }>;
+  env: Array<string>;
+  next: Array<string>;
+};
+
+/** Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key in managed; the database schema, the bucket and its CORS in self-hosted). */
+
+export type CheckInput = {
+  /** Where the app is running. Default http://localhost:3000. */
+  baseUrl?: string;
+};
+export type CheckResult = {
+  ok: boolean;
+  findings: Array<{
+    id: string;
+    severity: "error" | "warning";
+    file?: string;
+    line?: number;
+    message: string;
+    fix: string;
+  }>;
+};
+
+/** Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it. */
+
+export type ProveIsolationInput = {
+  baseUrl?: string;
+  a: {
+    headers: {
+      [key: string]: string;
+    };
+  };
+  b: {
+    headers: {
+      [key: string]: string;
+    };
+  };
+};
+export type ProveIsolationResult = {
+  passed: boolean;
+  checks: Array<{
+    id: string;
+    name: string;
+    pass: boolean;
+    request?: string;
+    response?: string;
+  }>;
+};
+
+/** What an error code means, what causes it and the change that fixes it. Generated from `errors`. */
+
+export type ExplainErrorInput = {
+  code: string;
+};
+export type ExplainErrorResult = {
+  code: string;
+  status?: number | null;
+  meaning: string;
+  fix: string;
+  retry?: boolean;
+};
+
+/** The working code for one task (setup is the whole quickstart) for a given framework and auth library. Generated from guides.examples. */
+
+export type ExampleInput = {
+  task?: "setup" | "upload" | "share" | "publicAsset";
+  framework?: "next" | "express";
+  auth?: "clerk" | "authjs" | "custom";
+};
+export type ExampleResult = {
+  files: Array<{
+    path: string;
+    code: string;
+  }>;
+};
 
 export const API_VERSION = "v1";

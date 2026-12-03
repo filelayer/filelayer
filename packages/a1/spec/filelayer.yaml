@@ -172,7 +172,7 @@ types:
     type: object
     maxProperties: 16
     additionalProperties: {type: [string, number, boolean]}
-  File:
+  FileObject:
     type: object
     additionalProperties: false
     required: [id, name, size, contentType, state, access, workspace, uploadedBy, version, metadata, createdAt, updatedAt]
@@ -377,7 +377,7 @@ operations:
     audit: upload.complete
     input:
       path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
-    output: {$ref: "#/types/File"}
+    output: {$ref: "#/types/FileObject"}
     errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired]
     examples:
       - name: done
@@ -431,7 +431,7 @@ operations:
       additionalProperties: false
       required: [files, nextCursor]
       properties:
-        files:      {type: array, items: {$ref: "#/types/File"}}
+        files:      {type: array, items: {$ref: "#/types/FileObject"}}
         nextCursor: {type: [string, "null"]}
     errors: [bad_cursor]
     examples:
@@ -448,7 +448,7 @@ operations:
     audit: file.get
     input:
       path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
-    output: {$ref: "#/types/File"}
+    output: {$ref: "#/types/FileObject"}
     errors: [not_found]
     examples:
       - {name: get, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
@@ -521,7 +521,7 @@ operations:
     audit: file.restore
     input:
       path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
-    output: {$ref: "#/types/File"}
+    output: {$ref: "#/types/FileObject"}
     errors: [not_found, forbidden]
     examples:
       - {name: restore, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
@@ -539,7 +539,7 @@ operations:
         required: [access]
         properties:
           access: {$ref: "#/types/Access"}
-    output: {$ref: "#/types/File"}
+    output: {$ref: "#/types/FileObject"}
     errors: [not_found, forbidden, public_access_disabled]
     examples:
       - name: make a logo public
@@ -712,14 +712,17 @@ sdk:
     rule: "apiKey, or database and storage: giving both or neither is config_no_backend."
   handler:
     summary: The routes of the mounted handler, as the framework wants them. init writes this file.
+    laterThanA1: [hono, fastify]
     forms:
       next:    "export const { GET, POST, PUT, DELETE } = fl.handlers.next   // app/api/filelayer/[...path]/route.ts"
       express: "app.use(fl.options.mount, fl.handlers.express)               // before any body parser"
-      hono:    "app.route(fl.options.mount, fl.handlers.hono)"
-      fastify: "app.register(fl.handlers.fastify, { prefix: fl.options.mount })"
       fetch:   "fl.handlers.fetch(request)                                   // anything that speaks Request and Response"
   actor:
     summary: "fl.actor(request): what resolveActor returns for this request, for server code that then calls an operation."
+  build:
+    summary: The build tools as functions, for scripts and tests. Each returns exactly what its tool's outputSchema describes; the CLI and the MCP server call these.
+    import: "import { init, check, proveIsolation } from '{{package}}/build'"
+    exports: {init: init, check: check, proveIsolation: prove_isolation}
   createClient:
     summary: The browser client. It talks to the mounted handler on the app's own origin and holds no key.
     import: "import { createClient } from '{{package}}/client'"
@@ -735,19 +738,20 @@ sdk:
 # Their behaviour is code; their names, inputs, outputs and descriptions are this file's.
 buildTools:
   init:
-    summary: Detect the framework and the auth library, write the Filelayer setup file and the route that mounts the handler, and list the environment variables to set. Writes nothing with dryRun.
+    summary: Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.
     input:
       type: object
       additionalProperties: false
       properties:
         mode:      {type: string, enum: [managed, selfHosted], default: managed}
-        framework: {type: string, enum: [auto, next, express, hono, fastify], default: auto}
-        auth:      {type: string, enum: [auto, clerk, authjs, supabase, better-auth, custom], default: auto}
-        dryRun:    {type: boolean, default: false}
+        framework: {type: string, enum: [auto, next, express], laterThanA1: [hono, fastify], default: auto}
+        auth:      {type: string, enum: [auto, clerk, authjs, custom], laterThanA1: [supabase, better-auth], default: auto}
+        apply:     {type: boolean, default: false, description: "Write the files. Without it nothing is written."}
     output:
       type: object
-      required: [files, env, next]
+      required: [applied, files, env, next]
       properties:
+        applied: {type: boolean, description: "Whether the files were written."}
         files: {type: array, items: {type: object, required: [path, action], properties: {path: {type: string}, action: {type: string, enum: [create, modify]}, diff: {type: string}}}}
         env:   {type: array, items: {type: string}}
         next:  {type: array, items: {type: string}}
@@ -789,14 +793,14 @@ buildTools:
     input: {type: object, additionalProperties: false, required: [code], properties: {code: {type: string}}}
     output: {type: object, required: [code, meaning, fix], properties: {code: {type: string}, status: {type: [integer, "null"]}, meaning: {type: string}, fix: {type: string}, retry: {type: boolean}}}
   example:
-    summary: The working code for one operation, or the whole setup, for a given framework and auth library. Generated from `guides` and the operations' examples, and run in CI.
+    summary: The working code for one task (setup is the whole quickstart) for a given framework and auth library. Generated from guides.examples.
     input:
       type: object
       additionalProperties: false
       properties:
-        operation: {type: string, description: "An operation name such as shares.link. Omit for the whole setup."}
-        framework: {type: string, enum: [next, express, hono, fastify], default: next}
-        auth:      {type: string, enum: [clerk, authjs, supabase, better-auth, custom], default: custom}
+        task:      {type: string, enum: [setup, upload, share, publicAsset], default: setup}
+        framework: {type: string, enum: [next, express], laterThanA1: [hono, fastify], default: next}
+        auth:      {type: string, enum: [clerk, authjs, custom], laterThanA1: [supabase, better-auth], default: custom}
     output: {type: object, required: [files], properties: {files: {type: array, items: {type: object, required: [path, code], properties: {path: {type: string}, code: {type: string}}}}}}
 
 guides:
@@ -847,6 +851,237 @@ guides:
     - "A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either."
     - "Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL."
     - "Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would."
+
+  # Working code per task, framework and auth library. The example build tool and the examples key
+  # of mcp/build-tools.json are generated from here; "*" under a framework means the same code for
+  # every auth library. Every path and code below is checked to parse as TypeScript.
+  frameworks: [next, express]
+  auths: [clerk, authjs, custom]
+  laterThanA1: {frameworks: [hono, fastify], auths: [supabase, better-auth]}
+  examples:
+    setup:
+      summary: Install, say who is asking, mount the handler. The whole quickstart for one framework and one auth library.
+      next:
+        clerk:
+          - &next_install
+            path: "(shell)"
+            code: |
+              npm i {{package}}
+              npx filelayer init --apply
+          - path: lib/filelayer.ts
+            code: |
+              import { filelayer } from "{{package}}";
+              import { auth } from "@clerk/nextjs/server";
+
+              // Clerk's organization roles, mapped to Filelayer's four.
+              const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+
+              export const fl = filelayer({
+                resolveActor: async () => {
+                  const { userId, orgId, orgRole } = await auth();
+                  if (!userId || !orgId) return null;
+                  return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
+                },
+              });
+          - &next_route
+            path: "app/api/filelayer/[...path]/route.ts"
+            code: |
+              import { fl } from "@/lib/filelayer";
+
+              export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+        authjs:
+          - *next_install
+          - path: lib/filelayer.ts
+            code: |
+              import { filelayer } from "{{package}}";
+              import { auth } from "@/auth";
+              import { currentWorkspace } from "@/lib/workspaces";
+
+              export const fl = filelayer({
+                resolveActor: async () => {
+                  const session = await auth();
+                  const userId = session?.user?.id;
+                  if (!userId) return null;
+                  // Your app's own record of the workspace this user is working in, and their role in it.
+                  const workspace = await currentWorkspace(userId);
+                  return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
+                },
+              });
+          - *next_route
+        custom:
+          - *next_install
+          - path: lib/filelayer.ts
+            code: |
+              import { filelayer } from "{{package}}";
+              import { getSession } from "@/lib/session";
+
+              export const fl = filelayer({
+                resolveActor: async (request: Request) => {
+                  const session = await getSession(request);
+                  return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
+                },
+              });
+          - *next_route
+      express:
+        clerk:
+          - &express_install
+            path: "(shell)"
+            code: |
+              npm i {{package}}
+              npx filelayer init --apply
+          - path: src/filelayer.ts
+            code: |
+              import { filelayer } from "{{package}}";
+              import { getAuth } from "@clerk/express";
+              import type { Request } from "express";
+
+              const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+
+              export const fl = filelayer({
+                resolveActor: (req: Request) => {
+                  const { userId, orgId, orgRole } = getAuth(req);
+                  if (!userId || !orgId) return null;
+                  return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
+                },
+              });
+          - path: src/app.ts
+            code: |
+              import express from "express";
+              import { clerkMiddleware } from "@clerk/express";
+              import { fl } from "./filelayer";
+
+              export const app = express();
+              app.use(clerkMiddleware());
+              // Before any body parser: the handler reads its own requests.
+              app.use(fl.options.mount, fl.handlers.express);
+              app.use(express.json());
+        authjs:
+          - *express_install
+          - path: src/filelayer.ts
+            code: |
+              import { filelayer } from "{{package}}";
+              import { getSession } from "@auth/express";
+              import type { Request } from "express";
+              import { authConfig } from "./auth";
+              import { currentWorkspace } from "./workspaces";
+
+              export const fl = filelayer({
+                resolveActor: async (req: Request) => {
+                  const session = await getSession(req, authConfig);
+                  const userId = session?.user?.id;
+                  if (!userId) return null;
+                  // Your app's own record of the workspace this user is working in, and their role in it.
+                  const workspace = await currentWorkspace(userId);
+                  return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
+                },
+              });
+          - &express_app
+            path: src/app.ts
+            code: |
+              import express from "express";
+              import { fl } from "./filelayer";
+
+              export const app = express();
+              // Before any body parser: the handler reads its own requests.
+              app.use(fl.options.mount, fl.handlers.express);
+              app.use(express.json());
+        custom:
+          - *express_install
+          - path: src/filelayer.ts
+            code: |
+              import { filelayer } from "{{package}}";
+              import type { Request } from "express";
+              import { getSession } from "./session";
+
+              export const fl = filelayer({
+                resolveActor: async (req: Request) => {
+                  const session = await getSession(req);
+                  return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
+                },
+              });
+          - *express_app
+    upload:
+      summary: A file input that uploads straight to storage.
+      next:
+        "*":
+          - path: components/upload-button.tsx
+            code: |
+              "use client";
+              import { createClient } from "{{package}}/client";
+
+              const files = createClient();
+
+              export function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {
+                return (
+                  <input
+                    type="file"
+                    onChange={async (event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      const uploaded = await files.upload(file);
+                      onUploaded?.(uploaded.id);
+                    }}
+                  />
+                );
+              }
+      express:
+        "*":
+          - path: public/upload.ts
+            code: |
+              import { createClient } from "{{package}}/client";
+
+              const files = createClient();
+              const input = document.querySelector<HTMLInputElement>("#file")!;
+
+              input.addEventListener("change", async () => {
+                const file = input.files?.[0];
+                if (!file) return;
+                const uploaded = await files.upload(file);
+                console.log("uploaded", uploaded.id);
+              });
+    share:
+      summary: A link that works without signing in for seven days and three downloads.
+      next:
+        "*":
+          - &share_code
+            path: lib/share.ts
+            code: |
+              import { createClient } from "{{package}}/client";
+
+              const files = createClient();
+
+              export async function shareForAWeek(fileId: string): Promise<string> {
+                const link = await files.share(fileId, { expiresIn: "7d", maxDownloads: 3 });
+                return link.url!;
+              }
+      express:
+        "*":
+          - *share_code
+    publicAsset:
+      summary: An avatar or a logo, served from a stable public URL. Needs allowPublic in the settings.
+      next:
+        "*":
+          - &public_settings
+            path: "(settings)"
+            code: |
+              // In the filelayer({ ... }) call:
+              settings: { allowPublic: true }
+          - &public_code
+            path: lib/avatar.ts
+            code: |
+              import { createClient } from "{{package}}/client";
+
+              const files = createClient();
+
+              // Returns the URL to store as the user's avatar.
+              export async function uploadAvatar(image: File): Promise<string> {
+                const uploaded = await files.upload(image, { access: "public" });
+                return uploaded.publicUrl!;
+              }
+      express:
+        "*":
+          - *public_settings
+          - *public_code
 
 generation:
   rule: Every public surface below is an output of this file. None is edited by hand; each carries a header naming this file and its hash, and CI regenerates it and fails on any difference.

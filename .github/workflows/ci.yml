@@ -266,6 +266,15 @@ jobs:
       - name: The OpenAPI documents match their source
         run: npm run check:openapi
 
+      # 1.0, slice A1, while it is built in packages/a1: every generated surface matches the one
+      # spec, and the generator's checks are each seen failing on a spec broken on purpose.
+      - name: Install packages/a1
+        working-directory: packages/a1
+        run: npm ci
+
+      - name: A1 surfaces match their spec, and the generator is tested
+        run: npm run check:a1
+
       - name: Every documented code sample runs
         run: npm run check:docs
 

@@ -1,7 +1,7 @@
 // Turns the checked spec into every public surface of A1. Pure functions: spec in, text out.
 // generate.mjs decides where each text goes and checks that nothing on disk differs.
 import { stringify } from 'yaml';
-import { toJsonSchema, settingsSchema } from './spec.mjs';
+import { expandExamples, toJsonSchema, settingsSchema } from './spec.mjs';
 
 const SOURCE = 'spec/filelayer.yaml';
 const note = (hash) => `Generated from ${SOURCE} (sha256 ${hash.slice(0, 16)}). Do not edit: change the spec and run npm run generate.`;
@@ -93,6 +93,12 @@ export function emitTypes(spec, hash) {
   }]));
   out.push('/** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */');
   out.push(`export const ROUTES = ${JSON.stringify(routes, null, 2)} as const satisfies Record<OperationName, unknown>;`, '');
+  for (const [name, t] of Object.entries(spec.buildTools)) {
+    const T = pascal(name);
+    out.push(doc(t.summary, ''));
+    out.push(`export type ${T}Input = ${tsType(t.input)};`);
+    out.push(`export type ${T}Result = ${tsType(t.output)};`, '');
+  }
   out.push(`export const API_VERSION = ${JSON.stringify(spec.info.apiVersion)};`, '');
   return out.join('\n');
 }
@@ -197,14 +203,17 @@ export function emitOpenApi(spec, hash) {
 // --------------------------------------------------------------------------- MCP build tools
 
 export function emitMcpTools(spec, hash) {
+  const exportOf = Object.fromEntries(Object.entries(spec.sdk.build?.exports ?? {}).map(([fn, tool]) => [tool, fn]));
+  const module = `${spec.info.package}/build`;
   const tools = Object.entries(spec.buildTools).map(([name, t]) => ({
     name,
     description: [t.summary, t.details].filter(Boolean).map((s) => String(s).trim()).join(' '),
     inputSchema: toJsonSchema(t.input),
     outputSchema: toJsonSchema(t.output),
+    ...(exportOf[name] ? { import: { module, export: exportOf[name] } } : {}),
   }));
   const errors = Object.fromEntries(Object.entries(spec.errors).map(([c, e]) => [c, { status: e.status, retry: e.retry, meaning: e.meaning, fix: e.fix }]));
-  return JSON.stringify({ $generated: note(hash), package: spec.info.package, tools, errors }, null, 2) + '\n';
+  return JSON.stringify({ $generated: note(hash), package: spec.info.package, tools, errors, examples: expandExamples(spec) }, null, 2) + '\n';
 }
 
 // --------------------------------------------------------------------------- Markdown surfaces
@@ -286,6 +295,7 @@ export function emitLlmsFull(spec, hash) {
     `> ${spec.info.tagline} ${String(spec.info.summary).trim()}`, '',
     quickstart(spec), '',
     '## Rules for coding agents', '', rules(spec), '',
+    examplesSection(spec), '',
     emitReference(spec, hash).split('\n').slice(4).join('\n'),
     `<!-- ${note(hash)} -->`, '',
   ].join('\n');
@@ -304,4 +314,24 @@ export function emitSkill(spec, hash) {
     spec.guides.errors, '',
     errorsTable(spec), '',
   ].join('\n');
+}
+
+function examplesSection(spec) {
+  const ex = expandExamples(spec);
+  const parts = ['## Examples, by framework and auth library', ''];
+  for (const [task, byFw] of Object.entries(ex)) {
+    parts.push(`### ${task}`, '', spec.guides.examples[task].summary, '');
+    for (const [fw, byAuth] of Object.entries(byFw)) {
+      const auths = Object.keys(byAuth);
+      const same = auths.every((a) => JSON.stringify(byAuth[a]) === JSON.stringify(byAuth[auths[0]]));
+      for (const auth of same ? [auths[0]] : auths) {
+        parts.push(`#### ${fw}${same ? '' : `, ${auth}`}`, '');
+        for (const f of byAuth[auth]) {
+          const lang = f.path === '(shell)' ? 'sh' : f.path.endsWith('.tsx') ? 'tsx' : 'ts';
+          parts.push(f.path.startsWith('(') ? '' : `\`${f.path}\``, '```' + lang, f.code.replace(/\n$/, ''), '```', '');
+        }
+      }
+    }
+  }
+  return parts.join('\n').replace(/\n{3,}/g, '\n\n');
 }

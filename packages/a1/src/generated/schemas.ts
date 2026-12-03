@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -102,7 +102,7 @@ export const SCHEMAS = {
         ]
       }
     },
-    "File": {
+    "FileObject": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -596,7 +596,7 @@ export const SCHEMAS = {
       "query": null,
       "body": null,
       "output": {
-        "$ref": "#/$defs/File"
+        "$ref": "#/$defs/FileObject"
       }
     },
     "uploads.abort": {
@@ -660,7 +660,7 @@ export const SCHEMAS = {
           "files": {
             "type": "array",
             "items": {
-              "$ref": "#/$defs/File"
+              "$ref": "#/$defs/FileObject"
             }
           },
           "nextCursor": {
@@ -688,7 +688,7 @@ export const SCHEMAS = {
       "query": null,
       "body": null,
       "output": {
-        "$ref": "#/$defs/File"
+        "$ref": "#/$defs/FileObject"
       }
     },
     "files.downloadUrl": {
@@ -801,7 +801,7 @@ export const SCHEMAS = {
       "query": null,
       "body": null,
       "output": {
-        "$ref": "#/$defs/File"
+        "$ref": "#/$defs/FileObject"
       }
     },
     "files.setAccess": {
@@ -831,7 +831,7 @@ export const SCHEMAS = {
         }
       },
       "output": {
-        "$ref": "#/$defs/File"
+        "$ref": "#/$defs/FileObject"
       }
     },
     "public.content": {

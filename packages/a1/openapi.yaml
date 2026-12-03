@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -381,7 +381,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/File"
+                $ref: "#/components/schemas/FileObject"
         "400":
           description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
           content:
@@ -493,7 +493,7 @@ paths:
                   files:
                     type: array
                     items:
-                      $ref: "#/components/schemas/File"
+                      $ref: "#/components/schemas/FileObject"
                   nextCursor:
                     type:
                       - string
@@ -560,7 +560,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/File"
+                $ref: "#/components/schemas/FileObject"
         "400":
           description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
           content:
@@ -879,7 +879,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/File"
+                $ref: "#/components/schemas/FileObject"
         "400":
           description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
           content:
@@ -960,7 +960,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/File"
+                $ref: "#/components/schemas/FileObject"
         "400":
           description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
           content:
@@ -1575,7 +1575,7 @@ components:
           - string
           - number
           - boolean
-    File:
+    FileObject:
       type: object
       additionalProperties: false
       required:
