@@ -4,7 +4,11 @@
  *
  *   npx -y @filelayer/mcp
  *
- * Tools: the generated build-tools.json. No network, no telemetry, no state.
+ * Tools: the generated build-tools.json. No telemetry, no state.
+ *
+ * The bin is filelayer-build-mcp, not filelayer-mcp: @filelayer/core already
+ * ships a filelayer-mcp bin (the runtime server), and an app that installs both
+ * packages would get whichever npm linked last.
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';

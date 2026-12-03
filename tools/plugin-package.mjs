@@ -8,12 +8,15 @@
  *     node tools/plugin-package.mjs --self-test
  *
  * Sources: plugin-src/plugin.json (the listing fields and the MCP server),
+ * plugin-src/README.md (the listing's description in Claude's directory),
  * packages/mcp/package.json (the version) and skills/filelayer-integration (the
  * skill). Outputs, all generated:
  *
  *     plugin/.claude-plugin/plugin.json   Claude's manifest
  *     plugin/.codex-plugin/plugin.json    OpenAI's manifest, the only file in that folder
- *     plugin/.mcp.json                    the build-time MCP server, shared by both
+ *     plugin/.mcp.json                    the build-time MCP server, shared by both,
+ *                                         pinned to the exact version of @filelayer/mcp
+ *     plugin/README.md                    at least 40 words outside code blocks
  *     plugin/skills/filelayer-integration the skill, .md and .json files only
  *
  * Both manifests name the same skill and the same .mcp.json, so the two
@@ -37,13 +40,23 @@ function walk(dir, acc = []) {
   return acc;
 }
 
-export function build(src, version, skillFiles) {
-  const { mcpServers, ...listing } = src;
+// Claude's directory blocks a package launcher that is not pinned to an exact
+// version ("Unpinned npx launcher"). The pin is written here from
+// packages/mcp/package.json, so the plugin and the package cannot drift.
+const pin = (servers, version) =>
+  Object.fromEntries(Object.entries(servers).map(([k, s]) => [k, { ...s, args: s.args.map((a) => (a === '@filelayer/mcp' ? `@filelayer/mcp@${version}` : a)) }]));
+
+const wordsOutsideCode = (md) => md.replace(/```[\s\S]*?```/g, '').split(/\s+/).filter(Boolean).length;
+
+export function build(src, version, skillFiles, readme) {
+  const { mcpServers: unpinned, ...listing } = src;
+  const mcpServers = pin(unpinned, version);
   const files = new Map();
   const json = (v) => JSON.stringify(v, null, 2) + '\n';
   files.set(`${OUT}/.claude-plugin/plugin.json`, json({ ...listing, version, skills: [`./${SKILL}`], mcpServers: './.mcp.json' }));
   files.set(`${OUT}/.codex-plugin/plugin.json`, json({ ...listing, version, skills: './skills/', mcpServers: './.mcp.json' }));
   files.set(`${OUT}/.mcp.json`, json({ mcpServers }));
+  files.set(`${OUT}/README.md`, readme);
   for (const [path, text] of skillFiles) files.set(`${OUT}/${path}`, text);
   return files;
 }
@@ -58,7 +71,13 @@ function problemsOf(files) {
   }
   const mcp = JSON.parse(files.get(`${OUT}/.mcp.json`));
   const servers = Object.values(mcp.mcpServers ?? {});
-  if (servers.length !== 1 || !servers[0].args?.includes('@filelayer/mcp')) p.push('.mcp.json must start exactly one server, @filelayer/mcp');
+  const version = claude.version;
+  if (servers.length !== 1 || !servers[0].args?.some((a) => a.startsWith('@filelayer/mcp'))) p.push('.mcp.json must start exactly one server, @filelayer/mcp');
+  for (const s of servers) for (const a of s.args ?? []) {
+    if (a.startsWith('@filelayer/mcp') && a !== `@filelayer/mcp@${version}`) p.push(`.mcp.json runs ${a}, not the exact version @filelayer/mcp@${version}`);
+  }
+  const readme = files.get(`${OUT}/README.md`);
+  if (!readme || wordsOutsideCode(readme) < 40) p.push('plugin/README.md is missing or has fewer than 40 words outside code blocks');
   // The manifests and .mcp.json are written here, so they carry no em dash.
   // The skill is copied as it is: the 0.37 skill still has some, and the A1
   // skill generated from the specification replaces it.
@@ -73,7 +92,8 @@ function current() {
   const src = JSON.parse(readFileSync(join(ROOT, 'plugin-src/plugin.json'), 'utf8'));
   const version = JSON.parse(readFileSync(join(ROOT, 'packages/mcp/package.json'), 'utf8')).version;
   const skill = walk(SKILL).map((p) => [p, readFileSync(join(ROOT, p), 'utf8')]);
-  return build(src, version, skill);
+  const readme = readFileSync(join(ROOT, 'plugin-src/README.md'), 'utf8');
+  return build(src, version, skill, readme);
 }
 
 if (process.argv.includes('--self-test')) {
@@ -84,6 +104,9 @@ if (process.argv.includes('--self-test')) {
     ['a second MCP server', (f) => { f.set(`${OUT}/.mcp.json`, JSON.stringify({ mcpServers: { a: { args: ['@filelayer/mcp'] }, b: { args: ['x'] } } })); return f; }, false],
     ['an em dash in a manifest', (f) => { const k = `${OUT}/.claude-plugin/plugin.json`; f.set(k, f.get(k).replace('Private', 'Private — ')); return f; }, false],
     ['no SKILL.md', (f) => { f.delete(`${OUT}/${SKILL}/SKILL.md`); return f; }, false],
+    ['an unpinned launcher', (f) => { f.set(`${OUT}/.mcp.json`, JSON.stringify({ mcpServers: { filelayer: { command: 'npx', args: ['-y', '@filelayer/mcp'] } } })); return f; }, false],
+    ['a pin to another version', (f) => { f.set(`${OUT}/.mcp.json`, JSON.stringify({ mcpServers: { filelayer: { command: 'npx', args: ['-y', '@filelayer/mcp@9.9.9'] } } })); return f; }, false],
+    ['a README under 40 words', (f) => { f.set(`${OUT}/README.md`, '# Filelayer\n\nShort.\n```\n' + 'word '.repeat(80) + '\n```\n'); return f; }, false],
   ];
   let bad = 0;
   for (const [name, mutate, ok] of cases) {
@@ -91,7 +114,7 @@ if (process.argv.includes('--self-test')) {
     if (clean !== ok) { bad++; console.error(`  self-test FAILED: ${name} was ${clean ? 'accepted' : 'refused'}`); }
   }
   if (bad) process.exit(1);
-  console.log(`plugin-package --self-test: ${cases.length} cases; disagreeing manifests, a second server, an em dash and a missing skill are refused.`);
+  console.log(`plugin-package --self-test: ${cases.length} cases; disagreeing manifests, a second server, an em dash, a missing skill, an unpinned or mispinned launcher and a short README are refused.`);
   process.exit(0);
 }
 

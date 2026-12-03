@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "filelayer-mcp": "src/server.mjs"
+    "filelayer-build-mcp": "src/server.mjs"
   },
   "files": [
     "src/",
