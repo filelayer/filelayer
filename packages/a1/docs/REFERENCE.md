@@ -1,0 +1,675 @@
+<!-- Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate. -->
+
+# Filelayer reference (API v1, slice A1)
+
+Every operation, setting and error, generated from the one spec. Nothing here is hand written.
+
+## Who is asking
+
+Who is asking, as the application knows them. Every operation except links.content takes one. The application is the authority on who belongs to which workspace: Filelayer records what it is told on each call and decides access from it. There is no membership to keep in step.
+
+Roles: viewer, member, admin, owner. A file is visible to its uploader, and to every member of its workspace when its access is "workspace" or "public". Admins and owners do not see other people's private files unless the project sets adminPrivateAccess to "read". Nobody sees a file of another workspace through the API: there is no setting for that. A public file's bytes are served to anyone at its publicUrl; its metadata, shares and actions stay inside its workspace.
+
+"public" is an explicit choice per file, allowed only when the project sets allowPublic to true; otherwise asking for it is 403 public_access_disabled. The uploader, admins and owners may make a file public or take it back. Never a default: defaultAccess cannot be public.
+
+## Refusals
+
+- 404 not_found when the file, upload or share does not exist or is not visible to the actor. The two cases answer the same.
+- 403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner.
+- 401 unauthenticated when there is no valid API key (managed) or resolveActor returned nothing (mounted handler).
+
+## Operations
+
+### `uploads.create`
+
+Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+
+The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.
+
+- HTTP: `POST /uploads`
+- Server: `fl.uploads.create`
+- Browser: `files.upload(file, options)  (create, send, complete in one call)`
+- Who: member, admin, owner
+- Audit event: `upload.create`
+- Errors: `forbidden`, `public_access_disabled`, `payload_too_large`, `unsupported_media_type`, `plan_limit_reached`, `idempotency_key_reused`
+
+Example, a small file:
+
+```json
+{
+  "request": {
+    "body": {
+      "name": "contract.pdf",
+      "size": 48213,
+      "contentType": "application/pdf"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "upl_01jdz3v8k4q2x7m9c5t6w0b1ae",
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "state": "open",
+      "strategy": "single",
+      "size": 48213,
+      "expiresAt": "2026-12-03T11:00:00Z",
+      "put": {
+        "method": "PUT",
+        "url": "https://storage.example/p/o/k?X-Amz-Signature=...",
+        "headers": {
+          "content-type": "application/pdf",
+          "content-length": "48213"
+        },
+        "expiresAt": "2026-12-03T10:15:00Z"
+      }
+    }
+  }
+}
+```
+
+### `uploads.get`
+
+The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes.
+
+- HTTP: `GET /uploads/{uploadId}`
+- Server: `fl.uploads.get`
+- Browser: `files.resume(uploadId, file)`
+- Who: the user who created the upload
+- Audit event: none
+- Errors: `not_found`
+
+Example, three of five parts arrived:
+
+```json
+{
+  "request": {
+    "path": {
+      "uploadId": "upl_01jdz3v8k4q2x7m9c5t6w0b1ae"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "upl_01jdz3v8k4q2x7m9c5t6w0b1ae",
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "state": "open",
+      "strategy": "multipart",
+      "size": 37748736,
+      "expiresAt": "2026-12-04T10:00:00Z",
+      "partSize": 8388608,
+      "partCount": 5,
+      "received": [
+        1,
+        2,
+        4
+      ]
+    }
+  }
+}
+```
+
+### `uploads.signParts`
+
+Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again.
+
+- HTTP: `POST /uploads/{uploadId}/parts`
+- Server: `fl.uploads.signParts`
+- Who: the user who created the upload
+- Audit event: none
+- Errors: `not_found`, `upload_closed`, `upload_expired`
+
+Example, sign part 3:
+
+```json
+{
+  "request": {
+    "path": {
+      "uploadId": "upl_01jdz3v8k4q2x7m9c5t6w0b1ae"
+    },
+    "body": {
+      "partNumbers": [
+        3
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "parts": [
+        {
+          "partNumber": 3,
+          "size": 8388608,
+          "put": {
+            "method": "PUT",
+            "url": "https://storage.example/p/o/k?partNumber=3&uploadId=u&X-Amz-Signature=...",
+            "headers": {
+              "content-length": "8388608"
+            },
+            "expiresAt": "2026-12-03T10:15:00Z"
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+### `uploads.complete`
+
+Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable.
+
+The client sends nothing about the parts: they are read from storage, never from the client's claim. Completing a completed upload returns the same file.
+
+- HTTP: `POST /uploads/{uploadId}/complete`
+- Server: `fl.uploads.complete`
+- Who: the user who created the upload
+- Audit event: `upload.complete`
+- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`
+
+Example, done:
+
+```json
+{
+  "request": {
+    "path": {
+      "uploadId": "upl_01jdz3v8k4q2x7m9c5t6w0b1ae"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "name": "contract.pdf",
+      "size": 48213,
+      "contentType": "application/pdf",
+      "state": "ready",
+      "access": "private",
+      "workspace": "org_acme",
+      "uploadedBy": "user_ana",
+      "version": 1,
+      "metadata": {},
+      "createdAt": "2026-12-03T10:00:00Z",
+      "updatedAt": "2026-12-03T10:00:04Z"
+    }
+  }
+}
+```
+
+### `uploads.abort`
+
+Give up an upload. The parts already sent are removed and the file never appears.
+
+- HTTP: `DELETE /uploads/{uploadId}`
+- Server: `fl.uploads.abort`
+- Browser: `files.upload(...).abort()`
+- Who: the user who created the upload; admins and owners of its workspace
+- Audit event: `upload.abort`
+- Errors: `not_found`, `upload_closed`
+
+Example, abort:
+
+```json
+{
+  "request": {
+    "path": {
+      "uploadId": "upl_01jdz3v8k4q2x7m9c5t6w0b1ae"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}
+```
+
+### `files.list`
+
+The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
+
+- HTTP: `GET /files`
+- Server: `fl.files.list`
+- Browser: `files.list`
+- Who: any member
+- Audit event: `file.list`
+- Errors: `bad_cursor`
+
+Example, first page:
+
+```json
+{
+  "request": {
+    "query": {
+      "limit": 2
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "files": [
+        {
+          "id": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+          "name": "contract.pdf",
+          "size": 48213,
+          "contentType": "application/pdf",
+          "state": "ready",
+          "access": "private",
+          "workspace": "org_acme",
+          "uploadedBy": "user_ana",
+          "version": 1,
+          "metadata": {},
+          "createdAt": "2026-12-03T10:00:00Z",
+          "updatedAt": "2026-12-03T10:00:04Z"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}
+```
+
+### `files.get`
+
+One file's metadata.
+
+- HTTP: `GET /files/{fileId}`
+- Server: `fl.files.get`
+- Browser: `files.get`
+- Who: whoever may read the file
+- Audit event: `file.get`
+- Errors: `not_found`
+
+Example, get:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "name": "contract.pdf",
+      "size": 48213,
+      "contentType": "application/pdf",
+      "state": "ready",
+      "access": "private",
+      "workspace": "org_acme",
+      "uploadedBy": "user_ana",
+      "version": 1,
+      "metadata": {},
+      "createdAt": "2026-12-03T10:00:00Z",
+      "updatedAt": "2026-12-03T10:00:04Z"
+    }
+  }
+}
+```
+
+### `files.downloadUrl`
+
+A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
+
+The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+
+- HTTP: `POST /files/{fileId}/download-url`
+- Server: `fl.files.downloadUrl`
+- Browser: `files.downloadUrl`
+- Who: whoever may read the file
+- Audit event: `file.download`
+- Errors: `not_found`
+
+Example, a download URL:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    },
+    "body": {}
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "url": "https://storage.example/p/o/k?X-Amz-Signature=...",
+      "expiresAt": "2026-12-03T10:01:00Z"
+    }
+  }
+}
+```
+
+### `files.content`
+
+The file's bytes, for a browser that is signed in to the app. Answers a redirect to a signed URL, or the bytes themselves when delivery is proxy. Range requests work in both.
+
+- HTTP: `GET /files/{fileId}/content`
+- Browser: `files.contentUrl(fileId)  (a URL to put in a link or to fetch)`
+- Who: whoever may read the file
+- Audit event: `file.download`
+- Errors: `not_found`, `range_not_satisfiable`
+
+Example, redirect:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    }
+  },
+  "response": {
+    "status": 302
+  }
+}
+```
+
+### `files.delete`
+
+Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention.
+
+Links of a trashed file are revoked for good and a public file stops being served. Restoring brings the file back, not its links; a restored public file is public again.
+
+- HTTP: `DELETE /files/{fileId}`
+- Server: `fl.files.delete`
+- Browser: `files.delete`
+- Who: the uploader; admins and owners for files they can see
+- Audit event: `file.trash`
+- Errors: `not_found`, `forbidden`, `retention_hold`
+
+Example, trash:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}
+```
+
+### `files.restore`
+
+Bring a file back from the trash, as it was, until its purgeAfter time.
+
+- HTTP: `POST /files/{fileId}/restore`
+- Server: `fl.files.restore`
+- Browser: `files.restore`
+- Who: the uploader; admins and owners for files they can see
+- Audit event: `file.restore`
+- Errors: `not_found`, `forbidden`
+
+Example, restore:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "name": "contract.pdf",
+      "size": 48213,
+      "contentType": "application/pdf",
+      "state": "ready",
+      "access": "private",
+      "workspace": "org_acme",
+      "uploadedBy": "user_ana",
+      "version": 1,
+      "metadata": {},
+      "createdAt": "2026-12-03T10:00:00Z",
+      "updatedAt": "2026-12-03T10:00:04Z"
+    }
+  }
+}
+```
+
+### `files.setAccess`
+
+Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+
+- HTTP: `PUT /files/{fileId}/access`
+- Server: `fl.files.setAccess`
+- Browser: `files.setAccess`
+- Who: the uploader; admins and owners for files they can see
+- Audit event: `file.access`
+- Errors: `not_found`, `forbidden`, `public_access_disabled`
+
+Example, make a logo public:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k7t5a0q2f8x9z3e4dh"
+    },
+    "body": {
+      "access": "public"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "file_01jdz3v8k7t5a0q2f8x9z3e4dh",
+      "name": "logo.png",
+      "size": 12044,
+      "contentType": "image/png",
+      "state": "ready",
+      "access": "public",
+      "workspace": "org_acme",
+      "uploadedBy": "user_ana",
+      "version": 1,
+      "metadata": {},
+      "publicUrl": "https://cdn.example/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png",
+      "createdAt": "2026-12-03T10:00:00Z",
+      "updatedAt": "2026-12-03T10:02:00Z"
+    }
+  }
+}
+```
+
+### `public.content`
+
+The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+
+Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are.
+
+- HTTP: `GET /p/{fileId}/{name}`
+- Who: anyone, while the file is public
+- Audit event: none
+- Errors: `not_found`, `range_not_satisfiable`
+
+Example, a logo:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k7t5a0q2f8x9z3e4dh",
+      "name": "logo.png"
+    }
+  },
+  "response": {
+    "status": 200
+  }
+}
+```
+
+### `shares.link`
+
+Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
+
+The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept.
+
+- HTTP: `POST /files/{fileId}/shares`
+- Server: `fl.shares.link`
+- Browser: `files.share`
+- Who: the uploader; admins and owners for files they can see; any member who is not a viewer when linkSharing is members and the file's access is workspace
+- Audit event: `share.create`
+- Errors: `not_found`, `forbidden`, `idempotency_key_reused`
+
+Example, three downloads within a week:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    },
+    "body": {
+      "expiresIn": "7d",
+      "maxDownloads": 3
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "shr_01jdz3v8k6s4z9p1e7w8y2d3cg",
+      "kind": "link",
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "url": "https://links.example/l/Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk",
+      "expiresAt": "2026-12-10T10:00:00Z",
+      "maxDownloads": 3,
+      "downloadCount": 0,
+      "createdBy": "user_ana",
+      "createdAt": "2026-12-03T10:00:00Z",
+      "revokedAt": null,
+      "active": true
+    }
+  }
+}
+```
+
+### `shares.list`
+
+The shares of a file, without their secrets.
+
+- HTTP: `GET /files/{fileId}/shares`
+- Server: `fl.shares.list`
+- Browser: `files.shares`
+- Who: whoever may create a link to the file
+- Audit event: `share.list`
+- Errors: `not_found`, `forbidden`
+
+Example, none yet:
+
+```json
+{
+  "request": {
+    "path": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "shares": []
+    }
+  }
+}
+```
+
+### `shares.revoke`
+
+Revoke a share. A link stops working on the very next request.
+
+- HTTP: `DELETE /shares/{shareId}`
+- Server: `fl.shares.revoke`
+- Browser: `files.unshare`
+- Who: whoever created the share; the file's uploader; admins and owners for files they can see
+- Audit event: `share.revoke`
+- Errors: `not_found`, `forbidden`
+
+Example, revoke:
+
+```json
+{
+  "request": {
+    "path": {
+      "shareId": "shr_01jdz3v8k6s4z9p1e7w8y2d3cg"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}
+```
+
+### `links.content`
+
+What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
+
+An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one.
+
+- HTTP: `GET /l/{secret}`
+- Server: `fl.links.resolve`
+- Who: anyone holding the link
+- Audit event: `link.download`
+- Errors: `not_found`, `range_not_satisfiable`
+
+Example, redirect:
+
+```json
+{
+  "request": {
+    "path": {
+      "secret": "Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk"
+    }
+  },
+  "response": {
+    "status": 302
+  }
+}
+```
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `defaultAccess` | `"private"` | Access of a new file when the upload does not say. Never public. |
+| `allowPublic` | `false` | Whether files may be made public (a stable URL anyone can open, for avatars, logos and other assets). Off by default. |
+| `adminPrivateAccess` | `"none"` | Whether admins and owners see other members' private files. |
+| `linkSharing` | `"owner"` | Who may create a link to a workspace-access file: its uploader and admins, or any member who is not a viewer. |
+| `maxUploadBytes` | `5368709120` | Largest file accepted. Default 5 GiB. The ceiling is the largest object the storage takes (5 TiB less 5 GiB). |
+| `allowedContentTypes` | `null` | If set, uploads declaring another type are refused. Patterns like image/* are allowed. |
+| `multipartThresholdBytes` | `16777216` | Uploads larger than this are resumable multipart uploads. Default 16 MiB. |
+| `linkLifetimeDefault` | `"7d"` | Lifetime of a link when the call does not say. |
+| `linkLifetimeMax` | `"30d"` | Longest lifetime a link may ask for. A link never lives forever. |
+| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. |
+| `trashRetention` | `"30d"` | How long a trashed file is kept before its bytes are removed. It can be restored until then. |
+| `delivery` | `"redirect"` | Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). |
+
+## Errors
+
+| Code | Status | Retry | Meaning | Fix |
+|---|---|---|---|---|
+| `invalid_argument` | 400 | no | An argument is missing, malformed or unknown. `param` names it. | Send the argument as its type describes. Nothing was stored. |
+| `bad_cursor` | 400 | no | The cursor is not one this API issued. | Start the listing again without a cursor. |
+| `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
+| `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
+| `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
+| `forbidden` | 403 | no | The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. | Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. |
+| `not_found` | 404 | no | It does not exist, or this actor may not see it. The two are not told apart. | Check the id and the actor's workspace. A file of another workspace always answers this. |
+| `idempotency_key_reused` | 409 | no | This Idempotency-Key was already used with different input. | Use a new key for a new request. |
+| `upload_incomplete` | 409 | yes | The storage does not hold every byte yet. `details.missingParts` lists the part numbers. | Send the missing parts (uploads.signParts), then complete again. |
+| `upload_size_mismatch` | 409 | no | What arrived is not the size that was declared. | Abort and create the upload again with the real size. |
+| `upload_closed` | 409 | no | The upload is already completed or aborted. | Completed: use the file. Aborted: create a new upload. |
+| `retention_hold` | 409 | no | The file is under retention and cannot be trashed until `details.retainUntil`. | Wait, or lift the hold. |
+| `upload_expired` | 410 | no | The upload was not completed in time and its parts were removed. | Create a new upload. |
+| `payload_too_large` | 413 | no | The declared size is over maxUploadBytes. `details.limit` is the limit. | Raise maxUploadBytes in the settings, or send a smaller file. |
+| `unsupported_media_type` | 415 | no | The declared content type is not in allowedContentTypes. | Add the type to allowedContentTypes, or declare a type that is allowed. |
+| `range_not_satisfiable` | 416 | no | The Range header asks for bytes the file does not have. | Ask for a range inside the file's size. |
+| `rate_limited` | 429 | yes | Too many requests. Retry-After says when. | Wait for Retry-After and repeat the same request. |
+| `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
+| `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
+| `config_no_backend` | at startup | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
+| `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |

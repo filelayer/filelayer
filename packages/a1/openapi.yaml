@@ -1,0 +1,1894 @@
+# Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate.
+openapi: 3.1.0
+info:
+  title: Filelayer
+  version: v1
+  summary: The file layer for SaaS applications.
+  description: "Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket)."
+servers:
+  - url: https://api.filelayer.dev/v1
+    description: Managed. The server SDK calls this with the API key and the actor headers.
+  - url: /api/filelayer
+    description: The handler mounted in the application, in both modes. The browser calls this with the app's own session.
+paths:
+  /uploads:
+    post:
+      operationId: uploads.create
+      summary: Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+      description: The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.
+      tags:
+        - uploads
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+          description: The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - name
+                - size
+              properties:
+                name:
+                  $ref: "#/components/schemas/FileName"
+                size:
+                  type: integer
+                  minimum: 0
+                contentType:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  default: application/octet-stream
+                access:
+                  $ref: "#/components/schemas/Access"
+                  description: "Default: the defaultAccess setting. public needs allowPublic."
+                metadata:
+                  $ref: "#/components/schemas/Metadata"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "402":
+          description: "plan_limit_reached: The project is at a limit of its plan. `details` names the limit and the usage."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "idempotency_key_reused: This Idempotency-Key was already used with different input."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: "payload_too_large: The declared size is over maxUploadBytes. `details.limit` is the limit."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: "unsupported_media_type: The declared content type is not in allowedContentTypes."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: member, admin, owner
+      x-filelayer-audit: upload.create
+      x-filelayer-sdk:
+        server: fl.uploads.create
+        client: files.upload(file, options)  (create, send, complete in one call)
+  /uploads/{uploadId}:
+    get:
+      operationId: uploads.get
+      summary: The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes.
+      tags:
+        - uploads
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/UploadId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: the user who created the upload
+      x-filelayer-audit: null
+      x-filelayer-sdk:
+        server: fl.uploads.get
+        client: files.resume(uploadId, file)
+    delete:
+      operationId: uploads.abort
+      summary: Give up an upload. The parts already sent are removed and the file never appears.
+      tags:
+        - uploads
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/UploadId"
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "upload_closed: The upload is already completed or aborted."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: the user who created the upload; admins and owners of its workspace
+      x-filelayer-audit: upload.abort
+      x-filelayer-sdk:
+        server: fl.uploads.abort
+        client: files.upload(...).abort()
+  /uploads/{uploadId}/parts:
+    post:
+      operationId: uploads.signParts
+      summary: Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again.
+      tags:
+        - uploads
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/UploadId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - partNumbers
+              properties:
+                partNumbers:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: integer
+                    minimum: 1
+                    maximum: 10000
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - parts
+                properties:
+                  parts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SignedPart"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "upload_closed: The upload is already completed or aborted."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: "upload_expired: The upload was not completed in time and its parts were removed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: the user who created the upload
+      x-filelayer-audit: null
+      x-filelayer-sdk:
+        server: fl.uploads.signParts
+        client: null
+  /uploads/{uploadId}/complete:
+    post:
+      operationId: uploads.complete
+      summary: Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable.
+      description: "The client sends nothing about the parts: they are read from storage, never from the client's claim. Completing a completed upload returns the same file."
+      tags:
+        - uploads
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/UploadId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "upload_incomplete: The storage does not hold every byte yet. `details.missingParts` lists the part numbers. upload_size_mismatch: What arrived is not the size that was declared. upload_closed: The upload is already completed or aborted."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: "upload_expired: The upload was not completed in time and its parts were removed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: the user who created the upload
+      x-filelayer-audit: upload.complete
+      x-filelayer-sdk:
+        server: fl.uploads.complete
+        client: null
+  /files:
+    get:
+      operationId: files.list
+      summary: The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
+      tags:
+        - files
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+        - name: uploadedBy
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AppId"
+            description: Only files this user uploaded.
+          description: Only files this user uploaded.
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - ready
+              - trashed
+            default: ready
+            description: "trashed lists the trash: the files this actor may restore."
+          description: "trashed lists the trash: the files this actor may restore."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - files
+                  - nextCursor
+                properties:
+                  files:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/File"
+                  nextCursor:
+                    type:
+                      - string
+                      - "null"
+        "400":
+          description: "bad_cursor: The cursor is not one this API issued. invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: any member
+      x-filelayer-audit: file.list
+      x-filelayer-sdk:
+        server: fl.files.list
+        client: files.list
+  /files/{fileId}:
+    get:
+      operationId: files.get
+      summary: One file's metadata.
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: whoever may read the file
+      x-filelayer-audit: file.get
+      x-filelayer-sdk:
+        server: fl.files.get
+        client: files.get
+    delete:
+      operationId: files.delete
+      summary: Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention.
+      description: Links of a trashed file are revoked for good and a public file stops being served. Restoring brings the file back, not its links; a restored public file is public again.
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "retention_hold: The file is under retention and cannot be trashed until `details.retainUntil`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: the uploader; admins and owners for files they can see
+      x-filelayer-audit: file.trash
+      x-filelayer-sdk:
+        server: fl.files.delete
+        client: files.delete
+  /files/{fileId}/download-url:
+    post:
+      operationId: files.downloadUrl
+      summary: A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
+      description: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                disposition:
+                  type: string
+                  enum:
+                    - attachment
+                    - inline
+                  default: attachment
+                  description: Types that can run in a browser are always sent as attachment.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - url
+                  - expiresAt
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  expiresAt:
+                    $ref: "#/components/schemas/Timestamp"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: whoever may read the file
+      x-filelayer-audit: file.download
+      x-filelayer-sdk:
+        server: fl.files.downloadUrl
+        client: files.downloadUrl
+  /files/{fileId}/content:
+    get:
+      operationId: files.content
+      summary: The file's bytes, for a browser that is signed in to the app. Answers a redirect to a signed URL, or the bytes themselves when delivery is proxy. Range requests work in both.
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+        - name: disposition
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - attachment
+              - inline
+            default: attachment
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+          description: optional, one byte range
+      responses:
+        "200":
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "302":
+          description: Redirect to a signed URL
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "416":
+          description: "range_not_satisfiable: The Range header asks for bytes the file does not have."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: whoever may read the file
+      x-filelayer-audit: file.download
+      x-filelayer-sdk:
+        server: null
+        client: files.contentUrl(fileId)  (a URL to put in a link or to fetch)
+      x-filelayer-served-by:
+        - mountedHandler
+  /files/{fileId}/restore:
+    post:
+      operationId: files.restore
+      summary: Bring a file back from the trash, as it was, until its purgeAfter time.
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: the uploader; admins and owners for files they can see
+      x-filelayer-audit: file.restore
+      x-filelayer-sdk:
+        server: fl.files.restore
+        client: files.restore
+  /files/{fileId}/access:
+    put:
+      operationId: files.setAccess
+      summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - access
+              properties:
+                access:
+                  $ref: "#/components/schemas/Access"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: the uploader; admins and owners for files they can see
+      x-filelayer-audit: file.access
+      x-filelayer-sdk:
+        server: fl.files.setAccess
+        client: files.setAccess
+  /p/{fileId}/{name}:
+    get:
+      operationId: public.content
+      summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+      description: "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are."
+      tags:
+        - public
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+          description: optional, one byte range
+      responses:
+        "200":
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "416":
+          description: "range_not_satisfiable: The Range header asks for bytes the file does not have."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security: []
+      x-filelayer-actor: none
+      x-filelayer-allowed: anyone, while the file is public
+      x-filelayer-audit: null
+      x-filelayer-sdk:
+        server: null
+        client: null
+      x-filelayer-served-by:
+        - mountedHandler
+        - publicDomain
+  /files/{fileId}/shares:
+    post:
+      operationId: shares.link
+      summary: Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
+      description: "The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept."
+      tags:
+        - shares
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+          description: The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expiresIn:
+                  $ref: "#/components/schemas/Duration"
+                maxDownloads:
+                  oneOf:
+                    - type: integer
+                      minimum: 1
+                      maximum: 1000000
+                    - type: "null"
+                  default: null
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Share"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "idempotency_key_reused: This Idempotency-Key was already used with different input."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: the uploader; admins and owners for files they can see; any member who is not a viewer when linkSharing is members and the file's access is workspace
+      x-filelayer-audit: share.create
+      x-filelayer-sdk:
+        server: fl.shares.link
+        client: files.share
+    get:
+      operationId: shares.list
+      summary: The shares of a file, without their secrets.
+      tags:
+        - shares
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/FileId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - shares
+                properties:
+                  shares:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Share"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: whoever may create a link to the file
+      x-filelayer-audit: share.list
+      x-filelayer-sdk:
+        server: fl.shares.list
+        client: files.shares
+  /shares/{shareId}:
+    delete:
+      operationId: shares.revoke
+      summary: Revoke a share. A link stops working on the very next request.
+      tags:
+        - shares
+      parameters:
+        - name: shareId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ShareId"
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: whoever created the share; the file's uploader; admins and owners for files they can see
+      x-filelayer-audit: share.revoke
+      x-filelayer-sdk:
+        server: fl.shares.revoke
+        client: files.unshare
+  /l/{secret}:
+    get:
+      operationId: links.content
+      summary: What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
+      description: "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one."
+      tags:
+        - links
+      parameters:
+        - name: secret
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]{43}$
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+          description: optional, one byte range
+      responses:
+        "200":
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "302":
+          description: Redirect to a signed URL
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "416":
+          description: "range_not_satisfiable: The Range header asks for bytes the file does not have."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security: []
+      x-filelayer-actor: none
+      x-filelayer-allowed: anyone holding the link
+      x-filelayer-audit: link.download
+      x-filelayer-sdk:
+        server: fl.links.resolve
+        client: null
+      x-filelayer-served-by:
+        - mountedHandler
+        - linkDomain
+  /settings/{hash}:
+    put:
+      operationId: settings.register
+      summary: Register the project settings declared in code. Called by the SDK, not by applications.
+      tags:
+        - settings
+      parameters:
+        - name: hash
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Settings"
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: none
+      x-filelayer-allowed: the API key
+      x-filelayer-audit: settings.register
+      x-filelayer-sdk:
+        server: null
+        client: null
+      x-filelayer-served-by:
+        - managed
+      x-filelayer-internal: true
+components:
+  schemas:
+    FileId:
+      type: string
+      pattern: ^file_[0-9a-hjkmnp-tv-z]{26}$
+    UploadId:
+      type: string
+      pattern: ^upl_[0-9a-hjkmnp-tv-z]{26}$
+    ShareId:
+      type: string
+      pattern: ^shr_[0-9a-hjkmnp-tv-z]{26}$
+    AppId:
+      description: An id of the application's own (a user or a workspace). Opaque to Filelayer.
+      type: string
+      minLength: 1
+      maxLength: 255
+      pattern: ^[^\u0000-\u001f\u007f]+$
+    Role:
+      type: string
+      enum:
+        - viewer
+        - member
+        - admin
+        - owner
+    Access:
+      description: private (the uploader, and admins if adminPrivateAccess is read), workspace (every member), public (also anyone at the file's publicUrl; needs allowPublic).
+      type: string
+      enum:
+        - private
+        - workspace
+        - public
+    Duration:
+      description: Seconds as an integer, or a number with a unit (s, m, h, d) such as "7d".
+      oneOf:
+        - type: integer
+          minimum: 1
+        - type: string
+          pattern: ^[1-9][0-9]{0,8}(s|m|h|d)$
+    Timestamp:
+      type: string
+      format: date-time
+    ActorContext:
+      type: object
+      additionalProperties: false
+      required:
+        - user
+        - workspace
+      properties:
+        user:
+          $ref: "#/components/schemas/AppId"
+        workspace:
+          $ref: "#/components/schemas/AppId"
+        role:
+          description: Omitted means member. Null means "signed in, asking about this workspace, and not a member of it".
+          oneOf:
+            - $ref: "#/components/schemas/Role"
+            - type: "null"
+    FileName:
+      description: A label, not a path. Two files may share a name.
+      type: string
+      minLength: 1
+      maxLength: 255
+      pattern: ^[^\u0000-\u001f\u007f/\\]+$
+    Metadata:
+      description: Free key-value data of the application. At most 16 keys and 2048 bytes as JSON.
+      type: object
+      maxProperties: 16
+      additionalProperties:
+        type:
+          - string
+          - number
+          - boolean
+    File:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - size
+        - contentType
+        - state
+        - access
+        - workspace
+        - uploadedBy
+        - version
+        - metadata
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/FileId"
+        name:
+          $ref: "#/components/schemas/FileName"
+        size:
+          type: integer
+          minimum: 0
+        contentType:
+          type: string
+        state:
+          type: string
+          enum:
+            - ready
+            - trashed
+        access:
+          $ref: "#/components/schemas/Access"
+        workspace:
+          $ref: "#/components/schemas/AppId"
+        uploadedBy:
+          oneOf:
+            - $ref: "#/components/schemas/AppId"
+            - type: "null"
+        version:
+          type: integer
+          minimum: 1
+          description: Always 1 in A1. Versions arrive in A2 on the same field.
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        updatedAt:
+          $ref: "#/components/schemas/Timestamp"
+        publicUrl:
+          type: string
+          format: uri
+          description: "Present only while access is public. Stable: it does not expire and does not change while the file is public."
+        trashedAt:
+          $ref: "#/components/schemas/Timestamp"
+        purgeAfter:
+          $ref: "#/components/schemas/Timestamp"
+          description: When the bytes of a trashed file are removed; restore works until then.
+    SignedRequest:
+      description: One HTTP request the client sends as given, with exactly these headers, before expiresAt.
+      type: object
+      additionalProperties: false
+      required:
+        - method
+        - url
+        - headers
+        - expiresAt
+      properties:
+        method:
+          type: string
+          enum:
+            - PUT
+        url:
+          type: string
+          format: uri
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+    SignedPart:
+      type: object
+      additionalProperties: false
+      required:
+        - partNumber
+        - size
+        - put
+      properties:
+        partNumber:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        size:
+          type: integer
+          minimum: 1
+        put:
+          $ref: "#/components/schemas/SignedRequest"
+    Upload:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - fileId
+        - state
+        - strategy
+        - size
+        - expiresAt
+      properties:
+        id:
+          $ref: "#/components/schemas/UploadId"
+        fileId:
+          $ref: "#/components/schemas/FileId"
+        state:
+          type: string
+          enum:
+            - open
+            - completed
+            - aborted
+            - expired
+        strategy:
+          type: string
+          enum:
+            - single
+            - multipart
+        size:
+          type: integer
+          minimum: 0
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+        put:
+          $ref: "#/components/schemas/SignedRequest"
+          description: Present when strategy is single and the upload is open.
+        partSize:
+          type: integer
+          minimum: 5242880
+          description: Multipart only. Every part has this size except the last.
+        partCount:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        received:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: Multipart only. The part numbers the storage already holds, as the storage reports them.
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignedPart"
+          description: Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest.
+    Share:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - fileId
+        - expiresAt
+        - maxDownloads
+        - downloadCount
+        - createdBy
+        - createdAt
+        - revokedAt
+        - active
+      properties:
+        id:
+          $ref: "#/components/schemas/ShareId"
+        kind:
+          type: string
+          enum:
+            - link
+          description: A1 has links only. Shares with members, roles and agents arrive later as new kinds.
+        fileId:
+          $ref: "#/components/schemas/FileId"
+        url:
+          type: string
+          format: uri
+          description: Only in the answer to shares.link. It carries the secret and is never shown again.
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+        maxDownloads:
+          oneOf:
+            - type: integer
+              minimum: 1
+              maximum: 1000000
+            - type: "null"
+        downloadCount:
+          type: integer
+          minimum: 0
+        createdBy:
+          oneOf:
+            - $ref: "#/components/schemas/AppId"
+            - type: "null"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        revokedAt:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        active:
+          type: boolean
+          description: False once revoked, expired, used up, or when its file is in the trash.
+    Settings:
+      type: object
+      additionalProperties: false
+      properties:
+        defaultAccess:
+          type: string
+          enum:
+            - private
+            - workspace
+          default: private
+        allowPublic:
+          type: boolean
+          default: false
+        adminPrivateAccess:
+          type: string
+          enum:
+            - none
+            - read
+          default: none
+        linkSharing:
+          type: string
+          enum:
+            - owner
+            - members
+          default: owner
+        maxUploadBytes:
+          type: integer
+          minimum: 1
+          maximum: 5492189429760
+          default: 5368709120
+        allowedContentTypes:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+          default: null
+        multipartThresholdBytes:
+          type: integer
+          minimum: 5242880
+          default: 16777216
+        linkLifetimeDefault:
+          $ref: "#/components/schemas/Duration"
+          default: 7d
+        linkLifetimeMax:
+          $ref: "#/components/schemas/Duration"
+          default: 30d
+        downloadUrlLifetime:
+          $ref: "#/components/schemas/Duration"
+          default: 60s
+        trashRetention:
+          $ref: "#/components/schemas/Duration"
+          default: 30d
+        delivery:
+          type: string
+          enum:
+            - redirect
+            - proxy
+          default: redirect
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_argument
+                - bad_cursor
+                - unauthenticated
+                - plan_limit_reached
+                - public_access_disabled
+                - forbidden
+                - not_found
+                - idempotency_key_reused
+                - upload_incomplete
+                - upload_size_mismatch
+                - upload_closed
+                - retention_hold
+                - upload_expired
+                - payload_too_large
+                - unsupported_media_type
+                - range_not_satisfiable
+                - rate_limited
+                - internal
+                - storage_unavailable
+                - config_no_backend
+                - config_no_resolve_actor
+                - config_public_url
+            message:
+              type: string
+            param:
+              type: string
+            details:
+              type: object
+            fix:
+              type: string
+            docs:
+              type: string
+              format: uri
+            requestId:
+              type: string
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: "Managed: the project API key, server side only. The actor goes in the Filelayer-User, Filelayer-Workspace, Filelayer-Role headers."

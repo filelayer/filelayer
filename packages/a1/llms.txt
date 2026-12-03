@@ -1,0 +1,43 @@
+# Filelayer
+
+> The file layer for SaaS applications. Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
+
+Install: `npm i @filelayer/core`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY.
+
+## Rules for coding agents
+
+- Mount the handler that init wrote. Do not write upload, download or share routes of your own.
+- resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close.
+- Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
+- Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
+- A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
+- Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.
+- Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would.
+
+## Operations
+
+- `uploads.create` (`POST /uploads`): Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+- `uploads.get` (`GET /uploads/{uploadId}`): The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes.
+- `uploads.signParts` (`POST /uploads/{uploadId}/parts`): Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again.
+- `uploads.complete` (`POST /uploads/{uploadId}/complete`): Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable.
+- `uploads.abort` (`DELETE /uploads/{uploadId}`): Give up an upload. The parts already sent are removed and the file never appears.
+- `files.list` (`GET /files`): The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
+- `files.get` (`GET /files/{fileId}`): One file's metadata.
+- `files.downloadUrl` (`POST /files/{fileId}/download-url`): A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
+- `files.content` (`GET /files/{fileId}/content`): The file's bytes, for a browser that is signed in to the app. Answers a redirect to a signed URL, or the bytes themselves when delivery is proxy. Range requests work in both.
+- `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention.
+- `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time.
+- `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+- `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
+- `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets.
+- `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request.
+- `links.content` (`GET /l/{secret}`): What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
+
+## More
+
+- [llms-full.txt](llms-full.txt): the setup code, every operation with its example, every setting and every error.
+- [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
+- [openapi.yaml](openapi.yaml): the HTTP API.
+
+<!-- Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate. -->

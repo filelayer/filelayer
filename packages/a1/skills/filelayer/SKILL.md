@@ -1,0 +1,115 @@
+---
+name: filelayer
+description: "Add user files to a SaaS app with @filelayer/core: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
+---
+
+<!-- Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate. -->
+
+# Filelayer
+
+Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
+
+## Private files per workspace in three steps
+
+### 1. Set up
+
+Install the package and run init. Managed needs one variable, FILELAYER_API_KEY.
+
+```sh
+npm i @filelayer/core
+npx filelayer init
+```
+
+### 2. Say who is asking
+
+One function. Take the user and the workspace from your session, never from the request's parameters.
+
+```ts
+// filelayer.ts
+import { filelayer } from "@filelayer/core";
+import { getSession } from "./auth";
+
+export const fl = filelayer({
+  resolveActor: async (request) => {
+    const session = await getSession(request);
+    return session && { user: session.userId, workspace: session.orgId, role: session.role };
+  },
+  settings: { maxUploadBytes: 100 * 1024 * 1024, linkLifetimeMax: "7d" },
+});
+```
+
+### 3. Use it
+
+The browser uploads straight to storage. The server lists, shares and trashes.
+
+```ts
+// browser
+import { createClient } from "@filelayer/core/client";
+const files = createClient();
+const file = await files.upload(input.files[0], { access: "workspace" });
+
+// server
+const actor = await fl.actor(request);
+const page = await fl.files.list({ actor });
+const link = await fl.shares.link(file.id, { actor, expiresIn: "7d", maxDownloads: 3 });
+await fl.files.delete(file.id, { actor });   // to the trash, recorded
+```
+
+## Rules
+
+- Mount the handler that init wrote. Do not write upload, download or share routes of your own.
+- resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close.
+- Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
+- Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
+- A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
+- Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.
+- Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would.
+
+## Operations
+
+- `uploads.create` (`POST /uploads`): Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+- `uploads.get` (`GET /uploads/{uploadId}`): The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes.
+- `uploads.signParts` (`POST /uploads/{uploadId}/parts`): Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again.
+- `uploads.complete` (`POST /uploads/{uploadId}/complete`): Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable.
+- `uploads.abort` (`DELETE /uploads/{uploadId}`): Give up an upload. The parts already sent are removed and the file never appears.
+- `files.list` (`GET /files`): The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
+- `files.get` (`GET /files/{fileId}`): One file's metadata.
+- `files.downloadUrl` (`POST /files/{fileId}/download-url`): A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
+- `files.content` (`GET /files/{fileId}/content`): The file's bytes, for a browser that is signed in to the app. Answers a redirect to a signed URL, or the bytes themselves when delivery is proxy. Range requests work in both.
+- `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention.
+- `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time.
+- `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+- `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
+- `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets.
+- `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request.
+- `links.content` (`GET /l/{secret}`): What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
+
+## When something fails
+
+Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx filelayer explain_error <code>` says what to change.
+
+| Code | Status | Retry | Meaning | Fix |
+|---|---|---|---|---|
+| `invalid_argument` | 400 | no | An argument is missing, malformed or unknown. `param` names it. | Send the argument as its type describes. Nothing was stored. |
+| `bad_cursor` | 400 | no | The cursor is not one this API issued. | Start the listing again without a cursor. |
+| `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
+| `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
+| `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
+| `forbidden` | 403 | no | The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. | Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. |
+| `not_found` | 404 | no | It does not exist, or this actor may not see it. The two are not told apart. | Check the id and the actor's workspace. A file of another workspace always answers this. |
+| `idempotency_key_reused` | 409 | no | This Idempotency-Key was already used with different input. | Use a new key for a new request. |
+| `upload_incomplete` | 409 | yes | The storage does not hold every byte yet. `details.missingParts` lists the part numbers. | Send the missing parts (uploads.signParts), then complete again. |
+| `upload_size_mismatch` | 409 | no | What arrived is not the size that was declared. | Abort and create the upload again with the real size. |
+| `upload_closed` | 409 | no | The upload is already completed or aborted. | Completed: use the file. Aborted: create a new upload. |
+| `retention_hold` | 409 | no | The file is under retention and cannot be trashed until `details.retainUntil`. | Wait, or lift the hold. |
+| `upload_expired` | 410 | no | The upload was not completed in time and its parts were removed. | Create a new upload. |
+| `payload_too_large` | 413 | no | The declared size is over maxUploadBytes. `details.limit` is the limit. | Raise maxUploadBytes in the settings, or send a smaller file. |
+| `unsupported_media_type` | 415 | no | The declared content type is not in allowedContentTypes. | Add the type to allowedContentTypes, or declare a type that is allowed. |
+| `range_not_satisfiable` | 416 | no | The Range header asks for bytes the file does not have. | Ask for a range inside the file's size. |
+| `rate_limited` | 429 | yes | Too many requests. Retry-After says when. | Wait for Retry-After and repeat the same request. |
+| `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
+| `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
+| `config_no_backend` | at startup | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
+| `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |

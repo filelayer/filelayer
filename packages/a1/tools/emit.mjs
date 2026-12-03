@@ -1,0 +1,307 @@
+// Turns the checked spec into every public surface of A1. Pure functions: spec in, text out.
+// generate.mjs decides where each text goes and checks that nothing on disk differs.
+import { stringify } from 'yaml';
+import { toJsonSchema, settingsSchema } from './spec.mjs';
+
+const SOURCE = 'spec/filelayer.yaml';
+const note = (hash) => `Generated from ${SOURCE} (sha256 ${hash.slice(0, 16)}). Do not edit: change the spec and run npm run generate.`;
+
+const pascal = (s) => s.replace(/(^|[._-])([a-z])/g, (_, __, c) => c.toUpperCase());
+const opType = (name) => pascal(name.replace('.', '_'));
+const publicOps = (spec) => Object.entries(spec.operations).filter(([, op]) => !op.internal);
+const sortedEntries = (o) => Object.entries(o).sort(([a], [b]) => a.localeCompare(b));
+
+// --------------------------------------------------------------------------- TypeScript
+
+function tsType(schema, indent = '') {
+  if (!schema || typeof schema !== 'object') return 'unknown';
+  if (schema.$ref) {
+    if (schema.$ref === '#/settings') return 'Settings';
+    return schema.$ref.replace('#/types/', '');
+  }
+  if (schema.enum) return schema.enum.map((v) => JSON.stringify(v)).join(' | ');
+  if (schema.oneOf) return schema.oneOf.map((s) => tsType(s, indent)).join(' | ');
+  if (Array.isArray(schema.type)) return schema.type.map((t) => tsType({ ...schema, type: t }, indent)).join(' | ');
+  switch (schema.type) {
+    case 'string': return 'string';
+    case 'integer': case 'number': return 'number';
+    case 'boolean': return 'boolean';
+    case 'null': return 'null';
+    case 'array': return `Array<${tsType(schema.items, indent)}>`;
+    case 'object': return tsObject(schema, indent);
+    default: return 'unknown';
+  }
+}
+
+function doc(text, indent) {
+  if (!text) return '';
+  const lines = String(text).trim().split('\n');
+  return lines.length === 1 ? `${indent}/** ${lines[0]} */\n` : `${indent}/**\n${lines.map((l) => `${indent} * ${l}`).join('\n')}\n${indent} */\n`;
+}
+
+function tsObject(schema, indent) {
+  const props = schema.properties ?? {};
+  const required = new Set(schema.required ?? []);
+  const inner = indent + '  ';
+  const lines = Object.entries(props).map(([k, v]) =>
+    `${doc(v.description ?? v.what, inner)}${inner}${k}${required.has(k) ? '' : '?'}: ${tsType(v, inner)};`);
+  const extra = schema.additionalProperties;
+  if (extra && typeof extra === 'object') lines.push(`${inner}[key: string]: ${tsType(extra, inner)};`);
+  if (!lines.length) return extra === false ? 'Record<string, never>' : 'Record<string, unknown>';
+  return `{\n${lines.join('\n')}\n${indent}}`;
+}
+
+export function emitTypes(spec, hash) {
+  const out = [`// ${note(hash)}`, `// The types of the API, the settings, the errors and the route table.`, ''];
+  for (const [name, schema] of Object.entries(spec.types)) {
+    out.push(`${doc(schema.description, '')}export type ${name} = ${tsType(schema)};`, '');
+  }
+  const settings = { type: 'object', properties: spec.settings.fields };
+  out.push(doc(spec.settings.what, '') + `export type Settings = ${tsObject(settings, '')};`, '');
+  out.push('/** The value of every setting when the project does not set it. */');
+  out.push(`export const SETTING_DEFAULTS = ${JSON.stringify(Object.fromEntries(Object.entries(spec.settings.fields).map(([k, v]) => [k, v.default])), null, 2)} as const satisfies Required<Settings>;`, '');
+
+  const codes = Object.keys(spec.errors);
+  out.push(`export type ErrorCode =\n${codes.map((c) => `  | ${JSON.stringify(c)}`).join('\n')};`, '');
+  out.push('/** Every error: its HTTP status (null for configuration errors raised in code), whether to retry, what it means and what fixes it. */');
+  out.push(`export const ERRORS = ${JSON.stringify(Object.fromEntries(Object.entries(spec.errors).map(([c, e]) => [c, { status: e.status, retry: e.retry, meaning: e.meaning, fix: e.fix }])), null, 2)} as const satisfies Record<ErrorCode, { status: number | null; retry: boolean; meaning: string; fix: string }>;`, '');
+  out.push(`export const GLOBAL_ERRORS = ${JSON.stringify(spec.globalErrors)} as const satisfies readonly ErrorCode[];`, '');
+
+  out.push(`export type OperationName =\n${Object.keys(spec.operations).map((n) => `  | ${JSON.stringify(n)}`).join('\n')};`, '');
+  for (const [name, op] of Object.entries(spec.operations)) {
+    const t = opType(name);
+    const input = op.input ?? {};
+    out.push(doc(op.summary, ''));
+    out.push(`export type ${t}Path = ${tsObject({ type: 'object', ...(input.path ?? {}) }, '')};`);
+    const opts = { type: 'object', properties: { ...(input.query?.properties ?? {}), ...(input.body?.properties ?? {}) }, required: [...(input.query?.required ?? []), ...(input.body?.required ?? [])] };
+    if (op.actor === 'required') { opts.properties = { actor: { $ref: '#/types/ActorContext', description: 'Who is asking, as the application knows them.' }, ...opts.properties }; opts.required.unshift('actor'); }
+    out.push(`export type ${t}Options = ${tsObject(opts, '')};`);
+    const result = op.output === 'bytes' ? 'Response' : op.output ? tsType(op.output) : 'void';
+    out.push(`export type ${t}Result = ${result};`, '');
+  }
+
+  const routes = Object.fromEntries(Object.entries(spec.operations).map(([name, op]) => [name, {
+    method: op.http.method,
+    path: op.http.path,
+    success: op.http.success,
+    actor: op.actor,
+    audit: op.audit,
+    errors: op.errors,
+    idempotent: op.idempotent === true,
+    bytes: op.output === 'bytes',
+    internal: op.internal === true,
+  }]));
+  out.push('/** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */');
+  out.push(`export const ROUTES = ${JSON.stringify(routes, null, 2)} as const satisfies Record<OperationName, unknown>;`, '');
+  out.push(`export const API_VERSION = ${JSON.stringify(spec.info.apiVersion)};`, '');
+  return out.join('\n');
+}
+
+/** The JSON Schemas of every type and of each operation's input parts, for validation at run time. */
+export function emitSchemas(spec, hash) {
+  const defs = { ...toJsonSchema(spec.types), __Settings: settingsSchema(spec) };
+  const operations = Object.fromEntries(Object.entries(spec.operations).map(([name, op]) => {
+    const input = op.input ?? {};
+    const part = (s) => (s ? (s.$ref ? toJsonSchema(s) : { type: 'object', additionalProperties: false, ...toJsonSchema(s) }) : null);
+    return [name, { path: part(input.path), query: part(input.query), body: part(input.body), output: op.output && typeof op.output === 'object' ? toJsonSchema(op.output) : null }];
+  }));
+  return `// ${note(hash)}\n\nexport const SCHEMAS = ${JSON.stringify({ $defs: defs, operations }, null, 2)} as const;\n`;
+}
+
+// --------------------------------------------------------------------------- OpenAPI
+
+function oaSchema(schema) {
+  if (Array.isArray(schema)) return schema.map(oaSchema);
+  if (!schema || typeof schema !== 'object') return schema;
+  const out = {};
+  for (const [k, v] of Object.entries(schema)) {
+    if (k === 'what') continue;
+    if (k === '$ref') out.$ref = v === '#/settings' ? '#/components/schemas/Settings' : v.replace('#/types/', '#/components/schemas/');
+    else out[k] = oaSchema(v);
+  }
+  return out;
+}
+
+export function emitOpenApi(spec, hash) {
+  const info = spec.info;
+  const errorSchema = {
+    type: 'object', required: ['error'], properties: {
+      error: {
+        type: 'object', required: ['code', 'message'], properties: {
+          code: { type: 'string', enum: Object.keys(spec.errors) },
+          message: { type: 'string' }, param: { type: 'string' }, details: { type: 'object' },
+          fix: { type: 'string' }, docs: { type: 'string', format: 'uri' }, requestId: { type: 'string' },
+        },
+      },
+    },
+  };
+  const schemas = { ...oaSchema(spec.types), Settings: oaSchema({ type: 'object', additionalProperties: false, properties: spec.settings.fields }), Error: errorSchema };
+  const paths = {};
+  for (const [name, op] of Object.entries(spec.operations)) {
+    const h = op.http;
+    const input = op.input ?? {};
+    const parameters = [];
+    for (const [where, part] of [['path', input.path], ['query', input.query]]) {
+      for (const [p, s] of Object.entries(part?.properties ?? {})) {
+        parameters.push({ name: p, in: where, required: where === 'path' || (part.required ?? []).includes(p), schema: oaSchema(s), ...(s.description ? { description: s.description } : {}) });
+      }
+    }
+    if (op.idempotent) parameters.push({ name: 'Idempotency-Key', in: 'header', required: false, schema: { type: 'string', maxLength: 255 }, description: spec.conventions.idempotency.rule });
+    if (input.headers?.Range) parameters.push({ name: 'Range', in: 'header', required: false, schema: { type: 'string' }, description: input.headers.Range });
+    const responses = {};
+    for (const status of Array.isArray(h.success) ? h.success : [h.success]) {
+      if (op.output === 'bytes') responses[status] = { description: status === 302 ? 'Redirect to a signed URL' : 'The bytes', ...(status === 302 ? {} : { content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } }) };
+      else if (op.output) responses[status] = { description: 'OK', content: { 'application/json': { schema: oaSchema(op.output) } } };
+      else responses[status] = { description: 'No content' };
+    }
+    const codes = [...new Set([...op.errors, ...spec.globalErrors])].filter((c) => spec.errors[c].status !== null);
+    const byStatus = {};
+    for (const c of codes) (byStatus[spec.errors[c].status] ??= []).push(c);
+    for (const [status, list] of sortedEntries(byStatus)) {
+      responses[status] = { description: list.map((c) => `${c}: ${spec.errors[c].meaning}`).join(' '), content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
+    }
+    const operation = {
+      operationId: name,
+      summary: op.summary,
+      ...(op.details ? { description: String(op.details).trim() } : {}),
+      tags: [name.split('.')[0]],
+      ...(parameters.length ? { parameters } : {}),
+      ...(input.body ? { requestBody: { required: Boolean(input.body.required?.length), content: { 'application/json': { schema: oaSchema(input.body.$ref ? input.body : { type: 'object', additionalProperties: false, ...input.body }) } } } } : {}),
+      responses,
+      security: op.actor === 'none' && !op.internal ? [] : [{ apiKey: [] }],
+      'x-filelayer-actor': op.actor,
+      'x-filelayer-allowed': op.allowed,
+      'x-filelayer-audit': op.audit,
+      'x-filelayer-sdk': op.sdk,
+      ...(h.servedBy ? { 'x-filelayer-served-by': h.servedBy } : {}),
+      ...(op.internal ? { 'x-filelayer-internal': true } : {}),
+    };
+    (paths[h.path] ??= {})[h.method.toLowerCase()] = operation;
+  }
+  const doc = {
+    openapi: '3.1.0',
+    info: { title: info.name, version: info.apiVersion, summary: info.tagline, description: String(info.summary).trim() },
+    servers: [
+      { url: info.modes.managed.baseUrl, description: 'Managed. The server SDK calls this with the API key and the actor headers.' },
+      { url: info.mountedHandler.defaultMount, description: "The handler mounted in the application, in both modes. The browser calls this with the app's own session." },
+    ],
+    paths,
+    components: {
+      schemas,
+      securitySchemes: { apiKey: { type: 'http', scheme: 'bearer', description: `Managed: the project API key, server side only. The actor goes in the ${Object.values(spec.conventions.actor.http.managed).join(', ')} headers.` } },
+    },
+  };
+  return `# ${note(hash)}\n${stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false })}`;
+}
+
+// --------------------------------------------------------------------------- MCP build tools
+
+export function emitMcpTools(spec, hash) {
+  const tools = Object.entries(spec.buildTools).map(([name, t]) => ({
+    name,
+    description: [t.summary, t.details].filter(Boolean).map((s) => String(s).trim()).join(' '),
+    inputSchema: toJsonSchema(t.input),
+    outputSchema: toJsonSchema(t.output),
+  }));
+  const errors = Object.fromEntries(Object.entries(spec.errors).map(([c, e]) => [c, { status: e.status, retry: e.retry, meaning: e.meaning, fix: e.fix }]));
+  return JSON.stringify({ $generated: note(hash), package: spec.info.package, tools, errors }, null, 2) + '\n';
+}
+
+// --------------------------------------------------------------------------- Markdown surfaces
+
+function codeBlocks(code) {
+  return Object.entries(code ?? {}).map(([lang, text]) => '```' + lang + '\n' + String(text).replace(/\n$/, '') + '\n```').join('\n\n');
+}
+
+function quickstart(spec, level = '##') {
+  const q = spec.guides.quickstart;
+  const steps = q.steps.map((s, i) => `${level}# ${i + 1}. ${s.title}\n\n${s.text}\n\n${codeBlocks(s.code)}`);
+  return `${level} ${q.title}\n\n${steps.join('\n\n')}`;
+}
+
+function rules(spec) {
+  return spec.guides.rules.map((r) => `- ${r}`).join('\n');
+}
+
+function opLine(name, op) {
+  return `- \`${name}\` (\`${op.http.method} ${op.http.path}\`): ${op.summary}`;
+}
+
+export function emitLlmsTxt(spec, hash) {
+  const i = spec.info;
+  return [
+    `# ${i.name}`, '',
+    `> ${i.tagline} ${String(i.summary).trim()}`, '',
+    i.install, '',
+    '## Rules for coding agents', '', rules(spec), '',
+    '## Operations', '', ...publicOps(spec).map(([n, op]) => opLine(n, op)), '',
+    '## More', '',
+    '- [llms-full.txt](llms-full.txt): the setup code, every operation with its example, every setting and every error.',
+    '- [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.',
+    '- [openapi.yaml](openapi.yaml): the HTTP API.', '',
+    `<!-- ${note(hash)} -->`, '',
+  ].join('\n');
+}
+
+function settingsTable(spec) {
+  const rows = Object.entries(spec.settings.fields).map(([k, f]) => `| \`${k}\` | \`${JSON.stringify(f.default)}\` | ${f.what} |`);
+  return ['| Setting | Default | What it does |', '|---|---|---|', ...rows].join('\n');
+}
+
+function errorsTable(spec) {
+  const rows = Object.entries(spec.errors).map(([c, e]) => `| \`${c}\` | ${e.status ?? 'at startup'} | ${e.retry ? 'yes' : 'no'} | ${e.meaning} | ${e.fix} |`);
+  return ['| Code | Status | Retry | Meaning | Fix |', '|---|---|---|---|---|', ...rows].join('\n');
+}
+
+function opSection(name, op) {
+  const ex = op.examples[0];
+  const parts = [`### \`${name}\``, '', op.summary];
+  if (op.details) parts.push('', String(op.details).trim());
+  parts.push('', `- HTTP: \`${op.http.method} ${op.http.path}\``);
+  if (op.sdk?.server) parts.push(`- Server: \`${op.sdk.server}\``);
+  if (op.sdk?.client) parts.push(`- Browser: \`${op.sdk.client}\``);
+  parts.push(`- Who: ${op.allowed}`, `- Audit event: ${op.audit ? `\`${op.audit}\`` : 'none'}`, `- Errors: ${op.errors.length ? op.errors.map((e) => `\`${e}\``).join(', ') : 'only the common ones'}`);
+  parts.push('', `Example, ${ex.name}:`, '', '```json', JSON.stringify({ request: ex.request, response: ex.response }, null, 2), '```');
+  return parts.join('\n');
+}
+
+export function emitReference(spec, hash) {
+  return [
+    `<!-- ${note(hash)} -->`, '',
+    `# ${spec.info.name} reference (API ${spec.info.apiVersion}, slice ${spec.slice})`, '',
+    'Every operation, setting and error, generated from the one spec. Nothing here is hand written.', '',
+    '## Who is asking', '', String(spec.conventions.actor.what).trim(), '',
+    `Roles: ${spec.conventions.roles.order.join(', ')}. ${String(spec.conventions.roles.visible).trim()}`, '',
+    String(spec.conventions.roles.public).trim(), '',
+    '## Refusals', '', `- ${spec.conventions.refusals.notFound}`, `- ${spec.conventions.refusals.forbidden}`, `- ${spec.conventions.refusals.unauthenticated}`, '',
+    '## Operations', '', ...publicOps(spec).map(([n, op]) => opSection(n, op) + '\n'),
+    '## Settings', '', settingsTable(spec), '',
+    '## Errors', '', errorsTable(spec), '',
+  ].join('\n');
+}
+
+export function emitLlmsFull(spec, hash) {
+  return [
+    `# ${spec.info.name}: everything an agent needs`, '',
+    `> ${spec.info.tagline} ${String(spec.info.summary).trim()}`, '',
+    quickstart(spec), '',
+    '## Rules for coding agents', '', rules(spec), '',
+    emitReference(spec, hash).split('\n').slice(4).join('\n'),
+    `<!-- ${note(hash)} -->`, '',
+  ].join('\n');
+}
+
+export function emitSkill(spec, hash) {
+  const i = spec.info;
+  return [
+    '---', `name: filelayer`, `description: ${JSON.stringify(i.skillDescription)}`, '---', '',
+    `<!-- ${note(hash)} -->`, '',
+    `# ${i.name}`, '', String(i.summary).trim(), '',
+    quickstart(spec), '',
+    '## Rules', '', rules(spec), '',
+    '## Operations', '', ...publicOps(spec).map(([n, op]) => opLine(n, op)), '',
+    '## When something fails', '',
+    spec.guides.errors, '',
+    errorsTable(spec), '',
+  ].join('\n');
+}

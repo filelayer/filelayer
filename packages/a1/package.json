@@ -1,0 +1,23 @@
+{
+  "name": "@filelayer/a1-dev",
+  "private": true,
+  "version": "1.0.0-dev.0",
+  "description": "Filelayer 1.0, slice A1, under construction. Not published; the package name is not final.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "generate": "node tools/generate.mjs",
+    "check:generated": "node tools/generate.mjs --check",
+    "test:generator": "node --test tools/generate.test.mjs"
+  },
+  "devDependencies": {
+    "@readme/openapi-parser": "2.7.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "typescript": "5.9.3",
+    "yaml": "2.9.1"
+  }
+}

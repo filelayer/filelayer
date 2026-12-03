@@ -1,0 +1,115 @@
+// The generator's checks, each seen failing on a spec broken on purpose, and the guarantee that
+// a generated file edited by hand, missing or stale fails `npm run check:generated`.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { checkSpec, loadSpec, SPEC_PATH } from './spec.mjs';
+import { compare, outputs, ROOT, run } from './generate.mjs';
+
+const text = readFileSync(SPEC_PATH, 'utf8');
+const problemsOf = (t) => checkSpec(loadSpec(t).spec);
+
+test('the committed spec has no problems and the committed files match it', () => {
+  assert.deepEqual(problemsOf(text), []);
+  const r = run({ check: true });
+  assert.deepEqual(r.diffs, []);
+  assert.equal(r.ok, true);
+});
+
+test('generation is deterministic', () => {
+  const { spec, hash } = loadSpec(text);
+  assert.deepEqual(outputs(spec, hash), outputs(spec, hash));
+});
+
+// Each mutation breaks the spec in one way; the check must name it.
+const MUTATIONS = [
+  ['a $ref to a type that does not exist', '{$ref: "#/types/Upload"}\n    errors: [forbidden, public_access_disabled', '{$ref: "#/types/Uploadd"}\n    errors: [forbidden, public_access_disabled', /unresolved \$ref #\/types\/Uploadd/],
+  ['an operation lists an unknown error', 'errors: [not_found, forbidden, retention_hold]', 'errors: [not_found, forbidden, retention_holdd]', /files\.delete: lists unknown error retention_holdd/],
+  ['an example id outside its pattern', 'request: {path: {shareId: shr_01jdz3v8k6s4z9p1e7w8y2d3cg}}', 'request: {path: {shareId: shr_01jdz3v8k6s4z9p1e7w8y2d3ci}}', /shares\.revoke\/revoke: request path/],
+  ['an example response without a required field', '            version: 1\n            metadata: {}\n            createdAt: "2026-12-03T10:00:00Z"\n            updatedAt: "2026-12-03T10:00:04Z"', '            metadata: {}\n            createdAt: "2026-12-03T10:00:00Z"\n            updatedAt: "2026-12-03T10:00:04Z"', /uploads\.complete\/done: response body/],
+  ['a path parameter not declared', 'path: "/shares/{shareId}"', 'path: "/shares/{id}"', /path params \[id\] != declared \[shareId\]/],
+  ['a setting default outside its enum', 'enum: [owner, members], default: owner', 'enum: [owner, members], default: everyone', /setting linkSharing: default does not validate/],
+  ['an unknown field in an example request', 'body: {expiresIn: "7d", maxDownloads: 3}', 'body: {expiresIn: "7d", maxDownloads: 3, password: "x"}', /shares\.link\/three downloads within a week: request body/],
+  ['an example status that is not a success status', "response: {status: 204}}\n\n  files.list", "response: {status: 200}}\n\n  files.list", /uploads\.abort\/abort: response status 200/],
+  ['an error no operation uses', 'errors: [not_found, range_not_satisfiable]\n    examples:\n      - {name: redirect, request: {path: {fileId', 'errors: [not_found]\n    examples:\n      - {name: redirect, request: {path: {fileId', null],
+  ['a public URL that is not a URL', 'publicUrl: "https://cdn.example/p/', 'publicUrl: "cdn example/p/', /files\.setAccess\/make a logo public: response body/],
+  ['an access value that does not exist', 'body: {access: public}}', 'body: {access: everyone}}', /files\.setAccess\/make a logo public: request body/],
+  ['a setting with a default of the wrong type', 'allowPublic:          {type: boolean, default: false', 'allowPublic:          {type: boolean, default: "no"', /setting allowPublic: default does not validate/],
+  ['an unknown placeholder', "'{{package}}/client'", "'{{pakage}}/client'", /unknown placeholder \{\{pakage\}\}/],
+  ['a duplicate route', 'http: {method: POST, path: "/files/{fileId}/restore"', 'http: {method: PUT, path: "/files/{fileId}/access"', /duplicate route/],
+  ['an operation without an audit field', '    audit: file.restore\n', '', /files\.restore: lacks audit/],
+  ['an error without a fix', 'upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted.", fix: "Completed: use the file. Aborted: create a new upload."}', 'upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted."}', /error upload_closed lacks fix/],
+];
+
+for (const [name, from, to, expected] of MUTATIONS) {
+  test(`caught: ${name}`, () => {
+    assert.equal(text.split(from).length - 1, 1, `the mutation must apply exactly once: ${from.slice(0, 60)}`);
+    let broken = text.replace(from, to);
+    if (name === 'an error no operation uses') broken = broken.replaceAll('errors: [not_found, range_not_satisfiable]', 'errors: [not_found]');
+    const problems = problemsOf(broken);
+    assert.ok(problems.length > 0, 'no problem reported');
+    if (expected) assert.ok(problems.some((p) => expected.test(p)), `expected ${expected}, got:\n${problems.join('\n')}`);
+    else assert.ok(problems.some((p) => /range_not_satisfiable is not used/.test(p)), problems.join('\n'));
+  });
+}
+
+function copyOfGenerated() {
+  const dir = mkdtempSync(join(tmpdir(), 'a1-gen-'));
+  const { spec, hash } = loadSpec(text);
+  const files = outputs(spec, hash);
+  for (const [p, c] of Object.entries(files)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), c); }
+  return { dir, files };
+}
+
+test('a generated file edited by hand is caught', () => {
+  const { dir, files } = copyOfGenerated();
+  try {
+    assert.deepEqual(compare(dir, files), []);
+    const p = join(dir, 'llms.txt');
+    writeFileSync(p, readFileSync(p, 'utf8').replace('Rules for coding agents', 'Rules'));
+    assert.match(compare(dir, files).join('\n'), /llms\.txt: differs/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a generated file missing, or a stray file in a generated folder, is caught', () => {
+  const { dir, files } = copyOfGenerated();
+  try {
+    rmSync(join(dir, 'openapi.yaml'));
+    writeFileSync(join(dir, 'src/generated/extra.ts'), 'export {};\n');
+    const diffs = compare(dir, files).join('\n');
+    assert.match(diffs, /openapi\.yaml: missing/);
+    assert.match(diffs, /src\/generated\/extra\.ts: not produced by the spec/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the OpenAPI document is valid OpenAPI 3.1, and the validator rejects a broken one', async () => {
+  const require = createRequire(import.meta.url);
+  const parser = require('@readme/openapi-parser');
+  const api = parser.validate ? parser : parser.default;
+  const validate = (p) => api.validate(p);
+  await validate(join(ROOT, 'openapi.yaml'));
+  const dir = mkdtempSync(join(tmpdir(), 'a1-oa-'));
+  try {
+    const bad = join(dir, 'openapi.yaml');
+    writeFileSync(bad, readFileSync(join(ROOT, 'openapi.yaml'), 'utf8').replace('/components/schemas/Upload"', '/components/schemas/Uploadd"'));
+    await assert.rejects(validate(bad));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the generated TypeScript compiles under strict settings', () => {
+  const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
+  execFileSync(process.execPath, [tsc, '--noEmit', '--strict', '--exactOptionalPropertyTypes', '--noUncheckedIndexedAccess',
+    '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext',
+    join(ROOT, 'src/generated/api.ts'), join(ROOT, 'src/generated/schemas.ts')], { stdio: 'pipe' });
+});
+
+test('every build tool is in the MCP list and every error is in it with its fix', () => {
+  const { spec } = loadSpec(text);
+  const mcp = JSON.parse(readFileSync(join(ROOT, 'mcp/build-tools.json'), 'utf8'));
+  assert.deepEqual(mcp.tools.map((t) => t.name), Object.keys(spec.buildTools));
+  for (const [code, e] of Object.entries(spec.errors)) assert.equal(mcp.errors[code].fix, e.fix);
+});

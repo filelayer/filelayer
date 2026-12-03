@@ -1,0 +1,486 @@
+{
+  "$generated": "Generated from spec/filelayer.yaml (sha256 9d123d0944297b79). Do not edit: change the spec and run npm run generate.",
+  "package": "@filelayer/core",
+  "tools": [
+    {
+      "name": "init",
+      "description": "Detect the framework and the auth library, write the Filelayer setup file and the route that mounts the handler, and list the environment variables to set. Writes nothing with dryRun.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "managed",
+              "selfHosted"
+            ],
+            "default": "managed"
+          },
+          "framework": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "next",
+              "express",
+              "hono",
+              "fastify"
+            ],
+            "default": "auto"
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "clerk",
+              "authjs",
+              "supabase",
+              "better-auth",
+              "custom"
+            ],
+            "default": "auto"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "files",
+          "env",
+          "next"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "action"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "create",
+                    "modify"
+                  ]
+                },
+                "diff": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "env": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "check",
+      "description": "Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key in managed; the database schema, the bucket and its CORS in self-hosted).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where the app is running. Default http://localhost:3000."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "findings"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "severity",
+                "message",
+                "fix"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "error",
+                    "warning"
+                  ]
+                },
+                "file": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "fix": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "prove_isolation",
+      "description": "Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it. The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "a",
+          "b"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "a": {
+            "type": "object",
+            "required": [
+              "headers"
+            ],
+            "properties": {
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "b": {
+            "type": "object",
+            "required": [
+              "headers"
+            ],
+            "properties": {
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "passed",
+          "checks"
+        ],
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "pass"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "pass": {
+                  "type": "boolean"
+                },
+                "request": {
+                  "type": "string"
+                },
+                "response": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "explain_error",
+      "description": "What an error code means, what causes it and the change that fixes it. Generated from `errors`.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "code",
+          "meaning",
+          "fix"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "meaning": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          },
+          "retry": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "example",
+      "description": "The working code for one operation, or the whole setup, for a given framework and auth library. Generated from `guides` and the operations' examples, and run in CI.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "type": "string",
+            "description": "An operation name such as shares.link. Omit for the whole setup."
+          },
+          "framework": {
+            "type": "string",
+            "enum": [
+              "next",
+              "express",
+              "hono",
+              "fastify"
+            ],
+            "default": "next"
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "clerk",
+              "authjs",
+              "supabase",
+              "better-auth",
+              "custom"
+            ],
+            "default": "custom"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "code"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "errors": {
+    "invalid_argument": {
+      "status": 400,
+      "retry": false,
+      "meaning": "An argument is missing, malformed or unknown. `param` names it.",
+      "fix": "Send the argument as its type describes. Nothing was stored."
+    },
+    "bad_cursor": {
+      "status": 400,
+      "retry": false,
+      "meaning": "The cursor is not one this API issued.",
+      "fix": "Start the listing again without a cursor."
+    },
+    "unauthenticated": {
+      "status": 401,
+      "retry": false,
+      "meaning": "No valid API key, or resolveActor returned nothing for this request.",
+      "fix": "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."
+    },
+    "plan_limit_reached": {
+      "status": 402,
+      "retry": false,
+      "meaning": "The project is at a limit of its plan. `details` names the limit and the usage.",
+      "fix": "Free space, or change plan in the dashboard."
+    },
+    "public_access_disabled": {
+      "status": 403,
+      "retry": false,
+      "meaning": "The file was asked to be public and the project does not allow public files.",
+      "fix": "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."
+    },
+    "forbidden": {
+      "status": 403,
+      "retry": false,
+      "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.",
+      "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."
+    },
+    "not_found": {
+      "status": 404,
+      "retry": false,
+      "meaning": "It does not exist, or this actor may not see it. The two are not told apart.",
+      "fix": "Check the id and the actor's workspace. A file of another workspace always answers this."
+    },
+    "idempotency_key_reused": {
+      "status": 409,
+      "retry": false,
+      "meaning": "This Idempotency-Key was already used with different input.",
+      "fix": "Use a new key for a new request."
+    },
+    "upload_incomplete": {
+      "status": 409,
+      "retry": true,
+      "meaning": "The storage does not hold every byte yet. `details.missingParts` lists the part numbers.",
+      "fix": "Send the missing parts (uploads.signParts), then complete again."
+    },
+    "upload_size_mismatch": {
+      "status": 409,
+      "retry": false,
+      "meaning": "What arrived is not the size that was declared.",
+      "fix": "Abort and create the upload again with the real size."
+    },
+    "upload_closed": {
+      "status": 409,
+      "retry": false,
+      "meaning": "The upload is already completed or aborted.",
+      "fix": "Completed: use the file. Aborted: create a new upload."
+    },
+    "retention_hold": {
+      "status": 409,
+      "retry": false,
+      "meaning": "The file is under retention and cannot be trashed until `details.retainUntil`.",
+      "fix": "Wait, or lift the hold."
+    },
+    "upload_expired": {
+      "status": 410,
+      "retry": false,
+      "meaning": "The upload was not completed in time and its parts were removed.",
+      "fix": "Create a new upload."
+    },
+    "payload_too_large": {
+      "status": 413,
+      "retry": false,
+      "meaning": "The declared size is over maxUploadBytes. `details.limit` is the limit.",
+      "fix": "Raise maxUploadBytes in the settings, or send a smaller file."
+    },
+    "unsupported_media_type": {
+      "status": 415,
+      "retry": false,
+      "meaning": "The declared content type is not in allowedContentTypes.",
+      "fix": "Add the type to allowedContentTypes, or declare a type that is allowed."
+    },
+    "range_not_satisfiable": {
+      "status": 416,
+      "retry": false,
+      "meaning": "The Range header asks for bytes the file does not have.",
+      "fix": "Ask for a range inside the file's size."
+    },
+    "rate_limited": {
+      "status": 429,
+      "retry": true,
+      "meaning": "Too many requests. Retry-After says when.",
+      "fix": "Wait for Retry-After and repeat the same request."
+    },
+    "internal": {
+      "status": 500,
+      "retry": true,
+      "meaning": "A fault on our side. Nothing about the request is wrong.",
+      "fix": "Repeat the request. Report `requestId` if it keeps happening."
+    },
+    "storage_unavailable": {
+      "status": 503,
+      "retry": true,
+      "meaning": "The storage did not answer.",
+      "fix": "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."
+    },
+    "config_no_backend": {
+      "status": null,
+      "retry": false,
+      "meaning": "Neither an API key nor a database and storage were given.",
+      "fix": "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."
+    },
+    "config_no_resolve_actor": {
+      "status": null,
+      "retry": false,
+      "meaning": "The handler was mounted without resolveActor.",
+      "fix": "Pass resolveActor: a function from the request to { user, workspace, role } or null."
+    },
+    "config_public_url": {
+      "status": null,
+      "retry": false,
+      "meaning": "Share links need the public address of the app.",
+      "fix": "Set publicUrl to the URL people reach the app at."
+    }
+  }
+}

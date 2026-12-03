@@ -1,0 +1,866 @@
+# Filelayer API specification, slice A1.
+# Every public surface of A1 is generated from this file: npm run generate. Nothing generated is
+# edited by hand; npm run check:generated fails if anything differs.
+#
+# One source. TypeScript types, openapi.yaml, the MCP tools, the agent skill and llms.txt are
+# generated from this file and from nothing else (see `generation`). Prose that reaches a public
+# surface lives here too (`info`, `guides`, every `summary`, every error's `meaning` and `fix`).
+# Types are JSON Schema 2020-12, so they go to OpenAPI 3.1 and to MCP input schemas unchanged.
+#
+# Reading order: conventions, settings, types, errors, operations, sdk, buildTools, guides, generation.
+
+spec: filelayer/1.0
+slice: A1
+status: approved
+
+info:
+  name: Filelayer
+  tagline: The file layer for SaaS applications.
+  summary: >-
+    Private user files per workspace: direct uploads, listing, downloads, share links, public
+    assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed
+    (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
+  install: "Install: `npm i {{package}}`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY."
+  skillDescription: "Add user files to a SaaS app with {{package}}: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
+  apiVersion: v1
+  # The package name is not final. Every generated sample takes it from this one field.
+  package: "@filelayer/core"     # every {{package}} in this file is replaced by this value
+  modes:
+    managed:
+      what: Filelayer runs the core, the database and the storage. The app holds one API key.
+      baseUrl: "https://api.filelayer.dev/v1"        # not final
+      auth: apiKey
+      needs: [FILELAYER_API_KEY]
+    selfHosted:
+      what: The same core runs inside the app's process on its own Postgres and bucket.
+      baseUrl: null                                   # no network hop: in-process calls
+      auth: inProcess
+      needs: [a Postgres connection, a storage adapter, publicUrl]
+  mountedHandler:
+    what: >-
+      The routes the SDK serves inside the app, in both modes. The browser talks only to these.
+      They take the caller from resolveActor(request) and never from anything the browser sends.
+    defaultMount: /api/filelayer
+    auth: appSession
+
+conventions:
+  ids:
+    format: "<prefix>_<26 characters>: the Crockford base32 form, lower case, of a UUIDv7"
+    pattern: "^[a-z]{3,4}_[0-9a-hjkmnp-tv-z]{26}$"
+    prefixes: {file: file, upload: upl, share: shr, workspace: wsp, collection: col, version: ver, location: loc, project: prj, actor: act, event: evt}
+    rules:
+      - Global, not per project. Time-ordered for everything created by 1.0.
+      - Files, uploads and shares are named by Filelayer's ids. People and workspaces are named by the application's own ids, as plain strings; wsp_ and act_ ids exist and are not needed by any A1 call.
+      - An id of the wrong kind (a shr_ where a file_ goes) is invalid_argument, not not_found.
+  actor:
+    what: >-
+      Who is asking, as the application knows them. Every operation except links.content takes one.
+      The application is the authority on who belongs to which workspace: Filelayer records what it
+      is told on each call and decides access from it. There is no membership to keep in step.
+    type: ActorContext
+    sdk: "the `actor` option; in the mounted handler it is the return value of resolveActor(request)"
+    http:
+      managed: {user: Filelayer-User, workspace: Filelayer-Workspace, role: Filelayer-Role}
+      mountedHandler: "from resolveActor only; the three headers above are rejected with invalid_argument"
+    firstUse: A workspace or a user is created the first time a trusted caller names it, so a refusal always has a user and a workspace to be recorded under.
+    notAMember: >-
+      An app whose URLs name the workspace returns role null for a signed-in user who is not a
+      member of it. Every call then answers 404 not_found and the attempt is recorded in that
+      workspace's trail with the user. Returning nothing at all means "not signed in": 401, and
+      nothing to record.
+  roles:
+    order: [viewer, member, admin, owner]
+    default: member
+    notAMember: "role null (see conventions.actor.notAMember)"
+    table:
+      # "own" = files the actor uploaded. "visible" = files the actor can read (defined below).
+      viewer: {read: visible, upload: "no",  trash: "no",    share: "no",    manageShares: "no"}
+      member: {read: visible, upload: "yes", trash: own,     share: "own; visible when linkSharing is members", manageShares: own}
+      admin:  {read: visible, upload: "yes", trash: visible, share: visible, manageShares: visible}
+      owner:  {read: visible, upload: "yes", trash: visible, share: visible, manageShares: visible}
+    visible: >-
+      A file is visible to its uploader, and to every member of its workspace when its access is
+      "workspace" or "public". Admins and owners do not see other people's private files unless the project
+      sets adminPrivateAccess to "read". Nobody sees a file of another workspace through the API:
+      there is no setting for that. A public file's bytes are served to anyone at its publicUrl;
+      its metadata, shares and actions stay inside its workspace.
+    public: >-
+      "public" is an explicit choice per file, allowed only when the project sets allowPublic to
+      true; otherwise asking for it is 403 public_access_disabled. The uploader, admins and owners
+      may make a file public or take it back. Never a default: defaultAccess cannot be public.
+  refusals:
+    notFound: "404 not_found when the file, upload or share does not exist or is not visible to the actor. The two cases answer the same."
+    forbidden: "403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner."
+    unauthenticated: "401 unauthenticated when there is no valid API key (managed) or resolveActor returned nothing (mounted handler)."
+  errorBody:
+    shape: {error: {code: string, message: string, param: "string, when one argument is at fault", details: object, fix: string, docs: url, requestId: string}}
+    rule: "`code` is stable and is the only field to branch on. `fix` is the action or the setting that resolves it."
+  pagination: {limit: {default: 50, max: 200}, cursor: "opaque; bad_cursor when it is not one we issued", order: "newest first", end: "nextCursor is null"}
+  idempotency:
+    header: Idempotency-Key
+    appliesTo: [uploads.create, shares.link]
+    rule: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours."
+  audit:
+    rule: >-
+      Exactly one event per call that reaches an access decision, allowed or refused, named by the
+      operation's `audit` field, with the acting user, the workspace and the file. Internal checks
+      are never events. A1 writes the trail; reading it is a later slice.
+  sdkCalls: "A path parameter is a positional argument; everything else is one options object that also carries `actor`: fl.shares.link(fileId, { actor, expiresIn })."
+  input: "Unknown fields are invalid_argument. Strings are checked (length, no control characters) before anything is stored or written to the bucket."
+  output: "New fields and new enum values may appear within v1. Clients ignore what they do not know."
+  time: "RFC 3339, UTC."
+  sizes: "Integers, in bytes."
+
+settings:
+  what: >-
+    Project settings, declared in code next to resolveActor and identical in both modes. In managed
+    mode the SDK registers them by content hash (settings.register) and names the hash on each call,
+    so the settings in force are always the ones in the deployed code.
+  fields:
+    defaultAccess:        {type: string, enum: [private, workspace], default: private, what: "Access of a new file when the upload does not say. Never public."}
+    allowPublic:          {type: boolean, default: false, what: "Whether files may be made public (a stable URL anyone can open, for avatars, logos and other assets). Off by default."}
+    adminPrivateAccess:   {type: string, enum: [none, read], default: none, what: "Whether admins and owners see other members' private files."}
+    linkSharing:          {type: string, enum: [owner, members], default: owner, what: "Who may create a link to a workspace-access file: its uploader and admins, or any member who is not a viewer."}
+    maxUploadBytes:       {type: integer, minimum: 1, maximum: 5492189429760, default: 5368709120, what: "Largest file accepted. Default 5 GiB. The ceiling is the largest object the storage takes (5 TiB less 5 GiB)."}
+    allowedContentTypes:  {type: [array, "null"], items: {type: string}, default: null, what: "If set, uploads declaring another type are refused. Patterns like image/* are allowed."}
+    multipartThresholdBytes: {type: integer, minimum: 5242880, default: 16777216, what: "Uploads larger than this are resumable multipart uploads. Default 16 MiB."}
+    linkLifetimeDefault:  {$ref: "#/types/Duration", default: "7d", what: "Lifetime of a link when the call does not say."}
+    linkLifetimeMax:      {$ref: "#/types/Duration", default: "30d", what: "Longest lifetime a link may ask for. A link never lives forever."}
+    downloadUrlLifetime:  {$ref: "#/types/Duration", default: "60s", what: "Lifetime of a signed download URL."}
+    trashRetention:       {$ref: "#/types/Duration", default: "30d", what: "How long a trashed file is kept before its bytes are removed. It can be restored until then."}
+    delivery:             {type: string, enum: [redirect, proxy], default: redirect, what: "Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy)."}
+
+types:
+  FileId:   {type: string, pattern: "^file_[0-9a-hjkmnp-tv-z]{26}$"}
+  UploadId: {type: string, pattern: "^upl_[0-9a-hjkmnp-tv-z]{26}$"}
+  ShareId:  {type: string, pattern: "^shr_[0-9a-hjkmnp-tv-z]{26}$"}
+  AppId:
+    description: An id of the application's own (a user or a workspace). Opaque to Filelayer.
+    type: string
+    minLength: 1
+    maxLength: 255
+    pattern: "^[^\\u0000-\\u001f\\u007f]+$"
+  Role:     {type: string, enum: [viewer, member, admin, owner]}
+  Access:
+    description: private (the uploader, and admins if adminPrivateAccess is read), workspace (every member), public (also anyone at the file's publicUrl; needs allowPublic).
+    type: string
+    enum: [private, workspace, public]
+  Duration:
+    description: Seconds as an integer, or a number with a unit (s, m, h, d) such as "7d".
+    oneOf:
+      - {type: integer, minimum: 1}
+      - {type: string, pattern: "^[1-9][0-9]{0,8}(s|m|h|d)$"}
+  Timestamp: {type: string, format: date-time}
+  ActorContext:
+    type: object
+    additionalProperties: false
+    required: [user, workspace]
+    properties:
+      user:      {$ref: "#/types/AppId"}
+      workspace: {$ref: "#/types/AppId"}
+      role:
+        description: Omitted means member. Null means "signed in, asking about this workspace, and not a member of it".
+        oneOf: [{$ref: "#/types/Role"}, {type: "null"}]
+  FileName:
+    description: A label, not a path. Two files may share a name.
+    type: string
+    minLength: 1
+    maxLength: 255
+    pattern: "^[^\\u0000-\\u001f\\u007f/\\\\]+$"
+  Metadata:
+    description: Free key-value data of the application. At most 16 keys and 2048 bytes as JSON.
+    type: object
+    maxProperties: 16
+    additionalProperties: {type: [string, number, boolean]}
+  File:
+    type: object
+    additionalProperties: false
+    required: [id, name, size, contentType, state, access, workspace, uploadedBy, version, metadata, createdAt, updatedAt]
+    properties:
+      id:          {$ref: "#/types/FileId"}
+      name:        {$ref: "#/types/FileName"}
+      size:        {type: integer, minimum: 0}
+      contentType: {type: string}
+      state:       {type: string, enum: [ready, trashed]}
+      access:      {$ref: "#/types/Access"}
+      workspace:   {$ref: "#/types/AppId"}
+      uploadedBy:  {oneOf: [{$ref: "#/types/AppId"}, {type: "null"}]}
+      version:     {type: integer, minimum: 1, description: "Always 1 in A1. Versions arrive in A2 on the same field."}
+      metadata:    {$ref: "#/types/Metadata"}
+      createdAt:   {$ref: "#/types/Timestamp"}
+      updatedAt:   {$ref: "#/types/Timestamp"}
+      publicUrl:   {type: string, format: uri, description: "Present only while access is public. Stable: it does not expire and does not change while the file is public."}
+      trashedAt:   {$ref: "#/types/Timestamp"}
+      purgeAfter:  {$ref: "#/types/Timestamp", description: "When the bytes of a trashed file are removed; restore works until then."}
+  SignedRequest:
+    description: One HTTP request the client sends as given, with exactly these headers, before expiresAt.
+    type: object
+    additionalProperties: false
+    required: [method, url, headers, expiresAt]
+    properties:
+      method:    {type: string, enum: [PUT]}
+      url:       {type: string, format: uri}
+      headers:   {type: object, additionalProperties: {type: string}}
+      expiresAt: {$ref: "#/types/Timestamp"}
+  SignedPart:
+    type: object
+    additionalProperties: false
+    required: [partNumber, size, put]
+    properties:
+      partNumber: {type: integer, minimum: 1, maximum: 10000}
+      size:       {type: integer, minimum: 1}
+      put:        {$ref: "#/types/SignedRequest"}
+  Upload:
+    type: object
+    additionalProperties: false
+    required: [id, fileId, state, strategy, size, expiresAt]
+    properties:
+      id:        {$ref: "#/types/UploadId"}
+      fileId:    {$ref: "#/types/FileId"}
+      state:     {type: string, enum: [open, completed, aborted, expired]}
+      strategy:  {type: string, enum: [single, multipart]}
+      size:      {type: integer, minimum: 0}
+      expiresAt: {$ref: "#/types/Timestamp"}
+      put:       {$ref: "#/types/SignedRequest", description: "Present when strategy is single and the upload is open."}
+      partSize:  {type: integer, minimum: 5242880, description: "Multipart only. Every part has this size except the last."}
+      partCount: {type: integer, minimum: 1, maximum: 10000}
+      received:  {type: array, items: {type: integer, minimum: 1}, description: "Multipart only. The part numbers the storage already holds, as the storage reports them."}
+      parts:     {type: array, items: {$ref: "#/types/SignedPart"}, description: "Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest."}
+  Share:
+    type: object
+    additionalProperties: false
+    required: [id, kind, fileId, expiresAt, maxDownloads, downloadCount, createdBy, createdAt, revokedAt, active]
+    properties:
+      id:            {$ref: "#/types/ShareId"}
+      kind:          {type: string, enum: [link], description: "A1 has links only. Shares with members, roles and agents arrive later as new kinds."}
+      fileId:        {$ref: "#/types/FileId"}
+      url:           {type: string, format: uri, description: "Only in the answer to shares.link. It carries the secret and is never shown again."}
+      expiresAt:     {$ref: "#/types/Timestamp"}
+      maxDownloads:  {oneOf: [{type: integer, minimum: 1, maximum: 1000000}, {type: "null"}]}
+      downloadCount: {type: integer, minimum: 0}
+      createdBy:     {oneOf: [{$ref: "#/types/AppId"}, {type: "null"}]}
+      createdAt:     {$ref: "#/types/Timestamp"}
+      revokedAt:     {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
+      active:        {type: boolean, description: "False once revoked, expired, used up, or when its file is in the trash."}
+
+errors:
+  invalid_argument:       {status: 400, retry: false,  meaning: "An argument is missing, malformed or unknown. `param` names it.", fix: "Send the argument as its type describes. Nothing was stored."}
+  bad_cursor:             {status: 400, retry: false,  meaning: "The cursor is not one this API issued.", fix: "Start the listing again without a cursor."}
+  unauthenticated:        {status: 401, retry: false,  meaning: "No valid API key, or resolveActor returned nothing for this request.", fix: "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."}
+  plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The project is at a limit of its plan. `details` names the limit and the usage.", fix: "Free space, or change plan in the dashboard."}
+  public_access_disabled: {status: 403, retry: false, meaning: "The file was asked to be public and the project does not allow public files.", fix: "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."}
+  forbidden:              {status: 403, retry: false,  meaning: "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.", fix: "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."}
+  not_found:              {status: 404, retry: false,  meaning: "It does not exist, or this actor may not see it. The two are not told apart.", fix: "Check the id and the actor's workspace. A file of another workspace always answers this."}
+  idempotency_key_reused: {status: 409, retry: false,  meaning: "This Idempotency-Key was already used with different input.", fix: "Use a new key for a new request."}
+  upload_incomplete:      {status: 409, retry: true, meaning: "The storage does not hold every byte yet. `details.missingParts` lists the part numbers.", fix: "Send the missing parts (uploads.signParts), then complete again."}
+  upload_size_mismatch:   {status: 409, retry: false,  meaning: "What arrived is not the size that was declared.", fix: "Abort and create the upload again with the real size."}
+  upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted.", fix: "Completed: use the file. Aborted: create a new upload."}
+  retention_hold:         {status: 409, retry: false,  meaning: "The file is under retention and cannot be trashed until `details.retainUntil`.", fix: "Wait, or lift the hold."}
+  upload_expired:         {status: 410, retry: false,  meaning: "The upload was not completed in time and its parts were removed.", fix: "Create a new upload."}
+  payload_too_large:      {status: 413, retry: false,  meaning: "The declared size is over maxUploadBytes. `details.limit` is the limit.", fix: "Raise maxUploadBytes in the settings, or send a smaller file."}
+  unsupported_media_type: {status: 415, retry: false,  meaning: "The declared content type is not in allowedContentTypes.", fix: "Add the type to allowedContentTypes, or declare a type that is allowed."}
+  range_not_satisfiable:  {status: 416, retry: false,  meaning: "The Range header asks for bytes the file does not have.", fix: "Ask for a range inside the file's size."}
+  rate_limited:           {status: 429, retry: true, modes: [managed], meaning: "Too many requests. Retry-After says when.", fix: "Wait for Retry-After and repeat the same request."}
+  internal:               {status: 500, retry: true, meaning: "A fault on our side. Nothing about the request is wrong.", fix: "Repeat the request. Report `requestId` if it keeps happening."}
+  storage_unavailable:    {status: 503, retry: true, meaning: "The storage did not answer.", fix: "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."}
+  # Raised when filelayer() is called, never over HTTP. Each names the option to set.
+  config_no_backend:      {status: null, retry: false, meaning: "Neither an API key nor a database and storage were given.", fix: "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."}
+  config_no_resolve_actor: {status: null, retry: false, meaning: "The handler was mounted without resolveActor.", fix: "Pass resolveActor: a function from the request to { user, workspace, role } or null."}
+  config_public_url:      {status: null, retry: false, modes: [selfHosted], meaning: "Share links need the public address of the app.", fix: "Set publicUrl to the URL people reach the app at."}
+
+# Any operation may answer these. not_found is here because an actor whose role is null gets it from every call.
+globalErrors: [invalid_argument, unauthenticated, not_found, rate_limited, internal, storage_unavailable]
+
+operations:
+
+  uploads.create:
+    summary: Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+    details: >-
+      The size and content type are signed into each request, so storage refuses anything else.
+      Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller
+      ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would
+      otherwise need more than 10,000 of them. The file is not listed or readable until
+      uploads.complete succeeds.
+    sdk: {server: fl.uploads.create, client: "files.upload(file, options)  (create, send, complete in one call)"}
+    http: {method: POST, path: /uploads, success: 201}
+    actor: required
+    allowed: "member, admin, owner"
+    idempotent: true
+    audit: upload.create
+    input:
+      body:
+        required: [name, size]
+        properties:
+          name:        {$ref: "#/types/FileName"}
+          size:        {type: integer, minimum: 0}
+          contentType: {type: string, minLength: 1, maxLength: 255, default: application/octet-stream}
+          access:      {$ref: "#/types/Access", description: "Default: the defaultAccess setting. public needs allowPublic."}
+          metadata:    {$ref: "#/types/Metadata"}
+    output: {$ref: "#/types/Upload"}
+    errors: [forbidden, public_access_disabled, payload_too_large, unsupported_media_type, plan_limit_reached, idempotency_key_reused]
+    examples:
+      - name: a small file
+        request: {body: {name: "contract.pdf", size: 48213, contentType: "application/pdf"}}
+        response:
+          status: 201
+          body:
+            id: upl_01jdz3v8k4q2x7m9c5t6w0b1ae
+            fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf
+            state: open
+            strategy: single
+            size: 48213
+            expiresAt: "2026-12-03T11:00:00Z"
+            put:
+              method: PUT
+              url: "https://storage.example/p/o/k?X-Amz-Signature=..."
+              headers: {content-type: "application/pdf", content-length: "48213"}
+              expiresAt: "2026-12-03T10:15:00Z"
+
+  uploads.get:
+    summary: The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes.
+    sdk: {server: fl.uploads.get, client: "files.resume(uploadId, file)"}
+    http: {method: GET, path: "/uploads/{uploadId}", success: 200}
+    actor: required
+    allowed: "the user who created the upload"
+    audit: null
+    input:
+      path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
+    output: {$ref: "#/types/Upload"}
+    errors: [not_found]
+    examples:
+      - name: three of five parts arrived
+        request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}
+        response:
+          status: 200
+          body: {id: upl_01jdz3v8k4q2x7m9c5t6w0b1ae, fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf, state: open, strategy: multipart, size: 37748736, expiresAt: "2026-12-04T10:00:00Z", partSize: 8388608, partCount: 5, received: [1, 2, 4]}
+
+  uploads.signParts:
+    summary: Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again.
+    sdk: {server: fl.uploads.signParts, client: null}
+    http: {method: POST, path: "/uploads/{uploadId}/parts", success: 200}
+    actor: required
+    allowed: "the user who created the upload"
+    audit: null
+    input:
+      path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
+      body:
+        required: [partNumbers]
+        properties:
+          partNumbers: {type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 10000}}
+    output:
+      type: object
+      additionalProperties: false
+      required: [parts]
+      properties:
+        parts: {type: array, items: {$ref: "#/types/SignedPart"}}
+    errors: [not_found, upload_closed, upload_expired]
+    examples:
+      - name: sign part 3
+        request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}, body: {partNumbers: [3]}}
+        response:
+          status: 200
+          body:
+            parts:
+              - partNumber: 3
+                size: 8388608
+                put: {method: PUT, url: "https://storage.example/p/o/k?partNumber=3&uploadId=u&X-Amz-Signature=...", headers: {content-length: "8388608"}, expiresAt: "2026-12-03T10:15:00Z"}
+
+  uploads.complete:
+    summary: Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable.
+    details: >-
+      The client sends nothing about the parts: they are read from storage, never from the client's
+      claim. Completing a completed upload returns the same file.
+    sdk: {server: fl.uploads.complete, client: null}
+    http: {method: POST, path: "/uploads/{uploadId}/complete", success: 200}
+    actor: required
+    allowed: "the user who created the upload"
+    audit: upload.complete
+    input:
+      path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
+    output: {$ref: "#/types/File"}
+    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired]
+    examples:
+      - name: done
+        request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}
+        response:
+          status: 200
+          body: &file_example
+            id: file_01jdz3v8k5r3y8n0d6v7x1c2bf
+            name: contract.pdf
+            size: 48213
+            contentType: application/pdf
+            state: ready
+            access: private
+            workspace: org_acme
+            uploadedBy: user_ana
+            version: 1
+            metadata: {}
+            createdAt: "2026-12-03T10:00:00Z"
+            updatedAt: "2026-12-03T10:00:04Z"
+
+  uploads.abort:
+    summary: Give up an upload. The parts already sent are removed and the file never appears.
+    sdk: {server: fl.uploads.abort, client: "files.upload(...).abort()"}
+    http: {method: DELETE, path: "/uploads/{uploadId}", success: 204}
+    actor: required
+    allowed: "the user who created the upload; admins and owners of its workspace"
+    audit: upload.abort
+    input:
+      path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
+    output: null
+    errors: [not_found, upload_closed]
+    examples:
+      - {name: abort, request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}, response: {status: 204}}
+
+  files.list:
+    summary: The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
+    sdk: {server: fl.files.list, client: files.list}
+    http: {method: GET, path: /files, success: 200}
+    actor: required
+    allowed: "any member"
+    audit: file.list
+    input:
+      query:
+        properties:
+          limit:      {type: integer, minimum: 1, maximum: 200, default: 50}
+          cursor:     {type: string, minLength: 1, maxLength: 512}
+          uploadedBy: {$ref: "#/types/AppId", description: "Only files this user uploaded."}
+          state:      {type: string, enum: [ready, trashed], default: ready, description: "trashed lists the trash: the files this actor may restore."}
+    output:
+      type: object
+      additionalProperties: false
+      required: [files, nextCursor]
+      properties:
+        files:      {type: array, items: {$ref: "#/types/File"}}
+        nextCursor: {type: [string, "null"]}
+    errors: [bad_cursor]
+    examples:
+      - name: first page
+        request: {query: {limit: 2}}
+        response: {status: 200, body: {files: [*file_example], nextCursor: null}}
+
+  files.get:
+    summary: One file's metadata.
+    sdk: {server: fl.files.get, client: files.get}
+    http: {method: GET, path: "/files/{fileId}", success: 200}
+    actor: required
+    allowed: "whoever may read the file"
+    audit: file.get
+    input:
+      path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
+    output: {$ref: "#/types/File"}
+    errors: [not_found]
+    examples:
+      - {name: get, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
+
+  files.downloadUrl:
+    summary: A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
+    details: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+    sdk: {server: fl.files.downloadUrl, client: files.downloadUrl}
+    http: {method: POST, path: "/files/{fileId}/download-url", success: 200}
+    actor: required
+    allowed: "whoever may read the file"
+    audit: file.download
+    input:
+      path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
+      body:
+        properties:
+          disposition: {type: string, enum: [attachment, inline], default: attachment, description: "Types that can run in a browser are always sent as attachment."}
+    output:
+      type: object
+      additionalProperties: false
+      required: [url, expiresAt]
+      properties:
+        url:       {type: string, format: uri}
+        expiresAt: {$ref: "#/types/Timestamp"}
+    errors: [not_found]
+    examples:
+      - name: a download URL
+        request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {}}
+        response: {status: 200, body: {url: "https://storage.example/p/o/k?X-Amz-Signature=...", expiresAt: "2026-12-03T10:01:00Z"}}
+
+  files.content:
+    summary: The file's bytes, for a browser that is signed in to the app. Answers a redirect to a signed URL, or the bytes themselves when delivery is proxy. Range requests work in both.
+    sdk: {server: null, client: "files.contentUrl(fileId)  (a URL to put in a link or to fetch)"}
+    http: {method: GET, path: "/files/{fileId}/content", success: [302, 200, 206], response: bytes, servedBy: [mountedHandler]}
+    actor: required
+    allowed: "whoever may read the file"
+    audit: file.download
+    input:
+      path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
+      query:
+        properties:
+          disposition: {type: string, enum: [attachment, inline], default: attachment}
+      headers: {Range: "optional, one byte range"}
+    output: bytes
+    errors: [not_found, range_not_satisfiable]
+    examples:
+      - {name: redirect, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 302}}
+
+  files.delete:
+    summary: Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention.
+    details: Links of a trashed file are revoked for good and a public file stops being served. Restoring brings the file back, not its links; a restored public file is public again.
+    sdk: {server: fl.files.delete, client: files.delete}
+    http: {method: DELETE, path: "/files/{fileId}", success: 204}
+    actor: required
+    allowed: "the uploader; admins and owners for files they can see"
+    audit: file.trash
+    input:
+      path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
+    output: null
+    errors: [not_found, forbidden, retention_hold]
+    examples:
+      - {name: trash, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 204}}
+
+  files.restore:
+    summary: Bring a file back from the trash, as it was, until its purgeAfter time.
+    sdk: {server: fl.files.restore, client: files.restore}
+    http: {method: POST, path: "/files/{fileId}/restore", success: 200}
+    actor: required
+    allowed: "the uploader; admins and owners for files they can see"
+    audit: file.restore
+    input:
+      path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
+    output: {$ref: "#/types/File"}
+    errors: [not_found, forbidden]
+    examples:
+      - {name: restore, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
+
+  files.setAccess:
+    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+    sdk: {server: fl.files.setAccess, client: files.setAccess}
+    http: {method: PUT, path: "/files/{fileId}/access", success: 200}
+    actor: required
+    allowed: "the uploader; admins and owners for files they can see"
+    audit: file.access
+    input:
+      path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
+      body:
+        required: [access]
+        properties:
+          access: {$ref: "#/types/Access"}
+    output: {$ref: "#/types/File"}
+    errors: [not_found, forbidden, public_access_disabled]
+    examples:
+      - name: make a logo public
+        request: {path: {fileId: file_01jdz3v8k7t5a0q2f8x9z3e4dh}, body: {access: public}}
+        response:
+          status: 200
+          body:
+            id: file_01jdz3v8k7t5a0q2f8x9z3e4dh
+            name: logo.png
+            size: 12044
+            contentType: image/png
+            state: ready
+            access: public
+            workspace: org_acme
+            uploadedBy: user_ana
+            version: 1
+            metadata: {}
+            publicUrl: "https://cdn.example/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png"
+            createdAt: "2026-12-03T10:00:00Z"
+            updatedAt: "2026-12-03T10:02:00Z"
+
+  public.content:
+    summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+    details: >-
+      Answers 404 not_found, with the same body, for a file that does not exist, is not public, or
+      is in the trash. Types that can run in a browser are served as attachment. The name segment
+      is for people and caches; only the id decides. Not audited per request: making a file public
+      and taking it back are.
+    sdk: {server: null, client: null}
+    http: {method: GET, path: "/p/{fileId}/{name}", success: [200, 206], response: bytes, servedBy: [mountedHandler, publicDomain]}
+    actor: none
+    allowed: "anyone, while the file is public"
+    audit: null
+    input:
+      path:
+        required: [fileId, name]
+        properties:
+          fileId: {$ref: "#/types/FileId"}
+          name:   {type: string, minLength: 1, maxLength: 255}
+      headers: {Range: "optional, one byte range"}
+    output: bytes
+    errors: [not_found, range_not_satisfiable]
+    examples:
+      - {name: a logo, request: {path: {fileId: file_01jdz3v8k7t5a0q2f8x9z3e4dh, name: logo.png}}, response: {status: 200}}
+
+  shares.link:
+    summary: Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
+    details: >-
+      The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in
+      this answer and nowhere else: only a hash of its secret is kept.
+    sdk: {server: fl.shares.link, client: files.share}
+    http: {method: POST, path: "/files/{fileId}/shares", success: 201}
+    actor: required
+    allowed: "the uploader; admins and owners for files they can see; any member who is not a viewer when linkSharing is members and the file's access is workspace"
+    idempotent: true
+    audit: share.create
+    input:
+      path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
+      body:
+        properties:
+          expiresIn:    {$ref: "#/types/Duration"}
+          maxDownloads: {oneOf: [{type: integer, minimum: 1, maximum: 1000000}, {type: "null"}], default: null}
+    output: {$ref: "#/types/Share"}
+    errors: [not_found, forbidden, idempotency_key_reused]
+    examples:
+      - name: three downloads within a week
+        request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {expiresIn: "7d", maxDownloads: 3}}
+        response:
+          status: 201
+          body:
+            id: shr_01jdz3v8k6s4z9p1e7w8y2d3cg
+            kind: link
+            fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf
+            url: "https://links.example/l/Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk"
+            expiresAt: "2026-12-10T10:00:00Z"
+            maxDownloads: 3
+            downloadCount: 0
+            createdBy: user_ana
+            createdAt: "2026-12-03T10:00:00Z"
+            revokedAt: null
+            active: true
+
+  shares.list:
+    summary: The shares of a file, without their secrets.
+    sdk: {server: fl.shares.list, client: files.shares}
+    http: {method: GET, path: "/files/{fileId}/shares", success: 200}
+    actor: required
+    allowed: "whoever may create a link to the file"
+    audit: share.list
+    input:
+      path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
+    output:
+      type: object
+      additionalProperties: false
+      required: [shares]
+      properties:
+        shares: {type: array, items: {$ref: "#/types/Share"}}
+    errors: [not_found, forbidden]
+    examples:
+      - {name: none yet, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: {shares: []}}}
+
+  shares.revoke:
+    summary: Revoke a share. A link stops working on the very next request.
+    sdk: {server: fl.shares.revoke, client: files.unshare}
+    http: {method: DELETE, path: "/shares/{shareId}", success: 204}
+    actor: required
+    allowed: "whoever created the share; the file's uploader; admins and owners for files they can see"
+    audit: share.revoke
+    input:
+      path: {required: [shareId], properties: {shareId: {$ref: "#/types/ShareId"}}}
+    output: null
+    errors: [not_found, forbidden]
+    examples:
+      - {name: revoke, request: {path: {shareId: shr_01jdz3v8k6s4z9p1e7w8y2d3cg}}, response: {status: 204}}
+
+  links.content:
+    summary: What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
+    details: >-
+      An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all
+      answer 404 not_found with the same body. HEAD does not count as a download. The download
+      limit is taken atomically: two requests cannot both take the last one.
+    sdk: {server: fl.links.resolve, client: null}
+    http: {method: GET, path: "/l/{secret}", success: [302, 200, 206], response: bytes, servedBy: [mountedHandler, linkDomain]}
+    actor: none
+    allowed: "anyone holding the link"
+    audit: link.download
+    input:
+      path: {required: [secret], properties: {secret: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}}
+      headers: {Range: "optional, one byte range"}
+    output: bytes
+    errors: [not_found, range_not_satisfiable]
+    examples:
+      - {name: redirect, request: {path: {secret: Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk}}, response: {status: 302}}
+
+  settings.register:
+    summary: Register the project settings declared in code. Called by the SDK, not by applications.
+    internal: true
+    modes: [managed]
+    sdk: {server: null, client: null}
+    http: {method: PUT, path: "/settings/{hash}", success: 204, servedBy: [managed]}
+    actor: none
+    allowed: "the API key"
+    audit: settings.register
+    input:
+      path: {required: [hash], properties: {hash: {type: string, pattern: "^[0-9a-f]{64}$"}}}
+      body: {$ref: "#/settings"}
+    output: null
+    errors: []
+    examples:
+      - {name: register, request: {path: {hash: "0000000000000000000000000000000000000000000000000000000000000000"}, body: {defaultAccess: workspace, linkLifetimeMax: "7d"}}, response: {status: 204}}
+
+# The parts of the SDK that are not operations: how it is set up and mounted. The TypeScript types
+# of these come from here too, so no entry point exists that this file does not describe.
+sdk:
+  filelayer:
+    summary: Create the instance. One call, in one file of the app's server.
+    import: "import { filelayer } from '{{package}}'"
+    options:
+      type: object
+      additionalProperties: false
+      required: [resolveActor]
+      properties:
+        apiKey:       {type: string, description: "Managed. Default: the FILELAYER_API_KEY environment variable."}
+        database:     {description: "Self-hosted. A Postgres pool or client (pg), or a PGlite instance."}
+        storage:      {description: "Self-hosted. A storage adapter: s3(), r2(), b2() or disk()."}
+        publicUrl:    {type: string, format: uri, description: "Self-hosted. The URL people reach the app at; share links are built on it."}
+        mount:        {type: string, default: /api/filelayer, description: "Where the handler is mounted."}
+        resolveActor: {description: "(request) => ActorContext | null, sync or async. The only place the app says who is asking."}
+        settings:     {$ref: "#/settings"}
+    rule: "apiKey, or database and storage: giving both or neither is config_no_backend."
+  handler:
+    summary: The routes of the mounted handler, as the framework wants them. init writes this file.
+    forms:
+      next:    "export const { GET, POST, PUT, DELETE } = fl.handlers.next   // app/api/filelayer/[...path]/route.ts"
+      express: "app.use(fl.options.mount, fl.handlers.express)               // before any body parser"
+      hono:    "app.route(fl.options.mount, fl.handlers.hono)"
+      fastify: "app.register(fl.handlers.fastify, { prefix: fl.options.mount })"
+      fetch:   "fl.handlers.fetch(request)                                   // anything that speaks Request and Response"
+  actor:
+    summary: "fl.actor(request): what resolveActor returns for this request, for server code that then calls an operation."
+  createClient:
+    summary: The browser client. It talks to the mounted handler on the app's own origin and holds no key.
+    import: "import { createClient } from '{{package}}/client'"
+    options:
+      type: object
+      additionalProperties: false
+      properties:
+        baseUrl: {type: string, default: /api/filelayer}
+    methods: "files.upload, files.resume, files.list, files.get, files.contentUrl, files.downloadUrl, files.delete, files.restore, files.setAccess, files.share, files.shares, files.unshare (each named in its operation's sdk.client)"
+
+# The build-time tools: what a coding agent runs instead of reading the package. Each is one MCP
+# tool of the build server and one CLI command (`npx filelayer <name>`), generated from here.
+# Their behaviour is code; their names, inputs, outputs and descriptions are this file's.
+buildTools:
+  init:
+    summary: Detect the framework and the auth library, write the Filelayer setup file and the route that mounts the handler, and list the environment variables to set. Writes nothing with dryRun.
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:      {type: string, enum: [managed, selfHosted], default: managed}
+        framework: {type: string, enum: [auto, next, express, hono, fastify], default: auto}
+        auth:      {type: string, enum: [auto, clerk, authjs, supabase, better-auth, custom], default: auto}
+        dryRun:    {type: boolean, default: false}
+    output:
+      type: object
+      required: [files, env, next]
+      properties:
+        files: {type: array, items: {type: object, required: [path, action], properties: {path: {type: string}, action: {type: string, enum: [create, modify]}, diff: {type: string}}}}
+        env:   {type: array, items: {type: string}}
+        next:  {type: array, items: {type: string}}
+  check:
+    summary: Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key in managed; the database schema, the bucket and its CORS in self-hosted).
+    input: {type: object, additionalProperties: false, properties: {baseUrl: {type: string, format: uri, description: "Where the app is running. Default http://localhost:3000."}}}
+    output:
+      type: object
+      required: [ok, findings]
+      properties:
+        ok: {type: boolean}
+        findings: {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning]}, file: {type: string}, line: {type: integer}, message: {type: string}, fix: {type: string}}}}
+  prove_isolation:
+    summary: Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it.
+    details: >-
+      The caller supplies the two sessions (the headers or cookies of user A in workspace A and of
+      user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A
+      and then tries, as B and with no session: list, get, download, trash, share, list shares,
+      complete and abort A's upload, restore and change access of A's file; it also checks that a
+      revoked link and the link of a trashed file stop on the next request, that a private file is
+      not served at the public path, that a file taken back from public stops being served, and
+      that a workspace named in the request is ignored.
+    input:
+      type: object
+      additionalProperties: false
+      required: [a, b]
+      properties:
+        baseUrl: {type: string, format: uri}
+        a: {type: object, required: [headers], properties: {headers: {type: object, additionalProperties: {type: string}}}}
+        b: {type: object, required: [headers], properties: {headers: {type: object, additionalProperties: {type: string}}}}
+    output:
+      type: object
+      required: [passed, checks]
+      properties:
+        passed: {type: boolean}
+        checks: {type: array, items: {type: object, required: [id, name, pass], properties: {id: {type: string}, name: {type: string}, pass: {type: boolean}, request: {type: string}, response: {type: string}}}}
+  explain_error:
+    summary: What an error code means, what causes it and the change that fixes it. Generated from `errors`.
+    input: {type: object, additionalProperties: false, required: [code], properties: {code: {type: string}}}
+    output: {type: object, required: [code, meaning, fix], properties: {code: {type: string}, status: {type: [integer, "null"]}, meaning: {type: string}, fix: {type: string}, retry: {type: boolean}}}
+  example:
+    summary: The working code for one operation, or the whole setup, for a given framework and auth library. Generated from `guides` and the operations' examples, and run in CI.
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        operation: {type: string, description: "An operation name such as shares.link. Omit for the whole setup."}
+        framework: {type: string, enum: [next, express, hono, fastify], default: next}
+        auth:      {type: string, enum: [clerk, authjs, supabase, better-auth, custom], default: custom}
+    output: {type: object, required: [files], properties: {files: {type: array, items: {type: object, required: [path, code], properties: {path: {type: string}, code: {type: string}}}}}}
+
+guides:
+  quickstart:
+    title: Private files per workspace in three steps
+    steps:
+      - title: Set up
+        text: "Install the package and run init. Managed needs one variable, FILELAYER_API_KEY."
+        code:
+          sh: |
+            npm i {{package}}
+            npx filelayer init
+      - title: Say who is asking
+        text: "One function. Take the user and the workspace from your session, never from the request's parameters."
+        code:
+          ts: |
+            // filelayer.ts
+            import { filelayer } from "{{package}}";
+            import { getSession } from "./auth";
+
+            export const fl = filelayer({
+              resolveActor: async (request) => {
+                const session = await getSession(request);
+                return session && { user: session.userId, workspace: session.orgId, role: session.role };
+              },
+              settings: { maxUploadBytes: 100 * 1024 * 1024, linkLifetimeMax: "7d" },
+            });
+      - title: Use it
+        text: "The browser uploads straight to storage. The server lists, shares and trashes."
+        code:
+          ts: |
+            // browser
+            import { createClient } from "{{package}}/client";
+            const files = createClient();
+            const file = await files.upload(input.files[0], { access: "workspace" });
+
+            // server
+            const actor = await fl.actor(request);
+            const page = await fl.files.list({ actor });
+            const link = await fl.shares.link(file.id, { actor, expiresIn: "7d", maxDownloads: 3 });
+            await fl.files.delete(file.id, { actor });   // to the trash, recorded
+  errors: "Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx filelayer explain_error <code>` says what to change."
+  rules:
+    - "Mount the handler that init wrote. Do not write upload, download or share routes of your own."
+    - "resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close."
+    - "Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace."
+    - "Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler."
+    - "A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either."
+    - "Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL."
+    - "Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would."
+
+generation:
+  rule: Every public surface below is an output of this file. None is edited by hand; each carries a header naming this file and its hash, and CI regenerates it and fails on any difference.
+  outputs:
+    typescript: {from: [types, settings, sdk, operations, errors], makes: "the types of the server SDK (fl.*), of the browser client and of the handler; the ErrorCode union"}
+    openapi:    {from: [info, types, errors, operations.http, conventions.actor.http], makes: "openapi.yaml and openapi.json (3.1), one document, two servers (managed, mounted handler)"}
+    mcpBuild:   {from: [buildTools, errors, guides], makes: "the build-time MCP server's tool list and schemas"}
+    mcpRuntime: {from: [operations], makes: "nothing in A1; the runtime tools arrive in A4 from operations marked for it"}
+    skill:      {from: [info, guides, operations.summary, errors], makes: "SKILL.md"}
+    llmsTxt:    {from: [info, guides, operations.summary], makes: "llms.txt (short) and llms-full.txt"}
+    reference:  {from: [operations, types, errors, settings], makes: "the reference page: one entry per operation with its example"}
+  checks:
+    - "This file validates: every $ref resolves, every error an operation lists exists, every error exists in some operation or in globalErrors."
+    - "Every operation has at least one example, and each example's request and response validate against the operation's own schemas."
+    - "Every code block in `guides` is compiled and run."
+    - "One conformance suite, derived from the operations and their examples, runs unchanged against the self-hosted core and against the managed endpoint. The two modes are the same API because the same suite passes on both."
+    - "Each check is seen failing on a deliberately broken copy of this file before it is trusted."
