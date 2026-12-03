@@ -42,13 +42,11 @@
 # to the package version.
 !/.mcp.json
 !/.claude-plugin/
-# The copy for the Claude plugin directory, which scans the whole folder it is
-# given: the manifest without mcpServers, the icon and the skill's .md and
-# .json files only. tools/plugin-folder.mjs keeps it identical to its sources.
+# The plugin folder the plugin directories scan: the manifests, the icon, the
+# skill's .md and .json files and, from A1, the build-time MCP server.
+# tools/plugin-package.mjs builds it from plugin-src/ and keeps it identical
+# to its sources.
 !/claude-plugin/
-# The single plugin package (D089): plugin/ is built by tools/plugin-package.mjs
-# from plugin-src/, packages/mcp and the skill.
-!/plugin/
 !/plugin-src/
 # The shadcn registry's sources; tools/build-registry.mjs builds them with shadcn's CLI.
 !/registry/

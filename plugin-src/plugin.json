@@ -1,10 +1,32 @@
 {
   "name": "filelayer",
-  "description": "Private user files per workspace for SaaS applications: direct uploads, listing, downloads, share links and trash, with the access check and the audit record built in. This plugin adds the Filelayer integration skill and the build-time MCP server, whose tools set up, check and prove an integration.",
-  "author": { "name": "Jorge Urios", "url": "https://github.com/jorgeurios" },
+  "descriptionWithServer": "Private user files per workspace for SaaS applications: direct uploads, listing, downloads, share links and trash, with the access check and the audit record built in. This plugin adds the Filelayer integration skill and the build-time MCP server, whose tools set up, check and prove an integration.",
+  "descriptionSkillOnly": "Private user files per workspace for SaaS applications: direct uploads, listing, downloads, share links and trash, with the access check and the audit record built in. This plugin adds the Filelayer integration skill.",
+  "author": {
+    "name": "Jorge Urios",
+    "url": "https://github.com/jorgeurios"
+  },
   "homepage": "https://filelayer.dev",
   "repository": "https://github.com/filelayer/filelayer",
   "license": "Apache-2.0",
-  "keywords": ["file uploads", "file permissions", "multi-tenant", "share links", "audit log", "s3", "r2", "saas", "mcp"],
-  "mcpServers": { "filelayer": { "command": "npx", "args": ["-y", "@filelayer/mcp"] } }
+  "keywords": [
+    "file uploads",
+    "file permissions",
+    "multi-tenant",
+    "share links",
+    "audit log",
+    "s3",
+    "r2",
+    "saas",
+    "mcp"
+  ],
+  "mcpServers": {
+    "filelayer": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@filelayer/mcp"
+      ]
+    }
+  }
 }

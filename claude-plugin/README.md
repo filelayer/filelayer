@@ -20,4 +20,4 @@ database and bucket and nothing else.
 
 The library is Apache-2.0: https://github.com/filelayer/filelayer. This folder is
 generated from the repository's `skills/filelayer-integration` by
-`tools/plugin-folder.mjs`.
+`tools/plugin-package.mjs`.
