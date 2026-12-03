@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "filelayer": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@filelayer/mcp"
+      ]
+    }
+  }
+}

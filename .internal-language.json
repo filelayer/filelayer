@@ -143,6 +143,12 @@
       "term": "ambiguous-auditor",
       "lineContains": "share a specific document with an external auditor",
       "why": "The Claude plugin directory's copy of the line above; check:plugin-folder keeps it byte-identical."
+    },
+    {
+      "file": "plugin/skills/filelayer-integration/evals/evals.json",
+      "term": "ambiguous-auditor",
+      "lineContains": "share a specific document with an external auditor",
+      "why": "The single plugin package's copy of the line above; check:plugin-package keeps it byte-identical."
     }
   ],
   "notScanned": [

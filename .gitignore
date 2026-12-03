@@ -46,6 +46,12 @@
 # given: the manifest without mcpServers, the icon and the skill's .md and
 # .json files only. tools/plugin-folder.mjs keeps it identical to its sources.
 !/claude-plugin/
+# The single plugin package (D089): plugin/ is built by tools/plugin-package.mjs
+# from plugin-src/, packages/mcp and the skill.
+!/plugin/
+!/plugin-src/
+# The shadcn registry's sources; tools/build-registry.mjs builds them with shadcn's CLI.
+!/registry/
 # Context7's index configuration: which documentation folders it reads.
 !/context7.json
 !/skills/
