@@ -1,6 +1,6 @@
 /**
- * The build-time tools. Their names, descriptions and input schemas are the
- * specification's `buildTools`, unchanged; this file only answers calls.
+ * The build-time tools. Their names, descriptions and schemas are the
+ * generated build-tools.json, unchanged; this file only answers calls.
  *
  * A tool whose work belongs to @filelayer/core (init, check, prove_isolation)
  * is listed, because the specification lists it, and answers `not_available`
@@ -29,10 +29,10 @@ function distance(a, b) {
   return d[a.length][b.length];
 }
 
-export function explainError(spec, { code }) {
-  const e = spec.errors[code];
+export function explainError(bt, { code }) {
+  const e = bt.errors[code];
   if (!e) {
-    const near = Object.keys(spec.errors)
+    const near = Object.keys(bt.errors)
       .map((k) => [k, distance(code, k)])
       .sort((x, y) => x[1] - y[1])
       .slice(0, 3)
@@ -42,54 +42,32 @@ export function explainError(spec, { code }) {
   return text({ code, status: e.status, meaning: e.meaning, fix: e.fix, retry: e.retry });
 }
 
-// A guide code block names its file in its first line ("// filelayer.ts").
-function filesFromGuide(spec) {
-  const files = [];
-  for (const step of spec.guides?.quickstart?.steps ?? []) {
-    for (const [lang, code] of Object.entries(step.code ?? {})) {
-      const first = code.split('\n')[0];
-      const named = /^\/\/\s*([\w./-]+\.\w+)\s*$/.exec(first);
-      files.push({ path: named ? named[1] : `${step.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${lang}`, code });
-    }
-  }
-  return files;
-}
-
-export function example(spec, { operation, framework = 'next', auth = 'custom' }) {
+export function example(bt, { operation, framework = 'next', auth = 'custom' }) {
   if (!A1.framework.includes(framework) || !A1.auth.includes(auth)) {
     return fail('unsupported_combo', `This release covers framework ${A1.framework.join(' or ')} and auth ${A1.auth.join(', ')}.`, { framework, auth });
   }
-  if (operation === undefined) return text({ files: filesFromGuide(spec) });
-  const op = spec.operations[operation];
-  if (!op) return fail('unknown_operation', `"${operation}" is not an operation.`, { operations: Object.keys(spec.operations) });
-  // Until the generator emits per-framework code, an operation's example is
-  // the specification's own request and response for it.
-  return text({
-    files: (op.examples ?? []).map((x, i) => ({
-      path: `examples/${operation}.${i + 1}.json`,
-      code: JSON.stringify({ name: x.name, http: op.http, request: x.request, response: x.response }, null, 2),
-    })),
-  });
+  // The examples are the specification's, run in CI, and arrive in the
+  // generated file. Until they do, this tool has nothing true to return.
+  if (!bt.examples) return fail('not_available', 'This version of @filelayer/mcp carries no examples yet. Nothing was read or written.');
+  const key = operation ?? 'setup';
+  const hit = bt.examples[key]?.[framework]?.[auth] ?? bt.examples[key]?.[framework]?.custom;
+  if (!hit) return fail('unknown_operation', `No example for "${key}".`, { operations: Object.keys(bt.examples) });
+  return text({ files: hit });
 }
 
 const fromCore = (name) => () =>
   fail('not_available', `${name} runs the build operation of @filelayer/core 1.0, which this version of @filelayer/mcp does not include yet. Nothing was read or written.`);
 
-export function handlers(spec) {
+export function handlers(bt) {
   return {
     init: fromCore('init'),
     check: fromCore('check'),
     prove_isolation: fromCore('prove_isolation'),
-    explain_error: (args) => explainError(spec, args),
-    example: (args) => example(spec, args),
+    explain_error: (args) => explainError(bt, args),
+    example: (args) => example(bt, args),
   };
 }
 
-export function toolList(spec) {
-  return Object.entries(spec.buildTools).map(([name, t]) => ({
-    name,
-    description: t.details ? `${t.summary} ${t.details}` : t.summary,
-    inputSchema: t.input,
-    outputSchema: t.output,
-  }));
+export function toolList(bt) {
+  return bt.tools.map(({ name, description, inputSchema, outputSchema }) => ({ name, description, inputSchema, outputSchema }));
 }
