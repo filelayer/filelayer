@@ -42,27 +42,31 @@ export function explainError(bt, { code }) {
   return text({ code, status: e.status, meaning: e.meaning, fix: e.fix, retry: e.retry });
 }
 
-export function example(bt, { operation, framework = 'next', auth = 'custom' }) {
+export function example(bt, { task = 'setup', framework = 'next', auth = 'custom' }) {
   if (!A1.framework.includes(framework) || !A1.auth.includes(auth)) {
     return fail('unsupported_combo', `This release covers framework ${A1.framework.join(' or ')} and auth ${A1.auth.join(', ')}.`, { framework, auth });
   }
-  // The examples are the specification's, run in CI, and arrive in the
-  // generated file. Until they do, this tool has nothing true to return.
-  if (!bt.examples) return fail('not_available', 'This version of @filelayer/mcp carries no examples yet. Nothing was read or written.');
-  const key = operation ?? 'setup';
-  const hit = bt.examples[key]?.[framework]?.[auth] ?? bt.examples[key]?.[framework]?.custom;
-  if (!hit) return fail('unknown_operation', `No example for "${key}".`, { operations: Object.keys(bt.examples) });
-  return text({ files: hit });
+  // The examples are the specification's guides.examples, parsed as
+  // TypeScript before they are generated, and arrive in the generated file.
+  if (!bt.examples) return fail('not_available', 'This version of @filelayer/mcp carries no examples. Nothing was read or written.');
+  const files = bt.examples[task]?.[framework]?.[auth];
+  if (!files) return fail('unknown_task', `No example for the task "${task}".`, { tasks: Object.keys(bt.examples) });
+  return text({ files });
 }
 
-const fromCore = (name) => () =>
-  fail('not_available', `${name} runs the build operation of @filelayer/core 1.0, which this version of @filelayer/mcp does not include yet. Nothing was read or written.`);
+// The core's build functions, named by the generated file (tool.import). This
+// version does not call them yet, so it says which one it would run.
+const fromCore = (tool) => () => {
+  const at = tool.import ? `${tool.import.export} from ${tool.import.module}` : 'a build function of @filelayer/core';
+  return fail('not_available', `${tool.name} runs ${at}, which this version of @filelayer/mcp does not call yet. Nothing was read or written.`);
+};
 
 export function handlers(bt) {
+  const tool = (name) => bt.tools.find((x) => x.name === name) ?? { name };
   return {
-    init: fromCore('init'),
-    check: fromCore('check'),
-    prove_isolation: fromCore('prove_isolation'),
+    init: fromCore(tool('init')),
+    check: fromCore(tool('check')),
+    prove_isolation: fromCore(tool('prove_isolation')),
     explain_error: (args) => explainError(bt, args),
     example: (args) => example(bt, args),
   };

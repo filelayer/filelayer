@@ -17,7 +17,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const SOURCE = join(here, '..', '..', 'a1', 'mcp', 'build-tools.json');
 export const PACKED = join(here, '..', 'build-tools.json');
 
+// The source wins wherever it exists: in the repository a packed copy left by
+// an earlier `npm pack` must never shadow the file the generator just wrote.
+// In the published package there is no ../a1, so the packed copy is read.
 export function loadBuildTools(path) {
-  const p = path ?? (existsSync(PACKED) ? PACKED : SOURCE);
+  const p = path ?? (existsSync(SOURCE) ? SOURCE : PACKED);
   return JSON.parse(readFileSync(p, 'utf8'));
 }

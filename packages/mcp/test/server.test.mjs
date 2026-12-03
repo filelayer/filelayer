@@ -48,12 +48,21 @@ test('explain_error refuses an unknown code and names the nearest ones', async (
   assert.ok(json(r).near.includes('not_found'));
 });
 
-test('example: outside A1 is refused; without generated examples it says so', async () => {
+test('example: outside A1 is refused; every task, framework and auth in A1 returns files', async () => {
   const out = await client.callTool({ name: 'example', arguments: { framework: 'fastify' } });
   assert.equal(json(out).code, 'unsupported_combo');
-  const r = await client.callTool({ name: 'example', arguments: {} });
-  if (!bt.examples) assert.equal(json(r).code, 'not_available');
-  else assert.ok(r.structuredContent.files.length > 0);
+  const bad = await client.callTool({ name: 'example', arguments: { task: 'nope' } });
+  assert.equal(json(bad).code, 'unknown_task');
+  assert.ok(bt.examples, 'the generated build-tools.json carries examples');
+  for (const task of Object.keys(bt.examples))
+    for (const framework of ['next', 'express'])
+      for (const auth of ['clerk', 'authjs', 'custom']) {
+        const r = await client.callTool({ name: 'example', arguments: { task, framework, auth } });
+        assert.ok(!r.isError, `${task} ${framework} ${auth}`);
+        assert.deepEqual(r.structuredContent.files, bt.examples[task][framework][auth]);
+      }
+  const d = await client.callTool({ name: 'example', arguments: {} });
+  assert.deepEqual(d.structuredContent.files, bt.examples.setup.next.custom);
 });
 
 test('init, check and prove_isolation say they are not available and write nothing', async () => {
@@ -62,5 +71,6 @@ test('init, check and prove_isolation say they are not available and write nothi
     const r = await client.callTool({ name, arguments: args });
     assert.equal(r.isError, true);
     assert.equal(json(r).code, 'not_available');
+    assert.match(json(r).message, /@filelayer\/core\/build/);
   }
 });
