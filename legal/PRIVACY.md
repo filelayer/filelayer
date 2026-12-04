@@ -18,7 +18,7 @@ registry.
 ## 1. Who is responsible
 
 The controller of the personal data described here is Technology Pro Bono
-S.L., NIF B88502364, Serrano 17, 28001 Madrid, Spain. It is registered in the
+S.L., NIF B88502364, Paseo de la Castellana 43, 28046 Madrid, Spain. It is registered in the
 Mercantile Registry of Madrid, volume 39704, folio 98, sheet M-705482, first
 entry, and was incorporated by deed of 17 October 2019 before the Madrid notary
 Francisco Javier Barreiros Fernández, protocol number 2019/2767.
