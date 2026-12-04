@@ -1,0 +1,18 @@
+# The trial Worker. Resource names match the trial plan; the Hyperdrive id
+# and the account are given at deploy time, not here.
+name = "filelayer-a1-trial"
+main = "src/worker.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+send_metrics = false
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "filelayer-a1-trial"
+jurisdiction = "eu"
+
+# Runs the Worker near its database instead of near each caller: several queries per request
+# cross that distance, the answer to the caller crosses it once.
+[placement]
+mode = "smart"

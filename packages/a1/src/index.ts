@@ -7,7 +7,16 @@ import type { Database } from './db.ts';
 import type { StorageAdapter } from './storage.ts';
 
 export { FilelayerError } from './errors.ts';
-export { DiskStorage, MemoryStorage, type StorageAdapter } from './storage.ts';
+export { MemoryStorage, type StorageAdapter } from './storage.ts';
+export { DiskStorage } from './storage-disk.ts';
+export { R2Storage, r2, type R2BucketLike } from './storage-r2.ts';
+import { DiskStorage } from './storage-disk.ts';
+import { MemoryStorage } from './storage.ts';
+
+/** A directory on the local disk (Node). */
+export const disk = (root: string): StorageAdapter => new DiskStorage(root);
+/** Nothing survives the process: for tests and examples. */
+export const memory = (): StorageAdapter => new MemoryStorage();
 export type * from './generated/api.ts';
 
 export interface FilelayerOptions {
@@ -24,9 +33,11 @@ export interface FilelayerOptions {
 
 type Method = (request: Request) => Promise<Response>;
 
+const env = (name: string): string | undefined => (typeof process === 'undefined' ? undefined : process.env?.[name]);
+
 export function filelayer(options: FilelayerOptions) {
   if (!options || typeof options.resolveActor !== 'function') throw new FilelayerError('config_no_resolve_actor');
-  const apiKey = options.apiKey ?? (options.database || options.storage ? undefined : process.env['FILELAYER_API_KEY']);
+  const apiKey = options.apiKey ?? (options.database || options.storage ? undefined : env('FILELAYER_API_KEY'));
   const selfHosted = Boolean(options.database && options.storage);
   if (apiKey && (options.database || options.storage)) throw new FilelayerError('config_no_backend');
   if (!apiKey && !selfHosted) throw new FilelayerError('config_no_backend');
@@ -36,7 +47,7 @@ export function filelayer(options: FilelayerOptions) {
   const core = new Core({
     database: options.database!,
     storage: options.storage!,
-    publicUrl: options.publicUrl ?? process.env['FILELAYER_PUBLIC_URL'] ?? '',
+    publicUrl: options.publicUrl ?? env('FILELAYER_PUBLIC_URL') ?? '',
     mount,
     ...(options.settings ? { settings: options.settings } : {}),
     ...(options.signingSecret ? { signingSecret: options.signingSecret } : {}),

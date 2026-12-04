@@ -180,6 +180,9 @@ tmp/
 .env
 .env.*
 !.env.example
+# wrangler: local secrets for wrangler dev, and its local state (R2, caches).
+.dev.vars
+.wrangler/
 
 # --- editors and operating systems -------------------------------------------
 .DS_Store

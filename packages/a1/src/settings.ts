@@ -6,7 +6,7 @@ import { checkPart } from './validate.ts';
 export type ResolvedSettings = { -readonly [K in keyof Required<Settings>]: Required<Settings>[K] };
 
 export function resolveSettings(declared: Settings | undefined): ResolvedSettings {
-  checkPart({ $ref: '#/$defs/__Settings' }, declared ?? {}, 'settings');
+  checkPart('settings', declared ?? {}, 'settings');
   const s = { ...SETTING_DEFAULTS, ...(declared ?? {}) } as ResolvedSettings;
   if (seconds(s.linkLifetimeDefault) > seconds(s.linkLifetimeMax)) {
     throw new FilelayerError('invalid_argument', 'linkLifetimeDefault is longer than linkLifetimeMax.', { param: 'settings.linkLifetimeDefault' });

@@ -15,7 +15,7 @@ import { parse } from 'yaml';
 import { filelayer, DiskStorage, type ActorContext, type Settings } from '../src/index.ts';
 import { ROUTES, ERRORS, GLOBAL_ERRORS, type OperationName } from '../src/generated/api.ts';
 import { SCHEMAS } from '../src/generated/schemas.ts';
-import { matches } from '../src/validate.ts';
+import { matches } from './support/matches.ts';
 
 const SPEC = parse(readFileSync(new URL('../spec/filelayer.yaml', import.meta.url), 'utf8'), { maxAliasCount: -1 }) as {
   operations: Record<string, { internal?: boolean; examples: Example[] }>;
@@ -26,7 +26,14 @@ interface Example {
   response: { status: number; body?: unknown };
 }
 
-const APP = 'http://app.test';
+// The battery runs in process by default. With FILELAYER_A1_URL set it runs over HTTP against a
+// deployed core instead (the Workers trial): the same tests, with the questions about the
+// database and the bucket asked through the trial Worker's /_trial routes. The bearer secret is
+// read from the file FILELAYER_A1_TRIAL_SECRET_FILE names and never printed.
+const REMOTE = process.env['FILELAYER_A1_URL']?.replace(/\/+$/, '');
+const TRIAL_SECRET = REMOTE ? readFileSync(process.env['FILELAYER_A1_TRIAL_SECRET_FILE'] ?? '', 'utf8').trim() : '';
+const APP = REMOTE ?? 'http://app.test';
+const RUN = REMOTE ? `r${Math.random().toString(36).slice(2, 8)}_` : '';
 let db: PGlite;
 let dir: string;
 let storage: DiskStorage;
@@ -36,7 +43,56 @@ const covered = new Map<OperationName, Set<number>>();
 type FL = ReturnType<typeof filelayer>;
 interface Who { user: string; workspace: string; role?: ActorContext['role'] }
 
+/** A handle on the deployed core with these settings: what instance() returns over HTTP. */
+function remoteInstance(settings: Settings): FL {
+  const fetchRemote = async (request: Request): Promise<Response> => {
+    const headers = new Headers(request.headers);
+    headers.set('authorization', `Bearer ${TRIAL_SECRET}`);
+    headers.set('x-test-settings', JSON.stringify(settings));
+    const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer();
+    return fetch(request.url, { method: request.method, headers, ...(body ? { body } : {}) });
+  };
+  return { handlers: { fetch: fetchRemote }, options: { mount: '/api/filelayer' }, ready: async () => {} } as unknown as FL;
+}
+
+async function trial<T>(op: string, args: Record<string, string> = {}, body?: Uint8Array<ArrayBuffer>): Promise<T> {
+  const url = new URL(`${REMOTE}/_trial/${op}`);
+  for (const [k, v] of Object.entries(args)) url.searchParams.set(k, v);
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TRIAL_SECRET}`, ...(body ? { 'content-length': String(body.length) } : { 'content-type': 'application/json' }) },
+    body: body ?? JSON.stringify(args),
+  });
+  assert.equal(res.status, 200, `/_trial/${op}`);
+  return (await res.json()) as T;
+}
+
+/** What the battery asks of the store behind the API, in process or through the trial Worker. */
+const backstage = {
+  auditCount: async (action: string, decision: string, user: string): Promise<number> => REMOTE
+    ? (await trial<{ n: number }>('audit-count', { action, decision, user })).n
+    : (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event e JOIN filelayer.actor a ON a.id = e.actor_id WHERE e.action = $1 AND e.decision = $2 AND a.external_id = $3`, [action, decision, user])).rows[0]!.n,
+  holdWorkspace: async (workspace: string): Promise<void> => {
+    if (REMOTE) await trial('hold-workspace', { workspace });
+    else await db.query(`UPDATE filelayer.file SET retain_until = now() + interval '1 day' WHERE workspace_id = (SELECT id FROM filelayer.workspace WHERE external_id = $1)`, [workspace]);
+  },
+  storageKey: async (workspace: string, name: string): Promise<string> => REMOTE
+    ? (await trial<{ storage_key: string }>('storage-key', { workspace, name })).storage_key
+    : (await db.query<{ storage_key: string }>(`SELECT v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id JOIN filelayer.workspace w ON w.id = f.workspace_id WHERE w.external_id = $1 AND f.name = $2`, [workspace, name])).rows[0]!.storage_key,
+  putObject: async (key: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
+    if (REMOTE) await trial('put-object', { key }, bytes);
+    else await storage.write(key, new Blob([bytes]).stream(), 'application/octet-stream', bytes.length);
+  },
+  actions: async (): Promise<string[]> => REMOTE
+    ? trial<string[]>('actions')
+    : (await db.query<{ action: string }>('SELECT DISTINCT action FROM filelayer.audit_event')).rows.map((r) => r.action),
+  publicAuditCount: async (): Promise<number> => REMOTE
+    ? (await trial<{ n: number }>('public-audit-count')).n
+    : (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event WHERE action LIKE 'public%'`)).rows[0]!.n,
+};
+
 function instance(settings: Settings = {}): FL {
+  if (REMOTE) return remoteInstance(settings);
   return filelayer({
     database: db,
     storage,
@@ -56,14 +112,14 @@ function instance(settings: Settings = {}): FL {
 /** A workspace and its people, named uniquely so every test lives in its own. */
 function team(): { ws: string; ana: Who; ben: Who; vic: Who; ada: Who; out: Who } {
   n += 1;
-  const ws = `org_${n}`;
+  const ws = `${RUN}org_${n}`;
   return {
     ws,
-    ana: { user: `ana_${n}`, workspace: ws },
-    ben: { user: `ben_${n}`, workspace: ws },
-    vic: { user: `vic_${n}`, workspace: ws, role: 'viewer' },
-    ada: { user: `ada_${n}`, workspace: ws, role: 'admin' },
-    out: { user: `out_${n}`, workspace: `other_${n}` },
+    ana: { user: `${RUN}ana_${n}`, workspace: ws },
+    ben: { user: `${RUN}ben_${n}`, workspace: ws },
+    vic: { user: `${RUN}vic_${n}`, workspace: ws, role: 'viewer' },
+    ada: { user: `${RUN}ada_${n}`, workspace: ws, role: 'admin' },
+    out: { user: `${RUN}out_${n}`, workspace: `${RUN}other_${n}` },
   };
 }
 
@@ -88,6 +144,7 @@ async function call(fl: FL, op: OperationName, req: { path?: Record<string, stri
   const type = res.headers.get('content-type') ?? '';
   const json = type.startsWith('application/json') && bytes.length ? JSON.parse(new TextDecoder().decode(bytes)) : null;
   conforms(op, method, res.status, json);
+  assert.match(res.headers.get('server-timing') ?? '', /^total;dur=[\d.]+, db;dur=[\d.]+;desc="\d+ queries"$/, `${op}: Server-Timing`);
   if (!covered.has(op)) covered.set(op, new Set());
   covered.get(op)!.add(res.status);
   return { status: res.status, headers: res.headers, json, bytes };
@@ -151,13 +208,10 @@ async function link(fl: FL, as: Who, fileId: string, body: Record<string, unknow
   return { id: s.json.id, secret: s.json.url.split('/l/')[1], json: s.json };
 }
 
-async function auditCount(action: string, decision: string, user: string): Promise<number> {
-  const r = await db.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM filelayer.audit_event e JOIN filelayer.actor a ON a.id = e.actor_id WHERE e.action = $1 AND e.decision = $2 AND a.external_id = $3`, [action, decision, user]);
-  return r.rows[0]!.n;
-}
+const auditCount = backstage.auditCount;
 
 before(async () => {
+  if (REMOTE) return;
   dir = await mkdtemp(join(tmpdir(), 'filelayer-a1-'));
   storage = new DiskStorage(dir);
   db = new PGlite();
@@ -165,6 +219,7 @@ before(async () => {
 });
 
 after(async () => {
+  if (REMOTE) return;
   await db.close();
   await rm(dir, { recursive: true, force: true });
 });
@@ -419,8 +474,9 @@ test('links: two requests cannot both take the last download', async () => {
   const t = team();
   const f = await upload(fl, t.ana, 'a.pdf', bytesOf(10));
   const s = await link(fl, t.ana, f.id, { maxDownloads: 1 });
-  const answers = await Promise.all(Array.from({ length: 6 }, () => call(fl, 'links.content', { path: { secret: s.secret } })));
-  assert.deepEqual(answers.map((a) => a.status).sort(), [200, 404, 404, 404, 404, 404]);
+  const many = REMOTE ? 50 : 6;
+  const answers = await Promise.all(Array.from({ length: many }, () => call(fl, 'links.content', { path: { secret: s.secret } })));
+  assert.deepEqual(answers.map((a) => a.status).sort(), [200, ...Array(many - 1).fill(404)]);
 });
 
 test('links: lifetimes are bounded by linkLifetimeMax', async () => {
@@ -496,8 +552,7 @@ test('uploads: what storage holds decides, never what the client claims', async 
   assert.equal((await sendBytes(fl, u.json.put, bytesOf(101))).status, 409, 'more bytes than declared');
   assert.equal((await call(fl, 'files.get', { as: t.ana, path: { fileId: u.json.fileId } })).status, 404, 'not readable before complete');
   // A store written to directly (as a signed S3 URL is) can hold the wrong size; complete reads it and refuses.
-  const row = (await db.query<{ storage_key: string }>(`SELECT v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id JOIN filelayer.workspace w ON w.id = f.workspace_id WHERE w.external_id = $1 AND f.name = 'a'`, [t.ws])).rows[0]!;
-  await storage.write(row.storage_key, new Blob([new Uint8Array(bytesOf(50))]).stream(), 'application/octet-stream', 1000);
+  await backstage.putObject(await backstage.storageKey(t.ws, 'a'), bytesOf(50));
   const short = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
   assert.equal(short.json.error.code, 'upload_size_mismatch');
   assert.deepEqual(short.json.error.details, { declared: 100, received: 50 });
@@ -571,7 +626,7 @@ test('trash: out of the list, into the trash list, restorable; retention holds',
 
   const held = await upload(fl, t.ana, 'held.pdf', bytesOf(10));
   const raw = held.id.slice(5);
-  await db.query(`UPDATE filelayer.file SET retain_until = now() + interval '1 day' WHERE workspace_id = (SELECT id FROM filelayer.workspace WHERE external_id = $1)`, [t.ws]);
+  await backstage.holdWorkspace(t.ws);
   const refused = await call(fl, 'files.delete', { as: t.ana, path: { fileId: held.id } });
   assert.equal(refused.json.error.code, 'retention_hold', raw);
 });
@@ -596,12 +651,10 @@ test('lists: pages and cursors', async () => {
 test('every operation is exercised, and the audit records what the spec says it records', async () => {
   const served = (Object.keys(ROUTES) as OperationName[]).filter((op) => !ROUTES[op].internal);
   for (const op of served) assert.ok(covered.has(op), `${op} was never called`);
-  const actions = await db.query<{ action: string }>('SELECT DISTINCT action FROM filelayer.audit_event');
-  const recorded = new Set(actions.rows.map((r) => r.action));
+  const recorded = new Set(await backstage.actions());
   for (const op of served) {
     const audit = ROUTES[op].audit;
     if (audit) assert.ok(recorded.has(audit), `${op}: ${audit} was never recorded`);
   }
-  const publicReads = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event WHERE action LIKE 'public%'`);
-  assert.equal(publicReads.rows[0]!.n, 0, 'public downloads are not audited per request');
+  assert.equal(await backstage.publicAuditCount(), 0, 'public downloads are not audited per request');
 });

@@ -4,11 +4,11 @@
 // on every call, through the actor.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { ROUTES, type ActorContext, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
-import { SCHEMAS } from './generated/schemas.ts';
 import { FilelayerError } from './errors.ts';
 import { decodeId, encodeId, uuidv7 } from './ids.ts';
 import { ensureSchema, type Queryable } from './schema.ts';
 import { inTransaction, type Database } from './db.ts';
+import { instrument } from './timing.ts';
 import { resolveSettings, seconds, type ResolvedSettings } from './settings.ts';
 import { TooLarge, type ByteRange, type StorageAdapter } from './storage.ts';
 import { checkPart } from './validate.ts';
@@ -88,7 +88,7 @@ export class Core {
 
   constructor(options: CoreOptions) {
     if (!options.publicUrl) throw new FilelayerError('config_public_url');
-    this.db = options.database;
+    this.db = instrument(options.database);
     this.storage = options.storage;
     this.settings = resolveSettings(options.settings);
     this.publicUrl = options.publicUrl.replace(/\/+$/, '');
@@ -117,7 +117,7 @@ export class Core {
 
   /** Records what the app asserts about the actor and returns it resolved. */
   async principal(actor: unknown): Promise<Principal> {
-    checkPart({ $ref: '#/$defs/ActorContext' }, actor, 'actor');
+    checkPart('actor', actor, 'actor');
     await this.ready();
     const a = actor as ActorContext;
     const role: Role | null = a.role === undefined ? 'member' : a.role;
@@ -235,7 +235,7 @@ export class Core {
   readonly files = {
     list: async (options: unknown): Promise<{ files: FileObject[]; nextCursor: string | null }> => {
       const { actor, ...query } = splitActor(options);
-      checkPart(SCHEMAS.operations['files.list'].query, query, 'query');
+      checkPart('files.list.query', query, 'query');
       const p = await this.principal(actor);
       const q = query as { limit?: number; cursor?: string; uploadedBy?: string; state?: 'ready' | 'trashed' };
       if (p.role === null) return this.#deny(p, ROUTES['files.list'].audit, this.#notFound());
@@ -279,7 +279,7 @@ export class Core {
 
     downloadUrl: async (fileId: unknown, options: unknown): Promise<{ url: string; expiresAt: string }> => {
       const { actor, ...body } = splitActor(options);
-      checkPart(SCHEMAS.operations['files.downloadUrl'].body, body, 'body');
+      checkPart('files.downloadUrl.body', body, 'body');
       const p = await this.principal(actor);
       const f = await this.#visible(p, ROUTES['files.downloadUrl'].audit, fileId);
       await this.audit(p, ROUTES['files.downloadUrl'].audit, 'allow', { fileId: f.id });
@@ -292,7 +292,7 @@ export class Core {
     /** The bytes for a signed-in browser (files.content). */
     content: async (fileId: unknown, options: unknown, range: string | null): Promise<Delivery> => {
       const { actor, ...query } = splitActor(options);
-      checkPart(SCHEMAS.operations['files.content'].query, query, 'query');
+      checkPart('files.content.query', query, 'query');
       const p = await this.principal(actor);
       const f = await this.#visible(p, ROUTES['files.content'].audit, fileId);
       await this.audit(p, ROUTES['files.content'].audit, 'allow', { fileId: f.id });
@@ -336,7 +336,7 @@ export class Core {
 
     setAccess: async (fileId: unknown, options: unknown): Promise<FileObject> => {
       const { actor, ...body } = splitActor(options);
-      checkPart(SCHEMAS.operations['files.setAccess'].body, body, 'body');
+      checkPart('files.setAccess.body', body, 'body');
       const p = await this.principal(actor);
       const action = ROUTES['files.setAccess'].audit;
       const f = await this.#visible(p, action, fileId);
@@ -373,7 +373,7 @@ export class Core {
   readonly uploads = {
     create: async (options: unknown, meta: Meta = {}): Promise<Upload> => {
       const { actor, ...body } = splitActor(options);
-      checkPart(SCHEMAS.operations['uploads.create'].body, body, 'body');
+      checkPart('uploads.create.body', body, 'body');
       const p = await this.principal(actor);
       const action = ROUTES['uploads.create'].audit;
       const b = body as { name: string; size: number; contentType?: string; access?: Access; metadata?: Record<string, string | number | boolean> };
@@ -429,7 +429,7 @@ export class Core {
 
     signParts: async (uploadId: unknown, options: unknown): Promise<{ parts: Upload['parts'] & object }> => {
       const { actor, ...body } = splitActor(options);
-      checkPart(SCHEMAS.operations['uploads.signParts'].body, body, 'body');
+      checkPart('uploads.signParts.body', body, 'body');
       const p = await this.principal(actor);
       const u = await this.#upload(p, uploadId, null);
       this.#mustBeOpen(u);
@@ -593,7 +593,7 @@ export class Core {
   readonly shares = {
     link: async (fileId: unknown, options: unknown, meta: Meta = {}): Promise<Share> => {
       const { actor, ...body } = splitActor(options);
-      checkPart(SCHEMAS.operations['shares.link'].body, body, 'body');
+      checkPart('shares.link.body', body, 'body');
       const p = await this.principal(actor);
       const action = ROUTES['shares.link'].audit;
       const f = await this.#visible(p, action, fileId);

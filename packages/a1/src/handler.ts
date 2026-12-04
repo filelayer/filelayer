@@ -5,6 +5,7 @@ import { ROUTES, type ActorContext, type OperationName } from './generated/api.t
 import { SCHEMAS } from './generated/schemas.ts';
 import { FilelayerError } from './errors.ts';
 import type { Core, Delivery } from './core.ts';
+import { timing, serverTiming } from './timing.ts';
 
 export type ResolveActor = (request: Request) => ActorContext | null | undefined | Promise<ActorContext | null | undefined>;
 
@@ -32,11 +33,17 @@ const SERVED: Route[] = (Object.entries(ROUTES) as [OperationName, (typeof ROUTE
 export function createFetchHandler(core: Core, resolveActor: ResolveActor): (request: Request) => Promise<Response> {
   return async (request) => {
     const requestId = `req_${randomBytes(12).toString('base64url')}`;
-    try {
-      return withId(await route(core, resolveActor, request), requestId);
-    } catch (e) {
-      return errorResponse(e, requestId);
-    }
+    const t = { started: performance.now(), queries: 0, dbMs: 0 };
+    return timing.run(t, async () => {
+      let response: Response;
+      try {
+        response = withId(await route(core, resolveActor, request), requestId);
+      } catch (e) {
+        response = errorResponse(e, requestId);
+      }
+      response.headers.set('server-timing', serverTiming(t));
+      return response;
+    });
   };
 }
 
