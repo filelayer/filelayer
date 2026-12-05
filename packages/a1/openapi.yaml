@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 56e540386af21317). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 052d68b4bdb0c6f4). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -114,7 +114,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -177,7 +177,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -241,7 +241,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -343,7 +343,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -419,7 +419,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -523,7 +523,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -586,7 +586,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -657,7 +657,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -680,7 +680,7 @@ paths:
     post:
       operationId: files.downloadUrl
       summary: A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
-      description: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+      description: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued.
       tags:
         - files
       parameters:
@@ -746,7 +746,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -840,7 +840,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -911,7 +911,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -992,7 +992,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1015,7 +1015,7 @@ paths:
     get:
       operationId: public.content
       summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
-      description: "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are."
+      description: "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature."
       tags:
         - public
       parameters:
@@ -1085,7 +1085,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1187,7 +1187,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1263,7 +1263,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1328,7 +1328,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1351,7 +1351,7 @@ paths:
     get:
       operationId: links.content
       summary: What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
-      description: "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one."
+      description: "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked."
       tags:
         - links
       parameters:
@@ -1415,7 +1415,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1483,7 +1483,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1552,13 +1552,14 @@ components:
       required:
         - user
         - workspace
+        - role
       properties:
         user:
           $ref: "#/components/schemas/AppId"
         workspace:
           $ref: "#/components/schemas/AppId"
         role:
-          description: Omitted means member. Null means "signed in, asking about this workspace, and not a member of it".
+          description: "Required: the user's role in this workspace, from the app's own records. Null means \"signed in, asking about this workspace, and not a member of it\". There is no default: an actor without role is refused (invalid_argument from the SDK, actor_role_missing from the handler)."
           oneOf:
             - $ref: "#/components/schemas/Role"
             - type: "null"
@@ -1874,6 +1875,7 @@ components:
                 - internal
                 - storage_unavailable
                 - config_no_backend
+                - actor_role_missing
                 - config_no_resolve_actor
                 - config_public_url
             message:

@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 56e540386af21317). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 052d68b4bdb0c6f4). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -59,6 +59,7 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 
 - Mount the handler that init wrote. Do not write upload, download or share routes of your own.
 - resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close.
+- resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.
 - Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
 - Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
@@ -111,5 +112,6 @@ Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx file
 | `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
 | `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
 | `config_no_backend` | at startup | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `actor_role_missing` | 500 | no | resolveActor answered an actor without role. | Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value. |
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |

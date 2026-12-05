@@ -112,7 +112,8 @@ function instance(settings: Settings = {}): FL {
       const workspace = request.headers.get('x-test-workspace');
       if (!user || !workspace) return null;
       const role = request.headers.get('x-test-role');
-      return { user, workspace, ...(role === 'none' ? { role: null } : role ? { role: role as NonNullable<ActorContext['role']> } : {}) };
+      // The test app states every role; without the header the user is a member.
+      return { user, workspace, role: role === 'none' ? null : ((role ?? 'member') as NonNullable<ActorContext['role']>) };
     },
   });
 }
@@ -734,9 +735,28 @@ test('uploads: a name with NUL or a control character is refused before anything
   if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
 });
 
+test('the role is never assumed: an actor without one is refused', { skip: Boolean(REMOTE) }, async () => {
+  // The integration this exists for: an app that takes the workspace from the URL and leaves the role out.
+  const fromUrl = filelayer({
+    database: db, storage, publicUrl: APP,
+    resolveActor: ((request: Request) => ({ user: 'mallory', workspace: new URL(request.url).searchParams.get('ws') ?? 'none' })) as never,
+  });
+  const t = team();
+  const fl = instance();
+  await upload(fl, t.ana, 'a.pdf', bytesOf(10), { access: 'workspace' });
+  const answer = await fromUrl.handlers.fetch(new Request(`${APP}/api/filelayer/files?ws=${t.ws}`));
+  assert.equal(answer.status, 500);
+  const body = (await answer.json()) as { error: { code: string; fix: string } };
+  assert.equal(body.error.code, 'actor_role_missing');
+  assert.equal(body.error.fix, ERRORS.actor_role_missing.fix);
+  assert.equal(answer.headers.get('x-content-type-options'), 'nosniff');
+  // From the SDK, the same omission is an invalid argument naming the field.
+  await assert.rejects(fl.files.list({ actor: { user: t.ana.user, workspace: t.ws } } as never), (e: { code?: string; param?: string }) => e.code === 'invalid_argument' && e.param === 'actor.role');
+});
+
 test('migrations: deploy mode refuses a database that was not migrated, and runs after migrate()', { skip: Boolean(REMOTE) }, async () => {
   const fresh = new PGlite();
-  const make = () => filelayer({ database: fresh, storage, publicUrl: APP, migrations: 'deploy', resolveActor: () => ({ user: 'u', workspace: 'w' }) });
+  const make = () => filelayer({ database: fresh, storage, publicUrl: APP, migrations: 'deploy', resolveActor: () => ({ user: 'u', workspace: 'w', role: 'member' }) });
   const fl = make();
   await assert.rejects(fl.ready(), /run migrate\(database\) at deploy time/);
   const listed = await fl.handlers.fetch(new Request(`${APP}/api/filelayer/files`));
@@ -745,7 +765,7 @@ test('migrations: deploy mode refuses a database that was not migrated, and runs
   assert.equal((await fl.handlers.fetch(new Request(`${APP}/api/filelayer/files`))).status, 200, 'the same instance, once the database is migrated');
   const queries: string[] = [];
   const watched = { query: (sql: string, params?: unknown[]) => { queries.push(sql); return fresh.query(sql, params as unknown[]); } };
-  const again = filelayer({ database: watched as never, storage, publicUrl: APP, migrations: 'deploy', resolveActor: () => ({ user: 'u', workspace: 'w' }) });
+  const again = filelayer({ database: watched as never, storage, publicUrl: APP, migrations: 'deploy', resolveActor: () => ({ user: 'u', workspace: 'w', role: 'member' }) });
   await again.ready();
   assert.ok(!queries.some((q) => /CREATE|ALTER/i.test(q)), 'deploy mode never changes the schema');
   await fresh.close();

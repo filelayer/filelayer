@@ -8,6 +8,7 @@ Install: `npm i filelayer`, then `npx filelayer init`. Managed needs one environ
 
 - Mount the handler that init wrote. Do not write upload, download or share routes of your own.
 - resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close.
+- resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.
 - Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
 - Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
@@ -40,4 +41,4 @@ Install: `npm i filelayer`, then `npx filelayer init`. Managed needs one environ
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 56e540386af21317). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 052d68b4bdb0c6f4). Do not edit: change the spec and run npm run generate. -->

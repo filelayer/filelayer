@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 56e540386af21317). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 052d68b4bdb0c6f4). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -23,8 +23,8 @@ export type Timestamp = string;
 export type ActorContext = {
   user: AppId;
   workspace: AppId;
-  /** Omitted means member. Null means "signed in, asking about this workspace, and not a member of it". */
-  role?: Role | null;
+  /** Required: the user's role in this workspace, from the app's own records. Null means "signed in, asking about this workspace, and not a member of it". There is no default: an actor without role is refused (invalid_argument from the SDK, actor_role_missing from the handler). */
+  role: Role | null;
 };
 
 /** A label, not a path. Two files may share a name. */
@@ -127,7 +127,7 @@ export type Settings = {
   linkLifetimeDefault?: Duration;
   /** Longest lifetime a link may ask for. A link never lives forever. */
   linkLifetimeMax?: Duration;
-  /** Lifetime of a signed download URL. */
+  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. */
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
@@ -172,6 +172,7 @@ export type ErrorCode =
   | "internal"
   | "storage_unavailable"
   | "config_no_backend"
+  | "actor_role_missing"
   | "config_no_resolve_actor"
   | "config_public_url";
 
@@ -297,6 +298,12 @@ export const ERRORS = {
     "meaning": "Neither an API key nor a database and storage were given.",
     "fix": "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."
   },
+  "actor_role_missing": {
+    "status": 500,
+    "retry": false,
+    "meaning": "resolveActor answered an actor without role.",
+    "fix": "Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value."
+  },
   "config_no_resolve_actor": {
     "status": null,
     "retry": false,
@@ -311,7 +318,7 @@ export const ERRORS = {
   }
 } as const satisfies Record<ErrorCode, { status: number | null; retry: boolean; meaning: string; fix: string }>;
 
-export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","rate_limited","internal","storage_unavailable"] as const satisfies readonly ErrorCode[];
+export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","rate_limited","internal","storage_unavailable","actor_role_missing"] as const satisfies readonly ErrorCode[];
 
 export type OperationName =
   | "uploads.create"

@@ -139,7 +139,7 @@ export class Core {
     checkPart('actor', actor, 'actor');
     await this.ready();
     const a = actor as ActorContext;
-    const role: Role | null = a.role === undefined ? 'member' : a.role;
+    const role: Role | null = a.role;
     // One round trip: find or create the workspace and the actor, and record the asserted role.
     // Nothing is written when nothing changed, so a busy workspace is not one row everybody locks.
     const statement = `

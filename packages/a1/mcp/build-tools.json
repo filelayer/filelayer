@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 56e540386af21317). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 052d68b4bdb0c6f4). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -485,6 +485,12 @@
       "retry": false,
       "meaning": "Neither an API key nor a database and storage were given.",
       "fix": "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."
+    },
+    "actor_role_missing": {
+      "status": 500,
+      "retry": false,
+      "meaning": "resolveActor answered an actor without role.",
+      "fix": "Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value."
     },
     "config_no_resolve_actor": {
       "status": null,

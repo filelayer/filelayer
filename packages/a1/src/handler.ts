@@ -64,7 +64,7 @@ async function route(core: Core, resolveActor: ResolveActor, request: Request): 
   const put = /^\/_put\/([^/]+)$/.exec(path);
   if (put && method === 'PUT') {
     await core.receive(put[1]!, request.body, request.headers.get('content-type'), request.headers.get('content-length'));
-    return new Response(null, { status: 200 });
+    return empty(200);
   }
   const get = /^\/_get\/([^/]+)$/.exec(path);
   if (get && (method === 'GET' || method === 'HEAD')) return deliver(await core.serveSigned(get[1]!, range), method);
@@ -79,6 +79,9 @@ async function route(core: Core, resolveActor: ResolveActor, request: Request): 
 
   const actor = await resolveActor(request);
   if (!actor) throw new FilelayerError('unauthenticated');
+  // The app's answer must say the role. A missing one is a configuration error on the server, never
+  // a member: assuming one is how an app that takes the workspace from the URL opens every workspace.
+  if (typeof actor === 'object' && !('role' in actor && actor.role !== undefined)) throw new FilelayerError('actor_role_missing');
   const query = coerceQuery(op, url.searchParams);
   const body = ['POST', 'PUT'].includes(method) ? await readJson(request) : {};
   const meta = { ...(request.headers.get('idempotency-key') ? { idempotencyKey: request.headers.get('idempotency-key')! } : {}) };
@@ -156,15 +159,17 @@ function safeDecode(s: string): string {
 }
 
 function json(status: number, value: unknown): Response {
-  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
 
 function empty(status: number): Response {
-  return new Response(null, { status, headers: { 'cache-control': 'no-store' } });
+  return new Response(null, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
 
 function deliver(d: Delivery, method: string): Response {
-  return new Response(method === 'HEAD' ? null : d.body, { status: d.status, headers: d.headers });
+  const response = new Response(method === 'HEAD' ? null : d.body, { status: d.status, headers: d.headers });
+  response.headers.set('x-content-type-options', 'nosniff');
+  return response;
 }
 
 function withId(response: Response, requestId: string): Response {
@@ -175,7 +180,7 @@ function withId(response: Response, requestId: string): Response {
 export function errorResponse(e: unknown, requestId: string): Response {
   const error = e instanceof FilelayerError ? e : new FilelayerError('internal');
   if (!(e instanceof FilelayerError)) console.error(`[filelayer] ${requestId}`, e);
-  const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-request-id': requestId };
+  const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-request-id': requestId };
   if (error.code === 'range_not_satisfiable' && typeof error.details['size'] === 'number') headers['content-range'] = `bytes */${error.details['size']}`;
   return new Response(JSON.stringify(error.toJSON(requestId)), { status: error.status ?? 500, headers });
 }

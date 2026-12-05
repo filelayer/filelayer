@@ -57,7 +57,7 @@ function instance(env: Env, settings: string): ReturnType<typeof filelayer> {
         const workspace = request.headers.get('x-test-workspace');
         if (!user || !workspace) return null;
         const role = request.headers.get('x-test-role');
-        return { user, workspace, ...(role === 'none' ? { role: null } : role ? { role: role as NonNullable<ActorContext['role']> } : {}) };
+        return { user, workspace, role: role === 'none' ? null : ((role ?? 'member') as NonNullable<ActorContext['role']>) };
       },
     });
     instances.set(settings, fl);

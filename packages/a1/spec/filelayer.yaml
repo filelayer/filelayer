@@ -70,7 +70,7 @@ conventions:
       nothing to record.
   roles:
     order: [viewer, member, admin, owner]
-    default: member
+    required: "Every actor carries its role. No default: a role the app did not state is never assumed."
     notAMember: "role null (see conventions.actor.notAMember)"
     table:
       # "own" = files the actor uploaded. "visible" = files the actor can read (defined below).
@@ -126,7 +126,7 @@ settings:
     multipartThresholdBytes: {type: integer, minimum: 5242880, default: 16777216, what: "Uploads larger than this are resumable multipart uploads. Default 16 MiB."}
     linkLifetimeDefault:  {$ref: "#/types/Duration", default: "7d", what: "Lifetime of a link when the call does not say."}
     linkLifetimeMax:      {$ref: "#/types/Duration", default: "30d", what: "Longest lifetime a link may ask for. A link never lives forever."}
-    downloadUrlLifetime:  {$ref: "#/types/Duration", default: "60s", what: "Lifetime of a signed download URL."}
+    downloadUrlLifetime:  {$ref: "#/types/Duration", default: "60s", what: "Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked."}
     trashRetention:       {$ref: "#/types/Duration", default: "30d", what: "How long a trashed file is kept before its bytes are removed. It can be restored until then."}
     delivery:             {type: string, enum: [redirect, proxy], default: redirect, what: "Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy)."}
 
@@ -154,12 +154,15 @@ types:
   ActorContext:
     type: object
     additionalProperties: false
-    required: [user, workspace]
+    required: [user, workspace, role]
     properties:
       user:      {$ref: "#/types/AppId"}
       workspace: {$ref: "#/types/AppId"}
       role:
-        description: Omitted means member. Null means "signed in, asking about this workspace, and not a member of it".
+        description: >-
+          Required: the user's role in this workspace, from the app's own records. Null means "signed
+          in, asking about this workspace, and not a member of it". There is no default: an actor
+          without role is refused (invalid_argument from the SDK, actor_role_missing from the handler).
         oneOf: [{$ref: "#/types/Role"}, {type: "null"}]
   FileName:
     description: A label, not a path. Two files may share a name.
@@ -265,11 +268,12 @@ errors:
   storage_unavailable:    {status: 503, retry: true, meaning: "The storage did not answer.", fix: "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."}
   # Raised when filelayer() is called, never over HTTP. Each names the option to set.
   config_no_backend:      {status: null, retry: false, meaning: "Neither an API key nor a database and storage were given.", fix: "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."}
+  actor_role_missing:     {status: 500, retry: false, meaning: "resolveActor answered an actor without role.", fix: "Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value."}
   config_no_resolve_actor: {status: null, retry: false, meaning: "The handler was mounted without resolveActor.", fix: "Pass resolveActor: a function from the request to { user, workspace, role } or null."}
   config_public_url:      {status: null, retry: false, modes: [selfHosted], meaning: "Share links need the public address of the app.", fix: "Set publicUrl to the URL people reach the app at."}
 
 # Any operation may answer these. not_found is here because an actor whose role is null gets it from every call.
-globalErrors: [invalid_argument, unauthenticated, not_found, rate_limited, internal, storage_unavailable]
+globalErrors: [invalid_argument, unauthenticated, not_found, rate_limited, internal, storage_unavailable, actor_role_missing]
 
 operations:
 
@@ -455,7 +459,10 @@ operations:
 
   files.downloadUrl:
     summary: A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
-    details: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+    details: >-
+      The access decision is taken and recorded when the URL is issued. The URL works for
+      downloadUrlLifetime and honours Range, and keeps working for that time even if the file is
+      trashed, made private or its link revoked after it was issued.
     sdk: {server: fl.files.downloadUrl, client: files.downloadUrl}
     http: {method: POST, path: "/files/{fileId}/download-url", success: 200}
     actor: required
@@ -567,7 +574,8 @@ operations:
       Answers 404 not_found, with the same body, for a file that does not exist, is not public, or
       is in the trash. Types that can run in a browser are served as attachment. The name segment
       is for people and caches; only the id decides. Not audited per request: making a file public
-      and taking it back are.
+      and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a
+      redirect to a signed URL carries the content type and disposition in its signature.
     sdk: {server: null, client: null}
     http: {method: GET, path: "/p/{fileId}/{name}", success: [200, 206, 302], response: bytes, servedBy: [mountedHandler, publicDomain]}
     actor: none
@@ -660,7 +668,9 @@ operations:
     details: >-
       An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all
       answer 404 not_found with the same body. HEAD does not count as a download. The download
-      limit is taken atomically: two requests cannot both take the last one.
+      limit is taken atomically: two requests cannot both take the last one. A redirect points at a
+      URL signed for downloadUrlLifetime, which keeps working for that time if the link is then
+      revoked.
     sdk: {server: fl.links.resolve, client: null}
     http: {method: GET, path: "/l/{secret}", success: [302, 200, 206], response: bytes, servedBy: [mountedHandler, linkDomain]}
     actor: none
@@ -846,6 +856,7 @@ guides:
   rules:
     - "Mount the handler that init wrote. Do not write upload, download or share routes of your own."
     - "resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close."
+    - "resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused."
     - "Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace."
     - "Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler."
     - "A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either."
