@@ -55,6 +55,7 @@ export async function proveIsolation(input: ProveInput): Promise<ProveOutput> {
 
   // What the run created in A's workspace, so the cleanup knows what to take back.
   let fileId: string | null = null;
+  let trashed = false;
   const links: string[] = [];
   const uploads: string[] = [];
   const leaves: string[] = [];
@@ -139,22 +140,44 @@ export async function proveIsolation(input: ProveInput): Promise<ProveOutput> {
     } else {
       record('public_taken_back', 'A file taken back from public stops being served (public files are off in this app, so it cannot be made public)', pub, pub.status === 403 && pub.code === 'public_access_disabled');
     }
-    await api(input.a.headers, 'DELETE', `/files/${fileId}`);
+    // Before the trash, the file is made private, so it never sits in the trash readable by A's workspace.
+    await api(input.a.headers, 'PUT', `/files/${fileId}/access`, { access: 'private' });
+    const trash = await api(input.a.headers, 'DELETE', `/files/${fileId}`);
+    trashed = trash.status === 204;
     const trashedLink = await api(null, 'GET', `/l/${secret(link2)}`);
     record('trashed_file_link', 'The link of a trashed file stops on the next request', trashedLink, notFound(trashedLink));
   } catch (e) {
     checks.push({ id: 'run_interrupted', name: 'The run finished', pass: false, response: (e as Error).message });
   } finally {
-    // Take back everything the run made, also when it stopped half way, and say what is left.
-    for (const id of links) await api(input.a.headers, 'DELETE', `/shares/${id}`);
-    for (const id of uploads) await api(input.a.headers, 'DELETE', `/uploads/${id}`);
-    if (fileId) {
-      await api(input.a.headers, 'PUT', `/files/${fileId}/access`, { access: 'private' });
-      await api(input.a.headers, 'DELETE', `/files/${fileId}`);
-      leaves.push(`The file filelayer-isolation-check.txt (${fileId}) in the trash of A's workspace, private, until it is purged.`);
+    // Take back everything the run made, also when it stopped half way. Each step on its own, so one
+    // that fails does not skip the rest, and leaves says only what the app confirmed.
+    const step = async (method: string, path: string, body?: unknown): Promise<number> => {
+      try {
+        return (await api(input.a.headers, method, path, body)).status;
+      } catch {
+        return 0;
+      }
+    };
+    const revoked: string[] = [];
+    const pending: string[] = [];
+    for (const id of links) ((await step('DELETE', `/shares/${id}`)) === 204 ? revoked : pending).push(`link ${id}`);
+    const aborted: string[] = [];
+    for (const id of uploads) {
+      const status = await step('DELETE', `/uploads/${id}`);
+      (status === 204 ? aborted : pending).push(`upload ${id}`);
     }
-    if (links.length) leaves.push(`${links.length} link(s) to it, revoked.`);
-    if (uploads.length) leaves.push(`${uploads.length} upload(s) in A's workspace, aborted.`);
+    if (fileId && !trashed) {
+      const madePrivate = (await step('PUT', `/files/${fileId}/access`, { access: 'private' })) === 200;
+      if (!madePrivate) pending.push(`making file ${fileId} private`);
+      trashed = (await step('DELETE', `/files/${fileId}`)) === 204;
+    }
+    if (fileId) {
+      if (trashed) leaves.push(`The file filelayer-isolation-check.txt (${fileId}) in the trash of A's workspace, private, until it is purged.`);
+      else pending.push(`moving file ${fileId} to the trash`);
+    }
+    if (revoked.length) leaves.push(`Revoked: ${revoked.join(', ')}.`);
+    if (aborted.length) leaves.push(`Aborted: ${aborted.join(', ')}.`);
+    if (pending.length) leaves.push(`Not confirmed by the app, still to take back by hand: ${pending.join(', ')}.`);
     leaves.push("Audit events in A's workspace: A's own actions, and B's and anonymous refusals. They are this run, not an attack.");
   }
   return finish();

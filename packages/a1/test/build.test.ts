@@ -116,7 +116,23 @@ test('prove_isolation cleans up after a run that stops half way, and says what i
   assert.ok(links.length === 1 && links[0].revokedAt, 'the one link it made is revoked');
   await fetch(`${base}/api/filelayer/files/${trashed[0].id}`, { method: 'DELETE', headers: c.headers });
   assert.equal((await get('/files')).files.length, 0);
-  assert.ok(out.leaves.some((l) => l.includes('in the trash')) && out.leaves.some((l) => l.includes('revoked')) && out.leaves.some((l) => l.includes('aborted')) && out.leaves.some((l) => l.includes('Audit')), out.leaves.join(' | '));
+  // No upload left open, and the link revoked by the run itself, not only by the trash.
+  const ws = "(SELECT id FROM filelayer.workspace WHERE external_id = 'initech')";
+  assert.equal((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.upload_session WHERE workspace_id = ${ws} AND state = 'open'`)).rows[0]!.n, 0);
+  assert.deepEqual((await db.query<{ revoke_reason: string }>(`SELECT revoke_reason FROM filelayer."grant" WHERE workspace_id = ${ws} AND subject_type = 'link'`)).rows.map((r) => r.revoke_reason), ['revoked']);
+  assert.ok(out.leaves.some((l) => l.includes('in the trash')), out.leaves.join(' | '));
+  assert.ok(out.leaves.some((l) => /^Revoked: link shr_/.test(l)), out.leaves.join(' | '));
+  assert.ok(out.leaves.some((l) => /^Aborted: upload upl_/.test(l)), out.leaves.join(' | '));
+  assert.ok(!out.leaves.some((l) => l.startsWith('Not confirmed')), out.leaves.join(' | '));
+});
+
+test('prove_isolation names what it could not take back, with its id', async () => {
+  sessions['tok-d'] = { user: 'dana', workspace: 'umbrella', role: 'member' };
+  const base = await serve(goodApp, {}, ({ method, url }) => method === 'DELETE' && /\/uploads\//.test(url));
+  const out = await proveIsolation({ baseUrl: base, a: { headers: { 'x-session': 'tok-d' } }, b });
+  const pending = out.leaves.find((l) => l.startsWith('Not confirmed'));
+  assert.match(pending ?? '', /upload upl_[0-9a-z]{26}/, out.leaves.join(' | '));
+  assert.ok(!out.leaves.some((l) => l.startsWith('Aborted')), 'never claims what the app refused');
 });
 
 test('prove_isolation never counts a 5xx as a refusal', async () => {
