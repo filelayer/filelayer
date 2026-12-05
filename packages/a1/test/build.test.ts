@@ -135,6 +135,15 @@ test('prove_isolation names what it could not take back, with its id', async () 
   assert.ok(!out.leaves.some((l) => l.startsWith('Aborted')), 'never claims what the app refused');
 });
 
+test('prove_isolation names a link it could not revoke, with its id', async () => {
+  sessions['tok-e'] = { user: 'erin', workspace: 'hooli', role: 'member' };
+  const base = await serve(goodApp, {}, ({ method, url }) => method === 'DELETE' && /\/shares\//.test(url));
+  const out = await proveIsolation({ baseUrl: base, a: { headers: { 'x-session': 'tok-e' } }, b });
+  const pending = out.leaves.find((l) => l.startsWith('Not confirmed'));
+  assert.match(pending ?? '', /link shr_[0-9a-z]{26}/, out.leaves.join(' | '));
+  assert.ok(!out.leaves.some((l) => l.startsWith('Revoked')), 'never claims what the app refused');
+});
+
 test('prove_isolation never counts a 5xx as a refusal', async () => {
   const base = await serve(goodApp, {}, ({ method, url }) => method === 'GET' && /\/files\/file_[^/?]+$/.test(url));
   const out = await proveIsolation({ baseUrl: base, a, b });
