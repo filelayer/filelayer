@@ -10,7 +10,7 @@ import { ensureSchema, type Queryable } from './schema.ts';
 import { inTransaction, type Database } from './db.ts';
 import { instrument } from './timing.ts';
 import { resolveSettings, seconds, type ResolvedSettings } from './settings.ts';
-import { TooLarge, type ByteRange, type StorageAdapter } from './storage.ts';
+import { TooLarge, signs, type ByteRange, type StorageAdapter } from './storage.ts';
 import { checkPart } from './validate.ts';
 
 export interface CoreOptions {
@@ -71,7 +71,7 @@ export interface Meta {
 }
 
 export interface Delivery {
-  status: 200 | 206;
+  status: 200 | 206 | 302;
   headers: Record<string, string>;
   body: ReadableStream<Uint8Array> | null;
 }
@@ -282,6 +282,14 @@ export class Core {
       await this.audit(p, ROUTES['files.downloadUrl'].audit, 'allow', { fileId: f.id });
       const exp = Date.now() + seconds(this.settings.downloadUrlLifetime) * 1000;
       const disposition = (body as { disposition?: string }).disposition ?? 'attachment';
+      if (signs(this.storage)) {
+        const active = ACTIVE_TYPES.test(f.content_type!);
+        const url = this.storage.signGet(f.storage_key!, seconds(this.settings.downloadUrlLifetime), {
+          contentType: f.content_type!,
+          disposition: `${active || disposition !== 'inline' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+        });
+        return { url, expiresAt: new Date(exp).toISOString() };
+      }
       const token = this.#sign({ k: 'get', key: f.storage_key, t: f.content_type, n: f.name, d: disposition, e: exp });
       return { url: `${this.publicUrl}${this.mount}/_get/${token}`, expiresAt: new Date(exp).toISOString() };
     },
@@ -401,6 +409,9 @@ export class Core {
       const partCount = partSize ? Math.ceil(b.size / partSize) : null;
       const expires = new Date(Date.now() + (multipart ? MULTIPART_UPLOAD_HOURS : SINGLE_UPLOAD_HOURS) * 3600_000);
       const key = `w/${p.workspaceId}/f/${fileId}/v/${versionId}`;
+      // On a signing store even a single PUT is the one part of a multipart upload: completing it
+      // ends the store's upload, so the signed URL cannot replace the bytes afterwards.
+      const storeUploadId = signs(this.storage) ? await this.storage.createMultipart(key, contentType) : null;
       // One statement, so one round trip and atomic without a transaction; the references between
       // the three rows are checked at its end.
       await this.db.query(
@@ -408,11 +419,11 @@ export class Core {
               v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
                     VALUES ($7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4) RETURNING id)
          INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
-                                               requested_access, part_size, part_count, state, idempotency_key, request_hash, expires_at)
-         VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, 'open', $17, $18, $19)`,
+                                               requested_access, part_size, part_count, store_upload_id, state, idempotency_key, request_hash, expires_at)
+         VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, $19)`,
         [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {}),
           versionId, this.#locationId, key, b.size, contentType,
-          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires]);
+          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
       await this.audit(p, action, 'allow', { fileId, uploadId });
       return this.#uploadView(uploadId, p, true);
     },
@@ -449,16 +460,27 @@ export class Core {
       }
       const key = u.storage_key;
       const declared = Number(u.declared_size);
-      if (u.strategy === 'multipart') {
+      if (signs(this.storage)) {
+        // The store's own record of the parts decides, never what the client says it sent.
+        const count = u.part_count ?? 1;
+        const want = (n: number) => (n < count ? Number(u.part_size) : declared - Number(u.part_size ?? 0) * (count - 1));
+        const stored = new Map((await this.storage.listParts(key, u.store_upload_id!)).map((part) => [part.partNumber, part]));
         const missing: number[] = [];
-        for (let n = 1; n <= u.part_count!; n++) {
-          const head = await this.storage.head(`${key}.part-${n}`);
-          const want = n < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1);
-          if (!head || head.size !== want) missing.push(n);
-        }
+        for (let n = 1; n <= count; n++) if (stored.get(n)?.size !== want(n)) missing.push(n);
         if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
-        await this.storage.write(key, concatParts(this.storage, key, u.part_count!), u.declared_content_type, declared);
-        for (let n = 1; n <= u.part_count!; n++) await this.storage.delete(`${key}.part-${n}`);
+        await this.storage.completeMultipart(key, u.store_upload_id!, [...stored.values()].filter((x) => x.partNumber <= count).sort((a, b) => a.partNumber - b.partNumber));
+      } else if (u.strategy === 'multipart') {
+        const want = (n: number) => (n < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1));
+        const missing: number[] = [];
+        {
+          for (let n = 1; n <= u.part_count!; n++) {
+            const head = await this.storage.head(`${key}.part-${n}`);
+            if (!head || head.size !== want(n)) missing.push(n);
+          }
+          if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
+          await this.storage.write(key, concatParts(this.storage, key, u.part_count!), u.declared_content_type, declared);
+          for (let n = 1; n <= u.part_count!; n++) await this.storage.delete(`${key}.part-${n}`);
+        }
       }
       const head = await this.storage.head(key);
       if (!head) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: [1] } }), { uploadId: u.id, fileId: u.file_id });
@@ -485,8 +507,9 @@ export class Core {
       await inTransaction(this.db, async (tx) => {
         await tx.query(`UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now() WHERE id = $1 AND state = 'open'`, [u.id]);
       });
+      if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
       await this.storage.delete(u.storage_key);
-      for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+      if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
       await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
     },
   };
@@ -527,7 +550,9 @@ export class Core {
       view.partSize = Number(u.part_size);
       view.partCount = u.part_count!;
       const received: number[] = [];
-      for (let n = 1; n <= u.part_count!; n++) if (await this.storage.head(`${u.storage_key}.part-${n}`)) received.push(n);
+      if (signs(this.storage)) {
+        if (state === 'open') received.push(...(await this.storage.listParts(u.storage_key, u.store_upload_id!)).map((x) => x.partNumber).filter((n) => n <= u.part_count!).sort((a, b) => a - b));
+      } else for (let n = 1; n <= u.part_count!; n++) if (await this.storage.head(`${u.storage_key}.part-${n}`)) received.push(n);
       view.received = received;
       if (state === 'open' && withParts) {
         const todo = [];
@@ -542,6 +567,11 @@ export class Core {
     const declared = Number(u.declared_size);
     const size = part === null ? declared : part < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1);
     const exp = Math.min(u.expires_at.getTime(), Date.now() + SIGNED_PART_MINUTES * 60_000);
+    if (signs(this.storage)) {
+      const seconds = Math.max(1, Math.floor((exp - Date.now()) / 1000));
+      const signed = this.storage.signPart(u.storage_key, u.store_upload_id!, part ?? 1, size, seconds) as SignedRequest;
+      return part === null ? { ...signed, headers: { ...signed.headers, 'content-type': u.declared_content_type } } : signed;
+    }
     const key = part === null ? u.storage_key : `${u.storage_key}.part-${part}`;
     const token = this.#sign({ k: 'put', key, n: size, t: u.declared_content_type, u: u.id, e: exp });
     const headers: Record<string, string> = { 'content-length': String(size) };
@@ -710,11 +740,18 @@ export class Core {
   // ------------------------------------------------------------------ delivery
 
   async #deliver(key: string, size: number, contentType: string, name: string, disposition: string, rangeHeader: string | null, cache: string, headOnly = false): Promise<Delivery> {
-    const range = parseRange(rangeHeader, size);
     const active = ACTIVE_TYPES.test(contentType);
+    const contentDisposition = `${active || disposition !== 'inline' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`;
+    if (signs(this.storage) && !headOnly) {
+      // The browser follows the redirect to a short-lived signed URL, and sends its Range there.
+      // A HEAD is answered here: a URL signed for GET does not take a HEAD.
+      const location = this.storage.signGet(key, seconds(this.settings.downloadUrlLifetime), { contentType, disposition: contentDisposition });
+      return { status: 302, headers: { location, 'cache-control': 'private, no-store' }, body: null };
+    }
+    const range = parseRange(rangeHeader, size);
     const headers: Record<string, string> = {
       'content-type': contentType,
-      'content-disposition': `${active || disposition !== 'inline' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`,
+      'content-disposition': contentDisposition,
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
       'cache-control': cache,
@@ -761,6 +798,7 @@ interface UploadRow {
   requested_access: Access;
   part_size: string | number | null;
   part_count: number | null;
+  store_upload_id: string | null;
   state: 'open' | 'completing' | 'completed' | 'aborted' | 'expired';
   expires_at: Date;
   storage_key: string;

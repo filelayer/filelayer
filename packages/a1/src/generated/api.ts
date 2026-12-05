@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 48713332ed4b0f66). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 56e540386af21317). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -486,7 +486,7 @@ export type FilesSetAccessOptions = {
 };
 export type FilesSetAccessResult = FileObject;
 
-/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler. */
+/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2). */
 
 export type PublicContentPath = {
   fileId: FileId;
@@ -733,7 +733,8 @@ export const ROUTES = {
     "path": "/p/{fileId}/{name}",
     "success": [
       200,
-      206
+      206,
+      302
     ],
     "actor": "none",
     "audit": null,

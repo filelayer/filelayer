@@ -1206,6 +1206,39 @@ jobs:
           echo "live S3/R2 suite: $passed assertion group(s) ran against a real bucket"
           echo "Live S3/R2 suite ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Install packages/a1
+        if: steps.creds.outputs.have == 'true'
+        working-directory: packages/a1
+        run: npm ci
+
+      # 1.0, slice A1: the conformance battery of the A1 core on the same live bucket. Uploads go
+      # straight to the store with signed URLs (a single PUT and resumed multipart), downloads are
+      # redirects to signed URLs, and the store's own list of parts decides what completed. Under a
+      # prefix of its own, which the run aborts and deletes at the end. A run that asserted
+      # nothing fails here, as above.
+      - name: A1 battery against live S3/R2
+        if: steps.creds.outputs.have == 'true'
+        working-directory: packages/a1
+        env:
+          FILELAYER_A1_STORAGE: live
+          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_S3_ENDPOINT }}
+          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_S3_BUCKET }}
+          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_S3_REGION }}
+          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_S3_ACCESS_KEY_ID }}
+          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_S3_SECRET_ACCESS_KEY }}
+          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_S3_SESSION_TOKEN }}
+          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_S3_PATH_STYLE }}
+          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_S3_PREFIX }}
+        run: |
+          set -o pipefail
+          node --test "test/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/a1-live.log"
+          passed=$(awk 'NF >= 2 && $(NF-1) == "pass" && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$RUNNER_TEMP/a1-live.log")
+          if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
+            echo "::error title=A1 live battery asserted nothing::no 'pass <n>' tally in the runner output."
+            exit 1
+          fi
+          echo "A1 battery ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
+
   # ---------------------------------------------------------------------------
   # THE SAME ADAPTER, AGAINST AWS S3 ITSELF.
   #

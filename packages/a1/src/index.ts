@@ -10,6 +10,7 @@ export { FilelayerError } from './errors.ts';
 export { MemoryStorage, type StorageAdapter } from './storage.ts';
 export { DiskStorage } from './storage-disk.ts';
 export { R2Storage, r2, type R2BucketLike } from './storage-r2.ts';
+export { S3Storage, s3, type S3Options } from './storage-s3.ts';
 import { DiskStorage } from './storage-disk.ts';
 import { MemoryStorage } from './storage.ts';
 

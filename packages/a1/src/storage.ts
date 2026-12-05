@@ -22,6 +22,37 @@ export interface StorageAdapter {
 
 export class TooLarge extends Error {}
 
+/** A request the browser makes straight to the store, as the core signed it. */
+export interface SignedPut {
+  method: 'PUT' | 'GET';
+  url: string;
+  headers: Record<string, string>;
+  expiresAt: string;
+}
+
+export interface UploadedPart {
+  partNumber: number;
+  size: number;
+  etag: string;
+}
+
+/**
+ * A store that signs URLs for the browser (S3, R2, B2). With one, uploads go straight to the store
+ * and downloads are redirects to short-lived signed URLs: the bytes never pass through the app.
+ */
+export interface SigningStorage extends StorageAdapter {
+  readonly signs: true;
+  signPut(key: string, size: number, contentType: string, expiresIn: number): SignedPut;
+  signPart(key: string, uploadId: string, partNumber: number, size: number, expiresIn: number): SignedPut;
+  signGet(key: string, expiresIn: number, response: { contentType: string; disposition: string }): string;
+  createMultipart(key: string, contentType: string): Promise<string>;
+  listParts(key: string, uploadId: string): Promise<UploadedPart[]>;
+  completeMultipart(key: string, uploadId: string, parts: UploadedPart[]): Promise<void>;
+  abortMultipart(key: string, uploadId: string): Promise<void>;
+}
+
+export const signs = (s: StorageAdapter): s is SigningStorage => (s as Partial<SigningStorage>).signs === true;
+
 /** For tests and examples. Nothing survives the process. */
 export class MemoryStorage implements StorageAdapter {
   readonly provider = 'memory';

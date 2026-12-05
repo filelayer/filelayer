@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { parse } from 'yaml';
-import { filelayer, DiskStorage, type ActorContext, type Settings } from '../src/index.ts';
+import { filelayer, DiskStorage, S3Storage, type ActorContext, type Settings, type StorageAdapter } from '../src/index.ts';
+import { createLocalS3, type LocalS3 } from './support/local-s3.mjs';
 import { ROUTES, ERRORS, GLOBAL_ERRORS, type OperationName } from '../src/generated/api.ts';
 import { SCHEMAS } from '../src/generated/schemas.ts';
 import { matches } from './support/matches.ts';
@@ -36,7 +37,14 @@ const APP = REMOTE ?? 'http://app.test';
 const RUN = REMOTE ? `r${Math.random().toString(36).slice(2, 8)}_` : '';
 let db: PGlite;
 let dir: string;
-let storage: DiskStorage;
+// FILELAYER_A1_STORAGE=s3 runs the same battery on a signing store: a local S3 that verifies every
+// signature. Uploads then go straight to the store and downloads are redirects to signed URLs.
+// FILELAYER_A1_STORAGE=live runs it against a real bucket (R2 in CI) from the FILELAYER_TEST_S3_*
+// variables, under a prefix of its own that the run deletes at the end.
+const LIVE = process.env['FILELAYER_A1_STORAGE'] === 'live';
+const S3 = process.env['FILELAYER_A1_STORAGE'] === 's3' || LIVE;
+let storage: StorageAdapter;
+let localS3: LocalS3 | null = null;
 let n = 0;
 const covered = new Map<OperationName, Set<number>>();
 
@@ -147,6 +155,13 @@ async function call(fl: FL, op: OperationName, req: { path?: Record<string, stri
   assert.match(res.headers.get('server-timing') ?? '', /^total;dur=[\d.]+, db;dur=[\d.]+;desc="\d+ queries"$/, `${op}: Server-Timing`);
   if (!covered.has(op)) covered.set(op, new Set());
   covered.get(op)!.add(res.status);
+  if (res.status === 302) {
+    // A signing store: follow to the signed URL as a browser would, with its Range.
+    assert.ok(S3, `${op}: a redirect from a store that cannot sign`);
+    const range = headers['range'];
+    const to = await fetch(res.headers.get('location')!, { method, ...(range ? { headers: { range } } : {}) });
+    return { status: to.status, headers: to.headers, json: null, bytes: new Uint8Array(await to.arrayBuffer()) };
+  }
   return { status: res.status, headers: res.headers, json, bytes };
 }
 
@@ -175,7 +190,8 @@ function conforms(op: OperationName, method: string, status: number, json: any):
 async function sendBytes(fl: FL, put: { url: string; headers: Record<string, string> }, bytes: Uint8Array): Promise<Response> {
   const headers = { ...put.headers };
   delete headers['content-length'];
-  return fl.handlers.fetch(new Request(put.url, { method: "PUT", headers, body: new Uint8Array(bytes) }));
+  const request = new Request(put.url, { method: 'PUT', headers, body: new Uint8Array(bytes) });
+  return put.url.startsWith(APP) ? fl.handlers.fetch(request) : fetch(request);
 }
 
 function bytesOf(size: number, seed = 7): Uint8Array<ArrayBuffer> {
@@ -213,13 +229,34 @@ const auditCount = backstage.auditCount;
 before(async () => {
   if (REMOTE) return;
   dir = await mkdtemp(join(tmpdir(), 'filelayer-a1-'));
-  storage = new DiskStorage(dir);
+  if (LIVE) {
+    const env = (k: string) => process.env[`FILELAYER_TEST_S3_${k}`];
+    storage = new S3Storage({
+      endpoint: env('ENDPOINT')!, bucket: env('BUCKET')!, region: env('REGION')!, accessKeyId: env('ACCESS_KEY_ID')!, secretAccessKey: env('SECRET_ACCESS_KEY')!,
+      ...(env('SESSION_TOKEN') ? { sessionToken: env('SESSION_TOKEN')! } : {}),
+      pathStyle: env('PATH_STYLE') !== 'false',
+      prefix: `${env('PREFIX') ?? ''}a1-battery/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}/`,
+    });
+  } else if (S3) {
+    localS3 = createLocalS3({ accessKeyId: 'AKIDA1TEST', secretAccessKey: 'a1-test-secret', bucket: 'a1' });
+    await localS3.listen();
+    storage = new S3Storage({ endpoint: localS3.endpoint(), bucket: 'a1', region: 'auto', accessKeyId: 'AKIDA1TEST', secretAccessKey: 'a1-test-secret' });
+  } else storage = new DiskStorage(dir);
   db = new PGlite();
   await instance().ready();
 });
 
 after(async () => {
   if (REMOTE) return;
+  if (LIVE) {
+    // Leave nothing in the shared bucket: open uploads aborted, every object deleted.
+    const s3store = storage as S3Storage;
+    const open = await db.query<{ storage_key: string; store_upload_id: string }>(`SELECT v.storage_key, u.store_upload_id FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.store_upload_id IS NOT NULL AND u.state <> 'completed'`);
+    for (const r of open.rows) await s3store.abortMultipart(r.storage_key, r.store_upload_id).catch(() => {});
+    const keys = await db.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version');
+    for (const r of keys.rows) await s3store.delete(r.storage_key);
+  }
+  await localS3?.close();
   await db.close();
   await rm(dir, { recursive: true, force: true });
 });
@@ -503,7 +540,8 @@ test('public files: opt-in, a stable URL, taken back on the next request, never 
   const served = await call(fl, 'public.content', { path: { fileId: f.id, name: 'anything' } });
   assert.equal(served.status, 200);
   assert.match(served.headers.get('content-disposition')!, /^attachment/);
-  assert.equal(served.headers.get('x-content-type-options'), 'nosniff');
+  // Through the handler the answer also carries nosniff and a sandbox; a store's signed URL carries the disposition.
+  if (!S3) assert.equal(served.headers.get('x-content-type-options'), 'nosniff');
   assert.equal((await call(fl, 'files.get', { as: t.ben, path: { fileId: f.id } })).status, 200, 'public implies readable by the workspace');
   assert.equal((await call(fl, 'files.setAccess', { as: t.ana, path: { fileId: f.id }, body: { access: 'private' } })).json.publicUrl, undefined);
   assert.equal((await call(fl, 'public.content', { path: { fileId: f.id, name: 'logo.svg' } })).status, 404);
@@ -521,13 +559,23 @@ test('delivery: ranges, and an inline image', async () => {
   assert.deepEqual(tail.bytes, bytesOf(1000).subarray(995));
   const bad = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, headers: { range: 'bytes=5000-' } });
   assert.equal(bad.status, 416);
-  assert.equal(bad.headers.get('content-range'), 'bytes */1000');
+  if (!S3) assert.equal(bad.headers.get('content-range'), 'bytes */1000');
   const inline = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, query: { disposition: 'inline' } });
   assert.match(inline.headers.get('content-disposition')!, /^inline/);
   const url = await call(fl, 'files.downloadUrl', { as: t.ana, path: { fileId: f.id }, body: {} });
-  const got = await fl.handlers.fetch(new Request(url.json.url));
+  const fetchAny = (u: string) => (u.startsWith(APP) ? fl.handlers.fetch(new Request(u)) : fetch(u));
+  const got = await fetchAny(url.json.url);
   assert.equal(got.status, 200);
   assert.deepEqual(new Uint8Array(await got.arrayBuffer()), bytesOf(1000));
+  if (S3) {
+    // The store refuses a signed URL with any part of its signature changed.
+    const sig = /X-Amz-Signature=([0-9a-f]+)/.exec(url.json.url)![1]!;
+    for (const at of [0, 31, 63]) {
+      const forged = await fetch(url.json.url.replace(sig, sig.slice(0, at) + (sig[at] === '0' ? '1' : '0') + sig.slice(at + 1)));
+      assert.equal(forged.status, 403, `signature changed at ${at}`);
+    }
+    return;
+  }
   // Every other spelling of the signature is refused, including the last character, whose spare bits base64url ignores.
   const token = url.json.url.split('/_get/')[1] as string;
   const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -535,7 +583,7 @@ test('delivery: ranges, and an inline image', async () => {
     const v = B64.indexOf(token[at]!);
     // The three characters that differ from it only in the low two bits: the spare bits of a last character.
     for (const c of [B64[v ^ 1]!, B64[v ^ 2]!, B64[v ^ 3]!]) {
-      const forged = await fl.handlers.fetch(new Request(url.json.url.replace(token, token.slice(0, at) + c + token.slice(at + 1))));
+      const forged = await fetchAny(url.json.url.replace(token, token.slice(0, at) + c + token.slice(at + 1)));
       assert.equal(forged.status, 404, `changed at ${at} to ${c}`);
     }
   }
@@ -548,21 +596,31 @@ test('uploads: what storage holds decides, never what the client claims', async 
   const early = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
   assert.equal(early.status, 409);
   assert.equal(early.json.error.code, 'upload_incomplete');
-  assert.equal((await sendBytes(fl, u.json.put, bytesOf(99))).status, 409, 'fewer bytes than declared');
-  assert.equal((await sendBytes(fl, u.json.put, bytesOf(101))).status, 409, 'more bytes than declared');
+  // The handler answers 409; a store refuses the size it did not sign with 403.
+  const refused = S3 ? 403 : 409;
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(99))).status, refused, 'fewer bytes than declared');
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(101))).status, refused, 'more bytes than declared');
   assert.equal((await call(fl, 'files.get', { as: t.ana, path: { fileId: u.json.fileId } })).status, 404, 'not readable before complete');
-  // A store written to directly (as a signed S3 URL is) can hold the wrong size; complete reads it and refuses.
-  await backstage.putObject(await backstage.storageKey(t.ws, 'a'), bytesOf(50));
-  const short = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
-  assert.equal(short.json.error.code, 'upload_size_mismatch');
-  assert.deepEqual(short.json.error.details, { declared: 100, received: 50 });
+  if (!S3) {
+    // An object of the wrong size at the upload's key (written around the handler): complete reads it and refuses.
+    await backstage.putObject(await backstage.storageKey(t.ws, 'a'), bytesOf(50));
+    const short = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
+    assert.equal(short.json.error.code, 'upload_size_mismatch');
+    assert.deepEqual(short.json.error.details, { declared: 100, received: 50 });
+  } else {
+    // An object at the key does not count: only the part the store recorded under this upload does.
+    await backstage.putObject(await backstage.storageKey(t.ws, 'a'), bytesOf(100));
+    const stillMissing = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
+    assert.equal(stillMissing.json.error.code, 'upload_incomplete');
+  }
   assert.equal((await sendBytes(fl, u.json.put, bytesOf(100))).status, 200);
   const done = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
   assert.equal(done.status, 200);
   const again = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
   assert.deepEqual(again.json, done.json, 'completing a completed upload returns the same file');
   assert.equal((await call(fl, 'uploads.abort', { as: t.ana, path: { uploadId: u.json.id } })).json.error.code, 'upload_closed');
-  assert.equal((await sendBytes(fl, u.json.put, bytesOf(100))).status, 409, 'a closed upload takes no more bytes');
+  // Through the handler 409; on a store the upload no longer exists (404), so the URL cannot replace the bytes.
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(100))).status, S3 ? 404 : 409, 'a closed upload takes no more bytes');
   // Another member cannot finish someone else's upload.
   const v = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'b', size: 1 } });
   assert.equal((await call(fl, 'uploads.complete', { as: t.ben, path: { uploadId: v.json.id } })).status, 404);
