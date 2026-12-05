@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -310,7 +310,7 @@ Example, get:
 
 A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
 
-The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued.
 
 - HTTP: `POST /files/{fileId}/download-url`
 - Server: `fl.files.downloadUrl`
@@ -478,9 +478,9 @@ Example, make a logo public:
 
 ### `public.content`
 
-The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
 
-Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are.
+Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.
 
 - HTTP: `GET /p/{fileId}/{name}`
 - Who: anyone, while the file is public
@@ -607,7 +607,7 @@ Example, revoke:
 
 What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
 
-An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one.
+An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked.
 
 - HTTP: `GET /l/{secret}`
 - Server: `fl.links.resolve`
@@ -643,7 +643,7 @@ Example, redirect:
 | `multipartThresholdBytes` | `16777216` | Uploads larger than this are resumable multipart uploads. Default 16 MiB. |
 | `linkLifetimeDefault` | `"7d"` | Lifetime of a link when the call does not say. |
 | `linkLifetimeMax` | `"30d"` | Longest lifetime a link may ask for. A link never lives forever. |
-| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. |
+| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. |
 | `trashRetention` | `"30d"` | How long a trashed file is kept before its bytes are removed. It can be restored until then. |
 | `delivery` | `"redirect"` | Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). |
 
@@ -671,5 +671,6 @@ Example, redirect:
 | `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
 | `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
 | `config_no_backend` | at startup | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `actor_role_missing` | 500 | no | resolveActor answered an actor without role. | Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value. |
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |

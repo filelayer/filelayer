@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -23,8 +23,8 @@ export type Timestamp = string;
 export type ActorContext = {
   user: AppId;
   workspace: AppId;
-  /** Omitted means member. Null means "signed in, asking about this workspace, and not a member of it". */
-  role?: Role | null;
+  /** Required: the user's role in this workspace, from the app's own records. Null means "signed in, asking about this workspace, and not a member of it". There is no default: an actor without role is refused (invalid_argument from the SDK, actor_role_missing from the handler). */
+  role: Role | null;
 };
 
 /** A label, not a path. Two files may share a name. */
@@ -86,7 +86,7 @@ export type Upload = {
   partCount?: number;
   /** Multipart only. The part numbers the storage already holds, as the storage reports them. */
   received?: Array<number>;
-  /** Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest. */
+  /** Multipart, in the answer to uploads.create only. Signed requests for the first parts; ask uploads.signParts for the rest. */
   parts?: Array<SignedPart>;
 };
 
@@ -127,7 +127,7 @@ export type Settings = {
   linkLifetimeDefault?: Duration;
   /** Longest lifetime a link may ask for. A link never lives forever. */
   linkLifetimeMax?: Duration;
-  /** Lifetime of a signed download URL. */
+  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. */
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
@@ -172,6 +172,7 @@ export type ErrorCode =
   | "internal"
   | "storage_unavailable"
   | "config_no_backend"
+  | "actor_role_missing"
   | "config_no_resolve_actor"
   | "config_public_url";
 
@@ -297,6 +298,12 @@ export const ERRORS = {
     "meaning": "Neither an API key nor a database and storage were given.",
     "fix": "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."
   },
+  "actor_role_missing": {
+    "status": 500,
+    "retry": false,
+    "meaning": "resolveActor answered an actor without role.",
+    "fix": "Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value."
+  },
   "config_no_resolve_actor": {
     "status": null,
     "retry": false,
@@ -311,7 +318,7 @@ export const ERRORS = {
   }
 } as const satisfies Record<ErrorCode, { status: number | null; retry: boolean; meaning: string; fix: string }>;
 
-export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","rate_limited","internal","storage_unavailable"] as const satisfies readonly ErrorCode[];
+export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","rate_limited","internal","storage_unavailable","actor_role_missing"] as const satisfies readonly ErrorCode[];
 
 export type OperationName =
   | "uploads.create"
@@ -486,7 +493,7 @@ export type FilesSetAccessOptions = {
 };
 export type FilesSetAccessResult = FileObject;
 
-/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler. */
+/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2). */
 
 export type PublicContentPath = {
   fileId: FileId;
@@ -733,7 +740,8 @@ export const ROUTES = {
     "path": "/p/{fileId}/{name}",
     "success": [
       200,
-      206
+      206,
+      302
     ],
     "actor": "none",
     "audit": null,
@@ -862,6 +870,8 @@ export type CheckResult = {
 
 export type ProveIsolationInput = {
   baseUrl?: string;
+  /** Where the handler is mounted, when it is not the default. */
+  mount?: string;
   a: {
     headers: {
       [key: string]: string;

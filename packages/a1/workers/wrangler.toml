@@ -1,0 +1,24 @@
+# The trial Worker. Resource names match the trial plan; the Hyperdrive id
+# and the account are given at deploy time, not here.
+name = "filelayer-a1-trial"
+main = "src/worker.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+send_metrics = false
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "filelayer-a1-trial"
+jurisdiction = "eu"
+
+# Runs the Worker next to its database (Neon in AWS Frankfurt) instead of near each caller:
+# several queries per request cross that distance, the answer to the caller crosses it once.
+# Measured in the trial: smart placement stayed in Madrid (p50 108-143 ms); this region gave
+# p50 18-29 ms.
+[placement]
+region = "aws:eu-central-1"
+
+# The Hyperdrive config this Worker uses must have query caching disabled
+# (wrangler hyperdrive update <id> --caching-disabled=true). Its default cache answers reads
+# from before a write: with it on, 8 of the 35 conformance tests fail.

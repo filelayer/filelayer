@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -61,7 +61,8 @@ export const SCHEMAS = {
       "additionalProperties": false,
       "required": [
         "user",
-        "workspace"
+        "workspace",
+        "role"
       ],
       "properties": {
         "user": {
@@ -71,7 +72,7 @@ export const SCHEMAS = {
           "$ref": "#/$defs/AppId"
         },
         "role": {
-          "description": "Omitted means member. Null means \"signed in, asking about this workspace, and not a member of it\".",
+          "description": "Required: the user's role in this workspace, from the app's own records. Null means \"signed in, asking about this workspace, and not a member of it\". There is no default: an actor without role is refused (invalid_argument from the SDK, actor_role_missing from the handler).",
           "oneOf": [
             {
               "$ref": "#/$defs/Role"
@@ -307,7 +308,7 @@ export const SCHEMAS = {
           "items": {
             "$ref": "#/$defs/SignedPart"
           },
-          "description": "Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest."
+          "description": "Multipart, in the answer to uploads.create only. Signed requests for the first parts; ask uploads.signParts for the rest."
         }
       }
     },

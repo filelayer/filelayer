@@ -2,12 +2,13 @@
 
 > The file layer for SaaS applications. Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
 
-Install: `npm i @filelayer/core`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY.
+Install: `npm i filelayer`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY.
 
 ## Rules for coding agents
 
 - Mount the handler that init wrote. Do not write upload, download or share routes of your own.
 - resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close.
+- resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.
 - Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
 - Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
@@ -28,7 +29,7 @@ Install: `npm i @filelayer/core`, then `npx filelayer init`. Managed needs one e
 - `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention.
 - `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time.
 - `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
-- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
 - `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
 - `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets.
 - `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request.
@@ -40,4 +41,4 @@ Install: `npm i @filelayer/core`, then `npx filelayer init`. Managed needs one e
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate. -->

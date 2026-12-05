@@ -1,0 +1,227 @@
+// The 1.0 schema, in its own Postgres schema "filelayer" so it never meets the app's tables.
+// Tables follow the data-model decision record; collection and job exist from the start and A1
+// does not use them yet. Every row carries project_id, and the tables that hang off a file
+// reference it by (workspace_id, id), so a version, an upload or a grant cannot belong to a
+// different workspace than its file.
+export interface Queryable {
+  query<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[] }>;
+}
+
+export const SCHEMA_VERSION = 1;
+
+export const SCHEMA_SQL = `
+CREATE SCHEMA IF NOT EXISTS filelayer;
+
+CREATE TABLE IF NOT EXISTS filelayer.schema_version (
+  version integer PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS filelayer.project (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS filelayer.workspace (
+  id uuid PRIMARY KEY,
+  project_id uuid NOT NULL REFERENCES filelayer.project(id),
+  external_id text NOT NULL CHECK (length(external_id) BETWEEN 1 AND 255),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (project_id, external_id),
+  UNIQUE (project_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS filelayer.actor (
+  id uuid PRIMARY KEY,
+  project_id uuid NOT NULL REFERENCES filelayer.project(id),
+  external_id text NOT NULL CHECK (length(external_id) BETWEEN 1 AND 255),
+  kind text NOT NULL DEFAULT 'user' CHECK (kind IN ('user', 'system')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (project_id, external_id)
+);
+
+-- What the application last asserted. A row is the role; no row means "not a member".
+CREATE TABLE IF NOT EXISTS filelayer.membership (
+  workspace_id uuid NOT NULL REFERENCES filelayer.workspace(id),
+  actor_id uuid NOT NULL REFERENCES filelayer.actor(id),
+  project_id uuid NOT NULL,
+  role text NOT NULL CHECK (role IN ('viewer', 'member', 'admin', 'owner')),
+  source text NOT NULL DEFAULT 'asserted' CHECK (source IN ('asserted', 'legacy')),
+  asserted_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, actor_id)
+);
+
+CREATE TABLE IF NOT EXISTS filelayer.storage_location (
+  id uuid PRIMARY KEY,
+  project_id uuid NOT NULL REFERENCES filelayer.project(id),
+  workspace_id uuid REFERENCES filelayer.workspace(id),
+  provider text NOT NULL,
+  bucket text,
+  key_prefix text NOT NULL DEFAULT '',
+  state text NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'read_only', 'retired')),
+  is_default boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS filelayer.collection (
+  id uuid PRIMARY KEY,
+  project_id uuid NOT NULL,
+  workspace_id uuid NOT NULL REFERENCES filelayer.workspace(id),
+  parent_id uuid REFERENCES filelayer.collection(id),
+  path uuid[] NOT NULL DEFAULT '{}',
+  name text NOT NULL,
+  created_by uuid REFERENCES filelayer.actor(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  trashed_at timestamptz,
+  UNIQUE (workspace_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS filelayer.file (
+  id uuid PRIMARY KEY,
+  project_id uuid NOT NULL,
+  workspace_id uuid NOT NULL REFERENCES filelayer.workspace(id),
+  collection_id uuid,
+  owner_id uuid REFERENCES filelayer.actor(id),
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 255),
+  state text NOT NULL CHECK (state IN ('uploading', 'ready', 'trashed', 'purged')),
+  current_version_id uuid,
+  metadata jsonb NOT NULL DEFAULT '{}',
+  retain_until timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  trashed_at timestamptz,
+  trashed_by uuid REFERENCES filelayer.actor(id),
+  purge_after timestamptz,
+  purged_at timestamptz,
+  UNIQUE (workspace_id, id),
+  FOREIGN KEY (workspace_id, collection_id) REFERENCES filelayer.collection(workspace_id, id),
+  CHECK ((current_version_id IS NULL) = (state IN ('uploading', 'purged')))
+);
+CREATE INDEX IF NOT EXISTS file_list ON filelayer.file (workspace_id, state, id DESC);
+
+CREATE TABLE IF NOT EXISTS filelayer.file_version (
+  id uuid PRIMARY KEY,
+  file_id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  number integer NOT NULL CHECK (number >= 1),
+  storage_location_id uuid NOT NULL REFERENCES filelayer.storage_location(id),
+  storage_key text NOT NULL,
+  size_bytes bigint NOT NULL CHECK (size_bytes >= 0),
+  content_type text NOT NULL,
+  state text NOT NULL CHECK (state IN ('pending', 'ready', 'purged')),
+  created_by uuid REFERENCES filelayer.actor(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  purged_at timestamptz,
+  UNIQUE (file_id, number),
+  UNIQUE (workspace_id, id),
+  FOREIGN KEY (workspace_id, file_id) REFERENCES filelayer.file(workspace_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS filelayer.upload_session (
+  id uuid PRIMARY KEY,
+  file_id uuid NOT NULL,
+  version_id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  actor_id uuid NOT NULL REFERENCES filelayer.actor(id),
+  strategy text NOT NULL CHECK (strategy IN ('single', 'multipart')),
+  declared_size bigint NOT NULL CHECK (declared_size >= 0),
+  declared_content_type text NOT NULL,
+  requested_access text NOT NULL CHECK (requested_access IN ('private', 'workspace', 'public')),
+  part_size bigint,
+  part_count integer,
+  store_upload_id text,
+  state text NOT NULL CHECK (state IN ('open', 'completing', 'completed', 'aborted', 'expired')),
+  idempotency_key text,
+  request_hash text,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  closed_at timestamptz,
+  FOREIGN KEY (workspace_id, file_id) REFERENCES filelayer.file(workspace_id, id),
+  FOREIGN KEY (workspace_id, version_id) REFERENCES filelayer.file_version(workspace_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS upload_idempotency ON filelayer.upload_session (workspace_id, actor_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS filelayer."grant" (
+  id uuid PRIMARY KEY,
+  project_id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  file_id uuid,
+  collection_id uuid,
+  parent_grant_id uuid REFERENCES filelayer."grant"(id),
+  subject_type text NOT NULL CHECK (subject_type IN ('actor', 'workspace', 'role', 'link', 'anonymous')),
+  subject_actor_id uuid REFERENCES filelayer.actor(id),
+  subject_workspace_id uuid REFERENCES filelayer.workspace(id),
+  subject_min_role text,
+  capabilities text[] NOT NULL,
+  secret_hash text UNIQUE,
+  expires_at timestamptz,
+  max_downloads integer CHECK (max_downloads IS NULL OR max_downloads >= 1),
+  download_count integer NOT NULL DEFAULT 0,
+  revoked_at timestamptz,
+  revoke_reason text,
+  created_by uuid REFERENCES filelayer.actor(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  idempotency_key text,
+  request_hash text,
+  CHECK ((file_id IS NULL) <> (collection_id IS NULL)),
+  CHECK (max_downloads IS NULL OR download_count <= max_downloads),
+  CHECK ((subject_type = 'link') = (secret_hash IS NOT NULL)),
+  FOREIGN KEY (workspace_id, file_id) REFERENCES filelayer.file(workspace_id, id),
+  FOREIGN KEY (workspace_id, collection_id) REFERENCES filelayer.collection(workspace_id, id)
+);
+CREATE INDEX IF NOT EXISTS grant_file ON filelayer."grant" (file_id) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS grant_idempotency ON filelayer."grant" (workspace_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS filelayer.audit_event (
+  id bigserial PRIMARY KEY,
+  project_id uuid NOT NULL,
+  workspace_id uuid REFERENCES filelayer.workspace(id),
+  actor_id uuid REFERENCES filelayer.actor(id),
+  action text NOT NULL,
+  decision text NOT NULL CHECK (decision IN ('allow', 'deny')),
+  reason text,
+  file_id uuid,
+  grant_id uuid,
+  upload_id uuid,
+  occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  format smallint NOT NULL DEFAULT 2
+);
+CREATE INDEX IF NOT EXISTS audit_workspace ON filelayer.audit_event (workspace_id, id);
+
+CREATE TABLE IF NOT EXISTS filelayer.job (
+  id uuid PRIMARY KEY,
+  project_id uuid NOT NULL,
+  workspace_id uuid,
+  kind text NOT NULL CHECK (kind IN ('purge_file', 'close_upload', 'collect_orphans')),
+  file_id uuid,
+  upload_id uuid,
+  state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done', 'failed')),
+  attempts integer NOT NULL DEFAULT 0,
+  run_after timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+
+INSERT INTO filelayer.schema_version (version) VALUES (${SCHEMA_VERSION}) ON CONFLICT DO NOTHING;
+`;
+
+/** Applies the schema when it is not there. Idempotent. */
+/** The schema version the database has, or null when Filelayer's tables are not there. */
+export async function schemaVersion(db: Queryable): Promise<number | null> {
+  // Two queries: Postgres resolves every table a statement names, even in a branch it never takes.
+  const exists = await db.query<{ ok: boolean }>(`SELECT to_regclass('filelayer.schema_version') IS NOT NULL AS ok`);
+  if (!exists.rows[0]?.ok) return null;
+  const r = await db.query<{ version: number | null }>('SELECT max(version) AS version FROM filelayer.schema_version');
+  return r.rows[0]?.version ?? null;
+}
+
+export async function ensureSchema(db: Queryable): Promise<void> {
+  if ((await schemaVersion(db)) === SCHEMA_VERSION) return;
+  for (const statement of SCHEMA_SQL.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) {
+    await db.query(statement);
+  }
+}

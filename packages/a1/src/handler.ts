@@ -1,0 +1,187 @@
+// The mounted handler: the spec's routes over Request and Response. It takes the actor from
+// resolveActor and from nothing the browser sends, and answers errors in the spec's one shape.
+import { randomBytes } from 'node:crypto';
+import { ROUTES, type ActorContext, type OperationName } from './generated/api.ts';
+import { SCHEMAS } from './generated/schemas.ts';
+import { FilelayerError } from './errors.ts';
+import type { Core, Delivery } from './core.ts';
+import { timing, serverTiming } from './timing.ts';
+
+export type ResolveActor = (request: Request) => ActorContext | null | undefined | Promise<ActorContext | null | undefined>;
+
+const ASSERTION_HEADERS = ['filelayer-user', 'filelayer-workspace', 'filelayer-role'];
+
+interface Route {
+  op: OperationName;
+  method: string;
+  pattern: RegExp;
+  names: string[];
+}
+
+/** Served by a self-hosted handler: every route of the spec except the managed-only ones. */
+const SERVED: Route[] = (Object.entries(ROUTES) as [OperationName, (typeof ROUTES)[OperationName]][])
+  .filter(([, r]) => !r.internal)
+  .map(([op, r]) => {
+    const names: string[] = [];
+    const source = r.path.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\\?\{(\w+)\\?\}/g, (_m, name: string) => {
+      names.push(name);
+      return '([^/]+)';
+    });
+    return { op, method: r.method, pattern: new RegExp(`^${source}$`), names };
+  });
+
+export function createFetchHandler(core: Core, resolveActor: ResolveActor): (request: Request) => Promise<Response> {
+  return async (request) => {
+    const requestId = `req_${randomBytes(12).toString('base64url')}`;
+    const t = { started: performance.now(), queries: 0, dbMs: 0 };
+    return timing.run(t, async () => {
+      let response: Response;
+      try {
+        response = withId(await route(core, resolveActor, request), requestId);
+      } catch (e) {
+        response = errorResponse(e, requestId);
+      }
+      response.headers.set('server-timing', serverTiming(t));
+      core.maybeRunJobs();
+      return response;
+    });
+  };
+}
+
+async function route(core: Core, resolveActor: ResolveActor, request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith(`${core.mount}/`)) throw new FilelayerError('not_found');
+  const path = url.pathname.slice(core.mount.length);
+  const method = request.method.toUpperCase();
+  const range = request.headers.get('range');
+
+  for (const h of ASSERTION_HEADERS) {
+    if (request.headers.has(h)) {
+      throw new FilelayerError('invalid_argument', `The ${h} header is not accepted by the mounted handler; resolveActor says who is asking.`, { param: h });
+    }
+  }
+
+  // The byte routes of stores that cannot sign their own URLs.
+  const put = /^\/_put\/([^/]+)$/.exec(path);
+  if (put && method === 'PUT') {
+    await core.receive(put[1]!, request.body, request.headers.get('content-type'), request.headers.get('content-length'));
+    return empty(200);
+  }
+  const get = /^\/_get\/([^/]+)$/.exec(path);
+  if (get && (method === 'GET' || method === 'HEAD')) return deliver(await core.serveSigned(get[1]!, range), method);
+
+  const match = matchRoute(method === 'HEAD' ? 'GET' : method, path);
+  if (!match) throw new FilelayerError('not_found');
+  const { op, params } = match;
+
+  // Routes anyone may call: the actor is not asked for.
+  if (op === 'links.content') return deliver(await core.links.resolve(params['secret']!, method as 'GET' | 'HEAD', range), method);
+  if (op === 'public.content') return deliver(await core.public.content(params['fileId'], range, method as 'GET' | 'HEAD'), method);
+
+  const actor = await resolveActor(request);
+  if (!actor) throw new FilelayerError('unauthenticated');
+  // The app's answer must say the role. A missing one is a configuration error on the server, never
+  // a member: assuming one is how an app that takes the workspace from the URL opens every workspace.
+  if (typeof actor === 'object' && !('role' in actor && actor.role !== undefined)) throw new FilelayerError('actor_role_missing');
+  const query = coerceQuery(op, url.searchParams);
+  const body = ['POST', 'PUT'].includes(method) ? await readJson(request) : {};
+  const meta = { ...(request.headers.get('idempotency-key') ? { idempotencyKey: request.headers.get('idempotency-key')! } : {}) };
+  const options = { ...query, ...body, actor };
+  const success = ROUTES[op].success;
+  const status = typeof success === 'number' ? success : 200;
+
+  switch (op) {
+    case 'uploads.create': return json(status, await core.uploads.create(options, meta));
+    case 'uploads.get': return json(status, await core.uploads.get(params['uploadId'], options));
+    case 'uploads.signParts': return json(status, await core.uploads.signParts(params['uploadId'], options));
+    case 'uploads.complete': return json(status, await core.uploads.complete(params['uploadId'], options));
+    case 'uploads.abort': await core.uploads.abort(params['uploadId'], options); return empty(status);
+    case 'files.list': return json(status, await core.files.list(options));
+    case 'files.get': return json(status, await core.files.get(params['fileId'], options));
+    case 'files.downloadUrl': return json(status, await core.files.downloadUrl(params['fileId'], options));
+    case 'files.content': return deliver(await core.files.content(params['fileId'], options, range), method);
+    case 'files.delete': await core.files.delete(params['fileId'], options); return empty(status);
+    case 'files.restore': return json(status, await core.files.restore(params['fileId'], options));
+    case 'files.setAccess': return json(status, await core.files.setAccess(params['fileId'], options));
+    case 'shares.link': return json(status, await core.shares.link(params['fileId'], options, meta));
+    case 'shares.list': return json(status, await core.shares.list(params['fileId'], options));
+    case 'shares.revoke': await core.shares.revoke(params['shareId'], options); return empty(status);
+    default: throw new FilelayerError('not_found');
+  }
+}
+
+function matchRoute(method: string, path: string): { op: OperationName; params: Record<string, string> } | null {
+  for (const r of SERVED) {
+    if (r.method !== method) continue;
+    const m = r.pattern.exec(path);
+    if (!m) continue;
+    const params: Record<string, string> = {};
+    r.names.forEach((name, i) => {
+      params[name] = safeDecode(m[i + 1]!);
+    });
+    return { op: r.op, params };
+  }
+  return null;
+}
+
+/** Query values arrive as strings; the spec's types say which ones are numbers or booleans. */
+function coerceQuery(op: OperationName, search: URLSearchParams): Record<string, unknown> {
+  const schema = (SCHEMAS.operations as Record<string, { query: { properties?: Record<string, { type?: string }> } | null }>)[op]?.query;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of search) {
+    const type = schema?.properties?.[k]?.type;
+    if (type === 'integer' || type === 'number') out[k] = /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+    else if (type === 'boolean') out[k] = v === 'true' ? true : v === 'false' ? false : v;
+    else out[k] = v;
+  }
+  return out;
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text();
+  if (!text) return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new FilelayerError('invalid_argument', 'The body is not JSON.', { param: 'body' });
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new FilelayerError('invalid_argument', 'The body must be a JSON object.', { param: 'body' });
+  if ('actor' in value) throw new FilelayerError('invalid_argument', 'actor is not a known field: resolveActor says who is asking.', { param: 'body.actor' });
+  return value as Record<string, unknown>;
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+function json(status: number, value: unknown): Response {
+  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+}
+
+function empty(status: number): Response {
+  return new Response(null, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+}
+
+function deliver(d: Delivery, method: string): Response {
+  const response = new Response(method === 'HEAD' ? null : d.body, { status: d.status, headers: d.headers });
+  response.headers.set('x-content-type-options', 'nosniff');
+  return response;
+}
+
+function withId(response: Response, requestId: string): Response {
+  response.headers.set('x-request-id', requestId);
+  return response;
+}
+
+export function errorResponse(e: unknown, requestId: string): Response {
+  const error = e instanceof FilelayerError ? e : new FilelayerError('internal');
+  if (!(e instanceof FilelayerError)) console.error(`[filelayer] ${requestId}`, e);
+  const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-request-id': requestId };
+  if (error.code === 'range_not_satisfiable' && typeof error.details['size'] === 'number') headers['content-range'] = `bytes */${error.details['size']}`;
+  return new Response(JSON.stringify(error.toJSON(requestId)), { status: error.status ?? 500, headers });
+}

@@ -1,6 +1,10 @@
 // Turns the checked spec into every public surface of A1. Pure functions: spec in, text out.
 // generate.mjs decides where each text goes and checks that nothing on disk differs.
 import { stringify } from 'yaml';
+import Ajv2020Module from 'ajv/dist/2020.js';
+import addFormatsModule from 'ajv-formats';
+import standaloneModule from 'ajv/dist/standalone/index.js';
+import { _ } from 'ajv';
 import { expandExamples, toJsonSchema, settingsSchema } from './spec.mjs';
 
 const SOURCE = 'spec/filelayer.yaml';
@@ -104,14 +108,69 @@ export function emitTypes(spec, hash) {
 }
 
 /** The JSON Schemas of every type and of each operation's input parts, for validation at run time. */
-export function emitSchemas(spec, hash) {
+function schemaTree(spec) {
   const defs = { ...toJsonSchema(spec.types), __Settings: settingsSchema(spec) };
   const operations = Object.fromEntries(Object.entries(spec.operations).map(([name, op]) => {
     const input = op.input ?? {};
     const part = (s) => (s ? (s.$ref ? toJsonSchema(s) : { type: 'object', additionalProperties: false, ...toJsonSchema(s) }) : null);
     return [name, { path: part(input.path), query: part(input.query), body: part(input.body), output: op.output && typeof op.output === 'object' ? toJsonSchema(op.output) : null }];
   }));
-  return `// ${note(hash)}\n\nexport const SCHEMAS = ${JSON.stringify({ $defs: defs, operations }, null, 2)} as const;\n`;
+  return { $defs: defs, operations };
+}
+
+export function emitSchemas(spec, hash) {
+  return `// ${note(hash)}\n\nexport const SCHEMAS = ${JSON.stringify(schemaTree(spec), null, 2)} as const;\n`;
+}
+
+// --------------------------------------------------------------------------- input validators
+
+/** The inputs the core checks at run time, by key: the actor, the settings, and each operation's query and body. */
+function validatorSchemas(spec) {
+  const tree = schemaTree(spec);
+  const rebase = (schema) => JSON.parse(JSON.stringify(schema).replaceAll('"#/$defs/', '"filelayer#/$defs/'));
+  const out = { actor: { $ref: 'filelayer#/$defs/ActorContext' }, settings: { $ref: 'filelayer#/$defs/__Settings' } };
+  for (const [name, op] of Object.entries(tree.operations)) {
+    for (const part of ['query', 'body']) if (op[part]) out[`${name}.${part}`] = rebase(op[part]);
+  }
+  return { defs: tree.$defs, out };
+}
+
+/**
+ * The validators as plain code, compiled here rather than at run time: runtimes such as Workers
+ * do not allow code generation, and the core does not ship a schema compiler.
+ */
+export function emitValidators(spec, hash) {
+  const Ajv2020 = Ajv2020Module.default ?? Ajv2020Module;
+  const addFormats = addFormatsModule.default ?? addFormatsModule;
+  const standalone = standaloneModule.default ?? standaloneModule;
+  const ajv = new Ajv2020({ strict: false, allErrors: false, code: { source: true, esm: true, lines: false, formats: _`require("ajv-formats/dist/formats.js").fullFormats` } });
+  addFormats(ajv);
+  const { defs, out } = validatorSchemas(spec);
+  ajv.addSchema({ $id: 'filelayer', $defs: defs }, 'filelayer');
+  const names = {};
+  for (const [key, schema] of Object.entries(out)) {
+    const id = 'v_' + key.replace(/[^A-Za-z0-9]/g, '_');
+    ajv.addSchema({ $id: id, ...schema }, id);
+    names[id] = id;
+  }
+  let code = standalone(ajv, names).replace(/^"use strict";/, '');
+  // The generated code reaches ajv's small runtime helpers with require(); turn them into imports.
+  const imports = [];
+  code = code.replace(/const (\w+) = require\("([^"]+)"\)((?:\.\w+)*);/g, (_m, name, mod, props) => {
+    const file = mod.endsWith('.js') ? mod : `${mod}.js`;
+    const local = `__${name}`;
+    imports.push(`import ${local} from ${JSON.stringify(file)};`);
+    return `const ${name} = ${local}${props};`;
+  });
+  if (/\brequire\(|new Function|\beval\(/.test(code)) throw new Error('generated validators still use require, eval or new Function');
+  const table = Object.keys(out).map((k) => `  ${JSON.stringify(k)}: ${'v_' + k.replace(/[^A-Za-z0-9]/g, '_')},`).join('\n');
+  return `// ${note(hash)}\n${imports.join('\n')}\n${code}\n\nexport const VALIDATORS = {\n${table}\n};\n`;
+}
+
+export function emitValidatorTypes(spec, hash) {
+  const { out } = validatorSchemas(spec);
+  const keys = Object.keys(out).map((k) => `  ${JSON.stringify(k)}: Validator;`).join('\n');
+  return `// ${note(hash)}\n\nexport interface Validator {\n  (value: unknown): boolean;\n  errors?: Array<{ instancePath: string; message?: string; params?: Record<string, unknown> }> | null;\n}\n\nexport declare const VALIDATORS: {\n${keys}\n};\n`;
 }
 
 // --------------------------------------------------------------------------- OpenAPI
@@ -201,6 +260,11 @@ export function emitOpenApi(spec, hash) {
 }
 
 // --------------------------------------------------------------------------- MCP build tools
+
+/** The guide examples, expanded per task, framework and auth library, for init and the example tool. */
+export function emitExamples(spec, hash) {
+  return `// ${note(hash)}\n\nexport const PACKAGE = ${JSON.stringify(spec.info.package)};\n\nexport const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>> = ${JSON.stringify(expandExamples(spec), null, 2)};\n`;
+}
 
 export function emitMcpTools(spec, hash) {
   const exportOf = Object.fromEntries(Object.entries(spec.sdk.build?.exports ?? {}).map(([fn, tool]) => [tool, fn]));

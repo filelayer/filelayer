@@ -1,0 +1,975 @@
+// The self-hosted core of slice A1. Every operation of the spec, as an in-process call.
+// The rules it implements are the spec's (conventions.roles, conventions.refusals); the names,
+// inputs and outputs are generated from it. Nothing here decides who is a member: the app says so
+// on every call, through the actor.
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { ROUTES, type ActorContext, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
+import { FilelayerError } from './errors.ts';
+import { decodeId, encodeId, uuidv7 } from './ids.ts';
+import { ensureSchema, schemaVersion, SCHEMA_VERSION, type Queryable } from './schema.ts';
+import { inTransaction, type Database } from './db.ts';
+import { instrument } from './timing.ts';
+import { resolveSettings, seconds, type ResolvedSettings } from './settings.ts';
+import { TooLarge, signs, type ByteRange, type StorageAdapter } from './storage.ts';
+import { checkPart } from './validate.ts';
+
+/** Create or update Filelayer's tables, in schema "filelayer". Run it at deploy time with migrations: 'deploy'. */
+export async function migrate(database: Database): Promise<void> {
+  await ensureSchema(database);
+  await database.query('INSERT INTO filelayer.project (id) VALUES ($1) ON CONFLICT DO NOTHING', [SELF_HOSTED_PROJECT]);
+}
+
+export interface CoreOptions {
+  database: Database;
+  storage: StorageAdapter;
+  /** The URL people reach the app at. Upload, download and share URLs are built on it. */
+  publicUrl: string;
+  /** Where the handler is mounted. */
+  mount?: string;
+  settings?: Settings;
+  /** Signs the short-lived upload and download tokens. Default: random per process. */
+  signingSecret?: string;
+  /**
+   * auto: create or update Filelayer's tables on first use (the default, for a single app server).
+   * deploy: never touch the schema at run time; migrate() runs at deploy, and a database that is
+   * not at this version is refused (serverless, several instances, Managed).
+   */
+  migrations?: 'auto' | 'deploy';
+}
+
+const SELF_HOSTED_PROJECT = '00000000-0000-7000-8000-000000000001';
+const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
+const SINGLE_UPLOAD_HOURS = 1;
+const MULTIPART_UPLOAD_HOURS = 24;
+const SIGNED_PART_MINUTES = 15;
+const PART_SIZE = 8 * 1024 * 1024;
+const MAX_PARTS = 10_000;
+const FIRST_SIGNED_PARTS = 100;
+const ACTIVE_TYPES = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/javascript|application\/javascript|application\/x-javascript)\b/i;
+
+/** Who is asking, resolved: Filelayer's ids, and the role the app asserted (null: not a member). */
+export interface Principal {
+  projectId: string;
+  workspaceId: string;
+  actorId: string;
+  user: string;
+  workspace: string;
+  role: Role | null;
+}
+
+interface FileRow {
+  id: string;
+  workspace_id: string;
+  owner_id: string | null;
+  name: string;
+  state: 'uploading' | 'ready' | 'trashed' | 'purged';
+  current_version_id: string | null;
+  metadata: Record<string, string | number | boolean>;
+  retain_until: Date | null;
+  created_at: Date;
+  updated_at: Date;
+  trashed_at: Date | null;
+  purge_after: Date | null;
+  size_bytes: string | number | null;
+  content_type: string | null;
+  storage_key: string | null;
+  workspace_ext: string;
+  owner_ext: string | null;
+  access: Access;
+}
+
+export interface Meta {
+  idempotencyKey?: string;
+}
+
+export interface Delivery {
+  status: 200 | 206 | 302;
+  headers: Record<string, string>;
+  body: ReadableStream<Uint8Array> | null;
+}
+
+export class Core {
+  readonly db: Database;
+  readonly storage: StorageAdapter;
+  readonly settings: ResolvedSettings;
+  readonly publicUrl: string;
+  readonly mount: string;
+  readonly migrations: 'auto' | 'deploy';
+  readonly #secret: Buffer;
+  #ready: Promise<void> | null = null;
+  #locationId: string | null = null;
+
+  constructor(options: CoreOptions) {
+    if (!options.publicUrl) throw new FilelayerError('config_public_url');
+    this.db = instrument(options.database);
+    this.storage = options.storage;
+    this.settings = resolveSettings(options.settings);
+    this.publicUrl = options.publicUrl.replace(/\/+$/, '');
+    this.mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
+    this.migrations = options.migrations ?? 'auto';
+    this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
+  }
+
+  /** The schema, the project and the default storage location, once. */
+  ready(): Promise<void> {
+    this.#ready ??= (async () => {
+      if (this.migrations === 'deploy') {
+        const version = await schemaVersion(this.db);
+        if (version !== SCHEMA_VERSION) {
+          this.#ready = null;
+          throw new Error(`filelayer: the database schema is at ${version ?? 'nothing'} and this version needs ${SCHEMA_VERSION}. With migrations: 'deploy', run migrate(database) at deploy time.`);
+        }
+      } else await migrate(this.db);
+      const loc = await this.db.query<{ id: string }>(
+        `SELECT id FROM filelayer.storage_location WHERE project_id = $1 AND is_default AND provider = $2`, [SELF_HOSTED_PROJECT, this.storage.provider]);
+      if (loc.rows[0]) this.#locationId = loc.rows[0].id;
+      else {
+        this.#locationId = uuidv7();
+        await this.db.query(`INSERT INTO filelayer.storage_location (id, project_id, provider, is_default) VALUES ($1, $2, $3, true)`,
+          [this.#locationId, SELF_HOSTED_PROJECT, this.storage.provider]);
+      }
+    })();
+    return this.#ready;
+  }
+
+  // ------------------------------------------------------------------ who is asking
+
+  /** Records what the app asserts about the actor and returns it resolved. */
+  async principal(actor: unknown): Promise<Principal> {
+    checkPart('actor', actor, 'actor');
+    await this.ready();
+    const a = actor as ActorContext;
+    const role: Role | null = a.role;
+    // One round trip: find or create the workspace and the actor, and record the asserted role.
+    // Nothing is written when nothing changed, so a busy workspace is not one row everybody locks.
+    const statement = `
+      WITH wi AS (INSERT INTO filelayer.workspace (id, project_id, external_id) VALUES ($1, $3, $4) ON CONFLICT (project_id, external_id) DO NOTHING RETURNING id),
+           w AS (SELECT id FROM wi UNION ALL SELECT id FROM filelayer.workspace WHERE project_id = $3 AND external_id = $4 LIMIT 1),
+           ai AS (INSERT INTO filelayer.actor (id, project_id, external_id) VALUES ($2, $3, $5) ON CONFLICT (project_id, external_id) DO NOTHING RETURNING id),
+           a AS (SELECT id FROM ai UNION ALL SELECT id FROM filelayer.actor WHERE project_id = $3 AND external_id = $5 LIMIT 1),
+           gone AS (DELETE FROM filelayer.membership m USING w, a WHERE $6::text IS NULL AND m.workspace_id = w.id AND m.actor_id = a.id RETURNING 1),
+           kept AS (INSERT INTO filelayer.membership (workspace_id, actor_id, project_id, role) SELECT w.id, a.id, $3, $6 FROM w, a WHERE $6::text IS NOT NULL
+                    ON CONFLICT (workspace_id, actor_id) DO UPDATE SET role = EXCLUDED.role, source = 'asserted', asserted_at = now()
+                    WHERE filelayer.membership.role IS DISTINCT FROM EXCLUDED.role OR filelayer.membership.source <> 'asserted' RETURNING 1)
+      SELECT w.id AS workspace_id, a.id AS actor_id FROM w, a`;
+    const params = [uuidv7(), uuidv7(), SELF_HOSTED_PROJECT, a.workspace, a.user, role];
+    let row = (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
+    // Another request created the same workspace or actor between this statement's snapshot and its insert: once more sees it.
+    row ??= (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
+    if (!row) throw new Error('filelayer: could not record the actor');
+    const { workspace_id: workspaceId, actor_id: actorId } = row;
+    return { projectId: SELF_HOSTED_PROJECT, workspaceId, actorId, user: a.user, workspace: a.workspace, role };
+  }
+
+  async audit(p: Principal | null, action: string, decision: 'allow' | 'deny', ids: { workspaceId?: string | null; fileId?: string | null; grantId?: string | null; uploadId?: string | null; reason?: string | null } = {}): Promise<void> {
+    await this.db.query(
+      `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, grant_id, upload_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [SELF_HOSTED_PROJECT, ids.workspaceId ?? p?.workspaceId ?? null, p?.actorId ?? null, action, decision, ids.reason ?? null,
+        ids.fileId ?? null, ids.grantId ?? null, ids.uploadId ?? null]);
+  }
+
+  /** Records a refusal and throws it. A refusal outside the asker's workspace is recorded in the asker's own. */
+  async #deny(p: Principal, action: string, error: FilelayerError, ids: { fileId?: string | null; grantId?: string | null; uploadId?: string | null } = {}): Promise<never> {
+    const reason = (error.details['reason'] as string | undefined) ?? error.code;
+    await this.audit(p, action, 'deny', { ...ids, reason });
+    throw error;
+  }
+
+  #notFound(): FilelayerError {
+    return new FilelayerError('not_found');
+  }
+
+  #forbidden(reason: 'role_too_low' | 'not_owner'): FilelayerError {
+    return new FilelayerError('forbidden', undefined, { details: { reason } });
+  }
+
+  // ------------------------------------------------------------------ files
+
+  async #file(fileId: string, workspaceId: string): Promise<FileRow | null> {
+    const r = await this.db.query<FileRow>(
+      `SELECT f.*, v.size_bytes, v.content_type, v.storage_key, w.external_id AS workspace_ext, o.external_id AS owner_ext,
+              CASE WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.revoked_at IS NULL AND g.subject_type = 'anonymous') THEN 'public'
+                   WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.revoked_at IS NULL AND g.subject_type = 'workspace') THEN 'workspace'
+                   ELSE 'private' END AS access
+         FROM filelayer.file f
+         JOIN filelayer.workspace w ON w.id = f.workspace_id
+         LEFT JOIN filelayer.actor o ON o.id = f.owner_id
+         LEFT JOIN filelayer.file_version v ON v.id = f.current_version_id
+        WHERE f.id = $1 AND f.workspace_id = $2`, [fileId, workspaceId]);
+    return r.rows[0] ?? null;
+  }
+
+  #sees(p: Principal, f: FileRow): boolean {
+    if (p.role === null) return false;
+    if (f.owner_id === p.actorId) return true;
+    if (f.access !== 'private') return true;
+    return ROLE_RANK[p.role] >= ROLE_RANK.admin && this.settings.adminPrivateAccess === 'read';
+  }
+
+  /** The file if the actor can see it in the given state; otherwise not_found, recorded. */
+  async #visible(p: Principal, action: string, fileParam: unknown, states: FileRow['state'][] = ['ready']): Promise<FileRow> {
+    const fileId = decodeId('file', fileParam, 'fileId');
+    const f = await this.#file(fileId, p.workspaceId);
+    if (!f || !states.includes(f.state) || !this.#sees(p, f)) return this.#deny(p, action, this.#notFound(), { fileId: f ? fileId : null });
+    return f;
+  }
+
+  #mayManage(p: Principal, f: FileRow): 'role_too_low' | 'not_owner' | null {
+    if (p.role === null || p.role === 'viewer') return 'role_too_low';
+    if (f.owner_id === p.actorId || ROLE_RANK[p.role] >= ROLE_RANK.admin) return null;
+    return 'not_owner';
+  }
+
+  #mayShare(p: Principal, f: FileRow): 'role_too_low' | 'not_owner' | null {
+    const manage = this.#mayManage(p, f);
+    if (manage !== 'not_owner') return manage;
+    return this.settings.linkSharing === 'members' && f.access !== 'private' ? null : 'not_owner';
+  }
+
+  #fileObject(f: FileRow): FileObject {
+    const o: FileObject = {
+      id: encodeId('file', f.id),
+      name: f.name,
+      size: Number(f.size_bytes ?? 0),
+      contentType: f.content_type ?? 'application/octet-stream',
+      state: f.state === 'trashed' ? 'trashed' : 'ready',
+      access: f.access,
+      workspace: f.workspace_ext,
+      uploadedBy: f.owner_ext,
+      version: 1,
+      metadata: f.metadata ?? {},
+      createdAt: iso(f.created_at),
+      updatedAt: iso(f.updated_at),
+    };
+    if (f.access === 'public' && f.state === 'ready') o.publicUrl = `${this.publicUrl}${this.mount}/p/${o.id}/${encodeURIComponent(f.name)}`;
+    if (f.trashed_at) o.trashedAt = iso(f.trashed_at);
+    if (f.purge_after) o.purgeAfter = iso(f.purge_after);
+    return o;
+  }
+
+  readonly files = {
+    list: async (options: unknown): Promise<{ files: FileObject[]; nextCursor: string | null }> => {
+      const { actor, ...query } = splitActor(options);
+      checkPart('files.list.query', query, 'query');
+      const p = await this.principal(actor);
+      const q = query as { limit?: number; cursor?: string; uploadedBy?: string; state?: 'ready' | 'trashed' };
+      if (p.role === null) return this.#deny(p, ROUTES['files.list'].audit, this.#notFound());
+      const limit = q.limit ?? 50;
+      let after: string | null = null;
+      if (q.cursor !== undefined) {
+        try { after = Buffer.from(q.cursor, 'base64url').toString('utf8'); } catch { after = null; }
+        if (!after || !/^[0-9a-f-]{36}$/.test(after)) throw new FilelayerError('bad_cursor', undefined, { param: 'cursor' });
+      }
+      const state = q.state ?? 'ready';
+      const adminRead = ROLE_RANK[p.role] >= ROLE_RANK.admin && this.settings.adminPrivateAccess === 'read';
+      const mayRestoreOthers = ROLE_RANK[p.role] >= ROLE_RANK.admin;
+      const r = await this.db.query<{ id: string }>(
+        `SELECT f.id FROM filelayer.file f LEFT JOIN filelayer.actor o ON o.id = f.owner_id
+          WHERE f.workspace_id = $1 AND f.state = $2
+            AND (f.owner_id = $3 OR $4::boolean
+                 OR (EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.revoked_at IS NULL AND g.subject_type IN ('workspace', 'anonymous'))
+                     AND ($2 = 'ready' OR $5::boolean)))
+            AND ($6::text IS NULL OR o.external_id = $6)
+            AND ($7::uuid IS NULL OR f.id < $7::uuid)
+          ORDER BY f.id DESC LIMIT $8`,
+        [p.workspaceId, state, p.actorId, adminRead, mayRestoreOthers, q.uploadedBy ?? null, after, limit + 1]);
+      const ids = r.rows.slice(0, limit).map((x) => x.id);
+      const rows: FileObject[] = [];
+      for (const id of ids) {
+        const f = await this.#file(id, p.workspaceId);
+        if (f) rows.push(this.#fileObject(f));
+      }
+      await this.audit(p, ROUTES['files.list'].audit, 'allow');
+      const last = ids.at(-1);
+      return { files: rows, nextCursor: r.rows.length > limit && last ? Buffer.from(last).toString('base64url') : null };
+    },
+
+    get: async (fileId: unknown, options: unknown): Promise<FileObject> => {
+      const { actor } = splitActor(options, 'files.get');
+      const p = await this.principal(actor);
+      const f = await this.#visible(p, ROUTES['files.get'].audit, fileId);
+      await this.audit(p, ROUTES['files.get'].audit, 'allow', { fileId: f.id });
+      return this.#fileObject(f);
+    },
+
+    downloadUrl: async (fileId: unknown, options: unknown): Promise<{ url: string; expiresAt: string }> => {
+      const { actor, ...body } = splitActor(options);
+      checkPart('files.downloadUrl.body', body, 'body');
+      const p = await this.principal(actor);
+      const f = await this.#visible(p, ROUTES['files.downloadUrl'].audit, fileId);
+      await this.audit(p, ROUTES['files.downloadUrl'].audit, 'allow', { fileId: f.id });
+      const exp = Date.now() + seconds(this.settings.downloadUrlLifetime) * 1000;
+      const disposition = (body as { disposition?: string }).disposition ?? 'attachment';
+      if (signs(this.storage)) {
+        const active = ACTIVE_TYPES.test(f.content_type!);
+        const url = this.storage.signGet(f.storage_key!, seconds(this.settings.downloadUrlLifetime), {
+          contentType: f.content_type!,
+          disposition: `${active || disposition !== 'inline' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+        });
+        return { url, expiresAt: new Date(exp).toISOString() };
+      }
+      const token = this.#sign({ k: 'get', key: f.storage_key, t: f.content_type, n: f.name, d: disposition, e: exp });
+      return { url: `${this.publicUrl}${this.mount}/_get/${token}`, expiresAt: new Date(exp).toISOString() };
+    },
+
+    /** The bytes for a signed-in browser (files.content). */
+    content: async (fileId: unknown, options: unknown, range: string | null): Promise<Delivery> => {
+      const { actor, ...query } = splitActor(options);
+      checkPart('files.content.query', query, 'query');
+      const p = await this.principal(actor);
+      const f = await this.#visible(p, ROUTES['files.content'].audit, fileId);
+      await this.audit(p, ROUTES['files.content'].audit, 'allow', { fileId: f.id });
+      return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, (query as { disposition?: string }).disposition ?? 'attachment', range, 'private, no-store');
+    },
+
+    delete: async (fileId: unknown, options: unknown): Promise<void> => {
+      const { actor } = splitActor(options, 'files.delete');
+      const p = await this.principal(actor);
+      const action = ROUTES['files.delete'].audit;
+      const f = await this.#visible(p, action, fileId);
+      const refusal = this.#mayManage(p, f);
+      if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
+      if (f.retain_until && f.retain_until.getTime() > Date.now()) {
+        return this.#deny(p, action, new FilelayerError('retention_hold', undefined, { details: { retainUntil: iso(f.retain_until) } }), { fileId: f.id });
+      }
+      const purgeAfter = new Date(Date.now() + seconds(this.settings.trashRetention) * 1000);
+      await inTransaction(this.db, async (tx) => {
+        await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = $3, updated_at = now() WHERE id = $1 AND state = 'ready'`, [f.id, p.actorId, purgeAfter]);
+        await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_trashed' WHERE file_id = $1 AND subject_type = 'link' AND revoked_at IS NULL`, [f.id]);
+        await tx.query(`INSERT INTO filelayer.job (id, project_id, workspace_id, kind, file_id, run_after) VALUES ($1, $2, $3, 'purge_file', $4, $5)`, [uuidv7(), p.projectId, p.workspaceId, f.id, purgeAfter]);
+      });
+      await this.audit(p, action, 'allow', { fileId: f.id });
+    },
+
+    restore: async (fileId: unknown, options: unknown): Promise<FileObject> => {
+      const { actor } = splitActor(options, 'files.restore');
+      const p = await this.principal(actor);
+      const action = ROUTES['files.restore'].audit;
+      const f = await this.#visible(p, action, fileId, ['trashed']);
+      if (f.purge_after && f.purge_after.getTime() <= Date.now()) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
+      const refusal = this.#mayManage(p, f);
+      if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
+      await inTransaction(this.db, async (tx) => {
+        await tx.query(`UPDATE filelayer.file SET state = 'ready', trashed_at = NULL, trashed_by = NULL, purge_after = NULL, updated_at = now() WHERE id = $1 AND state = 'trashed'`, [f.id]);
+        await tx.query(`DELETE FROM filelayer.job WHERE file_id = $1 AND kind = 'purge_file' AND state = 'queued'`, [f.id]);
+      });
+      await this.audit(p, action, 'allow', { fileId: f.id });
+      return this.#fileObject((await this.#file(f.id, p.workspaceId))!);
+    },
+
+    setAccess: async (fileId: unknown, options: unknown): Promise<FileObject> => {
+      const { actor, ...body } = splitActor(options);
+      checkPart('files.setAccess.body', body, 'body');
+      const p = await this.principal(actor);
+      const action = ROUTES['files.setAccess'].audit;
+      const f = await this.#visible(p, action, fileId);
+      const refusal = this.#mayManage(p, f);
+      if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
+      const access = (body as { access: Access }).access;
+      if (access === 'public' && !this.settings.allowPublic) return this.#deny(p, action, new FilelayerError('public_access_disabled'), { fileId: f.id });
+      if (access !== f.access) {
+        await inTransaction(this.db, async (tx) => {
+          await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'access_changed' WHERE file_id = $1 AND subject_type IN ('workspace', 'anonymous') AND revoked_at IS NULL`, [f.id]);
+          await this.#grantAccess(tx, p, f.id, access);
+          await tx.query('UPDATE filelayer.file SET updated_at = now() WHERE id = $1', [f.id]);
+        });
+      }
+      await this.audit(p, action, 'allow', { fileId: f.id, reason: `access:${access}` });
+      return this.#fileObject((await this.#file(f.id, p.workspaceId))!);
+    },
+  };
+
+  async #grantAccess(tx: Queryable, p: Principal, fileId: string, access: Access): Promise<void> {
+    if (access === 'private') return;
+    await tx.query(
+      `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, subject_workspace_id, capabilities, created_by)
+       VALUES ($1, $2, $3, $4, 'workspace', $3, ARRAY['read'], $5)`, [uuidv7(), p.projectId, p.workspaceId, fileId, p.actorId]);
+    if (access === 'public') {
+      await tx.query(
+        `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, created_by)
+         VALUES ($1, $2, $3, $4, 'anonymous', ARRAY['read'], $5)`, [uuidv7(), p.projectId, p.workspaceId, fileId, p.actorId]);
+    }
+  }
+
+  // ------------------------------------------------------------------ uploads
+
+  readonly uploads = {
+    create: async (options: unknown, meta: Meta = {}): Promise<Upload> => {
+      const { actor, ...body } = splitActor(options);
+      checkPart('uploads.create.body', body, 'body');
+      const p = await this.principal(actor);
+      const action = ROUTES['uploads.create'].audit;
+      const b = body as { name: string; size: number; contentType?: string; access?: Access; metadata?: Record<string, string | number | boolean> };
+      if (Buffer.byteLength(JSON.stringify(b.metadata ?? {})) > 2048) throw new FilelayerError('invalid_argument', 'metadata is larger than 2048 bytes.', { param: 'body.metadata' });
+      if (p.role === null) return this.#deny(p, action, this.#notFound());
+      if (p.role === 'viewer') return this.#deny(p, action, this.#forbidden('role_too_low'));
+      const contentType = b.contentType ?? 'application/octet-stream';
+      const access = b.access ?? this.settings.defaultAccess;
+      if (access === 'public' && !this.settings.allowPublic) return this.#deny(p, action, new FilelayerError('public_access_disabled'));
+      if (b.size > this.settings.maxUploadBytes) return this.#deny(p, action, new FilelayerError('payload_too_large', undefined, { details: { limit: this.settings.maxUploadBytes } }));
+      if (!typeAllowed(contentType, this.settings.allowedContentTypes)) return this.#deny(p, action, new FilelayerError('unsupported_media_type', undefined, { details: { allowed: this.settings.allowedContentTypes } }));
+
+      const requestHash = hash(JSON.stringify(b));
+      if (meta.idempotencyKey) {
+        const prior = await this.db.query<{ id: string; request_hash: string }>(
+          'SELECT id, request_hash FROM filelayer.upload_session WHERE workspace_id = $1 AND actor_id = $2 AND idempotency_key = $3', [p.workspaceId, p.actorId, meta.idempotencyKey]);
+        if (prior.rows[0]) {
+          if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
+          return this.#uploadView(prior.rows[0].id, p, true);
+        }
+      }
+
+      const fileId = uuidv7();
+      const versionId = uuidv7();
+      const uploadId = uuidv7();
+      const multipart = b.size > this.settings.multipartThresholdBytes;
+      const partSize = multipart ? Math.max(PART_SIZE, Math.ceil(b.size / MAX_PARTS)) : null;
+      const partCount = partSize ? Math.ceil(b.size / partSize) : null;
+      const expires = new Date(Date.now() + (multipart ? MULTIPART_UPLOAD_HOURS : SINGLE_UPLOAD_HOURS) * 3600_000);
+      const key = `w/${p.workspaceId}/f/${fileId}/v/${versionId}`;
+      // On a signing store even a single PUT is the one part of a multipart upload: completing it
+      // ends the store's upload, so the signed URL cannot replace the bytes afterwards.
+      const storeUploadId = signs(this.storage) ? await this.storage.createMultipart(key, contentType) : null;
+      // One statement, so one round trip and atomic without a transaction; the references between
+      // the three rows are checked at its end.
+      await this.db.query(
+        `WITH f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) VALUES ($1, $2, $3, $4, $5, 'uploading', $6) RETURNING id),
+              v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
+                    VALUES ($7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4) RETURNING id)
+         INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
+                                               requested_access, part_size, part_count, store_upload_id, state, idempotency_key, request_hash, expires_at)
+         VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, $19)`,
+        [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {}),
+          versionId, this.#locationId, key, b.size, contentType,
+          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
+      await this.audit(p, action, 'allow', { fileId, uploadId });
+      return this.#uploadView(uploadId, p, true);
+    },
+
+    get: async (uploadId: unknown, options: unknown): Promise<Upload> => {
+      const { actor } = splitActor(options, 'uploads.get');
+      const p = await this.principal(actor);
+      const u = await this.#upload(p, uploadId, null);
+      return this.#uploadView(u.id, p);
+    },
+
+    signParts: async (uploadId: unknown, options: unknown): Promise<{ parts: Upload['parts'] & object }> => {
+      const { actor, ...body } = splitActor(options);
+      checkPart('uploads.signParts.body', body, 'body');
+      const p = await this.principal(actor);
+      const u = await this.#upload(p, uploadId, null);
+      this.#mustBeOpen(u);
+      const numbers = (body as { partNumbers: number[] }).partNumbers;
+      if (u.strategy !== 'multipart') throw new FilelayerError('invalid_argument', 'This upload is a single PUT; it has no parts.', { param: 'uploadId' });
+      for (const n of numbers) if (n > u.part_count!) throw new FilelayerError('invalid_argument', `partNumbers: this upload has ${u.part_count} parts.`, { param: 'body.partNumbers' });
+      return { parts: numbers.map((n) => this.#signedPart(u, n)) };
+    },
+
+    complete: async (uploadId: unknown, options: unknown): Promise<FileObject> => {
+      const { actor } = splitActor(options, 'uploads.complete');
+      const p = await this.principal(actor);
+      const action = ROUTES['uploads.complete'].audit;
+      const u = await this.#upload(p, uploadId, action);
+      if (u.state === 'completed') return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
+      this.#mustBeOpen(u);
+      if (u.expires_at.getTime() <= Date.now()) {
+        await this.db.query(`UPDATE filelayer.upload_session SET state = 'expired', closed_at = now() WHERE id = $1`, [u.id]);
+        return this.#deny(p, action, new FilelayerError('upload_expired'), { uploadId: u.id, fileId: u.file_id });
+      }
+      const key = u.storage_key;
+      const declared = Number(u.declared_size);
+      if (signs(this.storage)) {
+        // The store's own record of the parts decides, never what the client says it sent.
+        const count = u.part_count ?? 1;
+        const want = (n: number) => (n < count ? Number(u.part_size) : declared - Number(u.part_size ?? 0) * (count - 1));
+        const stored = new Map((await this.storage.listParts(key, u.store_upload_id!)).map((part) => [part.partNumber, part]));
+        const missing: number[] = [];
+        for (let n = 1; n <= count; n++) if (stored.get(n)?.size !== want(n)) missing.push(n);
+        if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
+        await this.storage.completeMultipart(key, u.store_upload_id!, [...stored.values()].filter((x) => x.partNumber <= count).sort((a, b) => a.partNumber - b.partNumber));
+      } else if (u.strategy === 'multipart') {
+        const want = (n: number) => (n < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1));
+        const missing: number[] = [];
+        {
+          for (let n = 1; n <= u.part_count!; n++) {
+            const head = await this.storage.head(`${key}.part-${n}`);
+            if (!head || head.size !== want(n)) missing.push(n);
+          }
+          if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
+          await this.storage.write(key, concatParts(this.storage, key, u.part_count!), u.declared_content_type, declared);
+          for (let n = 1; n <= u.part_count!; n++) await this.storage.delete(`${key}.part-${n}`);
+        }
+      }
+      const head = await this.storage.head(key);
+      if (!head) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: [1] } }), { uploadId: u.id, fileId: u.file_id });
+      if (head.size !== declared) {
+        return this.#deny(p, action, new FilelayerError('upload_size_mismatch', undefined, { details: { declared, received: head.size } }), { uploadId: u.id, fileId: u.file_id });
+      }
+      await inTransaction(this.db, async (tx) => {
+        const claimed = await tx.query(`UPDATE filelayer.upload_session SET state = 'completed', closed_at = now() WHERE id = $1 AND state = 'open' RETURNING id`, [u.id]);
+        if (!claimed.rows.length) return;
+        await tx.query(`UPDATE filelayer.file_version SET state = 'ready' WHERE id = $1`, [u.version_id]);
+        await tx.query(`UPDATE filelayer.file SET state = 'ready', current_version_id = $2, updated_at = now() WHERE id = $1 AND state = 'uploading'`, [u.file_id, u.version_id]);
+        await this.#grantAccess(tx, p, u.file_id, u.requested_access);
+      });
+      await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
+      return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
+    },
+
+    abort: async (uploadId: unknown, options: unknown): Promise<void> => {
+      const { actor } = splitActor(options, 'uploads.abort');
+      const p = await this.principal(actor);
+      const action = ROUTES['uploads.abort'].audit;
+      const u = await this.#upload(p, uploadId, action, true);
+      this.#mustBeOpen(u);
+      await inTransaction(this.db, async (tx) => {
+        await tx.query(`UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now() WHERE id = $1 AND state = 'open'`, [u.id]);
+      });
+      if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
+      await this.storage.delete(u.storage_key);
+      if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+      await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
+    },
+  };
+
+  async #upload(p: Principal, uploadParam: unknown, action: string | null, adminsToo = false): Promise<UploadRow> {
+    const id = decodeId('upl', uploadParam, 'uploadId');
+    const r = await this.db.query<UploadRow>(
+      `SELECT u.*, v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.id = $1 AND u.workspace_id = $2`, [id, p.workspaceId]);
+    const u = r.rows[0];
+    const mine = u && p.role !== null && (u.actor_id === p.actorId || (adminsToo && ROLE_RANK[p.role] >= ROLE_RANK.admin));
+    if (!u || !mine) {
+      if (action) return this.#deny(p, action, this.#notFound(), { uploadId: u ? id : null });
+      throw this.#notFound();
+    }
+    return u;
+  }
+
+  #mustBeOpen(u: UploadRow): void {
+    if (u.state === 'completed' || u.state === 'aborted') throw new FilelayerError('upload_closed');
+    if (u.state === 'expired' || u.expires_at.getTime() <= Date.now()) throw new FilelayerError('upload_expired');
+  }
+
+  async #uploadView(uploadId: string, p: Principal, withParts = false): Promise<Upload> {
+    const r = await this.db.query<UploadRow>(
+      `SELECT u.*, v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.id = $1 AND u.workspace_id = $2`, [uploadId, p.workspaceId]);
+    const u = r.rows[0]!;
+    const state = u.state === 'open' && u.expires_at.getTime() <= Date.now() ? 'expired' : u.state === 'completing' ? 'open' : u.state;
+    const view: Upload = {
+      id: encodeId('upl', u.id),
+      fileId: encodeId('file', u.file_id),
+      state,
+      strategy: u.strategy,
+      size: Number(u.declared_size),
+      expiresAt: iso(u.expires_at),
+    };
+    if (u.strategy === 'single' && state === 'open') view.put = this.#signedPut(u, null);
+    if (u.strategy === 'multipart') {
+      view.partSize = Number(u.part_size);
+      view.partCount = u.part_count!;
+      const received: number[] = [];
+      if (signs(this.storage)) {
+        if (state === 'open') received.push(...(await this.storage.listParts(u.storage_key, u.store_upload_id!)).map((x) => x.partNumber).filter((n) => n <= u.part_count!).sort((a, b) => a - b));
+      } else for (let n = 1; n <= u.part_count!; n++) if (await this.storage.head(`${u.storage_key}.part-${n}`)) received.push(n);
+      view.received = received;
+      if (state === 'open' && withParts) {
+        const todo = [];
+        for (let n = 1; n <= u.part_count! && todo.length < FIRST_SIGNED_PARTS; n++) if (!received.includes(n)) todo.push(n);
+        view.parts = todo.map((n) => this.#signedPart(u, n));
+      }
+    }
+    return view;
+  }
+
+  #signedPut(u: UploadRow, part: number | null): SignedRequest {
+    const declared = Number(u.declared_size);
+    const size = part === null ? declared : part < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1);
+    const exp = Math.min(u.expires_at.getTime(), Date.now() + SIGNED_PART_MINUTES * 60_000);
+    if (signs(this.storage)) {
+      const seconds = Math.max(1, Math.floor((exp - Date.now()) / 1000));
+      const signed = this.storage.signPart(u.storage_key, u.store_upload_id!, part ?? 1, size, seconds) as SignedRequest;
+      return part === null ? { ...signed, headers: { ...signed.headers, 'content-type': u.declared_content_type } } : signed;
+    }
+    const key = part === null ? u.storage_key : `${u.storage_key}.part-${part}`;
+    const token = this.#sign({ k: 'put', key, n: size, t: u.declared_content_type, u: u.id, e: exp });
+    const headers: Record<string, string> = { 'content-length': String(size) };
+    if (part === null) headers['content-type'] = u.declared_content_type;
+    return { method: 'PUT', url: `${this.publicUrl}${this.mount}/_put/${token}`, headers, expiresAt: new Date(exp).toISOString() };
+  }
+
+  #signedPart(u: UploadRow, n: number): { partNumber: number; size: number; put: SignedRequest } {
+    const put = this.#signedPut(u, n);
+    return { partNumber: n, size: Number(put.headers['content-length']), put };
+  }
+
+  /** The handler's PUT target for stores that cannot sign. The token says what may be written, how big, and until when. */
+  async receive(token: string, body: ReadableStream<Uint8Array> | null, contentType: string | null, length: string | null): Promise<void> {
+    const t = this.#verify(token, 'put');
+    if (!body) throw new FilelayerError('invalid_argument', 'The request has no body.');
+    if (t.n !== undefined && length !== null && Number(length) !== t.n) throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: Number(length) } });
+    const open = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1 AND state = 'open' AND expires_at > now()`, [t.u]);
+    if (!open.rows.length) throw new FilelayerError('upload_closed');
+    if (t.key && !t.key.includes('.part-') && contentType !== null && contentType.split(';')[0]!.trim().toLowerCase() !== String(t.t).toLowerCase()) {
+      throw new FilelayerError('unsupported_media_type', 'The content type is not the one the upload declared.');
+    }
+    let written: number;
+    try {
+      written = await this.storage.write(t.key!, body, String(t.t), t.n!);
+    } catch (e) {
+      if (e instanceof TooLarge) throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n } });
+      throw e;
+    }
+    if (written !== t.n) {
+      await this.storage.delete(t.key!);
+      throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: written } });
+    }
+  }
+
+  /** The handler's GET target behind files.downloadUrl. */
+  async serveSigned(token: string, range: string | null): Promise<Delivery> {
+    const t = this.#verify(token, 'get');
+    const head = await this.storage.head(t.key!);
+    if (!head) throw this.#notFound();
+    return this.#deliver(t.key!, head.size, String(t.t), String(t.n), String(t.d), range, 'private, no-store');
+  }
+
+  // ------------------------------------------------------------------ shares and links
+
+  readonly shares = {
+    link: async (fileId: unknown, options: unknown, meta: Meta = {}): Promise<Share> => {
+      const { actor, ...body } = splitActor(options);
+      checkPart('shares.link.body', body, 'body');
+      const p = await this.principal(actor);
+      const action = ROUTES['shares.link'].audit;
+      const f = await this.#visible(p, action, fileId);
+      const refusal = this.#mayShare(p, f);
+      if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
+      const b = body as { expiresIn?: number | string; maxDownloads?: number | null };
+      const lifetime = seconds(b.expiresIn ?? this.settings.linkLifetimeDefault);
+      if (lifetime > seconds(this.settings.linkLifetimeMax)) {
+        throw new FilelayerError('invalid_argument', `expiresIn is longer than linkLifetimeMax (${this.settings.linkLifetimeMax}).`, { param: 'body.expiresIn' });
+      }
+      const requestHash = hash(JSON.stringify({ f: f.id, b }));
+      if (meta.idempotencyKey) {
+        const prior = await this.db.query<{ id: string; request_hash: string }>(
+          `SELECT id, request_hash FROM filelayer."grant" WHERE workspace_id = $1 AND created_by = $2 AND idempotency_key = $3`, [p.workspaceId, p.actorId, meta.idempotencyKey]);
+        if (prior.rows[0]) {
+          if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
+          return this.#share(prior.rows[0].id, null);
+        }
+      }
+      const secret = randomBytes(32).toString('base64url');
+      const id = uuidv7();
+      await this.db.query(
+        `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
+         VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
+        [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+      await this.audit(p, action, 'allow', { fileId: f.id, grantId: id });
+      return this.#share(id, `${this.publicUrl}${this.mount}/l/${secret}`);
+    },
+
+    list: async (fileId: unknown, options: unknown): Promise<{ shares: Share[] }> => {
+      const { actor } = splitActor(options, 'shares.list');
+      const p = await this.principal(actor);
+      const action = ROUTES['shares.list'].audit;
+      const f = await this.#visible(p, action, fileId);
+      const refusal = this.#mayShare(p, f);
+      if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
+      const r = await this.db.query<{ id: string }>(`SELECT id FROM filelayer."grant" WHERE file_id = $1 AND subject_type = 'link' ORDER BY id DESC`, [f.id]);
+      await this.audit(p, action, 'allow', { fileId: f.id });
+      return { shares: await Promise.all(r.rows.map((x) => this.#share(x.id, null))) };
+    },
+
+    revoke: async (shareId: unknown, options: unknown): Promise<void> => {
+      const { actor } = splitActor(options, 'shares.revoke');
+      const p = await this.principal(actor);
+      const action = ROUTES['shares.revoke'].audit;
+      const id = decodeId('shr', shareId, 'shareId');
+      const g = (await this.db.query<{ id: string; file_id: string; created_by: string | null; revoked_at: Date | null }>(
+        `SELECT id, file_id, created_by, revoked_at FROM filelayer."grant" WHERE id = $1 AND workspace_id = $2 AND subject_type = 'link'`, [id, p.workspaceId])).rows[0];
+      const f = g ? await this.#file(g.file_id, p.workspaceId) : null;
+      if (!g || !f || f.state !== 'ready' && f.state !== 'trashed' || !this.#sees(p, f)) return this.#deny(p, action, this.#notFound(), { grantId: g ? id : null });
+      const allowed = g.created_by === p.actorId || this.#mayManage(p, f) === null;
+      if (!allowed) return this.#deny(p, action, this.#forbidden(p.role === 'viewer' ? 'role_too_low' : 'not_owner'), { fileId: f.id, grantId: g.id });
+      await this.db.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'revoked' WHERE id = $1 AND revoked_at IS NULL`, [g.id]);
+      await this.audit(p, action, 'allow', { fileId: f.id, grantId: g.id });
+    },
+  };
+
+  async #share(id: string, url: string | null): Promise<Share> {
+    const g = (await this.db.query<{ id: string; file_id: string; expires_at: Date; max_downloads: number | null; download_count: number; created_by_ext: string | null; created_at: Date; revoked_at: Date | null; file_state: string }>(
+      `SELECT g.*, a.external_id AS created_by_ext, f.state AS file_state FROM filelayer."grant" g
+         JOIN filelayer.file f ON f.id = g.file_id LEFT JOIN filelayer.actor a ON a.id = g.created_by WHERE g.id = $1`, [id])).rows[0]!;
+    const active = !g.revoked_at && g.expires_at.getTime() > Date.now() && (g.max_downloads === null || g.download_count < g.max_downloads) && g.file_state === 'ready';
+    return {
+      id: encodeId('shr', g.id),
+      kind: 'link',
+      fileId: encodeId('file', g.file_id),
+      ...(url ? { url } : {}),
+      expiresAt: iso(g.expires_at),
+      maxDownloads: g.max_downloads,
+      downloadCount: g.download_count,
+      createdBy: g.created_by_ext,
+      createdAt: iso(g.created_at),
+      revokedAt: g.revoked_at ? iso(g.revoked_at) : null,
+      active,
+    };
+  }
+
+  readonly links = {
+    /** links.content. HEAD does not count as a download; the limit is taken atomically. */
+    resolve: async (secret: string, method: 'GET' | 'HEAD', range: string | null): Promise<Delivery> => {
+      await this.ready();
+      if (!/^[A-Za-z0-9_-]{43}$/.test(secret)) throw this.#notFound();
+      const row = (await this.db.query<{ id: string; workspace_id: string; file_id: string }>(
+        `SELECT g.id, g.workspace_id, g.file_id FROM filelayer."grant" g JOIN filelayer.file f ON f.id = g.file_id
+          WHERE g.secret_hash = $1 AND g.subject_type = 'link' AND g.revoked_at IS NULL AND g.expires_at > now() AND f.state = 'ready'`, [hash(secret)])).rows[0];
+      if (!row) throw this.#notFound();
+      if (method === 'GET') {
+        const taken = await this.db.query(
+          `UPDATE filelayer."grant" SET download_count = download_count + 1
+            WHERE id = $1 AND revoked_at IS NULL AND expires_at > now() AND (max_downloads IS NULL OR download_count < max_downloads) RETURNING id`, [row.id]);
+        if (!taken.rows.length) throw this.#notFound();
+      } else {
+        const left = await this.db.query(`SELECT 1 FROM filelayer."grant" WHERE id = $1 AND (max_downloads IS NULL OR download_count < max_downloads)`, [row.id]);
+        if (!left.rows.length) throw this.#notFound();
+      }
+      const f = (await this.#file(row.file_id, row.workspace_id))!;
+      if (method === 'GET') await this.audit(null, ROUTES['links.content'].audit, 'allow', { workspaceId: row.workspace_id, fileId: f.id, grantId: row.id });
+      return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, 'attachment', range, 'private, no-store', method === 'HEAD');
+    },
+  };
+
+  readonly public = {
+    /** public.content: the bytes of a public file, to anyone. */
+    content: async (fileParam: unknown, range: string | null, method: 'GET' | 'HEAD'): Promise<Delivery> => {
+      await this.ready();
+      let fileId: string;
+      try { fileId = decodeId('file', fileParam, 'fileId'); } catch { throw this.#notFound(); }
+      const r = await this.db.query<{ workspace_id: string }>(
+        `SELECT f.workspace_id FROM filelayer.file f WHERE f.id = $1 AND f.state = 'ready'
+            AND EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.subject_type = 'anonymous' AND g.revoked_at IS NULL)`, [fileId]);
+      if (!r.rows[0]) throw this.#notFound();
+      const f = (await this.#file(fileId, r.rows[0].workspace_id))!;
+      return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, 'inline', range, 'public, max-age=300', method === 'HEAD');
+    },
+  };
+
+  // ------------------------------------------------------------------ jobs
+
+  // The clock starts with the instance: a process that lives ten minutes runs them, a short one does not slow its first requests.
+  #lastJobs = Date.now();
+
+  readonly jobs = {
+    /**
+     * The work behind the deletion promises. Each step claims its rows before touching the store,
+     * so two runs at once never do the same work twice; a store call that fails leaves the row to
+     * be retried by the next run.
+     */
+    run: async (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number }> => {
+      await this.ready();
+      const limit = options.limit ?? 100;
+      let purged = 0;
+      let expired = 0;
+      let orphans = 0;
+
+      // 1. Trashed files past purgeAfter: the file becomes purged (no route serves it, restore is
+      //    refused), its grants are revoked, and then each version's bytes are removed.
+      const files = await this.db.query<{ id: string; workspace_id: string }>(
+        `UPDATE filelayer.file SET state = 'purged', current_version_id = NULL, updated_at = now()
+          WHERE id IN (SELECT id FROM filelayer.file WHERE state = 'trashed' AND purge_after <= now() ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
+          RETURNING id, workspace_id`, [limit]);
+      for (const f of files.rows) {
+        await this.db.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_purged' WHERE file_id = $1 AND revoked_at IS NULL`, [f.id]);
+        await this.db.query(`UPDATE filelayer.job SET state = 'done', finished_at = now() WHERE file_id = $1 AND kind = 'purge_file' AND state = 'queued'`, [f.id]);
+        await this.audit(null, 'file.purge', 'allow', { workspaceId: f.workspace_id, fileId: f.id });
+        purged += 1;
+      }
+      // The bytes of purged files, including any a previous run could not remove.
+      const versions = await this.db.query<{ id: string; storage_key: string }>(
+        `SELECT v.id, v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
+          WHERE f.state = 'purged' AND v.state <> 'purged' LIMIT $1`, [limit]);
+      for (const v of versions.rows) {
+        try {
+          await this.storage.delete(v.storage_key);
+          await this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [v.id]);
+        } catch (e) {
+          console.error('[filelayer] purge: the store refused a delete; the next run retries it', e);
+        }
+      }
+
+      // 2. Uploads that expired open: closed, their file never appears, what arrived is removed.
+      const uploads = await this.db.query<{ id: string; file_id: string; version_id: string; workspace_id: string; storage_key: string; store_upload_id: string | null; part_count: number | null }>(
+        `WITH closed AS (
+           UPDATE filelayer.upload_session SET state = 'expired', closed_at = now()
+            WHERE id IN (SELECT id FROM filelayer.upload_session WHERE state = 'open' AND expires_at <= now() ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+            RETURNING id, file_id, version_id, workspace_id, store_upload_id, part_count)
+         SELECT c.*, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`, [limit]);
+      for (const u of uploads.rows) {
+        await this.db.query(`UPDATE filelayer.file SET state = 'purged', updated_at = now() WHERE id = $1 AND state = 'uploading'`, [u.file_id]);
+        try {
+          if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
+          else for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+          await this.storage.delete(u.storage_key);
+          await this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [u.version_id]);
+        } catch (e) {
+          console.error('[filelayer] expired upload: the store refused; the orphan step or the next run removes it', e);
+        }
+        await this.audit(null, 'upload.expire', 'allow', { workspaceId: u.workspace_id, fileId: u.file_id, uploadId: u.id });
+        expired += 1;
+      }
+
+      // 3. Uploads open in the store with no open upload behind them (a create that failed after the
+      //    store answered, or a store call above that failed). Only those older than a day, so an
+      //    upload being created right now is never touched.
+      if (signs(this.storage)) {
+        const age = (options.orphanAgeSeconds ?? 86_400) * 1000;
+        const open = new Set((await this.db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE state = 'open' AND store_upload_id IS NOT NULL`)).rows.map((r) => r.store_upload_id));
+        for (const u of await this.storage.listOpenUploads('w/')) {
+          if (open.has(u.uploadId) || Date.now() - u.initiated.getTime() < age) continue;
+          await this.storage.abortMultipart(u.key, u.uploadId);
+          orphans += 1;
+        }
+      }
+      return { purged, expired, orphans };
+    },
+  };
+
+  /** With migrations auto, the jobs run by themselves at most every ten minutes, after a request. */
+  maybeRunJobs(): void {
+    if (this.migrations !== 'auto' || Date.now() - this.#lastJobs < 600_000) return;
+    this.#lastJobs = Date.now();
+    this.jobs.run().catch((e) => console.error('[filelayer] jobs', e));
+  }
+
+  // ------------------------------------------------------------------ delivery
+
+  async #deliver(key: string, size: number, contentType: string, name: string, disposition: string, rangeHeader: string | null, cache: string, headOnly = false): Promise<Delivery> {
+    const active = ACTIVE_TYPES.test(contentType);
+    const contentDisposition = `${active || disposition !== 'inline' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`;
+    if (signs(this.storage) && !headOnly) {
+      // The browser follows the redirect to a short-lived signed URL, and sends its Range there.
+      // A HEAD is answered here: a URL signed for GET does not take a HEAD.
+      const location = this.storage.signGet(key, seconds(this.settings.downloadUrlLifetime), { contentType, disposition: contentDisposition });
+      return { status: 302, headers: { location, 'cache-control': 'private, no-store' }, body: null };
+    }
+    const range = parseRange(rangeHeader, size);
+    const headers: Record<string, string> = {
+      'content-type': contentType,
+      'content-disposition': contentDisposition,
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; sandbox",
+      'cache-control': cache,
+      'accept-ranges': 'bytes',
+    };
+    if (range) {
+      headers['content-range'] = `bytes ${range.start}-${range.end}/${size}`;
+      headers['content-length'] = String(range.end - range.start + 1);
+    } else headers['content-length'] = String(size);
+    const body = headOnly || size === 0 ? null : await this.storage.read(key, range ?? undefined);
+    return { status: range ? 206 : 200, headers, body };
+  }
+
+  // ------------------------------------------------------------------ tokens
+
+  #sign(payload: Record<string, unknown>): string {
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const mac = createHmac('sha256', this.#secret).update(body).digest('base64url');
+    return `${body}.${mac}`;
+  }
+
+  #verify(token: string, kind: 'put' | 'get'): { key?: string; n?: number; t?: string; u?: string; d?: string; e: number } {
+    const [body, mac] = token.split('.');
+    if (!body || !mac) throw this.#notFound();
+    // Compared as text: base64url decoding ignores the last character's spare bits, so two spellings would pass.
+    const expected = Buffer.from(createHmac('sha256', this.#secret).update(body).digest('base64url'));
+    const given = Buffer.from(mac);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw this.#notFound();
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { k: string; e: number };
+    if (payload.k !== kind || payload.e <= Date.now()) throw this.#notFound();
+    return payload as never;
+  }
+}
+
+interface UploadRow {
+  id: string;
+  file_id: string;
+  version_id: string;
+  workspace_id: string;
+  actor_id: string;
+  strategy: 'single' | 'multipart';
+  declared_size: string | number;
+  declared_content_type: string;
+  requested_access: Access;
+  part_size: string | number | null;
+  part_count: number | null;
+  store_upload_id: string | null;
+  state: 'open' | 'completing' | 'completed' | 'aborted' | 'expired';
+  expires_at: Date;
+  storage_key: string;
+}
+
+/** The SDK's options carry the actor beside the operation's own fields. */
+function splitActor(options: unknown, op?: keyof typeof ROUTES): { actor: unknown; [k: string]: unknown } {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new FilelayerError('invalid_argument', 'The options object with `actor` is required.', { param: 'actor' });
+  }
+  const { actor, ...rest } = options as Record<string, unknown>;
+  if (op && Object.keys(rest).length) {
+    const field = Object.keys(rest)[0]!;
+    throw new FilelayerError('invalid_argument', `${field} is not a known field.`, { param: field });
+  }
+  return { actor, ...rest };
+}
+
+function typeAllowed(type: string, allowed: string[] | null): boolean {
+  if (!allowed) return true;
+  const t = type.toLowerCase();
+  return allowed.some((a) => {
+    const p = a.toLowerCase();
+    return p.endsWith('/*') ? t.startsWith(p.slice(0, -1)) : t === p;
+  });
+}
+
+function parseRange(header: string | null, size: number): ByteRange | null {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  let start: number;
+  let end: number;
+  if (m[1] === '') {
+    const n = Number(m[2]);
+    if (n === 0) throw new FilelayerError('range_not_satisfiable', undefined, { details: { size } });
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size || start > end) throw new FilelayerError('range_not_satisfiable', undefined, { details: { size } });
+  return { start, end };
+}
+
+function concatParts(storage: StorageAdapter, key: string, count: number): ReadableStream<Uint8Array> {
+  let n = 0;
+  let current: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      for (;;) {
+        if (!current) {
+          if (n >= count) { controller.close(); return; }
+          n += 1;
+          current = (await storage.read(`${key}.part-${n}`)).getReader();
+        }
+        const { value, done } = await current.read();
+        if (done) { current = null; continue; }
+        controller.enqueue(value);
+        return;
+      }
+    },
+  });
+}
+
+const hash = (s: string): string => createHash('sha256').update(s).digest('hex');
+const iso = (d: Date): string => new Date(d).toISOString();

@@ -1,9 +1,9 @@
 ---
 name: filelayer
-description: "Add user files to a SaaS app with @filelayer/core: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
+description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -16,7 +16,7 @@ Private user files per workspace: direct uploads, listing, downloads, share link
 Install the package and run init. Managed needs one variable, FILELAYER_API_KEY.
 
 ```sh
-npm i @filelayer/core
+npm i filelayer
 npx filelayer init
 ```
 
@@ -26,7 +26,7 @@ One function. Take the user and the workspace from your session, never from the 
 
 ```ts
 // filelayer.ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import { getSession } from "./auth";
 
 export const fl = filelayer({
@@ -44,7 +44,7 @@ The browser uploads straight to storage. The server lists, shares and trashes.
 
 ```ts
 // browser
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 const files = createClient();
 const file = await files.upload(input.files[0], { access: "workspace" });
 
@@ -59,6 +59,7 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 
 - Mount the handler that init wrote. Do not write upload, download or share routes of your own.
 - resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close.
+- resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.
 - Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
 - Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
@@ -79,7 +80,7 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 - `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention.
 - `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time.
 - `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
-- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
 - `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
 - `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets.
 - `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request.
@@ -111,5 +112,6 @@ Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx file
 | `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
 | `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
 | `config_no_backend` | at startup | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `actor_role_missing` | 500 | no | resolveActor answered an actor without role. | Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value. |
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |

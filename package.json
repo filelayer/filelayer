@@ -76,7 +76,7 @@
     "check:errors": "node tools/build-errors.mjs --check",
     "check:suite-install": "node tools/check-suite-runs-from-install.mjs",
     "check:ci-coverage": "node tools/check-ci-coverage.mjs",
-    "check:a1": "npm run --prefix packages/a1 check:generated && npm run --prefix packages/a1 test:generator",
+    "check:a1": "npm run --prefix packages/a1 check:generated && npm run --prefix packages/a1 test:generator && npm run --prefix packages/a1 typecheck && npm run --prefix packages/a1 test",
     "verify:nextjs": "node tools/drive-nextjs.mjs",
     "check:nextjs-build": "node tools/check-nextjs-build.mjs",
     "check:browser-demo": "node tools/check-browser-demo.mjs",
