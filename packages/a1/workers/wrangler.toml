@@ -12,7 +12,13 @@ binding = "BUCKET"
 bucket_name = "filelayer-a1-trial"
 jurisdiction = "eu"
 
-# Runs the Worker near its database instead of near each caller: several queries per request
-# cross that distance, the answer to the caller crosses it once.
+# Runs the Worker next to its database (Neon in AWS Frankfurt) instead of near each caller:
+# several queries per request cross that distance, the answer to the caller crosses it once.
+# Measured in the trial: smart placement stayed in Madrid (p50 108-143 ms); this region gave
+# p50 18-29 ms.
 [placement]
-mode = "smart"
+region = "aws:eu-central-1"
+
+# The Hyperdrive config this Worker uses must have query caching disabled
+# (wrangler hyperdrive update <id> --caching-disabled=true). Its default cache answers reads
+# from before a write: with it on, 8 of the 35 conformance tests fail.
