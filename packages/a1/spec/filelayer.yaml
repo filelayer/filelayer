@@ -804,6 +804,7 @@ buildTools:
       required: [a, b]
       properties:
         baseUrl: {type: string, format: uri}
+        mount:   {type: string, default: /api/filelayer, description: "Where the handler is mounted, when it is not the default."}
         a: {type: object, required: [headers], properties: {headers: {type: object, additionalProperties: {type: string}}}}
         b: {type: object, required: [headers], properties: {headers: {type: object, additionalProperties: {type: string}}}}
     output:

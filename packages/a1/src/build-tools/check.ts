@@ -1,0 +1,141 @@
+// check: verify an integration and say exactly what to fix. It reads the setup file the way a
+// reviewer would (where resolveActor gets the user, the workspace and the role) and asks the
+// running app's handler, without a session, whether it answers as it should. Values of
+// environment variables are never read back or printed: only whether they are set.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ERRORS } from '../generated/api.ts';
+
+export interface CheckInput {
+  baseUrl?: string;
+}
+
+export interface Finding {
+  id: string;
+  severity: 'error' | 'warning';
+  file?: string;
+  line?: number;
+  message: string;
+  fix: string;
+}
+
+export interface CheckOutput {
+  ok: boolean;
+  findings: Finding[];
+}
+
+const SETUP_FILES = ['lib/filelayer.ts', 'src/lib/filelayer.ts', 'src/filelayer.ts', 'filelayer.ts', 'lib/filelayer.js', 'src/lib/filelayer.js', 'src/filelayer.js', 'filelayer.js'];
+const WORKSPACE_WORDS = /(workspace|org|organi[sz]ation|tenant|team|account|project)/i;
+const REQUEST_PARTS = /(searchParams|\.query\b|\.params\b|\.body\b|\.json\(\)|headers\.get\(|req\.get\(|req\.header\()/;
+
+export async function check(input: CheckInput = {}, options: { cwd?: string; env?: Record<string, string | undefined> } = {}): Promise<CheckOutput> {
+  const cwd = options.cwd ?? process.cwd();
+  const env = options.env ?? process.env;
+  const baseUrl = (input.baseUrl ?? 'http://localhost:3000').replace(/\/+$/, '');
+  const findings: Finding[] = [];
+
+  // 1. The setup file and its resolveActor.
+  const setup = SETUP_FILES.find((f) => existsSync(join(cwd, f)) && /\bfilelayer\s*\(/.test(readFileSync(join(cwd, f), 'utf8')));
+  let mount = '/api/filelayer';
+  let selfHosted = false;
+  if (!setup) {
+    findings.push({ id: 'setup_missing', severity: 'error', message: 'No Filelayer setup file (a file that calls filelayer(...)) in the usual places.', fix: 'Run npx filelayer init --apply, or keep the setup in lib/filelayer.ts or src/filelayer.ts.' });
+  } else {
+    const source = readFileSync(join(cwd, setup), 'utf8');
+    mount = /mount:\s*["'`]([^"'`]+)["'`]/.exec(source)?.[1] ?? mount;
+    selfHosted = /\bdatabase\s*:/.test(source) || /\bstorage\s*:/.test(source);
+    const actor = extractResolveActor(source);
+    if (!actor) {
+      findings.push({ id: 'resolve_actor_missing', severity: 'error', file: setup, message: 'filelayer(...) has no resolveActor.', fix: ERRORS.config_no_resolve_actor.fix });
+    } else {
+      const line = (offset: number) => source.slice(0, offset).split('\n').length;
+      if (!/\brole\b/.test(actor.body)) {
+        findings.push({ id: 'resolve_actor_role', severity: 'error', file: setup, line: line(actor.start), message: 'resolveActor does not return a role. Filelayer never assumes one: every request would be refused with actor_role_missing.', fix: ERRORS.actor_role_missing.fix });
+      }
+      // The hole the product exists to close: the workspace taken from what the browser sent.
+      actor.body.split('\n').forEach((text, i) => {
+        if (REQUEST_PARTS.test(text) && WORKSPACE_WORDS.test(text)) {
+          findings.push({ id: 'resolve_actor_from_request', severity: 'error', file: setup, line: line(actor.start) + i, message: `resolveActor takes the workspace from the request itself: ${text.trim()}`, fix: 'Take the workspace from the signed-in session or your own records of where the user is working, never from the URL, the body or a header the browser sets.' });
+        }
+      });
+      if (/new URL\(\s*(req|request)\.url/.test(actor.body) && !findings.some((f) => f.id === 'resolve_actor_from_request')) {
+        findings.push({ id: 'resolve_actor_reads_url', severity: 'warning', file: setup, line: line(actor.start), message: 'resolveActor parses the request URL.', fix: 'If the workspace comes from it, take it from the session instead; prove_isolation tests exactly this.' });
+      }
+    }
+  }
+
+  // 2. The backend's settings, by presence only.
+  const missing = (names: string[]) => names.filter((n) => !env[n]);
+  if (setup && !selfHosted) {
+    if (missing(['FILELAYER_API_KEY']).length) findings.push({ id: 'api_key_missing', severity: 'error', message: 'FILELAYER_API_KEY is not set in this environment.', fix: 'Set FILELAYER_API_KEY to the project\'s key (fl_live_... or fl_test_...).' });
+  }
+  if (selfHosted) {
+    const gone = missing(['DATABASE_URL']);
+    if (gone.length) findings.push({ id: 'database_url_missing', severity: 'warning', message: 'DATABASE_URL is not set in this environment (it may be set only where the app runs).', fix: 'Set DATABASE_URL to the app\'s Postgres.' });
+    const s3 = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
+    if (missing(s3).length === 0) findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
+  }
+
+  // 3. The running handler, without a session.
+  let answer: Response | null = null;
+  try {
+    answer = await fetch(`${baseUrl}${mount}/files`, { headers: { 'x-workspace-id': 'filelayer-check' }, redirect: 'manual' });
+  } catch {
+    findings.push({ id: 'app_not_running', severity: 'error', message: `Nothing answers at ${baseUrl}.`, fix: 'Start the app, or pass baseUrl (npx filelayer check --baseUrl http://localhost:PORT).' });
+  }
+  if (answer) {
+    const body = (await answer.json().catch(() => null)) as { error?: { code?: string } } | null;
+    const code = body?.error?.code;
+    if (answer.status === 401 && code === 'unauthenticated') {
+      // The handler is mounted, and resolveActor returned nothing for a request with no session.
+    } else if (answer.status === 404 && !code) {
+      findings.push({ id: 'handler_not_mounted', severity: 'error', message: `${mount} is not served by the Filelayer handler (${answer.status} without a Filelayer error).`, fix: setup?.startsWith('src/filelayer') || existsSync(join(cwd, 'src/app.ts')) ? 'Mount it before any body parser: app.use(fl.options.mount, fl.handlers.express).' : 'Add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' });
+    } else if (answer.ok) {
+      findings.push({ id: 'resolve_actor_without_session', severity: 'error', message: 'A request with no session got an answer: resolveActor returned an actor for it (possibly from the workspace named in the request).', fix: 'Return null from resolveActor when there is no signed-in user.' });
+    } else if (code === 'actor_role_missing') {
+      findings.push({ id: 'resolve_actor_role', severity: 'error', message: 'The handler answered actor_role_missing to a request with no session.', fix: ERRORS.actor_role_missing.fix });
+    } else {
+      findings.push({ id: 'handler_unexpected', severity: 'error', message: `The handler answered ${answer.status}${code ? ` ${code}` : ''} to a request with no session; 401 unauthenticated was expected.`, fix: code && code in ERRORS ? ERRORS[code as keyof typeof ERRORS].fix : 'Look at the app\'s server log for this request.' });
+    }
+  }
+
+  return { ok: !findings.some((f) => f.severity === 'error'), findings };
+}
+
+/** The body of resolveActor in the setup file: from its arrow or parameter list to the matching end. */
+export function extractResolveActor(source: string): { start: number; body: string } | null {
+  const at = source.search(/\bresolveActor\s*[:(]/);
+  if (at < 0) return null;
+  const arrow = source.indexOf('=>', at);
+  const brace = source.indexOf('{', at);
+  let i = arrow >= 0 && (brace < 0 || arrow < brace + 200) ? arrow + 2 : brace;
+  while (/\s/.test(source[i] ?? '')) i += 1;
+  const open = source[i];
+  const start = i;
+  if (open === '{' || open === '(') {
+    const close = open === '{' ? '}' : ')';
+    let depth = 0;
+    for (; i < source.length; i++) {
+      if (source[i] === open) depth += 1;
+      else if (source[i] === close && --depth === 0) return { start, body: source.slice(start, i + 1) };
+    }
+    return { start, body: source.slice(start) };
+  }
+  const end = source.indexOf('\n', i);
+  return { start, body: source.slice(start, end < 0 ? undefined : end) };
+}
+
+async function bucketCors(endpoint: string, bucket: string, origin: string): Promise<Finding[]> {
+  const url = `${endpoint.replace(/\/+$/, '')}/${bucket}/filelayer-check`;
+  try {
+    const res = await fetch(url, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type' } });
+    const allowed = res.headers.get('access-control-allow-origin');
+    const methods = (res.headers.get('access-control-allow-methods') ?? '').toUpperCase();
+    if (!allowed || (allowed !== '*' && allowed !== origin) || !methods.includes('PUT')) {
+      return [{ id: 'bucket_cors', severity: 'error', message: `The bucket does not allow PUT from ${origin} (CORS). Browser uploads will fail.`, fix: `Add a CORS rule to the bucket: AllowedOrigins ["${origin}"], AllowedMethods ["PUT", "GET", "HEAD"], AllowedHeaders ["content-type"], ExposeHeaders ["etag"].` }];
+    }
+    return [];
+  } catch {
+    return [{ id: 'bucket_unreachable', severity: 'error', message: `The bucket endpoint ${new URL(endpoint).host} did not answer.`, fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
+  }
+}

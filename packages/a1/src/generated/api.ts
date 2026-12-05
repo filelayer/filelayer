@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 140b9046b1545070). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -870,6 +870,8 @@ export type CheckResult = {
 
 export type ProveIsolationInput = {
   baseUrl?: string;
+  /** Where the handler is mounted, when it is not the default. */
+  mount?: string;
   a: {
     headers: {
       [key: string]: string;

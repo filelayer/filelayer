@@ -261,6 +261,11 @@ export function emitOpenApi(spec, hash) {
 
 // --------------------------------------------------------------------------- MCP build tools
 
+/** The guide examples, expanded per task, framework and auth library, for init and the example tool. */
+export function emitExamples(spec, hash) {
+  return `// ${note(hash)}\n\nexport const PACKAGE = ${JSON.stringify(spec.info.package)};\n\nexport const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>> = ${JSON.stringify(expandExamples(spec), null, 2)};\n`;
+}
+
 export function emitMcpTools(spec, hash) {
   const exportOf = Object.fromEntries(Object.entries(spec.sdk.build?.exports ?? {}).map(([fn, tool]) => [tool, fn]));
   const module = `${spec.info.package}/build`;
