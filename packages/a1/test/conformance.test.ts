@@ -18,6 +18,7 @@ import { ROUTES, ERRORS, GLOBAL_ERRORS, type OperationName } from '../src/genera
 import { SCHEMAS } from '../src/generated/schemas.ts';
 import { matches } from './support/matches.ts';
 import { decodeId } from '../src/ids.ts';
+import { MULTIPART_UPLOAD_HOURS, ORPHAN_AGE_DEFAULT_SECONDS } from '../src/core.ts';
 const decodeUpload = (id: string) => decodeId('upl', id, 'uploadId');
 
 const SPEC = parse(readFileSync(new URL('../spec/filelayer.yaml', import.meta.url), 'utf8'), { maxAliasCount: -1 }) as {
@@ -824,6 +825,14 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
 
   assert.ok(await backstage.auditCount('file.purge', 'allow', t.ana.user) === 0, 'the system purges, not the user');
   const again = await fl.jobs.run({ orphanAgeSeconds: 0 });
+
+test('the default orphan age leaves room past the longest an upload can stay open', () => {
+  const longest = MULTIPART_UPLOAD_HOURS * 3600;
+  assert.ok(ORPHAN_AGE_DEFAULT_SECONDS >= longest + 12 * 3600, `orphan age ${ORPHAN_AGE_DEFAULT_SECONDS}s against an upload lifetime of ${longest}s`);
+  const text = (SPEC as unknown as { sdk: { jobs: { summary: string } } }).sdk.jobs.summary.replace(/\s+/g, ' ');
+  assert.ok(text.includes(`default ${ORPHAN_AGE_DEFAULT_SECONDS / 3600} hours`), 'the spec states the default the code uses');
+  assert.ok(text.includes(`stay open, ${MULTIPART_UPLOAD_HOURS} hours`), 'and the upload lifetime it is derived from');
+});
   assert.deepEqual([again.purged, again.expired], [0, 0], 'nothing twice');
   if (signing) assert.ok(again.orphans >= 1 && !(await settle((ids) => !ids.has(orphan!))).has(orphan!), 'past the orphan age, the store upload is aborted');
 });

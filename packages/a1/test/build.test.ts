@@ -252,6 +252,17 @@ test('check reports a malformed S3_ENDPOINT instead of failing', async () => {
   assert.ok(out.findings.some((f) => f.id === 's3_endpoint_invalid'), JSON.stringify(out.findings));
 });
 
+test('check says the S3 endpoint did not answer without printing its host', async () => {
+  const base = await serve(goodApp);
+  const selfHostedSetup = goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),');
+  // An R2 endpoint carries the account id in its host; nothing check prints may contain it.
+  const account = '0123456789abcdef0123456789abcdef';
+  const env = { DATABASE_URL: 'x', S3_ENDPOINT: `https://${account}.r2.invalid`, S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' };
+  const out = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': selfHostedSetup }), env });
+  assert.ok(out.findings.some((f) => f.id === 'bucket_unreachable'), JSON.stringify(out.findings));
+  assert.ok(!JSON.stringify(out).includes(account), 'the account id stays out of the output');
+});
+
 // ------------------------------------------------------------------ init
 
 test('init writes nothing without apply, and the Next.js and Clerk files with it', () => {

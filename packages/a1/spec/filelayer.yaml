@@ -738,9 +738,10 @@ sdk:
       completed and removes what they had received, and aborts uploads left open in the store with
       no record behind them. Safe to run from several places at once. With migrations auto it also
       runs by itself, at most every ten minutes, after requests; with migrations deploy, call it on
-      a schedule (a cron job or a scheduled Worker). orphanAgeSeconds (default a day) is how old an
-      open store upload must be before it counts as an orphan. Below a day, two deployments sharing
-      a bucket can abort each other's live uploads: give each deployment its own bucket or prefix.
+      a schedule (a cron job or a scheduled Worker). orphanAgeSeconds (default 48 hours: the
+      longest an upload can stay open, 24 hours, plus a day) is how old an open store upload must be
+      before it counts as an orphan. Below 24 hours, two deployments sharing a bucket can abort each
+      other's live uploads: give each deployment its own bucket or prefix.
     returns: "{ purged, expired, orphans }: how many files, uploads and store uploads each step removed."
   migrate:
     summary: "migrate(database): create or update Filelayer's tables, in the schema filelayer. Run at deploy time with migrations deploy."

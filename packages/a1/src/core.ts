@@ -40,7 +40,10 @@ export interface CoreOptions {
 const SELF_HOSTED_PROJECT = '00000000-0000-7000-8000-000000000001';
 const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
 const SINGLE_UPLOAD_HOURS = 1;
-const MULTIPART_UPLOAD_HOURS = 24;
+export const MULTIPART_UPLOAD_HOURS = 24;
+// An open store upload counts as an orphan only once it is older than the longest an upload can
+// live, plus one more day, so jobs.run never aborts an upload that could still complete.
+export const ORPHAN_AGE_DEFAULT_SECONDS = (MULTIPART_UPLOAD_HOURS + 24) * 3600;
 const SIGNED_PART_MINUTES = 15;
 const PART_SIZE = 8 * 1024 * 1024;
 const MAX_PARTS = 10_000;
@@ -824,10 +827,10 @@ export class Core {
       }
 
       // 3. Uploads open in the store with no open upload behind them (a create that failed after the
-      //    store answered, or a store call above that failed). Only those older than a day, so an
-      //    upload being created right now is never touched.
+      //    store answered, or a store call above that failed). Only those older than the longest an
+      //    upload can live plus a day, so an upload that can still complete is never touched.
       if (signs(this.storage)) {
-        const age = (options.orphanAgeSeconds ?? 86_400) * 1000;
+        const age = (options.orphanAgeSeconds ?? ORPHAN_AGE_DEFAULT_SECONDS) * 1000;
         const open = new Set((await this.db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE state = 'open' AND store_upload_id IS NOT NULL`)).rows.map((r) => r.store_upload_id));
         for (const u of await this.storage.listOpenUploads('w/')) {
           // A store that does not say when an upload began never has it treated as old.

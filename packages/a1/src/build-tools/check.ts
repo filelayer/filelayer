@@ -223,6 +223,6 @@ async function bucketCors(endpoint: string, bucket: string, origin: string): Pro
     }
     return [];
   } catch {
-    return [{ id: 'bucket_unreachable', severity: 'error', message: `The bucket endpoint ${new URL(endpoint).host} did not answer.`, fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
+    return [{ id: 'bucket_unreachable', severity: 'error', message: 'The S3 endpoint did not answer.', fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
   }
 }
