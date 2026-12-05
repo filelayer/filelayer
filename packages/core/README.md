@@ -64,20 +64,6 @@ Filelayer answers all three for the files your users upload: per-file
 permissions, links you can take back, and an audit trail of every allowed and
 denied access, on your own Postgres. → **[filelayer.dev](https://filelayer.dev)**
 
-**One file feature, built five ways and attacked the same way.** The same
-document workspace was built with Filelayer, Supabase Storage with row-level
-security, raw S3 presigned URLs, Convex and Vercel Blob, and every version that
-runs was attacked by one shared suite:
-
-- **21 of 21** for Filelayer on the 21 attacks every executed version can
-  express, after the executed alternatives were revised against the suite
-  (raw S3 in one round, Supabase in two rounds), with every diff published. Raw S3 also defends 21 of 21; Supabase
-  defends 21 of 21. The hand-written versions can be made safe.
-- Convex and Vercel Blob were neither executed nor compiled, so they are left
-  out of every figure.
-
-Everything reruns from a clone with `node benchmark/run.mjs`.
-
 You tell Filelayer who the caller is. Filelayer decides what they may do with a
 file, serves the bytes with the right headers, and writes the audit event. For
 file access that goes through Filelayer, that decision is made in one place,
