@@ -69,6 +69,9 @@
 # The blog's sources (D070): blog/<slug>.md, rendered to web/blog/ by
 # tools/build-guides.mjs. Articles are written by Jorge Urios.
 !/blog/
+# The Climb's sources (D079): climb/climb.json (the readings) and climb/<slug>.md,
+# rendered to web/climb/ by tools/build-guides.mjs.
+!/climb/
 
 # The deploy copies `llms.txt` and the OpenAPI documents into `web/` so a
 # machine finds them at the site root. The repository root is the single source

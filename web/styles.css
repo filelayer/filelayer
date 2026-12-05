@@ -373,3 +373,29 @@ footer { border-top: 1px solid var(--rule); padding-block: 3rem 4rem; font-size:
   color: var(--ink-2);
   font-size: 0.95rem;
 }
+
+/* THE CLIMB (/climb). Black and white only: --allow and --deny mean allowed
+   and refused paths on this site and nothing else, so they are not used here. */
+.climb-map { display: block; width: 100%; height: auto; margin: 1.5rem 0; color: var(--ink); }
+.climb-map .mtn { fill: none; stroke: var(--ink); stroke-width: 2; }
+.climb-map .ridge { fill: none; stroke: var(--rule); stroke-width: 1; }
+.climb-map .trail { fill: none; stroke: var(--ink); stroke-opacity: .55; stroke-width: 1.5; stroke-dasharray: 3 5; stroke-linejoin: round; }
+.climb-map .trail-done { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.climb-map .camp { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.climb-map .camp.done, .climb-map .here { fill: var(--ink); }
+.climb-map .flag { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.climb-map .lbl, .climb-map .lbl2, .climb-map .you { paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; font-family: var(--sans); }
+.climb-map .lbl { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.climb-map .lbl2 { fill: var(--ink); fill-opacity: .7; font-size: 11.5px; }
+.climb-map .you { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.guide .climb-note { font-size: .9rem; opacity: .75; }
+.guide .climb-card { border: 1px solid var(--rule); border-radius: 10px; padding: .9rem 1.1rem; margin: .8rem 0; }
+.guide .climb-card.now { border: 2px solid var(--ink); }
+.guide .climb-card h3 { margin: 0; }
+.guide .climb-state { margin: .1rem 0 .5rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
+.guide .climb-crit { margin: .3rem 0; }
+.guide .climb-why { margin: .3rem 0; font-size: .9rem; opacity: .75; }
+.guide .climb-read { margin: .5rem 0 0; font-variant-numeric: tabular-nums; }
+.guide .climb-read b { font-size: 1.25rem; }
+.guide .climb-read span { display: block; font-size: .85rem; opacity: .75; }
+.guide .climb-src { margin: .4rem 0 0; font-size: .85rem; }

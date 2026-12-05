@@ -89,6 +89,8 @@ own.
 > [should you depend on this?](https://github.com/filelayer/filelayer/blob/main/TRUST.md) ·
 > [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md) ·
 > [roadmap to 1.0](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md)
+> Whether it is reaching the developers it is for, measured every week:
+> [The Filelayer Climb](https://filelayer.dev/climb/).
 
 <!-- doccheck-setup
 import { Filelayer } from '@filelayer/core';

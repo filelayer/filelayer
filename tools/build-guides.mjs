@@ -259,6 +259,11 @@ class Unsupported extends Error {
 }
 
 const AUTHOR = { name: 'Jorge Urios', url: 'https://github.com/jorgeurios' };
+// The Climb's byline and declaration (D079, ops/climb/CLIMB-PAGE-SPEC.md).
+const CLIMB_BYLINE = 'Jorge • Filelayer';
+const CLIMB_BYLINE_AUTHOR = 'Jorge';
+const CLIMB_NOTE = "Written by Filelayer's AI agents from the project's records, reviewed and approved by Jorge.";
+const CLIMB_HELDOUT = 'The discovery gate uses a held-out prompt set that is never published. Our own Dispatches never count as an external reference.';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const longDate = (iso) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -293,6 +298,16 @@ function rewriteHref(href, file = 'docs/guides/x.md') {
   // A page of this site by its path (/stability). Left as it is; the check of
   // emitted links below refuses one that is not a page this generator builds.
   if (/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?(?:#[\w-]+)?$/.test(href)) return href;
+  // THE CLIMB'S PAGES are written for the website, like the blog, and link
+  // site pages by their path (`/climb/prompts-2026-11-19`, `/quickstart`).
+  // Those pass through as written; the link audit below still checks each one.
+  if (file.startsWith('climb/') && /^\/[a-z0-9/_-]*(#[a-z0-9-]*)?$/.test(href)) return href;
+  // ...and so do links to this site written as full URLs, `.html` included,
+  // so the audit checks them instead of waving them through as external.
+  if (file.startsWith('climb/') && href.startsWith(`${SITE}/`)) {
+    return href.slice(SITE.length).replace(/\.html(?=$|#)/, '').replace(/\/index$/, '/')
+      .replace(/^\/(climb|blog|guides)(?=$|#)/, '/$1/');
+  }
 
   // Absolute, or a pure fragment: the author meant it, leave it.
   if (/^(https?:|mailto:|#)/.test(href)) {
@@ -347,6 +362,13 @@ function rewriteHref(href, file = 'docs/guides/x.md') {
       const r = resolved.join('/');
       if (r === 'legal/LEGAL-NOTICE.md') return `/legal${frag}`;
       if (r === 'legal/AVISO-LEGAL.md') return `/aviso-legal${frag}`;
+    }
+    if (file.startsWith('climb/')) {
+      const r = resolved.join('/');
+      const g = r.match(/^docs\/guides\/([a-z0-9-]+)\.md$/);
+      if (g) return `/guides/${g[1]}${frag}`;
+      const c = r.match(/^climb\/([a-z0-9-]+)\.md$/);
+      if (c) return `/climb/${c[1]}${frag}`;
     }
     return `${GH_BLOB}${resolved.join('/')}${frag}`;
   }
@@ -709,7 +731,7 @@ const clip = (s, n) => {
 // A PAGE IN ANOTHER LANGUAGE (the Spanish legal notice, 4 Dec 2026) says so in
 // <html lang> and in the JSON-LD; the header and footer stay in English and
 // carry lang="en" themselves, so a screen reader switches voice correctly.
-function page({ url, source, title, lede, body, post = null, blogIndex = false, lang = 'en', software = null }) {
+function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null }) {
   const chromeLang = lang === 'en' ? '' : ' lang="en"';
   const desc = clip(lede ?? '', 185);
 
@@ -781,9 +803,28 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
     ld.author = { '@type': 'Person', name: AUTHOR.name, url: AUTHOR.url };
     delete ld.license;
   }
+  // THE CLIMB (D079) is written by Filelayer's agents and reviewed by Jorge,
+  // and says so on every page: an Article whose author is "Jorge" and whose
+  // publisher is Filelayer, under the byline "Jorge • Filelayer". The index is
+  // a CollectionPage. No ratings, reviews or prices in its JSON-LD.
+  if (climb) {
+    delete ld.license;
+    delete ld.about;
+    if (climb.kind === 'index') {
+      ld['@type'] = 'CollectionPage';
+      ld.author = { '@type': 'Organization', name: 'Filelayer' };
+    } else {
+      ld['@type'] = 'Article';
+      ld.author = { '@type': 'Person', name: CLIMB_BYLINE_AUTHOR };
+      ld.publisher = { '@type': 'Organization', name: 'Filelayer', url: `${SITE}/` };
+      if (climb.date) ld.datePublished = climb.date;
+    }
+  }
   const byline = post
     ? `<p class="byline">By ${esc(AUTHOR.name)} · <time datetime="${post.date}">${longDate(post.date)}</time></p>\n`
-    : '';
+    : climb && climb.kind === 'page'
+      ? `<p class="byline">${esc(CLIMB_BYLINE)}${climb.date ? ` · <time datetime="${climb.date}">${longDate(climb.date)}</time>` : ''}</p>\n<p class="climb-note">${esc(CLIMB_NOTE)}</p>\n`
+      : '';
   const authorNote = post ? `\n<aside class="author-note">\n<p>${post.authorNote}</p>\n</aside>` : '';
 
   return `<!doctype html>
@@ -850,7 +891,7 @@ ${JSON.stringify(ld, null, 2)}
 
 <main id="main" class="wrap">
 <article class="guide">
-${post ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
+${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
 </article>
 
 <footer class="guide-foot"${chromeLang}>
@@ -861,7 +902,7 @@ ${post ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
   </p>
   <p>
     <a href="/quickstart">Quickstart</a> ·
-    <a href="${post || blogIndex ? '/blog/' : '/guides/'}">${post || blogIndex ? 'All articles' : 'All guides'}</a> ·
+    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : '/guides/'}">${climb ? 'The Climb' : post || blogIndex ? 'All articles' : 'All guides'}</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/trust">Should you depend on this?</a>
   </p>
@@ -1310,6 +1351,229 @@ if (MANAGED_LEGAL.length) {
   });
 }
 
+// THE CLIMB (D079): filelayer.dev/climb, a public weekly account of whether
+// the project is reaching its users, camp by camp, each with a pass criterion
+// written before it was climbed. Its data is climb/climb.json, edited by the
+// Director at each reading; its pages are climb/<slug>.md with a `date:`.
+//
+// The map is drawn HERE, as static SVG. The site serves no script of its own
+// (check:web), so "updates with the readings" means this build, not client
+// code. Black and white only: --allow and --deny mean allowed and refused
+// paths on this site, and nothing else.
+//
+// A `{{...}}` placeholder is a hole the Director fills before publication. The
+// build refuses one unless CLIMB_DRAFT=1, so a page with a hole can be read on
+// a branch and can never pass CI.
+const CLIMB = join(ROOT, 'climb');
+const CLIMB_DRAFT = process.env.CLIMB_DRAFT === '1';
+const CLIMB_AS_OF = existsSync(join(CLIMB, 'climb.json')) ? JSON.parse(readFileSync(join(CLIMB, 'climb.json'), 'utf8')).asOf : undefined;
+const climbFiles = existsSync(CLIMB) ? readdirSync(CLIMB).filter((f) => f.endsWith('.md')).sort() : [];
+// The Dispatch format is 07's (ops/climb/DISPATCH-TEMPLATE.md): title, date,
+// camp, readings_as_of and byline in the front matter, the title again as the
+// h1, and the byline line written into the body. The template writes the
+// byline, so that body line is dropped here; the byline field must be the
+// Climb's; a page with a `camp` is a Dispatch, listed on /climb and in the feed.
+//
+// In draft (CLIMB_DRAFT=1) a {{hole}} or a `[src: ...]` marker may remain, the
+// latter being the Director's source check. Outside draft both fail the build.
+const CLIMB_CAMPS = ['base', '1', '2', '3', '4', 'summit'];
+function climbFront(md, file) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(md);
+  if (!m) throw new Unsupported(file, 1, 'a Climb page needs front matter with date', md.split('\n')[0]);
+  const fields = {};
+  for (const line of m[1].split('\n')) {
+    const kv = /^([A-Za-z_]+):\s*(.*?)\s*(#.*)?$/.exec(line);
+    if (!kv) throw new Unsupported(file, 1, 'front matter lines are `key: value`', line);
+    if (!['date', 'title', 'camp', 'readings_as_of', 'byline'].includes(kv[1])) {
+      throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads for the Climb (date, title, camp, readings_as_of, byline)`, kv[1]);
+    }
+    fields[kv[1]] = /^".*"$/.test(kv[2]) ? kv[2].slice(1, -1) : kv[2];
+  }
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '') && !Number.isNaN(Date.parse(v));
+  let body = md.slice(m[0].length);
+  const holes = /\{\{/.test(body) || /\{\{/.test(m[1]);
+  const markers = /\[src:/.test(body);
+  if (!CLIMB_DRAFT && (holes || markers)) {
+    const lines = md.split('\n');
+    const n = lines.findIndex((l) => l.includes('{{') || l.includes('[src:')) + 1;
+    throw new Unsupported(file, n, 'a {{placeholder}} or a [src: ...] marker is still in this page; fill it, or build with CLIMB_DRAFT=1 to read it on a branch', lines[n - 1]);
+  }
+  // In draft, a date that is still a hole renders as the readings date, and a
+  // readings date that is still a hole as the map's asOf, so the page can be
+  // read on a branch; outside draft a hole has already failed above.
+  if (CLIMB_DRAFT && /\{\{/.test(fields.readings_as_of ?? '')) fields.readings_as_of = CLIMB_AS_OF;
+  if (CLIMB_DRAFT && /\{\{/.test(fields.date ?? '')) fields.date = fields.readings_as_of;
+  // A Dispatch has a date. A fixed page (the public questions) may have none:
+  // its title says which reading it records.
+  if (fields.camp !== undefined || fields.date !== undefined) {
+    if (!isDate(fields.date)) throw new Unsupported(file, 1, 'date must be YYYY-MM-DD', fields.date ?? '(missing)');
+  }
+  if (fields.readings_as_of !== undefined && !isDate(fields.readings_as_of)) throw new Unsupported(file, 1, 'readings_as_of must be YYYY-MM-DD', fields.readings_as_of);
+  if (fields.camp !== undefined && !CLIMB_CAMPS.includes(fields.camp)) throw new Unsupported(file, 1, `camp must be one of ${CLIMB_CAMPS.join(', ')}`, fields.camp);
+  if (fields.byline !== undefined && fields.byline !== CLIMB_BYLINE) throw new Unsupported(file, 1, `the Climb's byline is "${CLIMB_BYLINE}"`, fields.byline);
+  // In draft, each hole is shown as what it is, so a reviewer sees it, and its
+  // own angle brackets (`<commit>`) are not taken for HTML.
+  if (CLIMB_DRAFT) body = body.replace(/\{\{([\s\S]*?)\}\}/g, (_, t) => `**[hole: ${t.replace(/</g, '‹').replace(/>/g, '›').replace(/\*/g, '')}]**`);
+  // The byline line the template writes, dropped: the page template writes it.
+  body = body.replace(/^Jorge • Filelayer · [^\n]*Written by Filelayer's AI agents[^\n]*\n\n?/m, '');
+  const h1 = /^# (.*)$/m.exec(body);
+  if (fields.title) {
+    if (h1 && h1[1].trim() !== fields.title) throw new Unsupported(file, 1, 'the front matter title and the h1 differ', fields.title);
+    if (!h1) body = `# ${fields.title}\n\n${body.replace(/^\n+/, '')}`;
+  }
+  return { fields, body };
+}
+for (const f of climbFiles) {
+  const slug = f.replace(/\.md$/, '');
+  const src = `climb/${f}`;
+  const { fields, body } = climbFront(readFileSync(join(ROOT, src), 'utf8'), src);
+  const { html, title, lede, ids } = render(body, src);
+  const url = `${SITE}/climb/${slug}`;
+  built.push({
+    src, out: `climb/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isClimbPage: true, climbSlug: slug,
+    isDispatch: fields.camp !== undefined, date: fields.date, title, lede, ids,
+    text: page({ url, source: src, title, lede, body: html, climb: { kind: 'page', date: fields.date } }),
+  });
+}
+
+const CLIMB_STATES = ['passed', 'climbing', 'ahead'];
+function climbData() {
+  const file = 'climb/climb.json';
+  if (!existsSync(join(ROOT, file))) return null;
+  const raw = readFileSync(join(ROOT, file), 'utf8');
+  const d = JSON.parse(raw);
+  const bad = (why) => { throw new Error(`build-guides: ${file}: ${why}`); };
+  // A value not known until the release (base camp until A1) is a {{hole}},
+  // as in a Dispatch: shown as a hole in draft, and a failed build otherwise.
+  if (!CLIMB_DRAFT && /\{\{/.test(raw)) bad('a {{hole}} is still in the map; fill it, or build with CLIMB_DRAFT=1 to read it on a branch');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.asOf ?? '')) bad('asOf must be YYYY-MM-DD');
+  if (!Array.isArray(d.camps) || d.camps.length !== 6) bad('there are exactly six camps');
+  if (!Number.isInteger(d.current) || d.current < 0 || d.current >= d.camps.length) bad('current must index a camp');
+  d.camps.forEach((c, i) => {
+    for (const k of ['id', 'name', 'tag', 'criterion', 'state', 'reading']) if (typeof c[k] !== 'string' || !c[k]) bad(`camp ${i}: ${k} is required`);
+    // ONE VOCABULARY. The private page tested state === "superado" while its
+    // data said "passed", so base camp was never drawn as passed.
+    if (!CLIMB_STATES.includes(c.state)) bad(`camp ${c.id}: state "${c.state}" is not one of ${CLIMB_STATES.join(', ')}`);
+    // Every reading of a camp we have reached carries a source.
+    if (c.state !== 'ahead' && !(c.sources ?? []).length && !/\{\{/.test(c.reading)) bad(`camp ${c.id}: a ${c.state} camp needs at least one source for its reading`);
+    if ((c.state === 'passed') !== (i < d.current)) bad(`camp ${c.id}: camps before "current" are passed, and only those`);
+  });
+  if (d.camps[d.current].state !== 'climbing') bad('the current camp is the one being climbed');
+  return d;
+}
+const climbJson = climbData();
+
+// Camp positions: the same zigzag as the Director's page, base to summit.
+const CLIMB_P = [[300, 392], [565, 348], [385, 290], [600, 228], [470, 168], [600, 60]];
+const CLIMB_SIDE = ['left', 'right', 'left', 'right', 'left', 'right'];
+function climbSvg(d) {
+  const cur = d.current;
+  const P = CLIMB_P;
+  const out = [];
+  out.push(`<svg class="climb-map" viewBox="0 0 900 430" role="img" aria-label="${esc(`A mountain with a zigzag trail and six camps; we are climbing to ${d.camps[cur].name}`)}">`);
+  out.push('<path class="mtn" d="M20 410 L180 333 L262 302 L340 232 L382 216 L460 130 L522 104 L600 54 L655 104 L700 96 L780 206 L832 258 L900 410"/>');
+  for (const t of ['M600 54 L575 120 L540 150', 'M600 54 L640 140 L690 170', 'M460 130 L430 200', 'M700 96 L730 190', 'M340 232 L320 300', 'M780 206 L790 300', 'M522 104 L548 112 L560 96 L584 104 L600 92 L618 106 L640 98 L655 104']) {
+    out.push(`<path class="ridge" d="${t}"/>`);
+  }
+  out.push(`<path class="trail" d="M${P.map((p) => p.join(' ')).join(' L')}"/>`);
+  if (cur > 0) {
+    const a = P[cur - 1];
+    const b = P[cur];
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    out.push(`<path class="trail-done" d="M${P.slice(0, cur).concat([mid]).map((p) => p.join(' ')).join(' L')}"/>`);
+    out.push(`<circle class="here" cx="${mid[0]}" cy="${mid[1]}" r="6"/>`);
+    out.push(`<text class="you" x="${mid[0]}" y="${mid[1] + 24}" text-anchor="middle">we are here</text>`);
+  }
+  d.camps.forEach((c, i) => {
+    const [x, y] = P[i];
+    const top = i === P.length - 1;
+    out.push(top
+      ? `<path class="flag" d="M${x} ${y} L${x} ${y - 36} L${x + 24} ${y - 29} L${x} ${y - 22}"/>`
+      : `<path class="flag" d="M${x - 7} ${y + 3} L${x} ${y - 9} L${x + 7} ${y + 3} Z"/>`);
+    out.push(`<circle class="camp${c.state === 'passed' ? ' done' : ''}" cx="${x}" cy="${y}" r="${top ? 5 : 4}"/>`);
+    const right = CLIMB_SIDE[i] === 'right';
+    const lx = top ? x + 32 : right ? x + 16 : x - 16;
+    const anchor = top || right ? 'start' : 'end';
+    const ly = top ? y - 22 : y - 4;
+    out.push(`<text class="lbl" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(c.name)}</text>`);
+    out.push(`<text class="lbl2" x="${lx}" y="${ly + 15}" text-anchor="${anchor}">${esc(`${c.tag} · ${c.reading}`)}</text>`);
+  });
+  out.push('</svg>');
+  return out.join('\n');
+}
+
+const climbPages = built.filter((b) => b.isClimbPage);
+if (climbJson) {
+  const d = climbJson;
+  const title = 'The Filelayer Climb';
+  const lede = 'We are building file infrastructure that a coding agent can discover, evaluate and implement without us, and we publish whether it works. Six camps, each with a pass criterion written before we climb it. Updated every Monday and at each gate.';
+  // In draft a {{hole}} in the map reads as what it is.
+  const hole = (s) => (s ?? '').replace(/\{\{([\s\S]*?)\}\}/g, (_, x) => `[hole: ${x}]`);
+  for (const c of d.camps) for (const k of ['criterion', 'why', 'reading', 'detail']) if (c[k]) c[k] = hole(c[k]);
+  const srcLink = (s) => `<a href="${esc(s.url)}">${esc(s.label)}</a>`;
+  const cards = d.camps.map((c, i) => ({ c, i })).reverse().map(({ c, i }) => [
+    `<section class="climb-card${i === d.current ? ' now' : ''}" id="${esc(c.id)}">`,
+    `<h3>${esc(c.name)}</h3>`,
+    `<p class="climb-state">${esc(c.tag)} · ${esc(c.state)}</p>`,
+    `<p class="climb-crit">${esc(c.criterion)}</p>`,
+    c.why ? `<p class="climb-why">${esc(c.why)}</p>` : '',
+    `<p class="climb-read"><b>${esc(c.reading)}</b>${c.detail ? ` <span>${esc(c.detail)}</span>` : ''}</p>`,
+    (c.sources ?? []).length ? `<p class="climb-src">Source: ${c.sources.map(srcLink).join(' · ')}</p>` : '',
+    '</section>',
+  ].filter(Boolean).join('\n')).join('\n');
+  const next = d.next.map(([when, what]) => `<li><b>${esc(when)}</b>: ${esc(what)}</li>`).join('\n');
+  const dispatchPages = climbPages.filter((b) => b.isDispatch).sort((a, b) => b.date.localeCompare(a.date) || b.climbSlug.localeCompare(a.climbSlug));
+  const dispatches = dispatchPages.length
+    ? `<ul>\n${dispatchPages.map((x) => `<li><a href="${x.url.replace(SITE, '')}">${esc(x.title)}</a> · <time datetime="${x.date}">${longDate(x.date)}</time></li>`).join('\n')}\n</ul>`
+    : '<p>The first Dispatch has not been published yet.</p>';
+  const others = climbPages.filter((b) => !b.isDispatch);
+  const pages = others.length
+    ? `<h2 id="records">Records</h2>\n<ul>\n${others.map((b) => `<li><a href="${b.url.replace(SITE, '')}">${esc(b.title)}</a></li>`).join('\n')}\n</ul>\n`
+    : '';
+  const body = [
+    `<h1 id="the-filelayer-climb">${esc(title)}</h1>`,
+    `<p>${esc(lede)}</p>`,
+    `<p class="climb-note">Reading of <time datetime="${d.asOf}">${longDate(d.asOf)}</time>. ${esc(CLIMB_NOTE)}</p>`,
+    climbSvg(d),
+    `<p class="climb-note">${esc(CLIMB_HELDOUT)}</p>`,
+    `<h2 id="camps">The camps, summit first</h2>`,
+    cards,
+    `<h2 id="next">Next readings</h2>\n<ul>\n${next}\n</ul>`,
+    `<h2 id="dispatches">Dispatches</h2>\n${dispatches}\n<p><a href="/climb/feed.xml">Follow the Dispatches with a feed reader</a>; no account needed.</p>`,
+    pages,
+  ].join('\n');
+  built.push({
+    src: 'climb/climb.json', out: 'climb/index.html', url: `${SITE}/climb/`, slug: null, isGuide: false, isIndex: false,
+    isClimbIndex: true, title, lede, ids: ['the-filelayer-climb', 'camps', 'next', 'dispatches', ...d.camps.map((c) => c.id), ...(pages ? ['records'] : [])],
+    text: page({ url: `${SITE}/climb/`, source: 'climb/climb.json', title, lede, body, climb: { kind: 'index' } }),
+  });
+  // The feed: Atom, one entry per Dispatch, newest first. A valid feed with no
+  // entries until the first Dispatch.
+  const feedEntries = dispatchPages.map((x) => `  <entry>
+    <title>${esc(x.title)}</title>
+    <link href="${x.url}"/>
+    <id>${x.url}</id>
+    <updated>${x.date}T00:00:00Z</updated>
+    <summary>${esc(x.lede ?? '')}</summary>
+  </entry>`).join('\n');
+  const updated = dispatchPages.map((x) => x.date).sort().pop() ?? d.asOf;
+  built.push({
+    src: 'climb/climb.json', out: 'climb/feed.xml', url: `${SITE}/climb/feed.xml`, slug: null, isGuide: false, isIndex: false,
+    isClimbFeed: true, title: 'feed', lede: '', ids: [],
+    text: `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>The Filelayer Climb</title>
+  <subtitle>${esc(lede)}</subtitle>
+  <link href="${SITE}/climb/"/>
+  <link rel="self" href="${SITE}/climb/feed.xml"/>
+  <id>${SITE}/climb/</id>
+  <updated>${updated}T00:00:00Z</updated>
+  <author><name>${esc(CLIMB_BYLINE)}</name></author>
+${feedEntries ? feedEntries + '\n' : ''}</feed>
+`,
+  });
+}
+
 // --- fidelity: nothing was dropped on the way through -----------------------
 //
 // The renderer refuses what it does not understand, which stops it from
@@ -1327,10 +1591,11 @@ if (MANAGED_LEGAL.length) {
   const problems = [];
   for (const b of built) {
     if (b.isBlogIndex || b.isGeneratedIndex) continue; // generated from the posts, or the manifest, which are checked themselves
+    if (b.isClimbFeed) continue; // XML, not a page; its links are absolute
     const f = b.src;
     const raw = readFileSync(join(ROOT, f), 'utf8');
     // An A1 page is checked against its markdown with the examples put in.
-    const md = b.isPost ? frontMatter(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b);
+    const md = b.isPost ? frontMatter(raw, f).body : b.isClimbPage ? climbFront(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b);
     const body = b.text.slice(b.text.indexOf('<article'), b.text.indexOf('</article>'));
 
     // Fenced blocks come in pairs, so the opening count is half the fences.
@@ -1354,7 +1619,9 @@ if (MANAGED_LEGAL.length) {
     }
     expect['<blockquote>'] = quotes;
 
-    for (const [tag, want] of Object.entries(expect)) {
+    // The Climb's index is generated from climb.json, not from markdown, so
+    // there is nothing to count; its links are still audited below.
+    for (const [tag, want] of b.isClimbIndex ? [] : Object.entries(expect)) {
       const got = (body.match(new RegExp(tag.replace(/[[\]().*+?^${}|\\]/g, '\\$&'), 'g')) ?? []).length;
       if (got !== want) {
         problems.push(
@@ -1400,6 +1667,8 @@ if (MANAGED_LEGAL.length) {
       // link each other this way).
       if (built.some((x) => new URL(x.url).pathname === href.split('#')[0])) continue;
       if (href === '/blog/' && posts.length) continue;
+      if ((href === '/climb/' || href === '/climb/feed.xml') && climbJson) continue;
+      if (href.startsWith('/climb/') && built.some((x) => x.isClimbPage && href.split('#')[0] === `/climb/${x.climbSlug}`)) continue;
       if (href.startsWith('/guides')) {
         const slug = href.replace(/^\/guides\/?/, '').split('#')[0];
         const ok = slug === '' ? built.some((b) => b.isIndex) : built.some((b) => b.slug === slug);
@@ -1422,7 +1691,7 @@ if (MANAGED_LEGAL.length) {
   // Every class the template and the renderer emit must exist in the stylesheet,
   // because an unstyled table on a published page looks like a broken page.
   const css = readFileSync(join(ROOT, 'web', 'styles.css'), 'utf8');
-  for (const cls of ['guide', 'table-scroll', 'guide-foot', 'fine', 'wrap', 'masthead', 'brand', 'nav', 'skip', ...(posts.length ? ['byline', 'author-note'] : [])]) {
+  for (const cls of ['guide', 'table-scroll', 'guide-foot', 'fine', 'wrap', 'masthead', 'brand', 'nav', 'skip', ...(posts.length ? ['byline', 'author-note'] : []), ...(climbJson || climbPages.length ? ['byline', 'climb-note', 'climb-map', 'climb-card', 'climb-state', 'climb-crit', 'climb-why', 'climb-read', 'climb-src'] : [])]) {
     if (!new RegExp(`\\.${cls}\\b`).test(css)) {
       problems.push(`web/styles.css has no rule for .${cls}, which these pages use.`);
     }
@@ -1454,6 +1723,20 @@ const pageUrl = (rel) => {
   }
   return { url: `${SITE}/${path}`, priority: '0.9', changefreq: 'monthly' };
 };
+
+// NOTHING OF THE DRAFT REACHES A PUBLISHED CLIMB PAGE. In draft the pages
+// show each [src: ...] marker and each [hole: ...] for review; a build for
+// publishing fails if one is left, or if any path into ops/ (the working
+// folder, which is not published) appears in a Climb page.
+if (!CLIMB_DRAFT) {
+  for (const b of built.filter((x) => x.out.startsWith('climb/'))) {
+    const leak = /\[src:|\[hole:|\bops\//.exec(b.text);
+    if (leak) {
+      const line = b.text.slice(0, leak.index).split('\n').length;
+      throw new Error(`build-guides: web/${b.out}:${line}: "${leak[0]}" is review material, not for a published page. Fill or remove it in its source, or build with CLIMB_DRAFT=1 to read it on a branch.`);
+    }
+  }
+}
 
 const sitemapEntries = execFileSync('git', ['ls-files', '-z', '--', 'web'], {
   cwd: ROOT,
