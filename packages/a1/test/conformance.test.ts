@@ -721,6 +721,19 @@ test('lists: pages and cursors', async () => {
   assert.equal((await call(fl, 'files.list', { as: t.ana, query: { limit: 0 } })).status, 400);
 });
 
+test('uploads: a name with NUL or a control character is refused before anything is written', async () => {
+  const fl = instance();
+  const t = team();
+  const openBefore = localS3 ? localS3.uploads.size : 0;
+  for (const name of ['a\u0000b.pdf', 'a\u0007b.pdf', 'a/b.pdf']) {
+    const a = await call(fl, 'uploads.create', { as: t.ana, body: { name, size: 10 } });
+    assert.equal(a.status, 400, JSON.stringify(name));
+    assert.equal(a.json.error.param, 'body.name');
+  }
+  assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
+  if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
+});
+
 test('migrations: deploy mode refuses a database that was not migrated, and runs after migrate()', { skip: Boolean(REMOTE) }, async () => {
   const fresh = new PGlite();
   const make = () => filelayer({ database: fresh, storage, publicUrl: APP, migrations: 'deploy', resolveActor: () => ({ user: 'u', workspace: 'w' }) });
