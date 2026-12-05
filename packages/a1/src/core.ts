@@ -121,28 +121,25 @@ export class Core {
     await this.ready();
     const a = actor as ActorContext;
     const role: Role | null = a.role === undefined ? 'member' : a.role;
-    const workspaceId = await this.#upsert('workspace', a.workspace);
-    const actorId = await this.#upsert('actor', a.user);
-    if (role === null) {
-      await this.db.query('DELETE FROM filelayer.membership WHERE workspace_id = $1 AND actor_id = $2', [workspaceId, actorId]);
-    } else {
-      await this.db.query(
-        `INSERT INTO filelayer.membership (workspace_id, actor_id, project_id, role) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (workspace_id, actor_id) DO UPDATE SET role = EXCLUDED.role, source = 'asserted', asserted_at = now()
-         WHERE filelayer.membership.role IS DISTINCT FROM EXCLUDED.role OR filelayer.membership.source <> 'asserted'`,
-        [workspaceId, actorId, SELF_HOSTED_PROJECT, role]);
-    }
+    // One round trip: find or create the workspace and the actor, and record the asserted role.
+    // Nothing is written when nothing changed, so a busy workspace is not one row everybody locks.
+    const statement = `
+      WITH wi AS (INSERT INTO filelayer.workspace (id, project_id, external_id) VALUES ($1, $3, $4) ON CONFLICT (project_id, external_id) DO NOTHING RETURNING id),
+           w AS (SELECT id FROM wi UNION ALL SELECT id FROM filelayer.workspace WHERE project_id = $3 AND external_id = $4 LIMIT 1),
+           ai AS (INSERT INTO filelayer.actor (id, project_id, external_id) VALUES ($2, $3, $5) ON CONFLICT (project_id, external_id) DO NOTHING RETURNING id),
+           a AS (SELECT id FROM ai UNION ALL SELECT id FROM filelayer.actor WHERE project_id = $3 AND external_id = $5 LIMIT 1),
+           gone AS (DELETE FROM filelayer.membership m USING w, a WHERE $6::text IS NULL AND m.workspace_id = w.id AND m.actor_id = a.id RETURNING 1),
+           kept AS (INSERT INTO filelayer.membership (workspace_id, actor_id, project_id, role) SELECT w.id, a.id, $3, $6 FROM w, a WHERE $6::text IS NOT NULL
+                    ON CONFLICT (workspace_id, actor_id) DO UPDATE SET role = EXCLUDED.role, source = 'asserted', asserted_at = now()
+                    WHERE filelayer.membership.role IS DISTINCT FROM EXCLUDED.role OR filelayer.membership.source <> 'asserted' RETURNING 1)
+      SELECT w.id AS workspace_id, a.id AS actor_id FROM w, a`;
+    const params = [uuidv7(), uuidv7(), SELF_HOSTED_PROJECT, a.workspace, a.user, role];
+    let row = (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
+    // Another request created the same workspace or actor between this statement's snapshot and its insert: once more sees it.
+    row ??= (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
+    if (!row) throw new Error('filelayer: could not record the actor');
+    const { workspace_id: workspaceId, actor_id: actorId } = row;
     return { projectId: SELF_HOSTED_PROJECT, workspaceId, actorId, user: a.user, workspace: a.workspace, role };
-  }
-
-  async #upsert(table: 'workspace' | 'actor', externalId: string): Promise<string> {
-    const found = await this.db.query<{ id: string }>(`SELECT id FROM filelayer.${table} WHERE project_id = $1 AND external_id = $2`, [SELF_HOSTED_PROJECT, externalId]);
-    if (found.rows[0]) return found.rows[0].id;
-    const inserted = await this.db.query<{ id: string }>(
-      `INSERT INTO filelayer.${table} (id, project_id, external_id) VALUES ($1, $2, $3)
-       ON CONFLICT (project_id, external_id) DO UPDATE SET external_id = EXCLUDED.external_id RETURNING id`,
-      [uuidv7(), SELF_HOSTED_PROJECT, externalId]);
-    return inserted.rows[0]!.id;
   }
 
   async audit(p: Principal | null, action: string, decision: 'allow' | 'deny', ids: { workspaceId?: string | null; fileId?: string | null; grantId?: string | null; uploadId?: string | null; reason?: string | null } = {}): Promise<void> {
@@ -404,18 +401,18 @@ export class Core {
       const partCount = partSize ? Math.ceil(b.size / partSize) : null;
       const expires = new Date(Date.now() + (multipart ? MULTIPART_UPLOAD_HOURS : SINGLE_UPLOAD_HOURS) * 3600_000);
       const key = `w/${p.workspaceId}/f/${fileId}/v/${versionId}`;
-      await inTransaction(this.db, async (tx) => {
-        await tx.query(`INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) VALUES ($1, $2, $3, $4, $5, 'uploading', $6)`,
-          [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {})]);
-        await tx.query(`INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
-                        VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, 'pending', $9)`,
-          [versionId, fileId, p.workspaceId, p.projectId, this.#locationId, key, b.size, contentType, p.actorId]);
-        await tx.query(`INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
-                          requested_access, part_size, part_count, state, idempotency_key, request_hash, expires_at)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'open', $13, $14, $15)`,
-          [uploadId, fileId, versionId, p.workspaceId, p.projectId, p.actorId, multipart ? 'multipart' : 'single', b.size, contentType,
-            access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires]);
-      });
+      // One statement, so one round trip and atomic without a transaction; the references between
+      // the three rows are checked at its end.
+      await this.db.query(
+        `WITH f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) VALUES ($1, $2, $3, $4, $5, 'uploading', $6) RETURNING id),
+              v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
+                    VALUES ($7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4) RETURNING id)
+         INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
+                                               requested_access, part_size, part_count, state, idempotency_key, request_hash, expires_at)
+         VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, 'open', $17, $18, $19)`,
+        [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {}),
+          versionId, this.#locationId, key, b.size, contentType,
+          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires]);
       await this.audit(p, action, 'allow', { fileId, uploadId });
       return this.#uploadView(uploadId, p, true);
     },
