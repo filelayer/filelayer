@@ -830,7 +830,9 @@ export class Core {
         const age = (options.orphanAgeSeconds ?? 86_400) * 1000;
         const open = new Set((await this.db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE state = 'open' AND store_upload_id IS NOT NULL`)).rows.map((r) => r.store_upload_id));
         for (const u of await this.storage.listOpenUploads('w/')) {
-          if (open.has(u.uploadId) || Date.now() - u.initiated.getTime() < age) continue;
+          // A store that does not say when an upload began never has it treated as old.
+          const began = u.initiated.getTime();
+          if (open.has(u.uploadId) || !Number.isFinite(began) || Date.now() - began < age) continue;
           await this.storage.abortMultipart(u.key, u.uploadId);
           orphans += 1;
         }

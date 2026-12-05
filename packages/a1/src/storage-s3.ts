@@ -89,7 +89,9 @@ export class S3Storage implements SigningStorage {
   async createMultipart(key: string, contentType: string): Promise<string> {
     const res = await this.#fetch('POST', key, { uploads: '' }, undefined, { 'content-type': contentType });
     if (!res.ok) throw await s3Error('CreateMultipartUpload', res);
-    const id = xmlTag(await res.text(), 'UploadId');
+    // Unescaped here and in the listing alike, so the two spellings of one id compare equal.
+    const raw = xmlTag(await res.text(), 'UploadId');
+    const id = raw === null ? null : unescapeXml(raw);
     if (!id) throw new Error('s3: CreateMultipartUpload answered no UploadId');
     return id;
   }
@@ -184,7 +186,7 @@ export class S3Storage implements SigningStorage {
       if (!res.ok) throw await s3Error('ListMultipartUploads', res);
       const xml = await res.text();
       for (const m of xml.matchAll(/<Upload>([\s\S]*?)<\/Upload>/g)) {
-        out.push({ key: unescapeXml(xmlTag(m[1]!, 'Key') ?? '').slice(this.#o.prefix.length), uploadId: xmlTag(m[1]!, 'UploadId') ?? '', initiated: new Date(xmlTag(m[1]!, 'Initiated') ?? 0) });
+        out.push({ key: unescapeXml(xmlTag(m[1]!, 'Key') ?? '').slice(this.#o.prefix.length), uploadId: unescapeXml(xmlTag(m[1]!, 'UploadId') ?? ''), initiated: new Date(xmlTag(m[1]!, 'Initiated') ?? Number.NaN) });
       }
       keyMarker = xmlTag(xml, 'NextKeyMarker') ?? '';
       idMarker = xmlTag(xml, 'NextUploadIdMarker') ?? '';

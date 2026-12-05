@@ -800,7 +800,12 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
   // The default orphan age is a day: this run does the purge and the expiry, and leaves the orphan.
   const first = await fl.jobs.run();
   assert.ok(first.purged >= 1 && first.expired >= 1 && first.orphans === 0, JSON.stringify(first));
-  if (signing) assert.ok((await settle((ids) => ids.has(orphan!))).has(orphan!), 'a store upload younger than the orphan age is left alone');
+  if (signing) {
+    const seen = await settle((ids) => ids.has(orphan!));
+    // On failure, say what the store did list, to tell a listing delay from two spellings of one id.
+    const listed = (await signing.listOpenUploads()).map((u) => `${u.key} ${u.uploadId.slice(0, 24)}`).join('; ');
+    assert.ok(seen.has(orphan!), `a store upload younger than the orphan age is left alone. Created ${orphanKey} ${orphan!.slice(0, 24)}; listed: ${listed || 'nothing'}`);
+  }
 
   assert.equal(await storage.head(key), null, 'the trashed bytes are gone');
   assert.equal((await call(fl, 'files.restore', { as: t.ana, path: { fileId: f.id } })).status, 404, 'a purged file cannot be restored');
