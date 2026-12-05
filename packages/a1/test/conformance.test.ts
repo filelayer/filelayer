@@ -256,6 +256,8 @@ after(async () => {
     const s3store = storage as S3Storage;
     const open = await db.query<{ storage_key: string; store_upload_id: string }>(`SELECT v.storage_key, u.store_upload_id FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.store_upload_id IS NOT NULL AND u.state <> 'completed'`);
     for (const r of open.rows) await s3store.abortMultipart(r.storage_key, r.store_upload_id).catch(() => {});
+    // And any store upload under this run's prefix with no row (a test that stopped before its own cleanup).
+    for (const u of await s3store.listOpenUploads()) await s3store.abortMultipart(u.key, u.uploadId).catch(() => {});
     const keys = await db.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version');
     for (const r of keys.rows) await s3store.delete(r.storage_key);
     // And prove it, from the store's own listings of this run's prefix.
@@ -781,12 +783,24 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
   // On a signing store (the local S3, or R2 in the live run) the store's own list of open uploads is the witness.
   const signing = S3 ? (storage as S3Storage) : null;
   const openIds = async () => new Set((await signing!.listOpenUploads()).map((x) => x.uploadId));
-  const orphan = signing ? await signing.createMultipart(`w/${await wsId()}/f/orphan/v/orphan`, 'text/plain') : null;
+  // R2 lists a new multipart upload only after a moment (seen in CI): wait for the listing to agree.
+  const settle = async (want: (ids: Set<string>) => boolean) => {
+    for (let i = 0; i < 20; i++) { const ids = await openIds(); if (want(ids)) return ids; await new Promise((r) => setTimeout(r, 500)); }
+    return openIds();
+  };
+  // An orphan that holds bytes (one part), which is the one that costs storage.
+  const orphanKey = `w/${await wsId()}/f/orphan/v/orphan`;
+  const orphan = signing ? await signing.createMultipart(orphanKey, 'text/plain') : null;
+  if (signing) {
+    const part = signing.signPart(orphanKey, orphan!, 1, 5, 60);
+    const res = await fetch(part.url, { method: 'PUT', body: new TextEncoder().encode('bytes') });
+    assert.equal(res.status, 200, 'a part of the orphan upload');
+  }
 
   // The default orphan age is a day: this run does the purge and the expiry, and leaves the orphan.
   const first = await fl.jobs.run();
   assert.ok(first.purged >= 1 && first.expired >= 1 && first.orphans === 0, JSON.stringify(first));
-  if (signing) assert.ok((await openIds()).has(orphan!), 'a store upload younger than the orphan age is left alone');
+  if (signing) assert.ok((await settle((ids) => ids.has(orphan!))).has(orphan!), 'a store upload younger than the orphan age is left alone');
 
   assert.equal(await storage.head(key), null, 'the trashed bytes are gone');
   assert.equal((await call(fl, 'files.restore', { as: t.ana, path: { fileId: f.id } })).status, 404, 'a purged file cannot be restored');
@@ -799,14 +813,14 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
   assert.equal(await storage.head(lateKey), null, 'what the expired upload received is gone');
   if (signing) {
     const storeId = (await db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE id = $1`, [decodeUpload(u.json.id)])).rows[0]!.store_upload_id;
-    assert.ok(!(await openIds()).has(storeId), 'and its upload in the store is aborted');
+    assert.ok(!(await settle((ids) => !ids.has(storeId))).has(storeId), 'and its upload in the store is aborted');
   }
   assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
 
   assert.ok(await backstage.auditCount('file.purge', 'allow', t.ana.user) === 0, 'the system purges, not the user');
   const again = await fl.jobs.run({ orphanAgeSeconds: 0 });
   assert.deepEqual([again.purged, again.expired], [0, 0], 'nothing twice');
-  if (signing) assert.ok(again.orphans >= 1 && !(await openIds()).has(orphan!), 'past the orphan age, the store upload is aborted');
+  if (signing) assert.ok(again.orphans >= 1 && !(await settle((ids) => !ids.has(orphan!))).has(orphan!), 'past the orphan age, the store upload is aborted');
 });
 
 test('migrations: deploy mode refuses a database that was not migrated, and runs after migrate()', { skip: Boolean(REMOTE) }, async () => {
