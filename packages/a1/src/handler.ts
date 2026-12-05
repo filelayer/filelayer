@@ -42,6 +42,7 @@ export function createFetchHandler(core: Core, resolveActor: ResolveActor): (req
         response = errorResponse(e, requestId);
       }
       response.headers.set('server-timing', serverTiming(t));
+      core.maybeRunJobs();
       return response;
     });
   };

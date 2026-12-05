@@ -175,11 +175,21 @@ export class S3Storage implements SigningStorage {
   }
 
   /** Multipart uploads still open under a prefix of this store. For checks and cleanup. */
-  async listOpenUploads(prefix = ''): Promise<Array<{ key: string; uploadId: string }>> {
-    const res = await this.#fetch('GET', '', { uploads: '', prefix: this.#o.prefix + prefix });
-    if (!res.ok) throw await s3Error('ListMultipartUploads', res);
-    const xml = await res.text();
-    return [...xml.matchAll(/<Upload>([\s\S]*?)<\/Upload>/g)].map((m) => ({ key: unescapeXml(xmlTag(m[1]!, 'Key') ?? '').slice(this.#o.prefix.length), uploadId: xmlTag(m[1]!, 'UploadId') ?? '' }));
+  async listOpenUploads(prefix = ''): Promise<Array<{ key: string; uploadId: string; initiated: Date }>> {
+    const out: Array<{ key: string; uploadId: string; initiated: Date }> = [];
+    let keyMarker = '';
+    let idMarker = '';
+    for (;;) {
+      const res = await this.#fetch('GET', '', { uploads: '', prefix: this.#o.prefix + prefix, ...(keyMarker ? { 'key-marker': keyMarker, 'upload-id-marker': idMarker } : {}) });
+      if (!res.ok) throw await s3Error('ListMultipartUploads', res);
+      const xml = await res.text();
+      for (const m of xml.matchAll(/<Upload>([\s\S]*?)<\/Upload>/g)) {
+        out.push({ key: unescapeXml(xmlTag(m[1]!, 'Key') ?? '').slice(this.#o.prefix.length), uploadId: xmlTag(m[1]!, 'UploadId') ?? '', initiated: new Date(xmlTag(m[1]!, 'Initiated') ?? 0) });
+      }
+      keyMarker = xmlTag(xml, 'NextKeyMarker') ?? '';
+      idMarker = xmlTag(xml, 'NextUploadIdMarker') ?? '';
+      if (xmlTag(xml, 'IsTruncated') !== 'true' || !keyMarker) return out;
+    }
   }
 
   // ---------------------------------------------------------------- SigV4

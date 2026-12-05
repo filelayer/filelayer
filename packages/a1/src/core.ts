@@ -756,6 +756,93 @@ export class Core {
     },
   };
 
+  // ------------------------------------------------------------------ jobs
+
+  // The clock starts with the instance: a process that lives ten minutes runs them, a short one does not slow its first requests.
+  #lastJobs = Date.now();
+
+  readonly jobs = {
+    /**
+     * The work behind the deletion promises. Each step claims its rows before touching the store,
+     * so two runs at once never do the same work twice; a store call that fails leaves the row to
+     * be retried by the next run.
+     */
+    run: async (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number }> => {
+      await this.ready();
+      const limit = options.limit ?? 100;
+      let purged = 0;
+      let expired = 0;
+      let orphans = 0;
+
+      // 1. Trashed files past purgeAfter: the file becomes purged (no route serves it, restore is
+      //    refused), its grants are revoked, and then each version's bytes are removed.
+      const files = await this.db.query<{ id: string; workspace_id: string }>(
+        `UPDATE filelayer.file SET state = 'purged', current_version_id = NULL, updated_at = now()
+          WHERE id IN (SELECT id FROM filelayer.file WHERE state = 'trashed' AND purge_after <= now() ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
+          RETURNING id, workspace_id`, [limit]);
+      for (const f of files.rows) {
+        await this.db.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_purged' WHERE file_id = $1 AND revoked_at IS NULL`, [f.id]);
+        await this.db.query(`UPDATE filelayer.job SET state = 'done', finished_at = now() WHERE file_id = $1 AND kind = 'purge_file' AND state = 'queued'`, [f.id]);
+        await this.audit(null, 'file.purge', 'allow', { workspaceId: f.workspace_id, fileId: f.id });
+        purged += 1;
+      }
+      // The bytes of purged files, including any a previous run could not remove.
+      const versions = await this.db.query<{ id: string; storage_key: string }>(
+        `SELECT v.id, v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
+          WHERE f.state = 'purged' AND v.state <> 'purged' LIMIT $1`, [limit]);
+      for (const v of versions.rows) {
+        try {
+          await this.storage.delete(v.storage_key);
+          await this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [v.id]);
+        } catch (e) {
+          console.error('[filelayer] purge: the store refused a delete; the next run retries it', e);
+        }
+      }
+
+      // 2. Uploads that expired open: closed, their file never appears, what arrived is removed.
+      const uploads = await this.db.query<{ id: string; file_id: string; version_id: string; workspace_id: string; storage_key: string; store_upload_id: string | null; part_count: number | null }>(
+        `WITH closed AS (
+           UPDATE filelayer.upload_session SET state = 'expired', closed_at = now()
+            WHERE id IN (SELECT id FROM filelayer.upload_session WHERE state = 'open' AND expires_at <= now() ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+            RETURNING id, file_id, version_id, workspace_id, store_upload_id, part_count)
+         SELECT c.*, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`, [limit]);
+      for (const u of uploads.rows) {
+        await this.db.query(`UPDATE filelayer.file SET state = 'purged', updated_at = now() WHERE id = $1 AND state = 'uploading'`, [u.file_id]);
+        try {
+          if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
+          else for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+          await this.storage.delete(u.storage_key);
+          await this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [u.version_id]);
+        } catch (e) {
+          console.error('[filelayer] expired upload: the store refused; the orphan step or the next run removes it', e);
+        }
+        await this.audit(null, 'upload.expire', 'allow', { workspaceId: u.workspace_id, fileId: u.file_id, uploadId: u.id });
+        expired += 1;
+      }
+
+      // 3. Uploads open in the store with no open upload behind them (a create that failed after the
+      //    store answered, or a store call above that failed). Only those older than a day, so an
+      //    upload being created right now is never touched.
+      if (signs(this.storage)) {
+        const age = (options.orphanAgeSeconds ?? 86_400) * 1000;
+        const open = new Set((await this.db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE state = 'open' AND store_upload_id IS NOT NULL`)).rows.map((r) => r.store_upload_id));
+        for (const u of await this.storage.listOpenUploads('w/')) {
+          if (open.has(u.uploadId) || Date.now() - u.initiated.getTime() < age) continue;
+          await this.storage.abortMultipart(u.key, u.uploadId);
+          orphans += 1;
+        }
+      }
+      return { purged, expired, orphans };
+    },
+  };
+
+  /** With migrations auto, the jobs run by themselves at most every ten minutes, after a request. */
+  maybeRunJobs(): void {
+    if (this.migrations !== 'auto' || Date.now() - this.#lastJobs < 600_000) return;
+    this.#lastJobs = Date.now();
+    this.jobs.run().catch((e) => console.error('[filelayer] jobs', e));
+  }
+
   // ------------------------------------------------------------------ delivery
 
   async #deliver(key: string, size: number, contentType: string, name: string, disposition: string, rangeHeader: string | null, cache: string, headOnly = false): Promise<Delivery> {

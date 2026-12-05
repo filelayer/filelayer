@@ -65,6 +65,7 @@ export function filelayer(options: FilelayerOptions) {
     files: core.files,
     shares: core.shares,
     links: core.links,
+    jobs: core.jobs,
     handlers: { fetch, next },
     /** What resolveActor returns for this request, for server code that then calls an operation. */
     actor: async (request: Request): Promise<ActorContext> => {

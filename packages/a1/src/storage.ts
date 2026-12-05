@@ -49,6 +49,8 @@ export interface SigningStorage extends StorageAdapter {
   listParts(key: string, uploadId: string): Promise<UploadedPart[]>;
   completeMultipart(key: string, uploadId: string, parts: UploadedPart[]): Promise<void>;
   abortMultipart(key: string, uploadId: string): Promise<void>;
+  /** Multipart uploads open in the store under a key prefix, with when each began. */
+  listOpenUploads(prefix?: string): Promise<Array<{ key: string; uploadId: string; initiated: Date }>>;
 }
 
 export const signs = (s: StorageAdapter): s is SigningStorage => (s as Partial<SigningStorage>).signs === true;

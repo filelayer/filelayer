@@ -17,6 +17,8 @@ import { createLocalS3, type LocalS3 } from './support/local-s3.mjs';
 import { ROUTES, ERRORS, GLOBAL_ERRORS, type OperationName } from '../src/generated/api.ts';
 import { SCHEMAS } from '../src/generated/schemas.ts';
 import { matches } from './support/matches.ts';
+import { decodeId } from '../src/ids.ts';
+const decodeUpload = (id: string) => decodeId('upl', id, 'uploadId');
 
 const SPEC = parse(readFileSync(new URL('../spec/filelayer.yaml', import.meta.url), 'utf8'), { maxAliasCount: -1 }) as {
   operations: Record<string, { internal?: boolean; examples: Example[] }>;
@@ -752,6 +754,54 @@ test('the role is never assumed: an actor without one is refused', { skip: Boole
   assert.equal(answer.headers.get('x-content-type-options'), 'nosniff');
   // From the SDK, the same omission is an invalid argument naming the field.
   await assert.rejects(fl.files.list({ actor: { user: t.ana.user, workspace: t.ws } } as never), (e: { code?: string; param?: string }) => e.code === 'invalid_argument' && e.param === 'actor.role');
+});
+
+test('jobs: trashed bytes are removed after purgeAfter, expired uploads are closed, orphans aborted', { skip: Boolean(REMOTE) }, async () => {
+  const fl = instance({ allowPublic: true });
+  const t = team();
+  const wsId = async () => (await db.query<{ id: string }>('SELECT id FROM filelayer.workspace WHERE external_id = $1', [t.ws])).rows[0]!.id;
+
+  // A trashed public file with a link, past its purgeAfter.
+  const f = await upload(fl, t.ana, 'old.pdf', bytesOf(64), { access: 'public' });
+  const s = await link(fl, t.ana, f.id);
+  const key = await backstage.storageKey(t.ws, 'old.pdf');
+  assert.ok(await storage.head(key));
+  assert.equal((await call(fl, 'files.delete', { as: t.ana, path: { fileId: f.id } })).status, 204);
+  await db.query(`UPDATE filelayer.file SET purge_after = now() - interval '1 second' WHERE workspace_id = $1 AND name = 'old.pdf'`, [await wsId()]);
+
+  // An upload that expired open, with its bytes already in the store.
+  const u = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'late.bin', size: 32 } });
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(32))).status, 200);
+  const lateKey = await backstage.storageKey(t.ws, 'late.bin');
+  await db.query(`UPDATE filelayer.upload_session SET expires_at = now() - interval '1 second' WHERE workspace_id = $1 AND file_id = (SELECT id FROM filelayer.file WHERE workspace_id = $1 AND name = 'late.bin')`, [await wsId()]);
+
+  // A store upload with nothing behind it.
+  const orphan = localS3 ? await (storage as S3Storage).createMultipart(`w/${await wsId()}/f/orphan/v/orphan`, 'text/plain') : null;
+
+  // The default orphan age is a day: this run does the purge and the expiry, and leaves the orphan.
+  const first = await fl.jobs.run();
+  assert.ok(first.purged >= 1 && first.expired >= 1 && first.orphans === 0, JSON.stringify(first));
+  if (localS3) assert.ok(localS3.uploads.has(orphan!), 'a store upload younger than the orphan age is left alone');
+
+  assert.equal(await storage.head(key), null, 'the trashed bytes are gone');
+  assert.equal((await call(fl, 'files.restore', { as: t.ana, path: { fileId: f.id } })).status, 404, 'a purged file cannot be restored');
+  assert.equal((await call(fl, 'files.list', { as: t.ana, query: { state: 'trashed' } })).json.files.length, 0);
+  assert.equal((await call(fl, 'links.content', { path: { secret: s.secret } })).status, 404);
+  assert.equal((await call(fl, 'public.content', { path: { fileId: f.id, name: 'old.pdf' } })).status, 404);
+
+  assert.equal((await call(fl, 'uploads.get', { as: t.ana, path: { uploadId: u.json.id } })).json.state, 'expired');
+  assert.equal((await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } })).json.error.code, 'upload_expired');
+  assert.equal(await storage.head(lateKey), null, 'what the expired upload received is gone');
+  if (localS3) {
+    const storeId = (await db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE id = $1`, [decodeUpload(u.json.id)])).rows[0]!.store_upload_id;
+    assert.ok(!localS3.uploads.has(storeId), 'and its upload in the store is aborted');
+  }
+  assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
+
+  assert.ok(await backstage.auditCount('file.purge', 'allow', t.ana.user) === 0, 'the system purges, not the user');
+  const again = await fl.jobs.run({ orphanAgeSeconds: 0 });
+  assert.deepEqual([again.purged, again.expired], [0, 0], 'nothing twice');
+  if (localS3) assert.ok(again.orphans >= 1 && !localS3.uploads.has(orphan!), 'past the orphan age, the store upload is aborted');
 });
 
 test('migrations: deploy mode refuses a database that was not migrated, and runs after migrate()', { skip: Boolean(REMOTE) }, async () => {

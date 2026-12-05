@@ -719,6 +719,8 @@ sdk:
         mount:        {type: string, default: /api/filelayer, description: "Where the handler is mounted."}
         resolveActor: {description: "(request) => ActorContext | null, sync or async. The only place the app says who is asking."}
         settings:     {$ref: "#/settings"}
+        signingSecret: {type: string, description: "Self-hosted with disk storage. Signs the short-lived upload and download URLs the handler serves; set the same value on every instance. Default: random per process."}
+        migrations:   {type: string, enum: [auto, deploy], default: auto, description: "auto: Filelayer's tables are created or updated on first use (one app server). deploy: migrate(database) runs at deploy time and an instance refuses a database at another version (serverless, several instances)."}
     rule: "apiKey, or database and storage: giving both or neither is config_no_backend."
   handler:
     summary: The routes of the mounted handler, as the framework wants them. init writes this file.
@@ -729,6 +731,18 @@ sdk:
       fetch:   "fl.handlers.fetch(request)                                   // anything that speaks Request and Response"
   actor:
     summary: "fl.actor(request): what resolveActor returns for this request, for server code that then calls an operation."
+  jobs:
+    summary: >-
+      fl.jobs.run(): the work that keeps the promises about deletion. It removes the bytes of
+      trashed files once their purgeAfter has passed, closes uploads that expired without being
+      completed and removes what they had received, and aborts uploads left open in the store with
+      no record behind them. Safe to run from several places at once. With migrations auto it also
+      runs by itself, at most every ten minutes, after requests; with migrations deploy, call it on
+      a schedule (a cron job or a scheduled Worker).
+    returns: "{ purged, expired, orphans }: how many files, uploads and store uploads each step removed."
+  migrate:
+    summary: "migrate(database): create or update Filelayer's tables, in the schema filelayer. Run at deploy time with migrations deploy."
+    import: "import { migrate } from '{{package}}'"
   build:
     summary: The build tools as functions, for scripts and tests. Each returns exactly what its tool's outputSchema describes; the CLI and the MCP server call these.
     import: "import { init, check, proveIsolation } from '{{package}}/build'"

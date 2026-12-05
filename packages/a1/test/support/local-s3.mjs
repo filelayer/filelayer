@@ -230,7 +230,7 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
     if (req.method === 'GET' && key === '' && q.has('uploads')) {
       const prefix = q.get('prefix') ?? '';
       const list = [...uploads.entries()].filter(([, u]) => u.key.startsWith(prefix))
-        .map(([id, u]) => `<Upload><Key>${escapeXml(u.key)}</Key><UploadId>${id}</UploadId></Upload>`).join('');
+        .map(([id, u]) => `<Upload><Key>${escapeXml(u.key)}</Key><UploadId>${id}</UploadId><Initiated>${u.initiated.toISOString()}</Initiated></Upload>`).join('');
       const b = Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><ListMultipartUploadsResult><Bucket>${bucket}</Bucket><IsTruncated>false</IsTruncated>${list}</ListMultipartUploadsResult>`);
       res.writeHead(200, { 'content-type': 'application/xml', 'content-length': String(b.length) });
       return res.end(b);
@@ -270,6 +270,7 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
     if (req.method === 'POST' && q.has('uploads')) {
       const uploadId = crypto.randomUUID();
       uploads.set(uploadId, {
+        initiated: new Date(now()),
         key,
         contentType: String(req.headers['content-type'] ?? 'application/octet-stream'),
         parts: new Map(),
