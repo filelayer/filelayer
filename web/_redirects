@@ -1,0 +1,4 @@
+# Retired pages. Cloudflare Pages reads this file from the published folder.
+# /one-feature-five-ways measured the 0.37 library (D091, 5 Dec 2026).
+/one-feature-five-ways /guides/ 301
+/one-feature-five-ways.html /guides/ 301

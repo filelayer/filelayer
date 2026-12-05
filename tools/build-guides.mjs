@@ -740,19 +740,9 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
-  // ONE FEATURE, FIVE IMPLEMENTATIONS, measured by the same scripts: the
-  // numbers are the content of the launch (D050) and a reader should not need
-  // GitHub to read them. The source is benchmark/PAGE.md; benchmark/README.md
-  // is for whoever clones. The URL says what the page is, because
-  // .internal-language.json keeps comparison framing out of published text.
-  {
-    src: 'benchmark/PAGE.md',
-    out: 'one-feature-five-ways.html',
-    url: `${SITE}/one-feature-five-ways`,
-    slug: null,
-    isGuide: false,
-    isIndex: false,
-  },
+  // /one-feature-five-ways was retired on 5 Dec 2026 (D091): its figures
+  // measure the 0.37 library. web/_redirects sends the old URL to /guides/;
+  // benchmark/PAGE.md stays in the repository with the run that produced it.
   // THE TERMS OF THE PAID PLANS, linked from the pricing page, which cannot be
   // published without them.
   {

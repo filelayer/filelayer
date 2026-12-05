@@ -86,8 +86,6 @@ runs was attacked by one shared suite:
   Vercel Blob were neither executed nor compiled, so they are left out of every
   figure.
 
-The results, the method and where each alternative is better:
-**[filelayer.dev/one-feature-five-ways](https://filelayer.dev/one-feature-five-ways)**.
 Everything reruns from a clone with `node benchmark/run.mjs`.
 
 You tell Filelayer who the caller is. Filelayer decides what they may do with a

@@ -6,7 +6,7 @@
  *     node tools/check-page-figures.mjs --self-test
  *
  * `node benchmark/run.mjs` writes benchmark/RESULTS.md. benchmark/PAGE.md (the
- * page at filelayer.dev/one-feature-five-ways) and the README quote those
+ * page once served at /one-feature-five-ways, retired on 5 Dec 2026) and the README quote those
  * figures in prose, and prose is typed by hand. On 13 November 2026 a review
  * found the page saying 4.6 seconds while RESULTS said 5.3. So this reads the
  * figures out of RESULTS.md, builds the exact phrases the page and the README
