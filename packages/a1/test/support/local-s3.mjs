@@ -34,6 +34,9 @@
  */
 import http from 'node:http';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+
+const escapeXml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const ALGO = 'AWS4-HMAC-SHA256';
 const MIN_PART = 5 * 1024 * 1024;
@@ -223,6 +226,16 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
     }
 
     // --- ListObjectsV2 ------------------------------------------------------
+    // ListMultipartUploads, added for the A1 battery's cleanup check. No paging.
+    if (req.method === 'GET' && key === '' && q.has('uploads')) {
+      const prefix = q.get('prefix') ?? '';
+      const list = [...uploads.entries()].filter(([, u]) => u.key.startsWith(prefix))
+        .map(([id, u]) => `<Upload><Key>${escapeXml(u.key)}</Key><UploadId>${id}</UploadId></Upload>`).join('');
+      const b = Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><ListMultipartUploadsResult><Bucket>${bucket}</Bucket><IsTruncated>false</IsTruncated>${list}</ListMultipartUploadsResult>`);
+      res.writeHead(200, { 'content-type': 'application/xml', 'content-length': String(b.length) });
+      return res.end(b);
+    }
+
     if (req.method === 'GET' && key === '' && q.get('list-type') === '2') {
       const prefix = q.get('prefix') ?? '';
       const max = Math.min(Number(q.get('max-keys') ?? 1000), 1000);
@@ -391,6 +404,14 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
       'accept-ranges': 'bytes',
     };
     if (cd) headers['content-disposition'] = cd;
+    // Modelled on what the A1 battery met against R2 in CI: a text-like type, asked for without
+    // accept-encoding: identity, comes back compressed and without content-length.
+    if (/^(text\/|image\/svg\+xml|application\/(json|xml|javascript))/.test(ct) && req.headers['accept-encoding'] !== 'identity') {
+      delete headers['content-length'];
+      headers['content-encoding'] = 'gzip';
+      res.writeHead(200, headers);
+      return req.method === 'HEAD' ? res.end() : res.end(zlib.gzipSync(obj.body));
+    }
     res.writeHead(200, headers);
     return req.method === 'HEAD' ? res.end() : res.end(obj.body);
   }

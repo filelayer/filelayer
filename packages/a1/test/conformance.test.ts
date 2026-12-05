@@ -255,6 +255,21 @@ after(async () => {
     for (const r of open.rows) await s3store.abortMultipart(r.storage_key, r.store_upload_id).catch(() => {});
     const keys = await db.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version');
     for (const r of keys.rows) await s3store.delete(r.storage_key);
+    // And prove it, from the store's own listings of this run's prefix.
+    const left = await s3store.listKeys();
+    const open2 = await s3store.listOpenUploads();
+    console.log(`[a1-live] left under this run's prefix: ${left.length} object(s), ${open2.length} open upload(s)`);
+    assert.deepEqual([left.length, open2.length], [0, 0], 'the run leaves nothing in the bucket');
+    // Earlier runs that stopped before their cleanup: anything under a1-battery/ from a run that
+    // started more than an hour ago is swept. A run still going (another CI job) is younger and kept.
+    const env = (k: string) => process.env[`FILELAYER_TEST_S3_${k}`];
+    const parent = new S3Storage({ endpoint: env('ENDPOINT')!, bucket: env('BUCKET')!, region: env('REGION')!, accessKeyId: env('ACCESS_KEY_ID')!, secretAccessKey: env('SECRET_ACCESS_KEY')!, ...(env('SESSION_TOKEN') ? { sessionToken: env('SESSION_TOKEN')! } : {}), pathStyle: env('PATH_STYLE') !== 'false', prefix: env('PREFIX') ?? '' });
+    const stale = (key: string) => { const started = parseInt(key.split('/')[1]?.split('-')[0] ?? '', 36); return Number.isFinite(started) && Date.now() - started > 3600_000; };
+    let swept = 0;
+    for (const u of await parent.listOpenUploads('a1-battery/')) if (stale(u.key)) { await parent.abortMultipart(u.key, u.uploadId); swept += 1; }
+    for (const k of await parent.listKeys('a1-battery/')) if (stale(k)) { await parent.delete(k); swept += 1; }
+    const everything = (await parent.listKeys('a1-battery/')).length + (await parent.listOpenUploads('a1-battery/')).length;
+    console.log(`[a1-live] swept ${swept} left by earlier runs; under a1-battery/ now: ${everything} (runs still going, if any)`);
   }
   await localS3?.close();
   await db.close();

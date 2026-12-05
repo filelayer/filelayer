@@ -1237,7 +1237,13 @@ jobs:
             echo "::error title=A1 live battery asserted nothing::no 'pass <n>' tally in the runner output."
             exit 1
           fi
-          echo "A1 battery ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
+          clean=$(grep -o "\[a1-live\] left under this run's prefix: 0 object(s), 0 open upload(s)" "$RUNNER_TEMP/a1-live.log" || true)
+          if [ -z "$clean" ]; then
+            echo "::error title=A1 live battery left something in the bucket::no clean-bucket line in the runner output."
+            exit 1
+          fi
+          echo "A1 battery ran: **$passed** test(s) passed against a real bucket; it left 0 objects and 0 open uploads." >> "$GITHUB_STEP_SUMMARY"
+          grep -o "\[a1-live\] swept.*" "$RUNNER_TEMP/a1-live.log" >> "$GITHUB_STEP_SUMMARY" || true
 
   # ---------------------------------------------------------------------------
   # THE SAME ADAPTER, AGAINST AWS S3 ITSELF.

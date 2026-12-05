@@ -144,7 +144,9 @@ export class S3Storage implements SigningStorage {
     const res = await this.#fetch('HEAD', key);
     if (res.status === 404) return null;
     if (!res.ok) throw await s3Error('HeadObject', res);
-    return { size: Number(res.headers.get('content-length')), contentType: res.headers.get('content-type') ?? 'application/octet-stream' };
+    const length = res.headers.get('content-length');
+    if (length === null || !/^\d+$/.test(length)) throw new Error('s3: HeadObject answered no content-length');
+    return { size: Number(length), contentType: res.headers.get('content-type') ?? 'application/octet-stream' };
   }
 
   async read(key: string, range?: ByteRange): Promise<ReadableStream<Uint8Array>> {
@@ -158,13 +160,35 @@ export class S3Storage implements SigningStorage {
     if (!res.ok && res.status !== 404) throw await s3Error('DeleteObject', res);
   }
 
+  /** Keys under a prefix of this store (after its own prefix). For checks and cleanup, not for serving. */
+  async listKeys(prefix = ''): Promise<string[]> {
+    const keys: string[] = [];
+    let token = '';
+    for (;;) {
+      const res = await this.#fetch('GET', '', { 'list-type': '2', prefix: this.#o.prefix + prefix, ...(token ? { 'continuation-token': token } : {}) });
+      if (!res.ok) throw await s3Error('ListObjectsV2', res);
+      const xml = await res.text();
+      for (const m of xml.matchAll(/<Key>([\s\S]*?)<\/Key>/g)) keys.push(unescapeXml(m[1]!).slice(this.#o.prefix.length));
+      token = xmlTag(xml, 'NextContinuationToken') ?? '';
+      if (xmlTag(xml, 'IsTruncated') !== 'true' || !token) return keys;
+    }
+  }
+
+  /** Multipart uploads still open under a prefix of this store. For checks and cleanup. */
+  async listOpenUploads(prefix = ''): Promise<Array<{ key: string; uploadId: string }>> {
+    const res = await this.#fetch('GET', '', { uploads: '', prefix: this.#o.prefix + prefix });
+    if (!res.ok) throw await s3Error('ListMultipartUploads', res);
+    const xml = await res.text();
+    return [...xml.matchAll(/<Upload>([\s\S]*?)<\/Upload>/g)].map((m) => ({ key: unescapeXml(xmlTag(m[1]!, 'Key') ?? '').slice(this.#o.prefix.length), uploadId: xmlTag(m[1]!, 'UploadId') ?? '' }));
+  }
+
   // ---------------------------------------------------------------- SigV4
 
   #objectUrl(key: string): { url: URL; canonicalUri: string } {
     const base = new URL(this.#o.endpoint);
-    const segments = (this.#o.prefix + key).split('/').map(rfc3986);
+    const segments = key === '' ? [] : (this.#o.prefix + key).split('/').map(rfc3986);
     const host = this.#o.pathStyle ? base.host : `${this.#o.bucket}.${base.host}`;
-    const path = '/' + (this.#o.pathStyle ? [rfc3986(this.#o.bucket), ...segments] : segments).join('/');
+    const path = '/' + (this.#o.pathStyle ? [rfc3986(this.#o.bucket), ...segments] : segments).join('/') + (key === '' && this.#o.pathStyle ? '/' : '');
     return { url: new URL(`${base.protocol}//${host}${path}`), canonicalUri: path };
   }
 
@@ -188,6 +212,9 @@ export class S3Storage implements SigningStorage {
     const canonical = [method, canonicalUri, cqs, names.map((h) => `${h}:${headerValue(headers[h]!)}\n`).join(''), names.join(';'), payload].join('\n');
     headers['authorization'] = `AWS4-HMAC-SHA256 Credential=${this.#o.accessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${this.#sign(amzDate, scope, canonical)}`;
     const { host: _host, ...wire } = headers;
+    // Ask for the bytes as stored. Without this, an edge that compresses text-like types (R2 with an
+    // SVG, measured in CI) answers a HEAD without content-length, and the size reads as 0.
+    wire['accept-encoding'] = 'identity';
     // Never follow a redirect: the signature covers this request, not wherever a 3xx points.
     return fetch(cqs ? `${url.origin}${canonicalUri}?${cqs}` : `${url.origin}${canonicalUri}`, {
       method,
