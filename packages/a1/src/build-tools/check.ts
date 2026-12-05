@@ -1,9 +1,11 @@
 // check: verify an integration and say exactly what to fix. It reads the setup file the way a
 // reviewer would (where resolveActor gets the user, the workspace and the role) and asks the
-// running app's handler, without a session, whether it answers as it should. Values of
-// environment variables are never read back or printed: only whether they are set.
+// running app's handler, without a session, whether it answers as it should. From the environment
+// it uses the values of S3_ENDPOINT and S3_BUCKET, to send the bucket a CORS preflight; the keys
+// and DATABASE_URL only by whether they are set. No value is printed, and no secret is read.
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
 import { ERRORS } from '../generated/api.ts';
 
 export interface CheckInput {
@@ -22,11 +24,15 @@ export interface Finding {
 export interface CheckOutput {
   ok: boolean;
   findings: Finding[];
+  /** typescript: resolveActor read with the project's own TypeScript parser, following variables. limited: line by line. */
+  analysis: 'typescript' | 'limited';
 }
 
 const SETUP_FILES = ['lib/filelayer.ts', 'src/lib/filelayer.ts', 'src/filelayer.ts', 'filelayer.ts', 'lib/filelayer.js', 'src/lib/filelayer.js', 'src/filelayer.js', 'filelayer.js'];
 const WORKSPACE_WORDS = /(workspace|org|organi[sz]ation|tenant|team|account|project)/i;
 const REQUEST_PARTS = /(searchParams|\.query\b|\.params\b|\.body\b|\.json\(\)|headers\.get\(|req\.get\(|req\.header\()/;
+/** What the browser controls: the URL, route parameters, the body, and headers other than the session's own. */
+const BROWSER_SOURCES = /(searchParams|\.query\b|\.params\b|\.body\b|\.json\(\)|(headers\.get|req\.get|req\.header|\.headers)\s*[([]\s*["'`](?!cookie|authorization)[^"'`]*["'`])/i;
 
 export async function check(input: CheckInput = {}, options: { cwd?: string; env?: Record<string, string | undefined> } = {}): Promise<CheckOutput> {
   const cwd = options.cwd ?? process.cwd();
@@ -38,6 +44,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
   const setup = SETUP_FILES.find((f) => existsSync(join(cwd, f)) && /\bfilelayer\s*\(/.test(readFileSync(join(cwd, f), 'utf8')));
   let mount = '/api/filelayer';
   let selfHosted = false;
+  let analysis: CheckOutput['analysis'] = 'limited';
   if (!setup) {
     findings.push({ id: 'setup_missing', severity: 'error', message: 'No Filelayer setup file (a file that calls filelayer(...)) in the usual places.', fix: 'Run npx filelayer init --apply, or keep the setup in lib/filelayer.ts or src/filelayer.ts.' });
   } else {
@@ -52,8 +59,13 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
       if (!/\brole\b/.test(actor.body)) {
         findings.push({ id: 'resolve_actor_role', severity: 'error', file: setup, line: line(actor.start), message: 'resolveActor does not return a role. Filelayer never assumes one: every request would be refused with actor_role_missing.', fix: ERRORS.actor_role_missing.fix });
       }
-      // The hole the product exists to close: the workspace taken from what the browser sent.
-      actor.body.split('\n').forEach((text, i) => {
+      // The hole the product exists to close: the workspace taken from what the browser sent. With
+      // the project's TypeScript, variables are followed inside resolveActor; without it, line by line.
+      const traced = traceWorkspace(cwd, setup, source);
+      if (traced) {
+        analysis = 'typescript';
+        for (const t of traced) findings.push({ id: 'resolve_actor_from_request', severity: 'error', file: setup, line: t.line, message: `resolveActor takes the workspace from the request itself: ${t.text}`, fix: 'Take the workspace from the signed-in session or your own records of where the user is working, never from the URL, the body or a header the browser sets.' });
+      } else actor.body.split('\n').forEach((text, i) => {
         if (REQUEST_PARTS.test(text) && WORKSPACE_WORDS.test(text)) {
           findings.push({ id: 'resolve_actor_from_request', severity: 'error', file: setup, line: line(actor.start) + i, message: `resolveActor takes the workspace from the request itself: ${text.trim()}`, fix: 'Take the workspace from the signed-in session or your own records of where the user is working, never from the URL, the body or a header the browser sets.' });
         }
@@ -73,7 +85,11 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     const gone = missing(['DATABASE_URL']);
     if (gone.length) findings.push({ id: 'database_url_missing', severity: 'warning', message: 'DATABASE_URL is not set in this environment (it may be set only where the app runs).', fix: 'Set DATABASE_URL to the app\'s Postgres.' });
     const s3 = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
-    if (missing(s3).length === 0) findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
+    if (missing(s3).length === 0) {
+      if (!URL.canParse(env['S3_ENDPOINT']!) || !/^https?:$/.test(new URL(env['S3_ENDPOINT']!).protocol)) {
+        findings.push({ id: 's3_endpoint_invalid', severity: 'error', message: 'S3_ENDPOINT is not an http(s) URL.', fix: 'Set S3_ENDPOINT to the bucket service\'s endpoint, such as https://<account>.r2.cloudflarestorage.com, with no path.' });
+      } else findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
+    }
   }
 
   // 3. The running handler, without a session.
@@ -89,7 +105,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     if (answer.status === 401 && code === 'unauthenticated') {
       // The handler is mounted, and resolveActor returned nothing for a request with no session.
     } else if (answer.status === 404 && !code) {
-      findings.push({ id: 'handler_not_mounted', severity: 'error', message: `${mount} is not served by the Filelayer handler (${answer.status} without a Filelayer error).`, fix: setup?.startsWith('src/filelayer') || existsSync(join(cwd, 'src/app.ts')) ? 'Mount it before any body parser: app.use(fl.options.mount, fl.handlers.express).' : 'Add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' });
+      findings.push({ id: 'handler_not_mounted', severity: 'error', message: `${mount} is not served by the Filelayer handler (${answer.status} without a Filelayer error).`, fix: existsSync(join(cwd, 'app')) || existsSync(join(cwd, 'src', 'app')) ? 'Add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' : 'Express is not served by this build yet: fl.handlers.express comes in a later one. With Next.js, add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' });
     } else if (answer.ok) {
       findings.push({ id: 'resolve_actor_without_session', severity: 'error', message: 'A request with no session got an answer: resolveActor returned an actor for it (possibly from the workspace named in the request).', fix: 'Return null from resolveActor when there is no signed-in user.' });
     } else if (code === 'actor_role_missing') {
@@ -99,7 +115,78 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     }
   }
 
-  return { ok: !findings.some((f) => f.severity === 'error'), findings };
+  return { ok: !findings.some((f) => f.severity === 'error'), findings, analysis };
+}
+
+/**
+ * With the project's own typescript (never a dependency of ours): inside resolveActor, mark every
+ * variable whose value comes from what the browser sent, follow it through other variables, and
+ * report each workspace property built from one. Null when the project has no typescript.
+ */
+function traceWorkspace(cwd: string, file: string, source: string): Array<{ line: number; text: string }> | null {
+  // The project's own typescript only: walk up from the project for node_modules/typescript, so a
+  // copy installed globally on this machine never decides what the result says.
+  let dir = cwd;
+  let at: string | null = null;
+  for (;;) {
+    if (existsSync(join(dir, 'node_modules', 'typescript', 'package.json'))) { at = join(dir, 'node_modules', 'typescript'); break; }
+    const up = dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  if (!at) return null;
+  let ts: typeof import('typescript');
+  try {
+    ts = createRequire(join(cwd, 'package.json'))(at);
+  } catch {
+    return null;
+  }
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.js') ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+  let fn: import('typescript').Node | null = null;
+  const find = (n: import('typescript').Node): void => {
+    if (fn) return;
+    if ((ts.isPropertyAssignment(n) || ts.isMethodDeclaration(n)) && n.name.getText(sf) === 'resolveActor') fn = ts.isPropertyAssignment(n) ? n.initializer : n;
+    else ts.forEachChild(n, find);
+  };
+  find(sf);
+  if (!fn) return [];
+  const tainted = new Set<string>();
+  const isTainted = (n: import('typescript').Node): boolean => {
+    if (BROWSER_SOURCES.test(n.getText(sf))) return true;
+    let hit = false;
+    const visit = (x: import('typescript').Node): void => {
+      if (hit) return;
+      if (ts.isIdentifier(x) && tainted.has(x.text)) hit = true;
+      else ts.forEachChild(x, visit);
+    };
+    visit(n);
+    return hit;
+  };
+  const names = (b: import('typescript').BindingName): string[] => (ts.isIdentifier(b) ? [b.text] : b.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : names(e.name))));
+  for (let changed = true; changed; ) {
+    changed = false;
+    const visit = (n: import('typescript').Node): void => {
+      if (ts.isVariableDeclaration(n) && n.initializer && isTainted(n.initializer)) {
+        for (const name of names(n.name)) if (!tainted.has(name)) { tainted.add(name); changed = true; }
+      }
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left) && isTainted(n.right) && !tainted.has(n.left.text)) {
+        tainted.add(n.left.text);
+        changed = true;
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(fn);
+  }
+  const found: Array<{ line: number; text: string }> = [];
+  const report = (n: import('typescript').Node): void => {
+    const value = ts.isPropertyAssignment(n) && n.name.getText(sf) === 'workspace' ? n.initializer
+      : ts.isShorthandPropertyAssignment(n) && n.name.text === 'workspace' ? n.name
+      : null;
+    if (value && isTainted(value)) found.push({ line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, text: n.getText(sf) });
+    ts.forEachChild(n, report);
+  };
+  report(fn);
+  return found;
 }
 
 /** The body of resolveActor in the setup file: from its arrow or parameter list to the matching end. */

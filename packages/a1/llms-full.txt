@@ -179,19 +179,6 @@ export const fl = filelayer({
 });
 ```
 
-`src/app.ts`
-```ts
-import express from "express";
-import { clerkMiddleware } from "@clerk/express";
-import { fl } from "./filelayer";
-
-export const app = express();
-app.use(clerkMiddleware());
-// Before any body parser: the handler reads its own requests.
-app.use(fl.options.mount, fl.handlers.express);
-app.use(express.json());
-```
-
 #### express, authjs
 
 ```sh
@@ -219,17 +206,6 @@ export const fl = filelayer({
 });
 ```
 
-`src/app.ts`
-```ts
-import express from "express";
-import { fl } from "./filelayer";
-
-export const app = express();
-// Before any body parser: the handler reads its own requests.
-app.use(fl.options.mount, fl.handlers.express);
-app.use(express.json());
-```
-
 #### express, custom
 
 ```sh
@@ -249,17 +225,6 @@ export const fl = filelayer({
     return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
   },
 });
-```
-
-`src/app.ts`
-```ts
-import express from "express";
-import { fl } from "./filelayer";
-
-export const app = express();
-// Before any body parser: the handler reads its own requests.
-app.use(fl.options.mount, fl.handlers.express);
-app.use(express.json());
 ```
 
 ### upload
@@ -1057,4 +1022,4 @@ Example, redirect:
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |
 
-<!-- Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 86fc470830fd8b89). Do not edit: change the spec and run npm run generate. -->

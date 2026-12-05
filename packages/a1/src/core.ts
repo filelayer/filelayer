@@ -136,6 +136,9 @@ export class Core {
 
   /** Records what the app asserts about the actor and returns it resolved. */
   async principal(actor: unknown): Promise<Principal> {
+    // One code for a missing role, from the SDK as from the handler: the app's answer is incomplete,
+    // and assuming a role is exactly what Filelayer never does.
+    if (actor && typeof actor === 'object' && !Array.isArray(actor) && (actor as { role?: unknown }).role === undefined) throw new FilelayerError('actor_role_missing');
     checkPart('actor', actor, 'actor');
     await this.ready();
     const a = actor as ActorContext;

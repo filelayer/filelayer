@@ -19,8 +19,6 @@ export interface InitOutput {
   next: string[];
 }
 
-const ENTRY_FILES = ['src/app.ts', 'src/server.ts', 'src/index.ts', 'app.ts', 'server.ts', 'index.ts', 'src/app.js', 'src/server.js', 'src/index.js', 'app.js', 'server.js', 'index.js'];
-
 export function init(input: InitInput = {}, options: { cwd?: string } = {}): InitOutput {
   const cwd = options.cwd ?? process.cwd();
   const mode = input.mode ?? 'managed';
@@ -43,31 +41,8 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
   const next: string[] = [];
   for (const file of example) {
     if (file.path.startsWith('(')) continue;
-    let path = srcDir + file.path;
-    let content = file.path.endsWith('filelayer.ts') && mode === 'selfHosted' ? selfHosted(file.code) : file.code;
-    if (framework === 'express' && /app\.ts$/.test(file.path)) {
-      // Express: mount the handler in the app's own entry file, never replace it.
-      const entry = ENTRY_FILES.find((f) => existsSync(join(cwd, f)) && /=\s*express\(\)/.test(readFileSync(join(cwd, f), 'utf8')));
-      if (!entry) {
-        next.push(`Mount the handler in your Express app, before any body parser: app.use(fl.options.mount, fl.handlers.express), importing fl from "./filelayer".`);
-        continue;
-      }
-      const source = readFileSync(join(cwd, entry), 'utf8');
-      if (source.includes('fl.handlers.express')) continue;
-      const lines = source.split('\n');
-      const at = lines.findIndex((l) => /=\s*express\(\)/.test(l));
-      const variable = /(?:const|let|var)\s+(\w+)\s*=\s*express\(\)/.exec(lines[at]!)?.[1] ?? 'app';
-      const importLine = `import { fl } from "./filelayer";`;
-      const mountLines = ['// Before any body parser: the handler reads its own requests.', `${variable}.use(fl.options.mount, fl.handlers.express);`];
-      const lastImport = lines.reduce((n, l, i) => (/^import\s/.test(l) ? i : n), -1);
-      const updated = [...lines];
-      updated.splice(at + 1, 0, ...mountLines);
-      updated.splice(lastImport + 1, 0, importLine);
-      path = entry;
-      content = updated.join('\n');
-      planned.push({ path, content, action: 'modify', diff: [`@@ ${entry} @@`, `+${importLine}`, ...mountLines.map((l) => `+${l}`)].join('\n'), write: true });
-      continue;
-    }
+    const path = srcDir + file.path;
+    const content = file.path.endsWith('filelayer.ts') && mode === 'selfHosted' ? selfHosted(file.code) : file.code;
     const target = join(cwd, path);
     if (existsSync(target)) {
       const current = readFileSync(target, 'utf8');
@@ -96,12 +71,22 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
         'S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3, R2 or B2). Its CORS must allow PUT and GET from the app\'s origin.',
         'FILELAYER_PUBLIC_URL: the URL people reach the app at.',
       ];
+  if (framework === 'express') {
+    // The Express adapter (fl.handlers.express) is not in this build. init writes the setup file and
+    // leaves the app's own entry file alone; these are the two lines it will take.
+    next.push(
+      'Express: fl.handlers.express is not in this build yet, so init does not edit your app. When it is, add to the file that calls express(), before any body parser:',
+      '  import { fl } from "./filelayer";',
+      '  app.use(fl.options.mount, fl.handlers.express);',
+    );
+  }
   const install = mode === 'selfHosted' ? `npm i ${PACKAGE} pg` : `npm i ${PACKAGE}`;
   next.unshift(...[
     ...(input.apply ? [] : ['Nothing was written. Run again with apply: true (npx filelayer init --apply) to write these files.']),
     `Install: ${install}`,
     `Set the environment variables listed in env.`,
     ...(auth === 'custom' ? ['In the setup file, replace getSession with your app\'s own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.'] : []),
+    ...(mode === 'selfHosted' ? ['On serverless or with several instances: set migrations: "deploy" in filelayer(...), run migrate(database) in your deploy step, and call fl.jobs.run() on a schedule (a cron job, or a scheduled function) so trashed files and expired uploads are removed. On one long-running server the defaults do both by themselves.'] : []),
     'Start the app and run npx filelayer check.',
   ]);
   return { applied, files: planned.map(({ path, action, diff }) => ({ path, action, diff })), env, next };

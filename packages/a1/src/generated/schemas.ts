@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 86fc470830fd8b89). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -72,7 +72,7 @@ export const SCHEMAS = {
           "$ref": "#/$defs/AppId"
         },
         "role": {
-          "description": "Required: the user's role in this workspace, from the app's own records. Null means \"signed in, asking about this workspace, and not a member of it\". There is no default: an actor without role is refused (invalid_argument from the SDK, actor_role_missing from the handler).",
+          "description": "Required: the user's role in this workspace, from the app's own records. Null means \"signed in, asking about this workspace, and not a member of it\". There is no default: an actor without role is refused with actor_role_missing, from the SDK and from the handler alike.",
           "oneOf": [
             {
               "$ref": "#/$defs/Role"

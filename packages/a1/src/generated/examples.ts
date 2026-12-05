@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 86fc470830fd8b89). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 
@@ -57,10 +57,6 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         {
           "path": "src/filelayer.ts",
           "code": "import { filelayer } from \"filelayer\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || \"viewer\" };\n  },\n});\n"
-        },
-        {
-          "path": "src/app.ts",
-          "code": "import express from \"express\";\nimport { clerkMiddleware } from \"@clerk/express\";\nimport { fl } from \"./filelayer\";\n\nexport const app = express();\napp.use(clerkMiddleware());\n// Before any body parser: the handler reads its own requests.\napp.use(fl.options.mount, fl.handlers.express);\napp.use(express.json());\n"
         }
       ],
       "authjs": [
@@ -71,10 +67,6 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         {
           "path": "src/filelayer.ts",
           "code": "import { filelayer } from \"filelayer\";\nimport { getSession } from \"@auth/express\";\nimport type { Request } from \"express\";\nimport { authConfig } from \"./auth\";\nimport { currentWorkspace } from \"./workspaces\";\n\nexport const fl = filelayer({\n  resolveActor: async (req: Request) => {\n    const session = await getSession(req, authConfig);\n    const userId = session?.user?.id;\n    if (!userId) return null;\n    // Your app's own record of the workspace this user is working in, and their role in it.\n    const workspace = await currentWorkspace(userId);\n    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };\n  },\n});\n"
-        },
-        {
-          "path": "src/app.ts",
-          "code": "import express from \"express\";\nimport { fl } from \"./filelayer\";\n\nexport const app = express();\n// Before any body parser: the handler reads its own requests.\napp.use(fl.options.mount, fl.handlers.express);\napp.use(express.json());\n"
         }
       ],
       "custom": [
@@ -85,10 +77,6 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         {
           "path": "src/filelayer.ts",
           "code": "import { filelayer } from \"filelayer\";\nimport type { Request } from \"express\";\nimport { getSession } from \"./session\";\n\nexport const fl = filelayer({\n  resolveActor: async (req: Request) => {\n    const session = await getSession(req);\n    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };\n  },\n});\n"
-        },
-        {
-          "path": "src/app.ts",
-          "code": "import express from \"express\";\nimport { fl } from \"./filelayer\";\n\nexport const app = express();\n// Before any body parser: the handler reads its own requests.\napp.use(fl.options.mount, fl.handlers.express);\napp.use(express.json());\n"
         }
       ]
     }

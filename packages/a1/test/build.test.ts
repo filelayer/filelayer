@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -15,7 +15,7 @@ const db = new PGlite();
 const servers: Server[] = [];
 
 /** The app: the Filelayer handler at /api/filelayer, anything else 404, served by node:http. */
-async function serve(resolveActor: ResolveActor, settings = {}): Promise<string> {
+async function serve(resolveActor: ResolveActor, settings = {}, fail?: (req: { method: string; url: string }) => boolean): Promise<string> {
   let fl: ReturnType<typeof filelayer> | null = null;
   let base = '';
   const server = createServer(async (req, res) => {
@@ -24,7 +24,7 @@ async function serve(resolveActor: ResolveActor, settings = {}): Promise<string>
     const method = req.method ?? 'GET';
     const body = chunks.length && method !== 'GET' && method !== 'HEAD' ? new Uint8Array(Buffer.concat(chunks)) : null;
     const request = new Request(`${base}${req.url}`, { method, headers: req.headers as Record<string, string>, body });
-    const answer = req.url?.startsWith('/api/filelayer/') ? await fl!.handlers.fetch(request) : new Response('not here', { status: 404 });
+    const answer = fail?.({ method, url: req.url ?? '' }) ? new Response('boom', { status: 500 }) : req.url?.startsWith('/api/filelayer/') ? await fl!.handlers.fetch(request) : new Response('not here', { status: 404 });
     res.writeHead(answer.status, Object.fromEntries(answer.headers as unknown as Iterable<[string, string]>));
     res.end(Buffer.from(await answer.arrayBuffer()));
   });
@@ -38,6 +38,7 @@ async function serve(resolveActor: ResolveActor, settings = {}): Promise<string>
 const sessions: Record<string, ActorContext> = {
   'tok-a': { user: 'alice', workspace: 'acme', role: 'member' },
   'tok-b': { user: 'bob', workspace: 'globex', role: 'member' },
+  'tok-c': { user: 'carol', workspace: 'initech', role: 'member' },
 };
 const goodApp: ResolveActor = (r) => sessions[r.headers.get('x-session') ?? ''] ?? null;
 // The integration prove_isolation exists to catch: the workspace comes from what the browser sent.
@@ -98,6 +99,34 @@ test('prove_isolation fails when resolveActor leaves the role out', async () => 
   assert.match(out.checks[0]!.response!, /500 actor_role_missing/);
 });
 
+test('prove_isolation cleans up after a run that stops half way, and says what it leaves', async () => {
+  let shares = 0;
+  const base = await serve(goodApp, {}, ({ method, url }) => method === 'POST' && /\/shares$/.test(url) && ++shares === 2);
+  const c = { headers: { 'x-session': 'tok-c' } };
+  const out = await proveIsolation({ baseUrl: base, a: c, b });
+  assert.equal(out.passed, false);
+  assert.deepEqual(out.checks.map((x) => [x.id, x.pass]), [['setup_link', false]]);
+  const get = async (path: string) => (await fetch(`${base}/api/filelayer${path}`, { headers: c.headers })).json() as Promise<any>;
+  const trashed = (await get('/files?state=trashed')).files;
+  assert.equal(trashed.length, 1, 'the test file is in the trash');
+  assert.equal(trashed[0].access, 'private');
+  // Links are only listed for a file that is not in the trash: restore it to look, then trash it again.
+  await fetch(`${base}/api/filelayer/files/${trashed[0].id}/restore`, { method: 'POST', headers: c.headers });
+  const links = (await get(`/files/${trashed[0].id}/shares`)).shares;
+  assert.ok(links.length === 1 && links[0].revokedAt, 'the one link it made is revoked');
+  await fetch(`${base}/api/filelayer/files/${trashed[0].id}`, { method: 'DELETE', headers: c.headers });
+  assert.equal((await get('/files')).files.length, 0);
+  assert.ok(out.leaves.some((l) => l.includes('in the trash')) && out.leaves.some((l) => l.includes('revoked')) && out.leaves.some((l) => l.includes('aborted')) && out.leaves.some((l) => l.includes('Audit')), out.leaves.join(' | '));
+});
+
+test('prove_isolation never counts a 5xx as a refusal', async () => {
+  const base = await serve(goodApp, {}, ({ method, url }) => method === 'GET' && /\/files\/file_[^/?]+$/.test(url));
+  const out = await proveIsolation({ baseUrl: base, a, b });
+  const get = out.checks.find((c) => c.id === 'b_get')!;
+  assert.equal(get.pass, false, JSON.stringify(get));
+  assert.equal(get.response, '500');
+});
+
 // ------------------------------------------------------------------ check
 
 const goodSetup = `import { filelayer } from "filelayer";
@@ -154,6 +183,50 @@ test('check finds a handler that is not mounted, an app that is not running, an 
   assert.ok(none.findings.some((f) => f.id === 'setup_missing'));
 });
 
+const twoLines = `import { filelayer } from "filelayer";
+export const fl = filelayer({
+  resolveActor: async (request: Request) => {
+    const session = await getSession(request);
+    const q = new URL(request.url).searchParams;
+    const chosen = q.get("org");
+    return session && { user: session.userId, workspace: chosen, role: session.role };
+  },
+});
+`;
+
+/** A project that has typescript installed, as most apps do: ours, linked in. */
+function withTypescript(files: Record<string, string>): string {
+  const dir = project(files);
+  mkdirSync(join(dir, 'node_modules'), { recursive: true });
+  symlinkSync(join(import.meta.dirname, '..', 'node_modules', 'typescript'), join(dir, 'node_modules', 'typescript'), 'dir');
+  writeFileSync(join(dir, 'package.json'), '{}');
+  return dir;
+}
+
+test('check with the project\'s TypeScript follows the workspace from where it is read to where it is used', async () => {
+  const base = await serve(goodApp);
+  const traced = await check({ baseUrl: base }, { cwd: withTypescript({ 'lib/filelayer.ts': twoLines }), env: { FILELAYER_API_KEY: 'set' } });
+  assert.equal(traced.analysis, 'typescript');
+  const f = traced.findings.find((x) => x.id === 'resolve_actor_from_request');
+  assert.equal(f?.line, 7, JSON.stringify(traced.findings));
+  assert.match(f!.message, /workspace: chosen/);
+  // Without typescript the same file is read line by line, and the result says so.
+  const limited = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': twoLines }), env: { FILELAYER_API_KEY: 'set' } });
+  assert.equal(limited.analysis, 'limited');
+  assert.ok(!limited.findings.some((x) => x.id === 'resolve_actor_from_request'), 'the limit the analysis field declares');
+  // A sound setup stays clean under the parser, including a session read from the cookie header.
+  const clean = await check({ baseUrl: base }, { cwd: withTypescript({ 'lib/filelayer.ts': goodSetup.replace('await getSession(request)', 'await getSession(request.headers.get("cookie"))') }), env: { FILELAYER_API_KEY: 'set' } });
+  assert.deepEqual([clean.analysis, clean.findings], ['typescript', []]);
+});
+
+test('check reports a malformed S3_ENDPOINT instead of failing', async () => {
+  const base = await serve(goodApp);
+  const selfHostedSetup = goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),');
+  const env = { DATABASE_URL: 'x', S3_ENDPOINT: 'not a url', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' };
+  const out = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': selfHostedSetup }), env });
+  assert.ok(out.findings.some((f) => f.id === 's3_endpoint_invalid'), JSON.stringify(out.findings));
+});
+
 // ------------------------------------------------------------------ init
 
 test('init writes nothing without apply, and the Next.js and Clerk files with it', () => {
@@ -183,20 +256,17 @@ test('init self-hosted adds database, storage and publicUrl, and never overwrite
   assert.match(setup.diff!, /role: session\.role/);
   assert.ok(out.env.some((e) => e.startsWith('DATABASE_URL')));
   assert.ok(out.next.some((n) => n.includes('already exists')));
+  assert.ok(out.next.some((n) => n.includes('migrate(database)') && n.includes('fl.jobs.run()')), 'the deploy-mode steps');
 });
 
-test('init for Express mounts the handler in the app file, after express(), before the body parser it finds', () => {
-  const dir = project({
-    'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }),
-    'src/app.ts': 'import express from "express";\n\nexport const server = express();\nserver.use(express.json());\n',
-  });
+test('init for Express writes the setup file and leaves the app file alone, printing the two lines', () => {
+  const app = 'import express from "express";\n\nexport const server = express();\nserver.use(express.json());\n';
+  const dir = project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/app.ts': app });
   const out = init({ apply: true }, { cwd: dir });
-  assert.deepEqual(out.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['src/app.ts', 'modify']]);
-  const app = readFileSync(join(dir, 'src/app.ts'), 'utf8').split('\n');
-  assert.equal(app[1], 'import { fl } from "./filelayer";');
-  const mountAt = app.findIndex((l) => l.includes('server.use(fl.options.mount, fl.handlers.express)'));
-  assert.ok(mountAt > 0 && mountAt < app.findIndex((l) => l.includes('express.json()')), app.join('\n'));
-  assert.deepEqual(init({ apply: true }, { cwd: dir }).files, [], 'run twice, changed once');
+  assert.deepEqual(out.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create']]);
+  assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), app, 'not edited');
+  assert.ok(out.next.some((n) => n.includes('app.use(fl.options.mount, fl.handlers.express)')));
+  assert.ok(out.next.some((n) => n.includes('not in this build')));
 });
 
 test('init refuses a folder with neither Next.js nor Express, saying what to pass', () => {

@@ -162,7 +162,7 @@ types:
         description: >-
           Required: the user's role in this workspace, from the app's own records. Null means "signed
           in, asking about this workspace, and not a member of it". There is no default: an actor
-          without role is refused (invalid_argument from the SDK, actor_role_missing from the handler).
+          without role is refused with actor_role_missing, from the SDK and from the handler alike.
         oneOf: [{$ref: "#/types/Role"}, {type: "null"}]
   FileName:
     description: A label, not a path. Two files may share a name.
@@ -738,7 +738,9 @@ sdk:
       completed and removes what they had received, and aborts uploads left open in the store with
       no record behind them. Safe to run from several places at once. With migrations auto it also
       runs by itself, at most every ten minutes, after requests; with migrations deploy, call it on
-      a schedule (a cron job or a scheduled Worker).
+      a schedule (a cron job or a scheduled Worker). orphanAgeSeconds (default a day) is how old an
+      open store upload must be before it counts as an orphan. Below a day, two deployments sharing
+      a bucket can abort each other's live uploads: give each deployment its own bucket or prefix.
     returns: "{ purged, expired, orphans }: how many files, uploads and store uploads each step removed."
   migrate:
     summary: "migrate(database): create or update Filelayer's tables, in the schema filelayer. Run at deploy time with migrations deploy."
@@ -784,9 +786,10 @@ buildTools:
     input: {type: object, additionalProperties: false, properties: {baseUrl: {type: string, format: uri, description: "Where the app is running. Default http://localhost:3000."}}}
     output:
       type: object
-      required: [ok, findings]
+      required: [ok, findings, analysis]
       properties:
         ok: {type: boolean}
+        analysis: {type: string, enum: [typescript, limited], description: "typescript: resolveActor was read with the TypeScript parser of the project, following variables inside it. limited: the project has no typescript, so it was read line by line, and a workspace read on one line and used on another can be missed."}
         findings: {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning]}, file: {type: string}, line: {type: integer}, message: {type: string}, fix: {type: string}}}}
   prove_isolation:
     summary: Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it.
@@ -809,9 +812,10 @@ buildTools:
         b: {type: object, required: [headers], properties: {headers: {type: object, additionalProperties: {type: string}}}}
     output:
       type: object
-      required: [passed, checks]
+      required: [passed, checks, leaves]
       properties:
         passed: {type: boolean}
+        leaves: {type: array, items: {type: string}, description: "What the run leaves in A's workspace, also when it stops half way: the test file in the trash until it is purged, its links revoked, A's open upload aborted, and audit events with B's refusals."}
         checks: {type: array, items: {type: object, required: [id, name, pass], properties: {id: {type: string}, name: {type: string}, pass: {type: boolean}, request: {type: string}, response: {type: string}}}}
   explain_error:
     summary: What an error code means, what causes it and the change that fixes it. Generated from `errors`.
@@ -970,17 +974,6 @@ guides:
                   return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
                 },
               });
-          - path: src/app.ts
-            code: |
-              import express from "express";
-              import { clerkMiddleware } from "@clerk/express";
-              import { fl } from "./filelayer";
-
-              export const app = express();
-              app.use(clerkMiddleware());
-              // Before any body parser: the handler reads its own requests.
-              app.use(fl.options.mount, fl.handlers.express);
-              app.use(express.json());
         authjs:
           - *express_install
           - path: src/filelayer.ts
@@ -1001,16 +994,6 @@ guides:
                   return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
                 },
               });
-          - &express_app
-            path: src/app.ts
-            code: |
-              import express from "express";
-              import { fl } from "./filelayer";
-
-              export const app = express();
-              // Before any body parser: the handler reads its own requests.
-              app.use(fl.options.mount, fl.handlers.express);
-              app.use(express.json());
         custom:
           - *express_install
           - path: src/filelayer.ts
@@ -1025,7 +1008,6 @@ guides:
                   return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
                 },
               });
-          - *express_app
     upload:
       summary: A file input that uploads straight to storage.
       next:

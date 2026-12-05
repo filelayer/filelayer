@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 1f98be704a5b2db8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 86fc470830fd8b89). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -23,7 +23,7 @@ export type Timestamp = string;
 export type ActorContext = {
   user: AppId;
   workspace: AppId;
-  /** Required: the user's role in this workspace, from the app's own records. Null means "signed in, asking about this workspace, and not a member of it". There is no default: an actor without role is refused (invalid_argument from the SDK, actor_role_missing from the handler). */
+  /** Required: the user's role in this workspace, from the app's own records. Null means "signed in, asking about this workspace, and not a member of it". There is no default: an actor without role is refused with actor_role_missing, from the SDK and from the handler alike. */
   role: Role | null;
 };
 
@@ -856,6 +856,8 @@ export type CheckInput = {
 };
 export type CheckResult = {
   ok: boolean;
+  /** typescript: resolveActor was read with the TypeScript parser of the project, following variables inside it. limited: the project has no typescript, so it was read line by line, and a workspace read on one line and used on another can be missed. */
+  analysis: "typescript" | "limited";
   findings: Array<{
     id: string;
     severity: "error" | "warning";
@@ -885,6 +887,8 @@ export type ProveIsolationInput = {
 };
 export type ProveIsolationResult = {
   passed: boolean;
+  /** What the run leaves in A's workspace, also when it stops half way: the test file in the trash until it is purged, its links revoked, A's open upload aborted, and audit events with B's refusals. */
+  leaves: Array<string>;
   checks: Array<{
     id: string;
     name: string;
