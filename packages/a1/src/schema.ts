@@ -210,12 +210,17 @@ INSERT INTO filelayer.schema_version (version) VALUES (${SCHEMA_VERSION}) ON CON
 `;
 
 /** Applies the schema when it is not there. Idempotent. */
-export async function ensureSchema(db: Queryable): Promise<void> {
+/** The schema version the database has, or null when Filelayer's tables are not there. */
+export async function schemaVersion(db: Queryable): Promise<number | null> {
+  // Two queries: Postgres resolves every table a statement names, even in a branch it never takes.
   const exists = await db.query<{ ok: boolean }>(`SELECT to_regclass('filelayer.schema_version') IS NOT NULL AS ok`);
-  if (exists.rows[0]?.ok) {
-    const v = await db.query<{ version: number }>('SELECT max(version) AS version FROM filelayer.schema_version');
-    if (v.rows[0]?.version === SCHEMA_VERSION) return;
-  }
+  if (!exists.rows[0]?.ok) return null;
+  const r = await db.query<{ version: number | null }>('SELECT max(version) AS version FROM filelayer.schema_version');
+  return r.rows[0]?.version ?? null;
+}
+
+export async function ensureSchema(db: Queryable): Promise<void> {
+  if ((await schemaVersion(db)) === SCHEMA_VERSION) return;
   for (const statement of SCHEMA_SQL.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) {
     await db.query(statement);
   }

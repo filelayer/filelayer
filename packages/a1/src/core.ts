@@ -6,12 +6,18 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { ROUTES, type ActorContext, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
 import { FilelayerError } from './errors.ts';
 import { decodeId, encodeId, uuidv7 } from './ids.ts';
-import { ensureSchema, type Queryable } from './schema.ts';
+import { ensureSchema, schemaVersion, SCHEMA_VERSION, type Queryable } from './schema.ts';
 import { inTransaction, type Database } from './db.ts';
 import { instrument } from './timing.ts';
 import { resolveSettings, seconds, type ResolvedSettings } from './settings.ts';
 import { TooLarge, signs, type ByteRange, type StorageAdapter } from './storage.ts';
 import { checkPart } from './validate.ts';
+
+/** Create or update Filelayer's tables, in schema "filelayer". Run it at deploy time with migrations: 'deploy'. */
+export async function migrate(database: Database): Promise<void> {
+  await ensureSchema(database);
+  await database.query('INSERT INTO filelayer.project (id) VALUES ($1) ON CONFLICT DO NOTHING', [SELF_HOSTED_PROJECT]);
+}
 
 export interface CoreOptions {
   database: Database;
@@ -23,6 +29,12 @@ export interface CoreOptions {
   settings?: Settings;
   /** Signs the short-lived upload and download tokens. Default: random per process. */
   signingSecret?: string;
+  /**
+   * auto: create or update Filelayer's tables on first use (the default, for a single app server).
+   * deploy: never touch the schema at run time; migrate() runs at deploy, and a database that is
+   * not at this version is refused (serverless, several instances, Managed).
+   */
+  migrations?: 'auto' | 'deploy';
 }
 
 const SELF_HOSTED_PROJECT = '00000000-0000-7000-8000-000000000001';
@@ -82,6 +94,7 @@ export class Core {
   readonly settings: ResolvedSettings;
   readonly publicUrl: string;
   readonly mount: string;
+  readonly migrations: 'auto' | 'deploy';
   readonly #secret: Buffer;
   #ready: Promise<void> | null = null;
   #locationId: string | null = null;
@@ -93,14 +106,20 @@ export class Core {
     this.settings = resolveSettings(options.settings);
     this.publicUrl = options.publicUrl.replace(/\/+$/, '');
     this.mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
+    this.migrations = options.migrations ?? 'auto';
     this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
   }
 
   /** The schema, the project and the default storage location, once. */
   ready(): Promise<void> {
     this.#ready ??= (async () => {
-      await ensureSchema(this.db);
-      await this.db.query('INSERT INTO filelayer.project (id) VALUES ($1) ON CONFLICT DO NOTHING', [SELF_HOSTED_PROJECT]);
+      if (this.migrations === 'deploy') {
+        const version = await schemaVersion(this.db);
+        if (version !== SCHEMA_VERSION) {
+          this.#ready = null;
+          throw new Error(`filelayer: the database schema is at ${version ?? 'nothing'} and this version needs ${SCHEMA_VERSION}. With migrations: 'deploy', run migrate(database) at deploy time.`);
+        }
+      } else await migrate(this.db);
       const loc = await this.db.query<{ id: string }>(
         `SELECT id FROM filelayer.storage_location WHERE project_id = $1 AND is_default AND provider = $2`, [SELF_HOSTED_PROJECT, this.storage.provider]);
       if (loc.rows[0]) this.#locationId = loc.rows[0].id;

@@ -1,6 +1,7 @@
 // filelayer(options): the one entry point. Self-hosted in this build; managed waits for its service.
 import type { ActorContext, Settings } from './generated/api.ts';
 import { Core } from './core.ts';
+export { migrate } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { createFetchHandler, type ResolveActor } from './handler.ts';
 import type { Database } from './db.ts';
@@ -30,6 +31,8 @@ export interface FilelayerOptions {
   settings?: Settings;
   /** Signs the short-lived upload and download URLs of stores that cannot sign. Set it when more than one process serves the app. */
   signingSecret?: string;
+  /** auto (default): tables created or updated on first use. deploy: run migrate(database) at deploy; a database at another version is refused. */
+  migrations?: 'auto' | 'deploy';
 }
 
 type Method = (request: Request) => Promise<Response>;
@@ -52,6 +55,7 @@ export function filelayer(options: FilelayerOptions) {
     mount,
     ...(options.settings ? { settings: options.settings } : {}),
     ...(options.signingSecret ? { signingSecret: options.signingSecret } : {}),
+    ...(options.migrations ? { migrations: options.migrations } : {}),
   });
   const fetch = createFetchHandler(core, options.resolveActor);
   const next: Record<'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD', Method> = { GET: fetch, POST: fetch, PUT: fetch, DELETE: fetch, HEAD: fetch };

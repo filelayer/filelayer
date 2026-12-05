@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { parse } from 'yaml';
-import { filelayer, DiskStorage, S3Storage, type ActorContext, type Settings, type StorageAdapter } from '../src/index.ts';
+import { filelayer, migrate, DiskStorage, S3Storage, type ActorContext, type Settings, type StorageAdapter } from '../src/index.ts';
 import { createLocalS3, type LocalS3 } from './support/local-s3.mjs';
 import { ROUTES, ERRORS, GLOBAL_ERRORS, type OperationName } from '../src/generated/api.ts';
 import { SCHEMAS } from '../src/generated/schemas.ts';
@@ -704,6 +704,23 @@ test('lists: pages and cursors', async () => {
   assert.deepEqual(seen, [...ids].reverse(), 'newest first, each once');
   assert.equal((await call(fl, 'files.list', { as: t.ana, query: { cursor: 'not-a-cursor' } })).json.error.code, 'bad_cursor');
   assert.equal((await call(fl, 'files.list', { as: t.ana, query: { limit: 0 } })).status, 400);
+});
+
+test('migrations: deploy mode refuses a database that was not migrated, and runs after migrate()', { skip: Boolean(REMOTE) }, async () => {
+  const fresh = new PGlite();
+  const make = () => filelayer({ database: fresh, storage, publicUrl: APP, migrations: 'deploy', resolveActor: () => ({ user: 'u', workspace: 'w' }) });
+  const fl = make();
+  await assert.rejects(fl.ready(), /run migrate\(database\) at deploy time/);
+  const listed = await fl.handlers.fetch(new Request(`${APP}/api/filelayer/files`));
+  assert.equal(listed.status, 500);
+  await migrate(fresh);
+  assert.equal((await fl.handlers.fetch(new Request(`${APP}/api/filelayer/files`))).status, 200, 'the same instance, once the database is migrated');
+  const queries: string[] = [];
+  const watched = { query: (sql: string, params?: unknown[]) => { queries.push(sql); return fresh.query(sql, params as unknown[]); } };
+  const again = filelayer({ database: watched as never, storage, publicUrl: APP, migrations: 'deploy', resolveActor: () => ({ user: 'u', workspace: 'w' }) });
+  await again.ready();
+  assert.ok(!queries.some((q) => /CREATE|ALTER/i.test(q)), 'deploy mode never changes the schema');
+  await fresh.close();
 });
 
 test('every operation is exercised, and the audit records what the spec says it records', async () => {
