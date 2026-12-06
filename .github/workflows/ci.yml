@@ -274,6 +274,12 @@ jobs:
         working-directory: packages/a1
         run: npm ci
 
+      # What an app installs with A1 carries no known advisory rated high or critical. Dev
+      # dependencies are left out: they never reach an app.
+      - name: A1's runtime dependencies have no high or critical advisory
+        working-directory: packages/a1
+        run: npm audit --omit=dev --audit-level=high
+
       - name: A1 surfaces match their spec; the generator, the core and its conformance battery pass
         run: npm run check:a1
 
