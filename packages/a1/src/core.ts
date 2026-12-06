@@ -438,8 +438,11 @@ export class Core {
       // ends the store's upload, so the signed URL cannot replace the bytes afterwards.
       const storeUploadId = signs(this.storage) ? await this.storage.createMultipart(key, contentType) : null;
       // One statement, so one round trip and atomic without a transaction; the references between
-      // the three rows are checked at its end.
-      await this.db.query(
+      // the three rows are checked at its end. If it fails, the store's upload has nothing behind it:
+      // abort it now rather than leave it to the orphan step. Its key carries this call's new
+      // version id, so no later create can reuse it.
+      try {
+        await this.db.query(
         `WITH f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) VALUES ($1, $2, $3, $4, $5, 'uploading', $6) RETURNING id),
               v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
                     VALUES ($7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4) RETURNING id)
@@ -449,6 +452,10 @@ export class Core {
         [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {}),
           versionId, this.#locationId, key, b.size, contentType,
           uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
+      } catch (e) {
+        if (storeUploadId !== null && signs(this.storage)) await this.storage.abortMultipart(key, storeUploadId).catch(() => {});
+        throw e;
+      }
       await this.audit(p, action, 'allow', { fileId, uploadId });
       return this.#uploadView(uploadId, p, true);
     },

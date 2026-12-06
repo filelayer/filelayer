@@ -830,6 +830,62 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
   if (signing) assert.ok(again.orphans >= 1 && !(await settle((keys) => !keys.has(orphanKey))).has(orphanKey), 'past the orphan age, the store upload is aborted');
 });
 
+test('store uploads: aborting with the id the store lists ends the upload its create returned', { skip: Boolean(REMOTE) || !S3 }, async () => {
+  // R2 lists an upload under another id than its create returned. This proves both name one upload:
+  // abort under the listed id, then a part sent under the created id must answer NoSuchUpload.
+  const signing = storage as S3Storage;
+  const t = team();
+  await call(instance(), 'files.list', { as: t.ana });
+  const ws = (await db.query<{ id: string }>('SELECT id FROM filelayer.workspace WHERE external_id = $1', [t.ws])).rows[0]!.id;
+  const key = `w/${ws}/f/same/v/same`;
+  const created = await signing.createMultipart(key, 'text/plain');
+  let listed: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    listed = (await signing.listOpenUploads(`w/${ws}/`)).filter((u) => u.key === key).map((u) => u.uploadId);
+    if (listed.length) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  assert.equal(listed.length, 1, `one upload listed under ${key}, got ${listed.length}`);
+  await signing.abortMultipart(key, listed[0]!);
+  // UploadPart, since the adapter's listParts reads a gone upload as one with no parts.
+  const part = signing.signPart(key, created, 1, 5, 60);
+  const res = await fetch(part.url, { method: 'PUT', body: new TextEncoder().encode('bytes') });
+  const text = await res.text();
+  assert.ok(res.status === 404 && text.includes('NoSuchUpload'), `the created id ${created.slice(0, 24)} names the upload listed as ${listed[0]!.slice(0, 24)}: UploadPart answered ${res.status} ${text.slice(0, 200)}`);
+});
+
+test('store uploads: a replayed create makes no second store upload, and a create whose row fails aborts its own', { skip: Boolean(REMOTE) }, async () => {
+  const t = team();
+  const fl = instance();
+  const headers = { 'idempotency-key': `once-${n}` };
+  const a = await call(fl, 'uploads.create', { as: t.ana, headers, body: { name: 'once.bin', size: 4 } });
+  const b = await call(fl, 'uploads.create', { as: t.ana, headers, body: { name: 'once.bin', size: 4 } });
+  assert.equal(b.json.id, a.json.id, 'the replay answers the same upload');
+  const ws = (await db.query<{ id: string }>('SELECT id FROM filelayer.workspace WHERE external_id = $1', [t.ws])).rows[0]!.id;
+  const signing = S3 ? (storage as S3Storage) : null;
+  const keysHere = async () => signing ? (await signing.listOpenUploads(`w/${ws}/`)).map((u) => u.key) : [];
+  if (signing) {
+    let keys: string[] = [];
+    for (let i = 0; i < 20 && keys.length === 0; i++) { keys = await keysHere(); if (!keys.length) await new Promise((r) => setTimeout(r, 500)); }
+    assert.equal(keys.length, 1, `one store upload for one create and its replay: ${keys.join(', ')}`);
+  }
+
+  // A database that refuses the row after the store has answered.
+  const refusing = {
+    query: (sql: string, params?: unknown[]) => sql.trimStart().startsWith('WITH f AS (INSERT INTO filelayer.file') ? Promise.reject(new Error('refused for the test')) : db.query(sql, params),
+    ...(typeof (db as { transaction?: unknown }).transaction === 'function' ? { transaction: (fn: (tx: unknown) => Promise<unknown>) => (db as unknown as { transaction: (f: typeof fn) => Promise<unknown> }).transaction(fn) } : {}),
+    ...(typeof (db as { connect?: unknown }).connect === 'function' ? { connect: () => (db as unknown as { connect: () => Promise<unknown> }).connect() } : {}),
+  };
+  const broken = filelayer({ database: refusing as never, storage, publicUrl: APP, signingSecret: 'conformance', resolveActor: () => ({ user: t.ben.user, workspace: t.ws, role: 'member' }) });
+  const res = await broken.handlers.fetch(new Request(`${APP}${broken.options.mount}${ROUTES['uploads.create'].path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'fails.bin', size: 4 }) }));
+  assert.equal(res.status, 500);
+  if (signing) {
+    let keys: string[] = await keysHere();
+    for (let i = 0; i < 20 && keys.length !== 1; i++) { await new Promise((r) => setTimeout(r, 500)); keys = await keysHere(); }
+    assert.equal(keys.length, 1, `the failed create left no store upload: ${keys.join(', ')}`);
+  }
+});
+
 test('the default orphan age leaves room past the longest an upload can stay open', () => {
   const longest = MULTIPART_UPLOAD_HOURS * 3600;
   assert.ok(ORPHAN_AGE_DEFAULT_SECONDS >= longest + 12 * 3600, `orphan age ${ORPHAN_AGE_DEFAULT_SECONDS}s against an upload lifetime of ${longest}s`);
