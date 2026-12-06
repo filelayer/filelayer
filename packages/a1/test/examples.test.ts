@@ -62,3 +62,58 @@ for (const framework of ['next', 'express'] as const) {
     assert.equal((await fl.handlers.fetch(new Request(at(`/files/${file.id}/content`)))).status, 404);
   });
 }
+
+/** The deploy example's cron route, with fl replaced by a stub that records how jobs.run is called. */
+async function cronRoute(): Promise<{ GET: (request: Request) => Promise<Response>; path: string; code: string }> {
+  const file = EXAMPLES['deploy']!['next']!['custom']!.find((f) => f.path.includes('/cron/'))!;
+  const code = file.code.replace('import { fl } from "@/lib/filelayer";', 'const fl = { jobs: { run: (...args: any[]) => (globalThis as any).__fl.jobs.run(...args) } };');
+  assert.notEqual(code, file.code, 'the import of fl was replaced');
+  const dir = mkdtempSync(join(tmpdir(), 'fl-cron-'));
+  writeFileSync(join(dir, 'route.ts'), code);
+  const mod = await import(pathToFileURL(join(dir, 'route.ts')).href) as { GET: (request: Request) => Promise<Response> };
+  return { GET: mod.GET, path: file.path, code: file.code };
+}
+
+test('deploy/next: the cron route answers only to the secret, passes nothing to jobs.run, and returns the counts alone', async () => {
+  const { GET, path, code } = await cronRoute();
+  const calls: unknown[][] = [];
+  (globalThis as unknown as { __fl: unknown }).__fl = { jobs: { run: async (...args: unknown[]) => { calls.push(args); return { purged: 2, expired: 1, orphans: 0, extra: 'not for the answer' }; } } };
+  const req = (auth?: string, url = 'http://app.test/api/cron/filelayer-jobs') => new Request(url, auth === undefined ? {} : { headers: { authorization: auth } });
+
+  const old = process.env['CRON_SECRET'];
+  try {
+    delete process.env['CRON_SECRET'];
+    assert.equal((await GET(req('Bearer '))).status, 401, 'no secret configured: nobody gets in');
+    assert.equal((await GET(req('Bearer undefined'))).status, 401);
+    process.env['CRON_SECRET'] = 's3cret-value-for-the-test';
+    assert.equal((await GET(req())).status, 401, 'no header');
+    assert.equal((await GET(req('Bearer s3cret-value-for-the-tesX'))).status, 401, 'a wrong secret of the same length');
+    assert.equal((await GET(req('s3cret-value-for-the-test'))).status, 401, 'the secret without Bearer');
+    assert.equal(calls.length, 0, 'jobs.run never ran for a refused request');
+
+    const ok = await GET(req('Bearer s3cret-value-for-the-test', 'http://app.test/api/cron/filelayer-jobs?orphanAgeSeconds=0&limit=1'));
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { purged: 2, expired: 1, orphans: 0 }, 'the counts and nothing else');
+    assert.deepEqual(calls, [[]], 'jobs.run with no arguments, whatever the request carried');
+  } finally {
+    if (old === undefined) delete process.env['CRON_SECRET']; else process.env['CRON_SECRET'] = old;
+  }
+  assert.ok(!path.startsWith('app/api/filelayer/'), `outside the handler's mount: ${path}`);
+  assert.doesNotMatch(code.replace(/\/\/.*$/gm, ''), /resolveActor|fl\.actor|handlers/, 'no session involved');
+  assert.match(code, /timingSafeEqual/);
+});
+
+test('deploy/next: the cron route against a real instance', async () => {
+  const { GET } = await cronRoute();
+  (globalThis as unknown as { __fl: unknown }).__fl = filelayer({ database: db, storage: memory(), publicUrl: APP, signingSecret: 'examples', resolveActor: () => null });
+  process.env['CRON_SECRET'] = 'real-instance-secret';
+  try {
+    const res = await GET(new Request('http://app.test/api/cron/filelayer-jobs', { headers: { authorization: 'Bearer real-instance-secret' } }));
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(Object.keys(body).sort(), ['expired', 'orphans', 'purged']);
+    for (const v of Object.values(body)) assert.equal(typeof v, 'number');
+  } finally {
+    delete process.env['CRON_SECRET'];
+  }
+});

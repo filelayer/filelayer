@@ -39,10 +39,13 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
 
   const planned: Array<{ path: string; content: string; action: 'create' | 'modify'; diff: string; write: boolean }> = [];
   const next: string[] = [];
-  for (const file of example) {
+  // Next.js self-hosted runs on serverless as a rule: migrate in the deploy step, and the cleanup on
+  // a schedule through a cron route (guides.examples.deploy).
+  const deploy = framework === 'next' && mode === 'selfHosted' ? (EXAMPLES['deploy']?.['next']?.[auth] ?? []) : [];
+  for (const file of [...example, ...deploy]) {
     if (file.path.startsWith('(')) continue;
     const path = srcDir + file.path;
-    const content = file.path.endsWith('filelayer.ts') && mode === 'selfHosted' ? selfHosted(file.code) : file.code;
+    const content = file.path.endsWith('filelayer.ts') && mode === 'selfHosted' ? selfHosted(file.code, framework === 'next') : file.code;
     const target = join(cwd, path);
     if (existsSync(target)) {
       const current = readFileSync(target, 'utf8');
@@ -70,6 +73,7 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
         'DATABASE_URL: the Postgres the app already uses. Filelayer keeps its tables in the schema "filelayer".',
         'S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3, R2 or B2). Its CORS must allow PUT and GET from the app\'s origin.',
         'FILELAYER_PUBLIC_URL: the URL people reach the app at.',
+        ...(framework === 'next' ? ['CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer <CRON_SECRET>.'] : []),
       ];
   if (framework === 'express') {
     // The Express adapter (fl.handlers.express) is not in this build. init writes the setup file and
@@ -88,14 +92,18 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
     ...(auth === 'custom' ? ['In the setup file, replace getSession with your app\'s own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.'] : []),
     ...(auth === 'authjs' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),
     ...(auth === 'clerk' ? ['The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: "owner" } when there is no orgId.'] : []),
-    ...(mode === 'selfHosted' ? ['On serverless or with several instances: set migrations: "deploy" in filelayer(...), run migrate(database) in your deploy step, and call fl.jobs.run() on a schedule (a cron job, or a scheduled function) so trashed files and expired uploads are removed. On one long-running server the defaults do both by themselves.'] : []),
+    ...(mode === 'selfHosted' && framework === 'next' ? [
+      'Deploy: run node scripts/filelayer-migrate.ts before the app starts (on Vercel, as the build command: node scripts/filelayer-migrate.ts && next build). The setup file has migrations: "deploy", so requests never migrate.',
+      'Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 * * * *" }] }. Elsewhere, call that route on a schedule with Authorization: Bearer <CRON_SECRET>.',
+    ] : []),
+    ...(mode === 'selfHosted' && framework === 'express' ? ['On one long-running server the defaults migrate and clean up by themselves. With several instances: set migrations: "deploy", run migrate(database) in the deploy step, and call fl.jobs.run() on a schedule (npx filelayer example --task deploy --framework express).'] : []),
     'Start the app and run npx filelayer check.',
   ]);
   return { applied, files: planned.map(({ path, action, diff }) => ({ path, action, diff })), env, next };
 }
 
 /** The managed setup file, turned into the self-hosted one: the same resolveActor, plus database and storage. */
-function selfHosted(code: string): string {
+function selfHosted(code: string, deployMigrations: boolean): string {
   return code
     .replace(`import { filelayer } from "${PACKAGE}";`, `import { filelayer, s3 } from "${PACKAGE}";\nimport { Pool } from "pg";`)
     .replace('export const fl = filelayer({\n', [
@@ -109,6 +117,7 @@ function selfHosted(code: string): string {
       '    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,',
       '  }),',
       '  publicUrl: process.env.FILELAYER_PUBLIC_URL,',
+      ...(deployMigrations ? ['  // Migrated in the deploy step (scripts/filelayer-migrate.ts), never on a request.', '  migrations: "deploy",'] : []),
       '',
     ].join('\n'));
 }

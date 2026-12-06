@@ -329,6 +329,25 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
   assert.deepEqual(init({ apply: true }, { cwd: dir }).files, []);
 });
 
+test('init self-hosted on Next.js writes the deploy-mode setup, the migrate script and the cron route; managed and Express do not', () => {
+  const pkg = JSON.stringify({ dependencies: { next: '15.0.0' } });
+  const self = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg }) });
+  assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.ts', 'app/api/cron/filelayer-jobs/route.ts']);
+  assert.match(self.files[0]!.diff ?? '', /\+  migrations: "deploy",/);
+  assert.ok(self.env.some((e) => e.startsWith('CRON_SECRET')));
+  assert.ok(self.next.some((l) => /vercel\.json/.test(l) && /filelayer-jobs/.test(l)));
+  assert.ok(self.next.some((l) => /node scripts\/filelayer-migrate\.ts/.test(l)));
+  const withSrc = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg, 'src/app/page.tsx': '' }) });
+  assert.ok(withSrc.files.some((f) => f.path === 'src/app/api/cron/filelayer-jobs/route.ts'));
+
+  const managed = init({}, { cwd: project({ 'package.json': pkg }) });
+  assert.ok(!managed.files.some((f) => /cron|migrate/.test(f.path)), 'managed runs both for you');
+  assert.doesNotMatch(managed.files[0]!.diff ?? '', /migrations/);
+  const express = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }) }) });
+  assert.deepEqual(express.files.map((f) => f.path), ['src/filelayer.ts']);
+  assert.doesNotMatch(express.files[0]!.diff ?? '', /migrations/);
+});
+
 test('init self-hosted adds database, storage and publicUrl, and never overwrites a file of yours', () => {
   const dir = project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' } }), 'lib/filelayer.ts': '// mine\n' });
   const out = init({ mode: 'selfHosted', apply: true }, { cwd: dir });
@@ -340,7 +359,7 @@ test('init self-hosted adds database, storage and publicUrl, and never overwrite
   assert.match(setup.diff!, /role: session\.role/);
   assert.ok(out.env.some((e) => e.startsWith('DATABASE_URL')));
   assert.ok(out.next.some((n) => n.includes('already exists')));
-  assert.ok(out.next.some((n) => n.includes('migrate(database)') && n.includes('fl.jobs.run()')), 'the deploy-mode steps');
+  assert.ok(out.next.some((n) => n.includes('scripts/filelayer-migrate.ts')) && out.next.some((n) => n.includes('CRON_SECRET')), 'the deploy-mode steps');
 });
 
 test('init for Express writes the setup file and leaves the app file alone, printing the two lines', () => {

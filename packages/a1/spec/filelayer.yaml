@@ -829,7 +829,7 @@ buildTools:
       type: object
       additionalProperties: false
       properties:
-        task:      {type: string, enum: [setup, upload, share, publicAsset], default: setup}
+        task:      {type: string, enum: [setup, upload, share, publicAsset, deploy], default: setup}
         framework: {type: string, enum: [next, express], laterThanA1: [hono, fastify], default: next}
         auth:      {type: string, enum: [clerk, authjs, custom], laterThanA1: [supabase, better-auth], default: custom}
     output: {type: object, required: [files], properties: {files: {type: array, items: {type: object, required: [path, code], properties: {path: {type: string}, code: {type: string}}}}}}
@@ -1105,6 +1105,65 @@ guides:
         "*":
           - *public_settings
           - *public_code
+    deploy:
+      summary: >-
+        Self-hosted on serverless or several instances (Next.js on Vercel): the schema migrated in the
+        deploy step, and the cleanup run on a schedule, so trashed files and expired uploads are removed
+        when promised. On one long-running server the defaults do both by themselves.
+      next:
+        "*":
+          - path: "(settings)"
+            code: |
+              // In the filelayer({ ... }) call: migrate in the deploy step, never on a request.
+              migrations: "deploy"
+          - &deploy_migrate
+            path: scripts/filelayer-migrate.ts
+            code: |
+              // Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts
+              import { migrate } from "{{package}}";
+              import { Pool } from "pg";
+
+              const database = new Pool({ connectionString: process.env.DATABASE_URL });
+              await migrate(database);
+              await database.end();
+          - path: app/api/cron/filelayer-jobs/route.ts
+            code: |
+              import { createHash, timingSafeEqual } from "node:crypto";
+              import { fl } from "@/lib/filelayer";
+
+              // Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.
+              // Outside the handler's mount, with no resolveActor: the secret is the only way in.
+              // Nothing from the request reaches jobs.run, and the answer is the counts alone.
+              export async function GET(request: Request) {
+                const secret = process.env.CRON_SECRET;
+                // Compared as hashes of equal length, in constant time.
+                const digest = (value: string) => createHash("sha256").update(value).digest();
+                const given = digest(request.headers.get("authorization") ?? "");
+                if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {
+                  return new Response(null, { status: 401 });
+                }
+                const { purged, expired, orphans } = await fl.jobs.run();
+                return Response.json({ purged, expired, orphans });
+              }
+          - path: "(vercel.json)"
+            code: |
+              // vercel.json: once an hour (Vercel's Hobby plan allows once a day). Vercel sends
+              // CRON_SECRET from the project's environment variables as the Bearer token.
+              // { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 * * * *" }] }
+      express:
+        "*":
+          - path: "(settings)"
+            code: |
+              // Only with several instances. In the filelayer({ ... }) call:
+              migrations: "deploy"
+          - *deploy_migrate
+          - path: scripts/filelayer-jobs.ts
+            code: |
+              // Run on a schedule (a cron job), once an hour: node scripts/filelayer-jobs.ts
+              import { fl } from "../src/filelayer";
+
+              const { purged, expired, orphans } = await fl.jobs.run();
+              console.log(JSON.stringify({ purged, expired, orphans }));
 
 generation:
   rule: Every public surface below is an output of this file. None is edited by hand; each carries a header naming this file and its hash, and CI regenerates it and fails on any difference.

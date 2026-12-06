@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ff1bac9073ba874c). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 40e174770c9d8e44). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 
@@ -227,6 +227,108 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         {
           "path": "lib/avatar.ts",
           "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\n// Returns the URL to store as the user's avatar.\nexport async function uploadAvatar(image: File): Promise<string> {\n  const uploaded = await files.upload(image, { access: \"public\" });\n  return uploaded.publicUrl!;\n}\n"
+        }
+      ]
+    }
+  },
+  "deploy": {
+    "next": {
+      "clerk": [
+        {
+          "path": "(settings)",
+          "code": "// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.\nmigrations: \"deploy\"\n"
+        },
+        {
+          "path": "scripts/filelayer-migrate.ts",
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+        },
+        {
+          "path": "app/api/cron/filelayer-jobs/route.ts",
+          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    return new Response(null, { status: 401 });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
+        },
+        {
+          "path": "(vercel.json)",
+          "code": "// vercel.json: once an hour (Vercel's Hobby plan allows once a day). Vercel sends\n// CRON_SECRET from the project's environment variables as the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 * * * *\" }] }\n"
+        }
+      ],
+      "authjs": [
+        {
+          "path": "(settings)",
+          "code": "// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.\nmigrations: \"deploy\"\n"
+        },
+        {
+          "path": "scripts/filelayer-migrate.ts",
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+        },
+        {
+          "path": "app/api/cron/filelayer-jobs/route.ts",
+          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    return new Response(null, { status: 401 });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
+        },
+        {
+          "path": "(vercel.json)",
+          "code": "// vercel.json: once an hour (Vercel's Hobby plan allows once a day). Vercel sends\n// CRON_SECRET from the project's environment variables as the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 * * * *\" }] }\n"
+        }
+      ],
+      "custom": [
+        {
+          "path": "(settings)",
+          "code": "// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.\nmigrations: \"deploy\"\n"
+        },
+        {
+          "path": "scripts/filelayer-migrate.ts",
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+        },
+        {
+          "path": "app/api/cron/filelayer-jobs/route.ts",
+          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    return new Response(null, { status: 401 });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
+        },
+        {
+          "path": "(vercel.json)",
+          "code": "// vercel.json: once an hour (Vercel's Hobby plan allows once a day). Vercel sends\n// CRON_SECRET from the project's environment variables as the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 * * * *\" }] }\n"
+        }
+      ]
+    },
+    "express": {
+      "clerk": [
+        {
+          "path": "(settings)",
+          "code": "// Only with several instances. In the filelayer({ ... }) call:\nmigrations: \"deploy\"\n"
+        },
+        {
+          "path": "scripts/filelayer-migrate.ts",
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+        },
+        {
+          "path": "scripts/filelayer-jobs.ts",
+          "code": "// Run on a schedule (a cron job), once an hour: node scripts/filelayer-jobs.ts\nimport { fl } from \"../src/filelayer\";\n\nconst { purged, expired, orphans } = await fl.jobs.run();\nconsole.log(JSON.stringify({ purged, expired, orphans }));\n"
+        }
+      ],
+      "authjs": [
+        {
+          "path": "(settings)",
+          "code": "// Only with several instances. In the filelayer({ ... }) call:\nmigrations: \"deploy\"\n"
+        },
+        {
+          "path": "scripts/filelayer-migrate.ts",
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+        },
+        {
+          "path": "scripts/filelayer-jobs.ts",
+          "code": "// Run on a schedule (a cron job), once an hour: node scripts/filelayer-jobs.ts\nimport { fl } from \"../src/filelayer\";\n\nconst { purged, expired, orphans } = await fl.jobs.run();\nconsole.log(JSON.stringify({ purged, expired, orphans }));\n"
+        }
+      ],
+      "custom": [
+        {
+          "path": "(settings)",
+          "code": "// Only with several instances. In the filelayer({ ... }) call:\nmigrations: \"deploy\"\n"
+        },
+        {
+          "path": "scripts/filelayer-migrate.ts",
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+        },
+        {
+          "path": "scripts/filelayer-jobs.ts",
+          "code": "// Run on a schedule (a cron job), once an hour: node scripts/filelayer-jobs.ts\nimport { fl } from \"../src/filelayer\";\n\nconst { purged, expired, orphans } = await fl.jobs.run();\nconsole.log(JSON.stringify({ purged, expired, orphans }));\n"
         }
       ]
     }

@@ -46,7 +46,7 @@ const MUTATIONS = [
   ['example code that does not parse', '                  const { userId, orgId, orgRole } = await auth();\n                  if (!userId || !orgId) return null;', '                  const { userId, orgId, orgRole } = await auth(;\n                  if (!userId || !orgId) return null;', /guides\.examples\.setup\.next\.clerk lib\/filelayer\.ts: does not parse/],
   ['a framework and auth pair with no example', "        custom:\n          - *express_install\n", "        nobody:\n          - *express_install\n", /guides\.examples\.setup has nothing for express with custom/],
   ['a value later than A1 offered by init', 'enum: [auto, next, express], laterThanA1: [hono, fastify]', 'enum: [auto, next, express, hono], laterThanA1: [hono, fastify]', /buildTools\.init\.framework: hono is later than A1/],
-  ['an example task the tool does not offer', 'task:      {type: string, enum: [setup, upload, share, publicAsset]', 'task:      {type: string, enum: [setup, upload, share]', /buildTools\.example task values differ/],
+  ['an example task the tool does not offer', 'task:      {type: string, enum: [setup, upload, share, publicAsset, deploy]', 'task:      {type: string, enum: [setup, upload, share, publicAsset]', /buildTools\.example task values differ/],
   ['a build export for a tool that does not exist', 'proveIsolation: prove_isolation}', 'proveIsolation: prove_isolations}', /sdk\.build exports proveIsolation for unknown build tool prove_isolations/],
 ];
 
