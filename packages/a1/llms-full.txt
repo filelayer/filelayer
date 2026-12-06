@@ -77,14 +77,15 @@ npx filelayer init --apply
 import { filelayer } from "filelayer";
 import { auth } from "@clerk/nextjs/server";
 
-// Clerk's organization roles, mapped to Filelayer's four.
+// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
+// no access (role null: not a member); add it here to give it one.
 const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
 
 export const fl = filelayer({
   resolveActor: async () => {
     const { userId, orgId, orgRole } = await auth();
     if (!userId || !orgId) return null;
-    return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
+    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };
   },
 });
 ```
@@ -115,6 +116,8 @@ export const fl = filelayer({
     const userId = session?.user?.id;
     if (!userId) return null;
     // Your app's own record of the workspace this user is working in, and their role in it.
+    // If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
     const workspace = await currentWorkspace(userId);
     return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
   },
@@ -143,6 +146,9 @@ import { getSession } from "@/lib/session";
 export const fl = filelayer({
   resolveActor: async (request: Request) => {
     const session = await getSession(request);
+    // The session's workspace and the user's role in it. If the workspace comes from the
+    // request (URL, cookie, header), check the user is a member and take the role from
+    // that membership.
     return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
   },
 });
@@ -168,13 +174,15 @@ import { filelayer } from "filelayer";
 import { getAuth } from "@clerk/express";
 import type { Request } from "express";
 
+// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
+// no access (role null: not a member); add it here to give it one.
 const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
 
 export const fl = filelayer({
   resolveActor: (req: Request) => {
     const { userId, orgId, orgRole } = getAuth(req);
     if (!userId || !orgId) return null;
-    return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
+    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };
   },
 });
 ```
@@ -200,6 +208,8 @@ export const fl = filelayer({
     const userId = session?.user?.id;
     if (!userId) return null;
     // Your app's own record of the workspace this user is working in, and their role in it.
+    // If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
     const workspace = await currentWorkspace(userId);
     return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
   },
@@ -222,6 +232,9 @@ import { getSession } from "./session";
 export const fl = filelayer({
   resolveActor: async (req: Request) => {
     const session = await getSession(req);
+    // The session's workspace and the user's role in it. If the workspace comes from the
+    // request (URL, cookie, header), check the user is a member and take the role from
+    // that membership.
     return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
   },
 });
@@ -1023,4 +1036,4 @@ Example, redirect:
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |
 
-<!-- Generated from spec/filelayer.yaml (sha256 ff5e19f01379299b). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 a66116805d53619e). Do not edit: change the spec and run npm run generate. -->

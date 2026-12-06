@@ -86,6 +86,8 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
     `Install: ${install}`,
     `Set the environment variables listed in env.`,
     ...(auth === 'custom' ? ['In the setup file, replace getSession with your app\'s own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.'] : []),
+    ...(auth === 'authjs' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),
+    ...(auth === 'clerk' ? ['The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: "owner" } when there is no orgId.'] : []),
     ...(mode === 'selfHosted' ? ['On serverless or with several instances: set migrations: "deploy" in filelayer(...), run migrate(database) in your deploy step, and call fl.jobs.run() on a schedule (a cron job, or a scheduled function) so trashed files and expired uploads are removed. On one long-running server the defaults do both by themselves.'] : []),
     'Start the app and run npx filelayer check.',
   ]);

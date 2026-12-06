@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
+import { EXAMPLES } from '../src/generated/examples.ts';
 
 type ResolveActor = (request: Request) => ActorContext | null;
 const db = new PGlite();
@@ -192,6 +193,28 @@ export const fl = filelayer({
   assert.ok(out.findings.some((f) => f.id === 'resolve_actor_role'));
 });
 
+test('check finds a role given by default in resolveActor, and passes the Clerk setup init writes', async () => {
+  const base = await serve(goodApp);
+  const defaults = [
+    'role: (orgRole && ROLES[orgRole]) || "viewer"',
+    'role: session.role ?? "member"',
+    'role: session.isAdmin ? "admin" : "member"',
+    "role: session.role || 'viewer'",
+  ];
+  for (const role of defaults) {
+    const setup = goodSetup.replace('role: session.role', role);
+    const out = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': setup }), env: { FILELAYER_API_KEY: 'set' } });
+    const found = out.findings.find((f) => f.id === 'resolve_actor_role' && /by default/.test(f.message));
+    assert.equal(found?.line, 7, `${role}: ${JSON.stringify(out.findings)}`);
+    assert.equal(out.ok, false);
+  }
+  for (const framework of ['next', 'express']) {
+    const file = EXAMPLES['setup']![framework]!['clerk']!.find((f) => f.path.endsWith('filelayer.ts'))!;
+    const out = await check({ baseUrl: base }, { cwd: project({ [file.path]: file.code }), env: { FILELAYER_API_KEY: 'set' } });
+    assert.ok(!out.findings.some((f) => f.id === 'resolve_actor_role'), `${framework}/clerk: ${JSON.stringify(out.findings)}`);
+  }
+});
+
 test('check finds a handler that is not mounted, an app that is not running, an actor for no session, and a missing key', async () => {
   const dir = project({ 'lib/filelayer.ts': goodSetup });
   const notMounted = await serve(goodApp);
@@ -273,6 +296,13 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
   assert.equal(existsSync(join(dir, 'lib/filelayer.ts')), false, 'nothing written');
   assert.ok(dry.next[0]!.startsWith('Nothing was written'));
   assert.ok(dry.env[0]!.startsWith('FILELAYER_API_KEY'));
+  assert.ok(dry.next.some((l) => /Clerk Organizations/.test(l) && /401/.test(l) && /personal workspace/.test(l)), 'what happens without Clerk Organizations');
+  const authjs = init({}, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', 'next-auth': '5.0.0' } }) }) });
+  assert.ok(authjs.next.some((l) => /currentWorkspace/.test(l) && /check the user is a member/.test(l)), 'authjs: write currentWorkspace, and check membership');
+  for (const auth of ['authjs', 'custom']) {
+    const setup = init({ auth: auth as 'authjs' | 'custom' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' } }) }) }).files.find((f) => f.path === 'lib/filelayer.ts')!;
+    assert.match(setup.diff ?? "", /check the user is a\n?\+?\s*\/\/ member|check the user is a member/, `${auth}: the membership comment is in the setup file`);
+  }
   const wet = init({ apply: true }, { cwd: dir });
   assert.equal(wet.applied, true);
   assert.match(readFileSync(join(dir, 'lib/filelayer.ts'), 'utf8'), /@clerk\/nextjs\/server/);

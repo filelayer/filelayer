@@ -31,6 +31,8 @@ export interface CheckOutput {
 const SETUP_FILES = ['lib/filelayer.ts', 'src/lib/filelayer.ts', 'src/filelayer.ts', 'filelayer.ts', 'lib/filelayer.js', 'src/lib/filelayer.js', 'src/filelayer.js', 'filelayer.js'];
 const WORKSPACE_WORDS = /(workspace|org|organi[sz]ation|tenant|team|account|project)/i;
 const REQUEST_PARTS = /(searchParams|\.query\b|\.params\b|\.body\b|\.json\(\)|headers\.get\(|req\.get\(|req\.header\()/;
+// A role literal as the fallback of || or ??, or as the last branch of a ternary.
+const ROLE_DEFAULT = [/(?:\|\||\?\?)\s*(["'`])(?:viewer|member|admin|owner)\1/, /\?[^:?\n]*[^?]:\s*(["'`])(?:viewer|member|admin|owner)\1/];
 /** What the browser controls: the URL, route parameters, the body, and headers other than the session's own. */
 const BROWSER_SOURCES = /(searchParams|\.query\b|\.params\b|\.body\b|\.json\(\)|(headers\.get|req\.get|req\.header|\.headers)\s*[([]\s*["'`](?!cookie|authorization)[^"'`]*["'`])/i;
 
@@ -59,6 +61,12 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
       if (!/\brole\b/.test(actor.body)) {
         findings.push({ id: 'resolve_actor_role', severity: 'error', file: setup, line: line(actor.start), message: 'resolveActor does not return a role. Filelayer never assumes one: every request would be refused with actor_role_missing.', fix: ERRORS.actor_role_missing.fix });
       }
+      // A role by default: whoever your records do not place in the workspace gets one anyway.
+      actor.body.split('\n').forEach((text, i) => {
+        if (/\brole\b/.test(text) && ROLE_DEFAULT.some((re) => re.test(text))) {
+          findings.push({ id: 'resolve_actor_role', severity: 'error', file: setup, line: line(actor.start) + i, message: `resolveActor gives a role by default: ${text.trim()}`, fix: 'Give the role your membership records hold, and null when the user is not a member of the workspace (Filelayer then answers not_found). A role that is not in your mapping gets null, never a fallback.' });
+        }
+      });
       // The hole the product exists to close: the workspace taken from what the browser sent. With
       // the project's TypeScript, variables are followed inside resolveActor; without it, line by line.
       const traced = traceWorkspace(cwd, setup, source);
