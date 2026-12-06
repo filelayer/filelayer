@@ -1123,9 +1123,17 @@ guides:
               import { migrate } from "{{package}}";
               import { Pool } from "pg";
 
-              const database = new Pool({ connectionString: process.env.DATABASE_URL });
-              await migrate(database);
-              await database.end();
+              // A Vercel preview build shares the production database unless you give previews
+              // their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1
+              // once DATABASE_URL points at a database of the previews' own.
+              const env = process.env.VERCEL_ENV;
+              if (env && env !== "production" && process.env.FILELAYER_MIGRATE_PREVIEW !== "1") {
+                console.log(`filelayer: not migrating a ${env} build`);
+              } else {
+                const database = new Pool({ connectionString: process.env.DATABASE_URL });
+                await migrate(database);
+                await database.end();
+              }
           - path: app/api/cron/filelayer-jobs/route.ts
             code: |
               import { createHash, timingSafeEqual } from "node:crypto";
@@ -1140,16 +1148,17 @@ guides:
                 const digest = (value: string) => createHash("sha256").update(value).digest();
                 const given = digest(request.headers.get("authorization") ?? "");
                 if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {
-                  return new Response(null, { status: 401 });
+                  // The header tells npx filelayer check this 401 is the route's, not a middleware's.
+                  return new Response(null, { status: 401, headers: { "x-filelayer-cron": "refused" } });
                 }
                 const { purged, expired, orphans } = await fl.jobs.run();
                 return Response.json({ purged, expired, orphans });
               }
           - path: "(vercel.json)"
             code: |
-              // vercel.json: once an hour (Vercel's Hobby plan allows once a day). Vercel sends
-              // CRON_SECRET from the project's environment variables as the Bearer token.
-              // { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 * * * *" }] }
+              // vercel.json: once a day at 03:00 UTC. Run it more often if your Vercel plan allows;
+              // set CRON_SECRET in the project's environment variables for the Bearer token.
+              // { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 3 * * *" }] }
       express:
         "*":
           - path: "(settings)"

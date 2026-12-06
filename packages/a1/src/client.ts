@@ -178,17 +178,37 @@ export function createClient(options: ClientOptions = {}): Client {
           ...(opts.access ? { access: opts.access } : {}),
           ...(opts.metadata ? { metadata: opts.metadata } : {}),
         };
-        // A retry of the same create (a lost answer) gets the same upload, not a second one.
+        // A create whose answer is lost (a network error) is sent once more with the same
+        // Idempotency-Key, and the handler answers the upload it already made, not a second one.
         const headers = { 'idempotency-key': randomKey() };
-        const u = await api<Upload>('POST', '/uploads', body, { signal, headers });
+        const create = () => api<Upload>('POST', '/uploads', body, { signal, headers });
+        let u: Upload;
+        try {
+          u = await create();
+        } catch (e) {
+          if (signal.aborted || e instanceof FilelayerError) throw e;
+          u = await create();
+        }
+        remember(u.id, file);
         created(u.id);
-        return finish(u, file, signal, opts.onProgress);
+        const done = await finish(u, file, signal, opts.onProgress);
+        forget(u.id);
+        return done;
       }, opts.signal);
     },
     resume(uploadId, file, opts = {}) {
+      // Only the same file resumes: its name, size, type and last change as they were when the
+      // upload began, kept in this browser. Any other file starts an upload of its own, and the one
+      // that was open is left to expire. With nothing kept (another browser), the size must match.
+      const kept = recall(uploadId);
+      const same = kept ? kept === fingerprint(file) : undefined;
+      if (same === false) return files.upload(file, opts);
       return task(async (signal, created) => {
         created(uploadId);
-        return finish(await api<Upload>('GET', `/uploads/${enc(uploadId)}`, undefined, { signal }), file, signal, opts.onProgress);
+        const u = await api<Upload>('GET', `/uploads/${enc(uploadId)}`, undefined, { signal });
+        const done = await finish(u, file, signal, opts.onProgress);
+        forget(uploadId);
+        return done;
       }, opts.signal);
     },
     list(query = {}) {
@@ -217,13 +237,40 @@ function sizeOf(part: number, partSize: number, total: number): number {
 /** The API's error body as a FilelayerError; the code is the one to branch on. */
 function toError(status: number, data: unknown): FilelayerError {
   const e = (data as { error?: { code?: string; message?: string; param?: string; details?: Record<string, unknown> } } | undefined)?.error;
-  const code = e?.code && e.code in ERRORS ? (e.code as ErrorCode) : 'internal';
+  const code = e?.code && Object.hasOwn(ERRORS, e.code) ? (e.code as ErrorCode) : 'internal';
   return new FilelayerError(code, e?.message ?? `The handler answered ${status}.`, { ...(e?.param ? { param: e.param } : {}), ...(e?.details ? { details: e.details } : {}) });
 }
 
 function isSameOrigin(url: string): boolean {
   const here = (globalThis as { location?: { origin?: string } }).location?.origin;
   return Boolean(here) && url.startsWith(`${here}/`);
+}
+
+/** What tells one file from another of the same size: name, size, type and last change. */
+function fingerprint(file: Blob): string {
+  const f = file as Partial<File>;
+  return JSON.stringify([f.name ?? '', file.size, file.type, f.lastModified ?? 0]);
+}
+
+/** Kept in localStorage where there is one, so a reloaded page can resume; in memory otherwise. */
+const memory = new Map<string, string>();
+const KEY = (id: string) => `filelayer.upload.${id}`;
+function store(): { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } {
+  try {
+    const ls = (globalThis as { localStorage?: Storage }).localStorage;
+    if (ls) return ls;
+  } catch { /* storage refused: keep it in memory */ }
+  return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v), removeItem: (k) => void memory.delete(k) };
+}
+function remember(id: string, file: Blob): void {
+  try { store().setItem(KEY(id), fingerprint(file)); } catch { memory.set(KEY(id), fingerprint(file)); }
+}
+function recall(id: string): string | null {
+  try { return store().getItem(KEY(id)) ?? memory.get(KEY(id)) ?? null; } catch { return memory.get(KEY(id)) ?? null; }
+}
+function forget(id: string): void {
+  try { store().removeItem(KEY(id)); } catch { /* nothing kept */ }
+  memory.delete(KEY(id));
 }
 
 function randomKey(): string {

@@ -86,7 +86,9 @@ test('deploy/next: the cron route answers only to the secret, passes nothing to 
     assert.equal((await GET(req('Bearer '))).status, 401, 'no secret configured: nobody gets in');
     assert.equal((await GET(req('Bearer undefined'))).status, 401);
     process.env['CRON_SECRET'] = 's3cret-value-for-the-test';
-    assert.equal((await GET(req())).status, 401, 'no header');
+    const refused = await GET(req());
+    assert.equal(refused.status, 401, 'no header');
+    assert.equal(refused.headers.get('x-filelayer-cron'), 'refused', 'the route marks its own 401 for check');
     assert.equal((await GET(req('Bearer s3cret-value-for-the-tesX'))).status, 401, 'a wrong secret of the same length');
     assert.equal((await GET(req('s3cret-value-for-the-test'))).status, 401, 'the secret without Bearer');
     assert.equal(calls.length, 0, 'jobs.run never ran for a refused request');
@@ -100,7 +102,35 @@ test('deploy/next: the cron route answers only to the secret, passes nothing to 
   }
   assert.ok(!path.startsWith('app/api/filelayer/'), `outside the handler's mount: ${path}`);
   assert.doesNotMatch(code.replace(/\/\/.*$/gm, ''), /resolveActor|fl\.actor|handlers/, 'no session involved');
-  assert.match(code, /timingSafeEqual/);
+  // The comparison is timingSafeEqual over the two digests, and nothing compares the header with ===.
+  const live = code.replace(/\/\/.*$/gm, '');
+  assert.match(live, /timingSafeEqual\(given, digest\(`Bearer \$\{secret\}`\)\)/);
+  assert.doesNotMatch(live, /(===|!==|==|!=)\s*`Bearer|`Bearer[^`]*`\s*(===|!==|==|!=)|authorization["']\)\s*(===|!==|==|!=)|\bgiven\s*(===|!==|==|!=)/);
+});
+
+test('deploy: the migrate script migrates production and unset builds, not a Vercel preview unless told', async () => {
+  const file = EXAMPLES['deploy']!['next']!['custom']!.find((f) => f.path === 'scripts/filelayer-migrate.ts')!;
+  const code = file.code
+    .replace(/import \{ migrate \} from "[^"]+";/, 'const migrate = async (_db: unknown) => { (globalThis as any).__migrated += 1; };')
+    .replace('import { Pool } from "pg";', 'class Pool { constructor(_o: unknown) {} async end() {} }');
+  assert.doesNotMatch(code, /^import /m, 'both imports were replaced');
+  const dir = mkdtempSync(join(tmpdir(), 'fl-migrate-'));
+  const runWith = async (env: Record<string, string | undefined>, i: number) => {
+    const saved = { VERCEL_ENV: process.env['VERCEL_ENV'], FILELAYER_MIGRATE_PREVIEW: process.env['FILELAYER_MIGRATE_PREVIEW'] };
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    (globalThis as unknown as { __migrated: number }).__migrated = 0;
+    writeFileSync(join(dir, `m${i}.ts`), code);
+    try {
+      await import(pathToFileURL(join(dir, `m${i}.ts`)).href);
+      return (globalThis as unknown as { __migrated: number }).__migrated;
+    } finally {
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  };
+  assert.equal(await runWith({ VERCEL_ENV: undefined, FILELAYER_MIGRATE_PREVIEW: undefined }, 1), 1, 'outside Vercel');
+  assert.equal(await runWith({ VERCEL_ENV: 'production', FILELAYER_MIGRATE_PREVIEW: undefined }, 2), 1);
+  assert.equal(await runWith({ VERCEL_ENV: 'preview', FILELAYER_MIGRATE_PREVIEW: undefined }, 3), 0, 'a preview shares the production database');
+  assert.equal(await runWith({ VERCEL_ENV: 'preview', FILELAYER_MIGRATE_PREVIEW: '1' }, 4), 1, 'unless previews have their own');
 });
 
 test('deploy/next: the cron route against a real instance', async () => {

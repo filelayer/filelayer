@@ -160,3 +160,64 @@ test('client: resume sends only what the storage lacks, and checks the file is t
   await same(file, await (await fetch(client.contentUrl(done.id))).arrayBuffer());
   assert.equal((await client.resume(u.id, file)).id, done.id, 'resuming a completed upload answers its file');
 });
+
+test('client: an error code the API does not have, even one Object.prototype carries, is internal (N22)', async () => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { code: req.url?.includes('proto') ? 'constructor' : 'no_such_code', message: 'odd' } }));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  servers.push(server);
+  const client = createClient({ baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}` });
+  for (const id of ['proto', 'other']) await assert.rejects(client.get(id), (e: unknown) => e instanceof FilelayerError && e.code === 'internal');
+});
+
+test('client: a create whose answer is lost is sent again with the same key, and makes one upload (N23)', async () => {
+  const t = team();
+  const { client } = await app(t.ana);
+  const real = globalThis.fetch;
+  let lost = 0;
+  const keys: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const isCreate = init?.method === 'POST' && /\/uploads$/.test(url);
+    if (isCreate) keys.push(new Headers(init?.headers).get('idempotency-key') ?? '');
+    const answer = await real(input, init);
+    if (isCreate && lost++ === 0) throw new TypeError('fetch failed: the answer was lost, for the test');
+    return answer;
+  }) as typeof fetch;
+  try {
+    const got = await client.upload(blob(20), { name: 'once.bin' });
+    assert.equal(got.size, 20);
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(keys.length, 2, 'sent twice');
+  assert.equal(keys[0], keys[1], 'with the same Idempotency-Key');
+  const ws = (await db.query<{ id: string }>('SELECT id FROM filelayer.workspace WHERE external_id = $1', [t.ana.workspace])).rows[0]!.id;
+  const sessions = (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM filelayer.upload_session u JOIN filelayer.file f ON f.id = u.file_id WHERE f.workspace_id = $1', [ws])).rows[0]!.n;
+  assert.equal(sessions, 1, 'one upload, not two');
+});
+
+test('client: resume goes on only with the same file; another of the same size starts its own upload (N24)', async () => {
+  const t = team();
+  const { client } = await app(t.ana, { multipartThresholdBytes: 5 * 1024 * 1024 });
+  const size = 11 * 1024 * 1024;
+  const original = new File([await blob(size, 1).arrayBuffer()], 'report.pdf', { type: 'application/pdf', lastModified: 1_700_000_000_000 });
+  // The page goes away after the first part: the upload stays open, and this browser keeps its file's marks.
+  const stopped = client.upload(original, { onProgress: (sent) => { if (sent > 0) throw new Error('the page went away'); } });
+  const id = await stopped.uploadId;
+  await assert.rejects(stopped, /page went away/);
+
+  const other = new File([await blob(size, 2).arrayBuffer()], 'other.pdf', { type: 'application/pdf', lastModified: 1_700_000_500_000 });
+  const instead = client.resume(id, other);
+  assert.notEqual(await instead.uploadId, id, 'another file: an upload of its own');
+  const otherFile = await instead;
+  await same(other, await (await fetch(client.contentUrl(otherFile.id))).arrayBuffer());
+
+  const resumed = client.resume(id, original);
+  assert.equal(await resumed.uploadId, id, 'the same file goes on with its upload');
+  const done = await resumed;
+  await same(original, await (await fetch(client.contentUrl(done.id))).arrayBuffer());
+  assert.notEqual(done.id, otherFile.id);
+});

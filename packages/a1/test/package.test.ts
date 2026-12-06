@@ -74,6 +74,12 @@ test('package: the bin runs init, check and explain_error', { skip }, () => {
   try { execFileSync(process.execPath, [bin, 'check', '--baseUrl', 'http://127.0.0.1:1'], { cwd: app, encoding: 'utf8', stdio: 'pipe' }); } catch (e) { code = (e as { status: number }).status; }
   assert.equal(code, 1);
   let none = 0;
-  try { execFileSync(process.execPath, [bin], { cwd: app, stdio: 'pipe' }); } catch (e) { none = (e as { status: number }).status; }
-  assert.equal(none, 1, 'no tool named: exit 1 with the list');
+  let noneOut = '';
+  try { execFileSync(process.execPath, [bin], { cwd: app, stdio: 'pipe' }); } catch (e) { none = (e as { status: number }).status; noneOut = String((e as { stdout: Buffer }).stdout); }
+  assert.equal(none, 1, 'no tool named: exit 1 with the usage');
+  assert.match(noneOut, /^Usage: npx filelayer <tool>/);
+  const help = execFileSync(process.execPath, [bin, '--help'], { cwd: app, encoding: 'utf8' });
+  assert.match(help, /^Usage: npx filelayer <tool>/);
+  assert.match(help, /prove_isolation/);
+  assert.match(help, /Example:\n  npx filelayer init/);
 });

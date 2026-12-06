@@ -134,6 +134,29 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     }
   }
 
+  // 4. The cleanup route, when the project has one: called with no secret, it must answer its own
+  // 401. A redirect, or a 401 without its header, is a middleware in front of it, which the
+  // scheduler would meet too.
+  const cronFile = ['app', 'src/app'].map((d) => `${d}/api/cron/filelayer-jobs/route.ts`).find((f) => existsSync(join(cwd, f)));
+  if (cronFile && answer) {
+    const path = '/api/cron/filelayer-jobs';
+    const cron = await fetch(`${baseUrl}${path}`, { redirect: 'manual' }).catch(() => null);
+    const fix = `Leave ${path} out of the auth middleware's matcher: the route checks Authorization: Bearer <CRON_SECRET> itself.`;
+    if (!cron) {
+      findings.push({ id: 'cron_route_unreachable', severity: 'warning', file: cronFile, message: `${path} did not answer.`, fix: 'Look at the app\'s server log for this request.' });
+    } else if (cron.status === 401 && cron.headers.get('x-filelayer-cron') === 'refused') {
+      // The route's own refusal: the scheduler, with the secret, gets through.
+    } else if (cron.status >= 300 && cron.status < 400) {
+      findings.push({ id: 'cron_route_behind_middleware', severity: 'error', file: cronFile, message: `${path} answered a redirect (${cron.status}${cron.headers.get('location') ? ` to ${new URL(cron.headers.get('location')!, baseUrl).pathname}` : ''}): a middleware stands in front of it, and the scheduler would be redirected too.`, fix });
+    } else if (cron.status === 401 || cron.status === 403) {
+      findings.push({ id: 'cron_route_behind_middleware', severity: 'error', file: cronFile, message: `${path} answered ${cron.status} without the route's own header: a middleware refused it before the route ran.`, fix });
+    } else if (cron.ok) {
+      findings.push({ id: 'cron_route_open', severity: 'error', file: cronFile, message: `${path} ran without a secret (${cron.status}).`, fix: 'Set CRON_SECRET, and keep the route\'s check: 401 unless Authorization is Bearer <CRON_SECRET>.' });
+    } else {
+      findings.push({ id: 'cron_route_unexpected', severity: 'warning', file: cronFile, message: `${path} answered ${cron.status} with no secret; 401 from the route was expected.`, fix: 'Look at the app\'s server log for this request.' });
+    }
+  }
+
   return { ok: !findings.some((f) => f.severity === 'error'), findings, analysis };
 }
 

@@ -10,6 +10,19 @@ import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
 
 const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example'] as const;
+
+export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON)
+
+  init              write the setup files for this app (Next.js or Express); --apply to write them
+  check             review the setup and probe the running app (--baseUrl http://localhost:3000)
+  prove_isolation   two sessions in two workspaces: B must not reach A's file (--baseUrl, --a, --b)
+  explain_error     what an error code means and how to fix it
+  example           the code for a task (--task setup|upload|share|publicAsset|deploy)
+
+Example:
+  npx filelayer init --mode selfHosted --apply
+  npx filelayer check --baseUrl http://localhost:3000
+`;
 type Tool = (typeof TOOLS)[number];
 
 /** --name value pairs; a flag with no value is true; a value that starts with { or [ is JSON. */

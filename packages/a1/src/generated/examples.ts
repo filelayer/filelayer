@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 40e174770c9d8e44). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 825aca566875a9ec). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 
@@ -240,15 +240,15 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         },
         {
           "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "app/api/cron/filelayer-jobs/route.ts",
-          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    return new Response(null, { status: 401 });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
+          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    // The header tells npx filelayer check this 401 is the route's, not a middleware's.\n    return new Response(null, { status: 401, headers: { \"x-filelayer-cron\": \"refused\" } });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
         },
         {
           "path": "(vercel.json)",
-          "code": "// vercel.json: once an hour (Vercel's Hobby plan allows once a day). Vercel sends\n// CRON_SECRET from the project's environment variables as the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 * * * *\" }] }\n"
+          "code": "// vercel.json: once a day at 03:00 UTC. Run it more often if your Vercel plan allows;\n// set CRON_SECRET in the project's environment variables for the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 3 * * *\" }] }\n"
         }
       ],
       "authjs": [
@@ -258,15 +258,15 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         },
         {
           "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "app/api/cron/filelayer-jobs/route.ts",
-          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    return new Response(null, { status: 401 });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
+          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    // The header tells npx filelayer check this 401 is the route's, not a middleware's.\n    return new Response(null, { status: 401, headers: { \"x-filelayer-cron\": \"refused\" } });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
         },
         {
           "path": "(vercel.json)",
-          "code": "// vercel.json: once an hour (Vercel's Hobby plan allows once a day). Vercel sends\n// CRON_SECRET from the project's environment variables as the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 * * * *\" }] }\n"
+          "code": "// vercel.json: once a day at 03:00 UTC. Run it more often if your Vercel plan allows;\n// set CRON_SECRET in the project's environment variables for the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 3 * * *\" }] }\n"
         }
       ],
       "custom": [
@@ -276,15 +276,15 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         },
         {
           "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "app/api/cron/filelayer-jobs/route.ts",
-          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    return new Response(null, { status: 401 });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
+          "code": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    // The header tells npx filelayer check this 401 is the route's, not a middleware's.\n    return new Response(null, { status: 401, headers: { \"x-filelayer-cron\": \"refused\" } });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n"
         },
         {
           "path": "(vercel.json)",
-          "code": "// vercel.json: once an hour (Vercel's Hobby plan allows once a day). Vercel sends\n// CRON_SECRET from the project's environment variables as the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 * * * *\" }] }\n"
+          "code": "// vercel.json: once a day at 03:00 UTC. Run it more often if your Vercel plan allows;\n// set CRON_SECRET in the project's environment variables for the Bearer token.\n// { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 3 * * *\" }] }\n"
         }
       ]
     },
@@ -296,7 +296,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         },
         {
           "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "scripts/filelayer-jobs.ts",
@@ -310,7 +310,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         },
         {
           "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "scripts/filelayer-jobs.ts",
@@ -324,7 +324,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         },
         {
           "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\nconst database = new Pool({ connectionString: process.env.DATABASE_URL });\nawait migrate(database);\nawait database.end();\n"
+          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "scripts/filelayer-jobs.ts",

@@ -16,7 +16,7 @@ const db = new PGlite();
 const servers: Server[] = [];
 
 /** The app: the Filelayer handler at /api/filelayer, anything else 404, served by node:http. */
-async function serve(resolveActor: ResolveActor, settings = {}, fail?: (req: { method: string; url: string }) => boolean): Promise<string> {
+async function serve(resolveActor: ResolveActor, settings = {}, fail?: (req: { method: string; url: string }) => boolean, other?: (req: { method: string; url: string; headers: Headers }) => Response | null): Promise<string> {
   let fl: ReturnType<typeof filelayer> | null = null;
   let base = '';
   const server = createServer(async (req, res) => {
@@ -25,7 +25,7 @@ async function serve(resolveActor: ResolveActor, settings = {}, fail?: (req: { m
     const method = req.method ?? 'GET';
     const body = chunks.length && method !== 'GET' && method !== 'HEAD' ? new Uint8Array(Buffer.concat(chunks)) : null;
     const request = new Request(`${base}${req.url}`, { method, headers: req.headers as Record<string, string>, body });
-    const answer = fail?.({ method, url: req.url ?? '' }) ? new Response('boom', { status: 500 }) : req.url?.startsWith('/api/filelayer/') ? await fl!.handlers.fetch(request) : new Response('not here', { status: 404 });
+    const answer = fail?.({ method, url: req.url ?? '' }) ? new Response('boom', { status: 500 }) : req.url?.startsWith('/api/filelayer/') ? await fl!.handlers.fetch(request) : other?.({ method, url: req.url ?? '', headers: request.headers }) ?? new Response('not here', { status: 404 });
     res.writeHead(answer.status, Object.fromEntries(answer.headers as unknown as Iterable<[string, string]>));
     res.end(Buffer.from(await answer.arrayBuffer()));
   });
@@ -329,13 +329,35 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
   assert.deepEqual(init({ apply: true }, { cwd: dir }).files, []);
 });
 
+test('check calls the cron route with no secret and expects the route\'s own 401 (N21)', async () => {
+  const cronFile = { 'app/api/cron/filelayer-jobs/route.ts': '// the route', 'lib/filelayer.ts': goodSetup };
+  const at = (respond: () => Response) => serve(goodApp, {}, undefined, (r) => (r.url.startsWith('/api/cron/filelayer-jobs') ? respond() : null));
+  const run = async (respond: () => Response) => check({ baseUrl: await at(respond) }, { cwd: project(cronFile), env: { FILELAYER_API_KEY: 'set' } });
+  const ids = (out: Awaited<ReturnType<typeof check>>) => out.findings.filter((f) => f.id.startsWith('cron_')).map((f) => [f.id, f.severity, f.message]);
+
+  assert.deepEqual(ids(await run(() => new Response(null, { status: 401, headers: { 'x-filelayer-cron': 'refused' } }))), [], 'the route\'s own refusal');
+  const redirected = ids(await run(() => new Response(null, { status: 307, headers: { location: '/sign-in?redirect_url=%2Fapi%2Fcron' } })));
+  assert.equal(redirected.length, 1);
+  assert.deepEqual(redirected[0]!.slice(0, 2), ['cron_route_behind_middleware', 'error']);
+  assert.match(String(redirected[0]![2]), /redirect \(307 to \/sign-in\)/);
+  assert.deepEqual(ids(await run(() => new Response('Unauthorized', { status: 401 }))).map((x) => x[0]), ['cron_route_behind_middleware'], 'a 401 that is not the route\'s');
+  assert.deepEqual(ids(await run(() => Response.json({ purged: 0, expired: 0, orphans: 0 }))).map((x) => x.slice(0, 2)), [['cron_route_open', 'error']]);
+  // No cron route in the project: nothing is asked.
+  const none = await check({ baseUrl: await at(() => new Response(null, { status: 500 })) }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: 'set' } });
+  assert.deepEqual(ids(none), []);
+});
+
 test('init self-hosted on Next.js writes the deploy-mode setup, the migrate script and the cron route; managed and Express do not', () => {
   const pkg = JSON.stringify({ dependencies: { next: '15.0.0' } });
   const self = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg }) });
   assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.ts', 'app/api/cron/filelayer-jobs/route.ts']);
   assert.match(self.files[0]!.diff ?? '', /\+  migrations: "deploy",/);
   assert.ok(self.env.some((e) => e.startsWith('CRON_SECRET')));
-  assert.ok(self.next.some((l) => /vercel\.json/.test(l) && /filelayer-jobs/.test(l)));
+  assert.ok(self.next.some((l) => /vercel\.json/.test(l) && /filelayer-jobs/.test(l) && /"0 3 \* \* \*"/.test(l)), 'once a day by default');
+  assert.ok(self.next.some((l) => /production builds only/.test(l) && /FILELAYER_MIGRATE_PREVIEW/.test(l)));
+  assert.ok(!self.next.some((l) => /middleware/.test(l)), 'no auth middleware named for custom auth');
+  const clerk = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', '@clerk/nextjs': '6.0.0' } }) }) });
+  assert.ok(clerk.next.some((l) => /out of the Clerk middleware/.test(l) && /\/api\/cron\/filelayer-jobs/.test(l)));
   assert.ok(self.next.some((l) => /node scripts\/filelayer-migrate\.ts/.test(l)));
   const withSrc = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg, 'src/app/page.tsx': '' }) });
   assert.ok(withSrc.files.some((f) => f.path === 'src/app/api/cron/filelayer-jobs/route.ts'));
