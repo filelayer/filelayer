@@ -1,8 +1,10 @@
-// jobs.run against a store whose listing Filelayer does not control: a fixed XML answer, so the two
-// cases below do not depend on what the local S3 happens to generate. Both are uploads jobs.run must
-// leave alone, and both would otherwise end with a customer's upload cancelled:
-//   - an upload id with characters the XML escapes (&amp;), which an open upload holds;
-//   - a store upload the listing gives no Initiated for, which must never count as old.
+// jobs.run against a store whose listing Filelayer does not control: a fixed XML answer, so the cases
+// below do not depend on what the local S3 happens to generate.
+//   - An open upload the listing names with another id than its create returned, as R2 does. It is
+//     known by its key and left alone; matching by id would cancel a customer's upload.
+//   - A store upload the listing gives no Initiated for. It must never count as old.
+//   - An old store upload with no upload behind it and an id the XML escapes (&amp;). It is the one
+//     orphan, and it is aborted under the id the store means, unescaped.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -12,7 +14,9 @@ import { ROUTES } from '../src/generated/api.ts';
 
 const BUCKET = 'fixed';
 const LIVE_ID = 'live&amp;1~"x"';
+const LISTED_ID = 'listed-as-another-id';
 const UNDATED_ID = 'undated-1';
+const ORPHAN_ID = 'old&amp;2';
 
 let createdKey = '';
 let listed = 0;
@@ -34,8 +38,9 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && (url.pathname === `/${BUCKET}` || url.pathname === `/${BUCKET}/`) && url.searchParams.has('uploads')) {
     listed += 1;
     return xml(200, `<ListMultipartUploadsResult><Bucket>${BUCKET}</Bucket><IsTruncated>false</IsTruncated>`
-      + `<Upload><Key>${createdKey}</Key><UploadId>${LIVE_ID}</UploadId><Initiated>2020-01-01T00:00:00.000Z</Initiated></Upload>`
+      + `<Upload><Key>${createdKey}</Key><UploadId>${LISTED_ID}</UploadId><Initiated>2020-01-01T00:00:00.000Z</Initiated></Upload>`
       + `<Upload><Key>w/stray</Key><UploadId>${UNDATED_ID}</UploadId></Upload>`
+      + `<Upload><Key>w/gone</Key><UploadId>${ORPHAN_ID}</UploadId><Initiated>2020-01-01T00:00:00.000Z</Initiated></Upload>`
       + `</ListMultipartUploadsResult>`);
   }
   if (req.method === 'DELETE' && url.searchParams.has('uploadId')) {
@@ -55,7 +60,7 @@ after(async () => {
   await db.close();
 });
 
-test('jobs.run leaves alone an open upload whose id the store escapes, and a store upload with no start time', async () => {
+test('jobs.run aborts only the old store upload with nothing behind it, under its unescaped id', async () => {
   const storage = new S3Storage({ endpoint: `http://127.0.0.1:${port}`, bucket: BUCKET, region: 'auto', accessKeyId: 'k', secretAccessKey: 's' });
   const fl = filelayer({
     database: db,
@@ -71,8 +76,8 @@ test('jobs.run leaves alone an open upload whose id the store escapes, and a sto
 
   const ran = await fl.jobs.run();
   assert.ok(listed >= 1, 'jobs.run read the store listing');
-  assert.deepEqual(aborted, [], 'no store upload was aborted');
-  assert.equal(ran.orphans, 0);
+  assert.deepEqual(aborted, ['old&2'], 'only the orphan was aborted, under the id the store means');
+  assert.equal(ran.orphans, 1);
   assert.deepEqual(unexpected, [], 'jobs.run asked the store only what this test answers');
   const stored = (await db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE state = 'open'`)).rows;
   assert.deepEqual(stored.map((r) => r.store_upload_id), ['live&1~"x"'], 'the open upload holds the id the store means, unescaped');

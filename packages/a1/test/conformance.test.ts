@@ -783,11 +783,12 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
   // A store upload with nothing behind it.
   // On a signing store (the local S3, or R2 in the live run) the store's own list of open uploads is the witness.
   const signing = S3 ? (storage as S3Storage) : null;
-  const openIds = async () => new Set((await signing!.listOpenUploads()).map((x) => x.uploadId));
+  // Uploads are told apart by key: R2 lists an upload under a different id than the one its create returned (seen in CI).
+  const openKeys = async () => new Set((await signing!.listOpenUploads()).map((x) => x.key));
   // R2 lists a new multipart upload only after a moment (seen in CI): wait for the listing to agree.
-  const settle = async (want: (ids: Set<string>) => boolean) => {
-    for (let i = 0; i < 20; i++) { const ids = await openIds(); if (want(ids)) return ids; await new Promise((r) => setTimeout(r, 500)); }
-    return openIds();
+  const settle = async (want: (keys: Set<string>) => boolean) => {
+    for (let i = 0; i < 20; i++) { const keys = await openKeys(); if (want(keys)) return keys; await new Promise((r) => setTimeout(r, 500)); }
+    return openKeys();
   };
   // An orphan that holds bytes (one part), which is the one that costs storage.
   const orphanKey = `w/${await wsId()}/f/orphan/v/orphan`;
@@ -802,10 +803,10 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
   const first = await fl.jobs.run();
   assert.ok(first.purged >= 1 && first.expired >= 1 && first.orphans === 0, JSON.stringify(first));
   if (signing) {
-    const seen = await settle((ids) => ids.has(orphan!));
+    const seen = await settle((keys) => keys.has(orphanKey));
     // On failure, say what the store did list, to tell a listing delay from two spellings of one id.
     const listed = (await signing.listOpenUploads()).map((u) => `${u.key} ${u.uploadId.slice(0, 24)}`).join('; ');
-    assert.ok(seen.has(orphan!), `a store upload younger than the orphan age is left alone. Created ${orphanKey} ${orphan!.slice(0, 24)}; listed: ${listed || 'nothing'}`);
+    assert.ok(seen.has(orphanKey), `a store upload younger than the orphan age is left alone. Created ${orphanKey} ${orphan!.slice(0, 24)}; listed: ${listed || 'nothing'}`);
   }
 
   assert.equal(await storage.head(key), null, 'the trashed bytes are gone');
@@ -818,13 +819,16 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
   assert.equal((await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } })).json.error.code, 'upload_expired');
   assert.equal(await storage.head(lateKey), null, 'what the expired upload received is gone');
   if (signing) {
-    const storeId = (await db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE id = $1`, [decodeUpload(u.json.id)])).rows[0]!.store_upload_id;
-    assert.ok(!(await settle((ids) => !ids.has(storeId))).has(storeId), 'and its upload in the store is aborted');
+    assert.ok(!(await settle((keys) => !keys.has(lateKey))).has(lateKey), 'and its upload in the store is aborted');
   }
   assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
 
   assert.ok(await backstage.auditCount('file.purge', 'allow', t.ana.user) === 0, 'the system purges, not the user');
   const again = await fl.jobs.run({ orphanAgeSeconds: 0 });
+
+  assert.deepEqual([again.purged, again.expired], [0, 0], 'nothing twice');
+  if (signing) assert.ok(again.orphans >= 1 && !(await settle((keys) => !keys.has(orphanKey))).has(orphanKey), 'past the orphan age, the store upload is aborted');
+});
 
 test('the default orphan age leaves room past the longest an upload can stay open', () => {
   const longest = MULTIPART_UPLOAD_HOURS * 3600;
@@ -832,9 +836,6 @@ test('the default orphan age leaves room past the longest an upload can stay ope
   const text = (SPEC as unknown as { sdk: { jobs: { summary: string } } }).sdk.jobs.summary.replace(/\s+/g, ' ');
   assert.ok(text.includes(`default ${ORPHAN_AGE_DEFAULT_SECONDS / 3600} hours`), 'the spec states the default the code uses');
   assert.ok(text.includes(`stay open, ${MULTIPART_UPLOAD_HOURS} hours`), 'and the upload lifetime it is derived from');
-});
-  assert.deepEqual([again.purged, again.expired], [0, 0], 'nothing twice');
-  if (signing) assert.ok(again.orphans >= 1 && !(await settle((ids) => !ids.has(orphan!))).has(orphan!), 'past the orphan age, the store upload is aborted');
 });
 
 test('migrations: deploy mode refuses a database that was not migrated, and runs after migrate()', { skip: Boolean(REMOTE) }, async () => {

@@ -831,11 +831,14 @@ export class Core {
       //    upload can live plus a day, so an upload that can still complete is never touched.
       if (signs(this.storage)) {
         const age = (options.orphanAgeSeconds ?? ORPHAN_AGE_DEFAULT_SECONDS) * 1000;
-        const open = new Set((await this.db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE state = 'open' AND store_upload_id IS NOT NULL`)).rows.map((r) => r.store_upload_id));
+        // Told apart by key, which is unique to each upload (it carries the new version's id): R2 lists
+        // an upload under a different id than the one its create returned.
+        const open = new Set((await this.db.query<{ storage_key: string }>(
+          `SELECT v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.state = 'open'`)).rows.map((r) => r.storage_key));
         for (const u of await this.storage.listOpenUploads('w/')) {
           // A store that does not say when an upload began never has it treated as old.
           const began = u.initiated.getTime();
-          if (open.has(u.uploadId) || !Number.isFinite(began) || Date.now() - began < age) continue;
+          if (open.has(u.key) || !Number.isFinite(began) || Date.now() - began < age) continue;
           await this.storage.abortMultipart(u.key, u.uploadId);
           orphans += 1;
         }
