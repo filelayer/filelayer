@@ -791,7 +791,7 @@ buildTools:
       required: [ok, findings, analysis]
       properties:
         ok: {type: boolean}
-        analysis: {type: string, enum: [typescript, limited], description: "typescript: resolveActor was read with the TypeScript parser of the project, following variables inside it. limited: the project has no typescript, so it was read line by line, and a workspace read on one line and used on another can be missed."}
+        analysis: {type: string, enum: [typescript, limited], description: "typescript: resolveActor was read with the TypeScript parser of the project, following variables inside it. limited: the project has no typescript, so it was read line by line: a workspace read on one line and used on another, or a role fallback split over several lines, can be missed."}
         findings: {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning]}, file: {type: string}, line: {type: integer}, message: {type: string}, fix: {type: string}}}}
   prove_isolation:
     summary: Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it.

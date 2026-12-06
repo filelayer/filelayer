@@ -193,25 +193,43 @@ export const fl = filelayer({
   assert.ok(out.findings.some((f) => f.id === 'resolve_actor_role'));
 });
 
-test('check finds a role given by default in resolveActor, and passes the Clerk setup init writes', async () => {
+test('check: a role fallback is an error, a conditional ending in a role a warning, and TypeScript reads them across lines', async () => {
   const base = await serve(goodApp);
-  const defaults = [
-    'role: (orgRole && ROLES[orgRole]) || "viewer"',
-    'role: session.role ?? "member"',
-    'role: session.isAdmin ? "admin" : "member"',
-    "role: session.role || 'viewer'",
-  ];
-  for (const role of defaults) {
-    const setup = goodSetup.replace('role: session.role', role);
-    const out = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': setup }), env: { FILELAYER_API_KEY: 'set' } });
-    const found = out.findings.find((f) => f.id === 'resolve_actor_role' && /by default/.test(f.message));
-    assert.equal(found?.line, 7, `${role}: ${JSON.stringify(out.findings)}`);
-    assert.equal(out.ok, false);
+  const run = async (role: string, ts: boolean) => {
+    const files = { 'lib/filelayer.ts': goodSetup.replace('role: session.role', role) };
+    return check({ baseUrl: base }, { cwd: ts ? withTypescript(files) : project(files), env: { FILELAYER_API_KEY: 'set' } });
+  };
+  const fallbacks = ['role: (orgRole && ROLES[orgRole]) || "viewer"', 'role: session.role ?? "member"', "role: session.role || 'viewer'"];
+  for (const ts of [false, true]) {
+    for (const role of fallbacks) {
+      const out = await run(role, ts);
+      const found = out.findings.find((f) => f.id === 'resolve_actor_role');
+      assert.deepEqual([found?.severity, found?.line, out.ok], ['error', 7, false], `${ts ? 'typescript' : 'limited'} ${role}: ${JSON.stringify(out.findings)}`);
+    }
+    // role: m.isAdmin ? "admin" : "member" over a membership already checked is right: a warning, not an error.
+    const ternary = await run('role: session.isAdmin ? "admin" : "member"', ts);
+    const warned = ternary.findings.find((f) => f.id === 'resolve_actor_role');
+    assert.deepEqual([warned?.severity, warned?.line, ternary.ok], ['warning', 7, true], JSON.stringify(ternary.findings));
+    assert.match(warned!.message, /membership you have checked/);
   }
+  // Split over lines: TypeScript reads the expression whole; line by line it is missed, and the output says it read line by line.
+  const split = 'role:\n      (orgRole && ROLES[orgRole]) ||\n      "viewer"';
+  const whole = await run(split, true);
+  assert.equal(whole.analysis, 'typescript');
+  assert.deepEqual(whole.findings.filter((f) => f.id === 'resolve_actor_role').map((f) => [f.severity, f.line]), [['error', 7]], JSON.stringify(whole.findings));
+  const splitTernary = await run('role: session.isAdmin\n      ? "admin"\n      : "member"', true);
+  assert.deepEqual(splitTernary.findings.filter((f) => f.id === 'resolve_actor_role').map((f) => f.severity), ['warning']);
+  const byLine = await run(split, false);
+  assert.equal(byLine.analysis, 'limited');
+  assert.ok(!byLine.findings.some((f) => f.id === 'resolve_actor_role'), 'line by line, a split fallback is not seen');
+  // The Clerk setup init writes passes, either way.
   for (const framework of ['next', 'express']) {
     const file = EXAMPLES['setup']![framework]!['clerk']!.find((f) => f.path.endsWith('filelayer.ts'))!;
-    const out = await check({ baseUrl: base }, { cwd: project({ [file.path]: file.code }), env: { FILELAYER_API_KEY: 'set' } });
-    assert.ok(!out.findings.some((f) => f.id === 'resolve_actor_role'), `${framework}/clerk: ${JSON.stringify(out.findings)}`);
+    for (const ts of [false, true]) {
+      const files = { [file.path]: file.code };
+      const out = await check({ baseUrl: base }, { cwd: ts ? withTypescript(files) : project(files), env: { FILELAYER_API_KEY: 'set' } });
+      assert.ok(!out.findings.some((f) => f.id === 'resolve_actor_role'), `${framework}/clerk: ${JSON.stringify(out.findings)}`);
+    }
   }
 });
 

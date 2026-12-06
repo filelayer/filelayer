@@ -19,6 +19,7 @@ import { SCHEMAS } from '../src/generated/schemas.ts';
 import { matches } from './support/matches.ts';
 import { decodeId } from '../src/ids.ts';
 import { MULTIPART_UPLOAD_HOURS, ORPHAN_AGE_DEFAULT_SECONDS } from '../src/core.ts';
+import { UploadGone } from '../src/storage.ts';
 const decodeUpload = (id: string) => decodeId('upl', id, 'uploadId');
 
 const SPEC = parse(readFileSync(new URL('../spec/filelayer.yaml', import.meta.url), 'utf8'), { maxAliasCount: -1 }) as {
@@ -965,6 +966,67 @@ test('store uploads: when the store no longer holds an upload, get and complete 
   const done = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: small.json.id } });
   assert.deepEqual([done.status, done.json.state], [200, 'ready'], JSON.stringify(done.json));
   assert.equal((await call(fl, 'uploads.get', { as: t.ana, path: { uploadId: small.json.id } })).json.state, 'completed');
+});
+
+/** The storage as given, with listParts answered by a function of the call count. */
+function listPartsBy(inner: StorageAdapter, answer: (call: number, real: () => Promise<unknown>) => Promise<unknown>): { storage: StorageAdapter; calls: () => number } {
+  let calls = 0;
+  const storage = new Proxy(inner, {
+    get(target, prop) {
+      if (prop === 'listParts') return (key: string, id: string) => answer(++calls, () => (target as S3Storage).listParts(key, id));
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  });
+  return { storage, calls: () => calls };
+}
+
+test('store uploads: a store that says once it holds no upload is asked again, and a session row that is gone is not_found', { skip: Boolean(REMOTE) || !S3 }, async () => {
+  const t = team();
+  const make = (st: StorageAdapter) => filelayer({ database: db, storage: st, publicUrl: APP, signingSecret: 'conformance', resolveActor: () => ({ user: t.ana.user, workspace: t.ws, role: 'member' }) });
+  const complete = (fl: FL, id: string) => fl.handlers.fetch(new Request(`${APP}${fl.options.mount}${ROUTES['uploads.complete'].path.replace('{uploadId}', id)}`, { method: 'POST' }));
+
+  // 404 the first time, the parts the second: complete finishes.
+  const late = listPartsBy(storage, (n, real) => (n === 1 ? Promise.reject(new UploadGone('late listing, for the test')) : real()));
+  const fl = make(late.storage);
+  const u = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'late.bin', size: 4 } });
+  assert.equal((await sendBytes(fl, u.json.put, bytesOf(4))).status, 200);
+  const done = await complete(fl, u.json.id);
+  assert.equal(done.status, 200, await done.clone().text());
+  assert.equal((await done.json()).state, 'ready');
+  assert.equal(late.calls(), 2, 'asked twice');
+
+  // The store says it holds no upload, and the session row is gone too: not_found, not a 500.
+  const v = await call(instance(), 'uploads.create', { as: t.ana, body: { name: 'gone.bin', size: 4 } });
+  const id = decodeUpload(v.json.id);
+  const gone = listPartsBy(storage, async () => {
+    await db.query('DELETE FROM filelayer.upload_session WHERE id = $1', [id]);
+    throw new UploadGone('no upload, for the test');
+  });
+  const flGone = make(gone.storage);
+  const res = await complete(flGone, v.json.id);
+  assert.deepEqual([res.status, (await res.json()).error?.code], [404, 'not_found']);
+});
+
+test('store uploads: uploads.get of a multipart upload the store already completed shows every part received', { skip: Boolean(REMOTE) || !S3 }, async () => {
+  const t = team();
+  const fl = instance();
+  const signing = storage as S3Storage;
+  const size = 17 * 1024 * 1024;
+  const u = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'big.bin', size } });
+  assert.equal(u.json.strategy, 'multipart');
+  const bytes = bytesOf(size);
+  for (const part of u.json.parts) {
+    const from = (part.partNumber - 1) * u.json.partSize;
+    assert.equal((await sendBytes(fl, part.put, bytes.subarray(from, from + part.size))).status, 200);
+  }
+  const row = (await db.query<{ store_upload_id: string; storage_key: string }>(
+    `SELECT u.store_upload_id, v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.id = $1`, [decodeUpload(u.json.id)])).rows[0]!;
+  await signing.completeMultipart(row.storage_key, row.store_upload_id, await signing.listParts(row.storage_key, row.store_upload_id));
+  const got = await call(fl, 'uploads.get', { as: t.ana, path: { uploadId: u.json.id } });
+  assert.equal(got.status, 200, JSON.stringify(got.json));
+  assert.deepEqual(got.json.received, u.json.parts.map((p: { partNumber: number }) => p.partNumber), 'every part received, read from the object');
+  assert.equal((await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } })).json.state, 'ready');
 });
 
 test('the default orphan age leaves room past the longest an upload can stay open', () => {

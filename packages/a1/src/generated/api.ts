@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 a66116805d53619e). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 ff1bac9073ba874c). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -865,7 +865,7 @@ export type CheckInput = {
 };
 export type CheckResult = {
   ok: boolean;
-  /** typescript: resolveActor was read with the TypeScript parser of the project, following variables inside it. limited: the project has no typescript, so it was read line by line, and a workspace read on one line and used on another can be missed. */
+  /** typescript: resolveActor was read with the TypeScript parser of the project, following variables inside it. limited: the project has no typescript, so it was read line by line: a workspace read on one line and used on another, or a role fallback split over several lines, can be missed. */
   analysis: "typescript" | "limited";
   findings: Array<{
     id: string;

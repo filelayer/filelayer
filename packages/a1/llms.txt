@@ -41,4 +41,4 @@ Install: `npm i filelayer`, then `npx filelayer init`. Managed needs one environ
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 a66116805d53619e). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 ff1bac9073ba874c). Do not edit: change the spec and run npm run generate. -->

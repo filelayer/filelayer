@@ -32,7 +32,12 @@ const SETUP_FILES = ['lib/filelayer.ts', 'src/lib/filelayer.ts', 'src/filelayer.
 const WORKSPACE_WORDS = /(workspace|org|organi[sz]ation|tenant|team|account|project)/i;
 const REQUEST_PARTS = /(searchParams|\.query\b|\.params\b|\.body\b|\.json\(\)|headers\.get\(|req\.get\(|req\.header\()/;
 // A role literal as the fallback of || or ??, or as the last branch of a ternary.
-const ROLE_DEFAULT = [/(?:\|\||\?\?)\s*(["'`])(?:viewer|member|admin|owner)\1/, /\?[^:?\n]*[^?]:\s*(["'`])(?:viewer|member|admin|owner)\1/];
+const ROLE_FALLBACK = /(?:\|\||\?\?)\s*(["'`])(?:viewer|member|admin|owner)\1/;
+const ROLE_TERNARY = /\?[^:?\n]*[^?]:\s*(["'`])(?:viewer|member|admin|owner)\1/;
+const ROLES_LITERAL = new Set(['viewer', 'member', 'admin', 'owner']);
+const ROLE_FIX = 'Give the role your membership records hold, and null when the user is not a member of the workspace (Filelayer then answers not_found). A role that is not in your mapping gets null, never a fallback.';
+/** fallback: a role literal after || or ?? (an error). ternary: a conditional whose last branch is one (a warning). */
+type RoleDefault = { kind: 'fallback' | 'ternary'; text: string; line: number };
 /** What the browser controls: the URL, route parameters, the body, and headers other than the session's own. */
 const BROWSER_SOURCES = /(searchParams|\.query\b|\.params\b|\.body\b|\.json\(\)|(headers\.get|req\.get|req\.header|\.headers)\s*[([]\s*["'`](?!cookie|authorization)[^"'`]*["'`])/i;
 
@@ -61,18 +66,24 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
       if (!/\brole\b/.test(actor.body)) {
         findings.push({ id: 'resolve_actor_role', severity: 'error', file: setup, line: line(actor.start), message: 'resolveActor does not return a role. Filelayer never assumes one: every request would be refused with actor_role_missing.', fix: ERRORS.actor_role_missing.fix });
       }
-      // A role by default: whoever your records do not place in the workspace gets one anyway.
-      actor.body.split('\n').forEach((text, i) => {
-        if (/\brole\b/.test(text) && ROLE_DEFAULT.some((re) => re.test(text))) {
-          findings.push({ id: 'resolve_actor_role', severity: 'error', file: setup, line: line(actor.start) + i, message: `resolveActor gives a role by default: ${text.trim()}`, fix: 'Give the role your membership records hold, and null when the user is not a member of the workspace (Filelayer then answers not_found). A role that is not in your mapping gets null, never a fallback.' });
-        }
+      // The hole the product exists to close: the workspace taken from what the browser sent; and a
+      // role by default, which whoever your records do not place in the workspace gets anyway. With
+      // the project's TypeScript, variables are followed and expressions read whole; without it,
+      // line by line.
+      const traced = analyzeActor(cwd, setup, source);
+      const roleFinding = (r: RoleDefault, at: number) => findings.push(r.kind === 'fallback'
+        ? { id: 'resolve_actor_role', severity: 'error', file: setup, line: at, message: `resolveActor gives a role by default: ${r.text}`, fix: ROLE_FIX }
+        : { id: 'resolve_actor_role', severity: 'warning', file: setup, line: at, message: `resolveActor ends a conditional with a fixed role: ${r.text}. Correct only if every branch comes from a membership you have checked.`, fix: ROLE_FIX });
+      if (traced) {
+        for (const r of traced.roles) roleFinding(r, r.line);
+      } else actor.body.split('\n').forEach((text, i) => {
+        if (!/\brole\b/.test(text)) return;
+        const kind = ROLE_FALLBACK.test(text) ? 'fallback' : ROLE_TERNARY.test(text) ? 'ternary' : null;
+        if (kind) roleFinding({ kind, text: text.trim(), line: 0 }, line(actor.start) + i);
       });
-      // The hole the product exists to close: the workspace taken from what the browser sent. With
-      // the project's TypeScript, variables are followed inside resolveActor; without it, line by line.
-      const traced = traceWorkspace(cwd, setup, source);
       if (traced) {
         analysis = 'typescript';
-        for (const t of traced) findings.push({ id: 'resolve_actor_from_request', severity: 'error', file: setup, line: t.line, message: `resolveActor takes the workspace from the request itself: ${t.text}`, fix: 'Take the workspace from the signed-in session or your own records of where the user is working, never from the URL, the body or a header the browser sets.' });
+        for (const t of traced.workspace) findings.push({ id: 'resolve_actor_from_request', severity: 'error', file: setup, line: t.line, message: `resolveActor takes the workspace from the request itself: ${t.text}`, fix: 'Take the workspace from the signed-in session or your own records of where the user is working, never from the URL, the body or a header the browser sets.' });
       } else actor.body.split('\n').forEach((text, i) => {
         if (REQUEST_PARTS.test(text) && WORKSPACE_WORDS.test(text)) {
           findings.push({ id: 'resolve_actor_from_request', severity: 'error', file: setup, line: line(actor.start) + i, message: `resolveActor takes the workspace from the request itself: ${text.trim()}`, fix: 'Take the workspace from the signed-in session or your own records of where the user is working, never from the URL, the body or a header the browser sets.' });
@@ -131,7 +142,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
  * variable whose value comes from what the browser sent, follow it through other variables, and
  * report each workspace property built from one. Null when the project has no typescript.
  */
-function traceWorkspace(cwd: string, file: string, source: string): Array<{ line: number; text: string }> | null {
+function analyzeActor(cwd: string, file: string, source: string): { workspace: Array<{ line: number; text: string }>; roles: RoleDefault[] } | null {
   // The project's own typescript only: walk up from the project for node_modules/typescript, so a
   // copy installed globally on this machine never decides what the result says.
   let dir = cwd;
@@ -157,7 +168,7 @@ function traceWorkspace(cwd: string, file: string, source: string): Array<{ line
     else ts.forEachChild(n, find);
   };
   find(sf);
-  if (!fn) return [];
+  if (!fn) return { workspace: [], roles: [] };
   const tainted = new Set<string>();
   const isTainted = (n: import('typescript').Node): boolean => {
     if (BROWSER_SOURCES.test(n.getText(sf))) return true;
@@ -194,7 +205,27 @@ function traceWorkspace(cwd: string, file: string, source: string): Array<{ line
     ts.forEachChild(n, report);
   };
   report(fn);
-  return found;
+
+  // Role defaults, read as whole expressions, however many lines they take.
+  const roles: RoleDefault[] = [];
+  const isRoleLiteral = (n: import('typescript').Node) => (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && ROLES_LITERAL.has(n.text);
+  const unwrap = (n: import('typescript').Expression): import('typescript').Expression => (ts.isParenthesizedExpression(n) ? unwrap(n.expression) : n);
+  const classify = (n: import('typescript').Expression): RoleDefault['kind'] | null => {
+    const e = unwrap(n);
+    if (ts.isBinaryExpression(e) && (e.operatorToken.kind === ts.SyntaxKind.BarBarToken || e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)) return isRoleLiteral(unwrap(e.right)) ? 'fallback' : classify(e.right);
+    if (ts.isConditionalExpression(e)) return isRoleLiteral(unwrap(e.whenFalse)) ? 'ternary' : classify(e.whenFalse);
+    return null;
+  };
+  const roleValues = (n: import('typescript').Node): void => {
+    const value = ts.isPropertyAssignment(n) && n.name.getText(sf) === 'role' ? n.initializer
+      : ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === 'role' && n.initializer ? n.initializer
+      : null;
+    const kind = value ? classify(value) : null;
+    if (kind) roles.push({ kind, text: n.getText(sf).replace(/\s+/g, ' '), line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1 });
+    ts.forEachChild(n, roleValues);
+  };
+  roleValues(fn);
+  return { workspace: found, roles };
 }
 
 /** The body of resolveActor in the setup file: from its arrow or parameter list to the matching end. */

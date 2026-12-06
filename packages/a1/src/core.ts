@@ -41,6 +41,8 @@ const SELF_HOSTED_PROJECT = '00000000-0000-7000-8000-000000000001';
 const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
 const SINGLE_UPLOAD_HOURS = 1;
 export const MULTIPART_UPLOAD_HOURS = 24;
+/** How long to wait before asking the store a second time about an upload it said it does not hold. */
+const STORE_RETRY_MS = 300;
 // An open store upload counts as an orphan only once it is older than the longest an upload can
 // live, plus one more day, so jobs.run never aborts an upload that could still complete.
 export const ORPHAN_AGE_DEFAULT_SECONDS = (MULTIPART_UPLOAD_HOURS + 24) * 3600;
@@ -574,19 +576,28 @@ export class Core {
     return u;
   }
 
-  /** The parts the store holds for this upload, or null when the store holds no upload under its id. */
+  /**
+   * The parts the store holds for this upload, or null when the store holds no upload under its id.
+   * A store can answer late (R2 has): one more try after a short wait before calling it gone.
+   */
   async #storeParts(u: UploadRow): Promise<UploadedPart[] | null> {
     if (!signs(this.storage)) return [];
-    try {
-      return await this.storage.listParts(u.storage_key, u.store_upload_id!);
-    } catch (e) {
-      if (e instanceof UploadGone) return null;
-      throw e;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.storage.listParts(u.storage_key, u.store_upload_id!);
+      } catch (e) {
+        if (!(e instanceof UploadGone)) throw e;
+        if (attempt === 1) return null;
+        await new Promise((r) => setTimeout(r, STORE_RETRY_MS));
+      }
     }
   }
 
+  /** The session's state as it is now; not_found when its row is gone. */
   async #sessionState(id: string): Promise<UploadRow['state']> {
-    return (await this.db.query<{ state: UploadRow['state'] }>(`SELECT state FROM filelayer.upload_session WHERE id = $1`, [id])).rows[0]!.state;
+    const row = (await this.db.query<{ state: UploadRow['state'] }>(`SELECT state FROM filelayer.upload_session WHERE id = $1`, [id])).rows[0];
+    if (!row) throw new FilelayerError('not_found');
+    return row.state;
   }
 
   #mustBeOpen(u: UploadRow): void {
