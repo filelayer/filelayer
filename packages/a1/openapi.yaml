@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 12cb8bd7a48afe87). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 ff5e19f01379299b). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -166,6 +166,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: "upload_lost: Storage no longer holds this upload: it was removed outside Filelayer before it was completed."
           content:
             application/json:
               schema:
@@ -407,7 +413,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "410":
-          description: "upload_expired: The upload was not completed in time and its parts were removed."
+          description: "upload_expired: The upload was not completed in time and its parts were removed. upload_lost: Storage no longer holds this upload: it was removed outside Filelayer before it was completed."
           content:
             application/json:
               schema:
@@ -1868,6 +1874,7 @@ components:
                 - upload_closed
                 - retention_hold
                 - upload_expired
+                - upload_lost
                 - payload_too_large
                 - unsupported_media_type
                 - range_not_satisfiable

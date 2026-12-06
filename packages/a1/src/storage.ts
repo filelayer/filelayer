@@ -22,6 +22,9 @@ export interface StorageAdapter {
 
 export class TooLarge extends Error {}
 
+/** The store holds no upload under this id: it was completed or aborted, by us or by someone else. */
+export class UploadGone extends Error {}
+
 /** A request the browser makes straight to the store, as the core signed it. */
 export interface SignedPut {
   method: 'PUT' | 'GET';

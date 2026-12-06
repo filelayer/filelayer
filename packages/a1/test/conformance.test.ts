@@ -854,36 +854,117 @@ test('store uploads: aborting with the id the store lists ends the upload its cr
   assert.ok(res.status === 404 && text.includes('NoSuchUpload'), `the created id ${created.slice(0, 24)} names the upload listed as ${listed[0]!.slice(0, 24)}: UploadPart answered ${res.status} ${text.slice(0, 200)}`);
 });
 
-test('store uploads: a replayed create makes no second store upload, and a create whose row fails aborts its own', { skip: Boolean(REMOTE) }, async () => {
-  const t = team();
-  const fl = instance();
-  const headers = { 'idempotency-key': `once-${n}` };
-  const a = await call(fl, 'uploads.create', { as: t.ana, headers, body: { name: 'once.bin', size: 4 } });
-  const b = await call(fl, 'uploads.create', { as: t.ana, headers, body: { name: 'once.bin', size: 4 } });
-  assert.equal(b.json.id, a.json.id, 'the replay answers the same upload');
-  const ws = (await db.query<{ id: string }>('SELECT id FROM filelayer.workspace WHERE external_id = $1', [t.ws])).rows[0]!.id;
-  const signing = S3 ? (storage as S3Storage) : null;
-  const keysHere = async () => signing ? (await signing.listOpenUploads(`w/${ws}/`)).map((u) => u.key) : [];
-  if (signing) {
-    let keys: string[] = [];
-    for (let i = 0; i < 20 && keys.length === 0; i++) { keys = await keysHere(); if (!keys.length) await new Promise((r) => setTimeout(r, 500)); }
-    assert.equal(keys.length, 1, `one store upload for one create and its replay: ${keys.join(', ')}`);
-  }
+/** The storage as given, counting every store upload created through it (key and id). */
+function countingStorage(inner: StorageAdapter): { storage: StorageAdapter; created: Array<{ key: string; id: string }> } {
+  const created: Array<{ key: string; id: string }> = [];
+  const storage = new Proxy(inner, {
+    get(target, prop) {
+      if (prop === 'createMultipart') {
+        return async (key: string, contentType: string) => {
+          const id = await (target as S3Storage).createMultipart(key, contentType);
+          created.push({ key, id });
+          return id;
+        };
+      }
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  });
+  return { storage, created };
+}
 
-  // A database that refuses the row after the store has answered.
-  const refusing = {
-    query: (sql: string, params?: unknown[]) => sql.trimStart().startsWith('WITH f AS (INSERT INTO filelayer.file') ? Promise.reject(new Error('refused for the test')) : db.query(sql, params),
+/** A database that fails the statement that writes a new upload's rows: before it runs, or after it ran. */
+function failingCreate(when: 'before' | 'after') {
+  const isCreate = (sql: string) => sql.trimStart().startsWith('WITH f AS (INSERT INTO filelayer.file');
+  return {
+    query: async (sql: string, params?: unknown[]) => {
+      if (!isCreate(sql)) return db.query(sql, params);
+      if (when === 'after') await db.query(sql, params);
+      throw new Error(`refused ${when} the row, for the test`);
+    },
     ...(typeof (db as { transaction?: unknown }).transaction === 'function' ? { transaction: (fn: (tx: unknown) => Promise<unknown>) => (db as unknown as { transaction: (f: typeof fn) => Promise<unknown> }).transaction(fn) } : {}),
     ...(typeof (db as { connect?: unknown }).connect === 'function' ? { connect: () => (db as unknown as { connect: () => Promise<unknown> }).connect() } : {}),
   };
-  const broken = filelayer({ database: refusing as never, storage, publicUrl: APP, signingSecret: 'conformance', resolveActor: () => ({ user: t.ben.user, workspace: t.ws, role: 'member' }) });
-  const res = await broken.handlers.fetch(new Request(`${APP}${broken.options.mount}${ROUTES['uploads.create'].path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'fails.bin', size: 4 }) }));
-  assert.equal(res.status, 500);
-  if (signing) {
-    let keys: string[] = await keysHere();
-    for (let i = 0; i < 20 && keys.length !== 1; i++) { await new Promise((r) => setTimeout(r, 500)); keys = await keysHere(); }
-    assert.equal(keys.length, 1, `the failed create left no store upload: ${keys.join(', ')}`);
+}
+
+/** A part sent under this store upload id: 200 when the store holds the upload, 404 NoSuchUpload when not. */
+async function sendPart(key: string, id: string, bytes: Uint8Array<ArrayBuffer>): Promise<{ status: number; text: string }> {
+  const part = (storage as S3Storage).signPart(key, id, 1, bytes.length, 60);
+  const res = await fetch(part.url, { method: 'PUT', body: bytes });
+  return { status: res.status, text: await res.text() };
+}
+
+test('store uploads: a replayed create makes no second store upload, and a create whose row fails aborts its own', { skip: Boolean(REMOTE) }, async () => {
+  // Counted at the adapter, not read from the store's listing, which R2 updates late.
+  const t = team();
+  const { storage: counted, created } = countingStorage(storage);
+  const as = (user: string) => ({ user, workspace: t.ws, role: 'member' as const });
+  const make = (database: unknown, user: string) => filelayer({ database: database as never, storage: counted, publicUrl: APP, signingSecret: 'conformance', resolveActor: () => as(user) });
+  const post = (fl: FL, headers: Record<string, string> = {}) => fl.handlers.fetch(new Request(`${APP}${fl.options.mount}${ROUTES['uploads.create'].path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ name: 'once.bin', size: 4 }) }));
+  const per = S3 ? 1 : 0;
+
+  const fl = make(db, t.ana.user);
+  const headers = { 'idempotency-key': `once-${n}` };
+  const a = await (await post(fl, headers)).json();
+  const b = await (await post(fl, headers)).json();
+  assert.equal(b.id, a.id, 'the replay answers the same upload');
+  assert.equal(created.length, per, 'one create and its replay make one store upload');
+
+  const refused = await post(make(failingCreate('before'), t.ben.user));
+  assert.equal(refused.status, 500);
+  assert.equal(created.length, 2 * per, 'the refused create made its own store upload');
+  if (S3) {
+    const sent = await sendPart(created[1]!.key, created[1]!.id, bytesOf(4));
+    assert.ok(sent.status === 404 && sent.text.includes('NoSuchUpload'), `and aborted it: UploadPart answered ${sent.status}`);
   }
+});
+
+test('store uploads: a create whose row was written before the error keeps its upload for the retry (N14)', { skip: Boolean(REMOTE) }, async () => {
+  const t = team();
+  const { storage: counted, created } = countingStorage(storage);
+  const make = (database: unknown) => filelayer({ database: database as never, storage: counted, publicUrl: APP, signingSecret: 'conformance', resolveActor: () => ({ user: t.ana.user, workspace: t.ws, role: 'member' }) });
+  const headers = { 'content-type': 'application/json', 'idempotency-key': `n14-${n}` };
+  const body = JSON.stringify({ name: 'kept.bin', size: 4 });
+  const url = (fl: FL) => `${APP}${fl.options.mount}${ROUTES['uploads.create'].path}`;
+  const lost = make(failingCreate('after'));
+  assert.equal((await lost.handlers.fetch(new Request(url(lost), { method: 'POST', headers, body }))).status, 500, 'the answer was lost');
+  if (S3) {
+    const sent = await sendPart(created[0]!.key, created[0]!.id, bytesOf(4));
+    assert.equal(sent.status, 200, `the store upload is still there: UploadPart answered ${sent.status} ${sent.text.slice(0, 120)}`);
+  }
+  const fl = make(db);
+  const retry = await (await fl.handlers.fetch(new Request(url(fl), { method: 'POST', headers, body }))).json();
+  assert.equal(retry.state, 'open', 'the retry gets the upload the lost answer was about');
+  if (!S3) assert.equal((await sendBytes(fl, retry.put, bytesOf(4))).status, 200);
+  const done = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: retry.id } });
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  assert.equal(created.length, S3 ? 1 : 0, 'and no second store upload was made');
+});
+
+test('store uploads: when the store no longer holds an upload, get and complete read the session again', { skip: Boolean(REMOTE) || !S3 }, async () => {
+  const t = team();
+  const fl = instance();
+  const signing = storage as S3Storage;
+  const storeOf = async (uploadId: string) => (await db.query<{ store_upload_id: string; storage_key: string }>(
+    `SELECT u.store_upload_id, v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.id = $1`, [decodeUpload(uploadId)])).rows[0]!;
+
+  // Removed outside Filelayer: upload_lost, from get and from complete.
+  const big = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'big.bin', size: 17 * 1024 * 1024 } });
+  const s1 = await storeOf(big.json.id);
+  await signing.abortMultipart(s1.storage_key, s1.store_upload_id);
+  const got = await call(fl, 'uploads.get', { as: t.ana, path: { uploadId: big.json.id } });
+  assert.deepEqual([got.status, got.json.error?.code], [410, 'upload_lost']);
+  const lost = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: big.json.id } });
+  assert.deepEqual([lost.status, lost.json.error?.code], [410, 'upload_lost'], 'not "every part is missing"');
+
+  // Completed in the store by a request beside this one, the session not yet updated: complete finishes it.
+  const small = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'small.bin', size: 4 } });
+  assert.equal((await sendBytes(fl, small.json.put, bytesOf(4))).status, 200);
+  const s2 = await storeOf(small.json.id);
+  await signing.completeMultipart(s2.storage_key, s2.store_upload_id, await signing.listParts(s2.storage_key, s2.store_upload_id));
+  const done = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: small.json.id } });
+  assert.deepEqual([done.status, done.json.state], [200, 'ready'], JSON.stringify(done.json));
+  assert.equal((await call(fl, 'uploads.get', { as: t.ana, path: { uploadId: small.json.id } })).json.state, 'completed');
 });
 
 test('the default orphan age leaves room past the longest an upload can stay open', () => {

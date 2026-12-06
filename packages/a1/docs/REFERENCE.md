@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 12cb8bd7a48afe87). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 ff5e19f01379299b). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -76,7 +76,7 @@ The state of an upload and, for a multipart upload, which parts storage already 
 - Browser: `files.resume(uploadId, file)`
 - Who: the user who created the upload
 - Audit event: none
-- Errors: `not_found`
+- Errors: `not_found`, `upload_lost`
 
 Example, three of five parts arrived:
 
@@ -164,7 +164,7 @@ The client sends nothing about the parts: they are read from storage, never from
 - Server: `fl.uploads.complete`
 - Who: the user who created the upload
 - Audit event: `upload.complete`
-- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`
+- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`, `upload_lost`
 
 Example, done:
 
@@ -664,6 +664,7 @@ Example, redirect:
 | `upload_closed` | 409 | no | The upload is already completed or aborted. | Completed: use the file. Aborted: create a new upload. |
 | `retention_hold` | 409 | no | The file is under retention and cannot be trashed until `details.retainUntil`. | Wait, or lift the hold. |
 | `upload_expired` | 410 | no | The upload was not completed in time and its parts were removed. | Create a new upload. |
+| `upload_lost` | 410 | no | Storage no longer holds this upload: it was removed outside Filelayer before it was completed. | Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads. |
 | `payload_too_large` | 413 | no | The declared size is over maxUploadBytes. `details.limit` is the limit. | Raise maxUploadBytes in the settings, or send a smaller file. |
 | `unsupported_media_type` | 415 | no | The declared content type is not in allowedContentTypes. | Add the type to allowedContentTypes, or declare a type that is allowed. |
 | `range_not_satisfiable` | 416 | no | The Range header asks for bytes the file does not have. | Ask for a range inside the file's size. |

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 12cb8bd7a48afe87). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 ff5e19f01379299b). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -165,6 +165,7 @@ export type ErrorCode =
   | "upload_closed"
   | "retention_hold"
   | "upload_expired"
+  | "upload_lost"
   | "payload_too_large"
   | "unsupported_media_type"
   | "range_not_satisfiable"
@@ -255,6 +256,12 @@ export const ERRORS = {
     "retry": false,
     "meaning": "The upload was not completed in time and its parts were removed.",
     "fix": "Create a new upload."
+  },
+  "upload_lost": {
+    "status": 410,
+    "retry": false,
+    "meaning": "Storage no longer holds this upload: it was removed outside Filelayer before it was completed.",
+    "fix": "Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads."
   },
   "payload_too_large": {
     "status": 413,
@@ -582,7 +589,8 @@ export const ROUTES = {
     "actor": "required",
     "audit": null,
     "errors": [
-      "not_found"
+      "not_found",
+      "upload_lost"
     ],
     "idempotent": false,
     "bytes": false,
@@ -614,7 +622,8 @@ export const ROUTES = {
       "upload_incomplete",
       "upload_size_mismatch",
       "upload_closed",
-      "upload_expired"
+      "upload_expired",
+      "upload_lost"
     ],
     "idempotent": false,
     "bytes": false,

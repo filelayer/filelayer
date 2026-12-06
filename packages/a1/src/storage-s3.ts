@@ -4,7 +4,7 @@
 // (test/support/local-s3.mjs). Carried over from the 0.37 adapter, which is tested against live S3
 // and R2.
 import { createHash, createHmac } from 'node:crypto';
-import { TooLarge, concat, type ByteRange, type SignedPut, type SigningStorage, type StoredObject, type UploadedPart } from './storage.ts';
+import { TooLarge, UploadGone, concat, type ByteRange, type SignedPut, type SigningStorage, type StoredObject, type UploadedPart } from './storage.ts';
 
 export interface S3Options {
   /** e.g. https://<account>.r2.cloudflarestorage.com, or https://s3.eu-central-1.amazonaws.com. No path. */
@@ -101,7 +101,7 @@ export class S3Storage implements SigningStorage {
     let marker = '';
     for (;;) {
       const res = await this.#fetch('GET', key, { uploadId, ...(marker ? { 'part-number-marker': marker } : {}) });
-      if (res.status === 404) return parts;
+      if (res.status === 404) throw new UploadGone(`s3: ListParts: no upload ${uploadId.slice(0, 24)}`);
       if (!res.ok) throw await s3Error('ListParts', res);
       const xml = await res.text();
       for (const m of xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)) {

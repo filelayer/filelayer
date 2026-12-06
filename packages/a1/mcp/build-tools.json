@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 12cb8bd7a48afe87). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 ff5e19f01379299b). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -465,6 +465,12 @@
       "retry": false,
       "meaning": "The upload was not completed in time and its parts were removed.",
       "fix": "Create a new upload."
+    },
+    "upload_lost": {
+      "status": 410,
+      "retry": false,
+      "meaning": "Storage no longer holds this upload: it was removed outside Filelayer before it was completed.",
+      "fix": "Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads."
     },
     "payload_too_large": {
       "status": 413,

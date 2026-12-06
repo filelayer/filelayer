@@ -10,7 +10,7 @@ import { ensureSchema, schemaVersion, SCHEMA_VERSION, type Queryable } from './s
 import { inTransaction, type Database } from './db.ts';
 import { instrument } from './timing.ts';
 import { resolveSettings, seconds, type ResolvedSettings } from './settings.ts';
-import { TooLarge, signs, type ByteRange, type StorageAdapter } from './storage.ts';
+import { TooLarge, UploadGone, signs, type ByteRange, type StorageAdapter, type UploadedPart } from './storage.ts';
 import { checkPart } from './validate.ts';
 
 /** Create or update Filelayer's tables, in schema "filelayer". Run it at deploy time with migrations: 'deploy'. */
@@ -438,9 +438,11 @@ export class Core {
       // ends the store's upload, so the signed URL cannot replace the bytes afterwards.
       const storeUploadId = signs(this.storage) ? await this.storage.createMultipart(key, contentType) : null;
       // One statement, so one round trip and atomic without a transaction; the references between
-      // the three rows are checked at its end. If it fails, the store's upload has nothing behind it:
-      // abort it now rather than leave it to the orphan step. Its key carries this call's new
-      // version id, so no later create can reuse it.
+      // the three rows are checked at its end. If it fails and the session row is not there, the
+      // store's upload has nothing behind it: abort it now rather than leave it to the orphan step.
+      // An error can also come after the row was written (a lost answer); then the upload stays, and
+      // a retry with the same Idempotency-Key gets it. Its key carries this call's new version id,
+      // so no later create can reuse it.
       try {
         await this.db.query(
         `WITH f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) VALUES ($1, $2, $3, $4, $5, 'uploading', $6) RETURNING id),
@@ -453,7 +455,10 @@ export class Core {
           versionId, this.#locationId, key, b.size, contentType,
           uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
       } catch (e) {
-        if (storeUploadId !== null && signs(this.storage)) await this.storage.abortMultipart(key, storeUploadId).catch(() => {});
+        if (storeUploadId !== null && signs(this.storage)) {
+          const written = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1`, [uploadId]).then((r) => r.rows.length > 0, () => true);
+          if (!written) await this.storage.abortMultipart(key, storeUploadId).catch(() => {});
+        }
         throw e;
       }
       await this.audit(p, action, 'allow', { fileId, uploadId });
@@ -496,11 +501,21 @@ export class Core {
         // The store's own record of the parts decides, never what the client says it sent.
         const count = u.part_count ?? 1;
         const want = (n: number) => (n < count ? Number(u.part_size) : declared - Number(u.part_size ?? 0) * (count - 1));
-        const stored = new Map((await this.storage.listParts(key, u.store_upload_id!)).map((part) => [part.partNumber, part]));
-        const missing: number[] = [];
-        for (let n = 1; n <= count; n++) if (stored.get(n)?.size !== want(n)) missing.push(n);
-        if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
-        await this.storage.completeMultipart(key, u.store_upload_id!, [...stored.values()].filter((x) => x.partNumber <= count).sort((a, b) => a.partNumber - b.partNumber));
+        const listed = await this.#storeParts(u);
+        if (listed === null) {
+          // The store holds no upload under this id. A complete running beside this one may have
+          // finished it: the session or the object says so. Otherwise it was removed outside Filelayer.
+          const now = await this.#sessionState(u.id);
+          if (now === 'completed') return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
+          if (now !== 'open' && now !== 'completing') this.#mustBeOpen({ ...u, state: now });
+          if (!(await this.storage.head(key))) return this.#deny(p, action, new FilelayerError('upload_lost'), { uploadId: u.id, fileId: u.file_id });
+        } else {
+          const stored = new Map(listed.map((part) => [part.partNumber, part]));
+          const missing: number[] = [];
+          for (let n = 1; n <= count; n++) if (stored.get(n)?.size !== want(n)) missing.push(n);
+          if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
+          await this.storage.completeMultipart(key, u.store_upload_id!, [...stored.values()].filter((x) => x.partNumber <= count).sort((a, b) => a.partNumber - b.partNumber));
+        }
       } else if (u.strategy === 'multipart') {
         const want = (n: number) => (n < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1));
         const missing: number[] = [];
@@ -559,6 +574,21 @@ export class Core {
     return u;
   }
 
+  /** The parts the store holds for this upload, or null when the store holds no upload under its id. */
+  async #storeParts(u: UploadRow): Promise<UploadedPart[] | null> {
+    if (!signs(this.storage)) return [];
+    try {
+      return await this.storage.listParts(u.storage_key, u.store_upload_id!);
+    } catch (e) {
+      if (e instanceof UploadGone) return null;
+      throw e;
+    }
+  }
+
+  async #sessionState(id: string): Promise<UploadRow['state']> {
+    return (await this.db.query<{ state: UploadRow['state'] }>(`SELECT state FROM filelayer.upload_session WHERE id = $1`, [id])).rows[0]!.state;
+  }
+
   #mustBeOpen(u: UploadRow): void {
     if (u.state === 'completed' || u.state === 'aborted') throw new FilelayerError('upload_closed');
     if (u.state === 'expired' || u.expires_at.getTime() <= Date.now()) throw new FilelayerError('upload_expired');
@@ -583,7 +613,16 @@ export class Core {
       view.partCount = u.part_count!;
       const received: number[] = [];
       if (signs(this.storage)) {
-        if (state === 'open') received.push(...(await this.storage.listParts(u.storage_key, u.store_upload_id!)).map((x) => x.partNumber).filter((n) => n <= u.part_count!).sort((a, b) => a - b));
+        if (state === 'open') {
+          const listed = await this.#storeParts(u);
+          if (listed === null) {
+            // Gone from the store: closed by a request beside this one, or removed outside Filelayer.
+            if ((await this.#sessionState(u.id)) !== u.state) return this.#uploadView(uploadId, p, withParts);
+            if (!(await this.storage.head(u.storage_key))) throw new FilelayerError('upload_lost');
+            // The store completed it and the session is about to say so: every part arrived.
+            for (let n = 1; n <= u.part_count!; n++) received.push(n);
+          } else received.push(...listed.map((x) => x.partNumber).filter((n) => n <= u.part_count!).sort((a, b) => a - b));
+        }
       } else for (let n = 1; n <= u.part_count!; n++) if (await this.storage.head(`${u.storage_key}.part-${n}`)) received.push(n);
       view.received = received;
       if (state === 'open' && withParts) {

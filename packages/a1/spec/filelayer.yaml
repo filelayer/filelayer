@@ -260,6 +260,7 @@ errors:
   upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted.", fix: "Completed: use the file. Aborted: create a new upload."}
   retention_hold:         {status: 409, retry: false,  meaning: "The file is under retention and cannot be trashed until `details.retainUntil`.", fix: "Wait, or lift the hold."}
   upload_expired:         {status: 410, retry: false,  meaning: "The upload was not completed in time and its parts were removed.", fix: "Create a new upload."}
+  upload_lost:            {status: 410, retry: false,  meaning: "Storage no longer holds this upload: it was removed outside Filelayer before it was completed.", fix: "Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads."}
   payload_too_large:      {status: 413, retry: false,  meaning: "The declared size is over maxUploadBytes. `details.limit` is the limit.", fix: "Raise maxUploadBytes in the settings, or send a smaller file."}
   unsupported_media_type: {status: 415, retry: false,  meaning: "The declared content type is not in allowedContentTypes.", fix: "Add the type to allowedContentTypes, or declare a type that is allowed."}
   range_not_satisfiable:  {status: 416, retry: false,  meaning: "The Range header asks for bytes the file does not have.", fix: "Ask for a range inside the file's size."}
@@ -330,7 +331,7 @@ operations:
     input:
       path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
     output: {$ref: "#/types/Upload"}
-    errors: [not_found]
+    errors: [not_found, upload_lost]
     examples:
       - name: three of five parts arrived
         request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}
@@ -382,7 +383,7 @@ operations:
     input:
       path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
     output: {$ref: "#/types/FileObject"}
-    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired]
+    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired, upload_lost]
     examples:
       - name: done
         request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}
