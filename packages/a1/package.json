@@ -8,8 +8,37 @@
   "engines": {
     "node": ">=22.18"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./build": {
+      "types": "./dist/build-tools/index.d.ts",
+      "default": "./dist/build-tools/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "filelayer": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "spec/filelayer.yaml",
+    "openapi.yaml",
+    "llms.txt",
+    "llms-full.txt",
+    "skills",
+    "mcp",
+    "docs"
+  ],
   "scripts": {
     "generate": "node tools/generate.mjs",
+    "build": "node tools/build.mjs",
     "check:generated": "node tools/generate.mjs --check",
     "test:generator": "node --test tools/generate.test.mjs",
     "test": "node --test \"test/*.test.ts\" && FILELAYER_A1_STORAGE=s3 node --test \"test/*.test.ts\"",

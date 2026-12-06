@@ -1,0 +1,69 @@
+// npx filelayer <tool> [--name value ...]: the build tools from the command line, each printing its
+// output as JSON. The same tools as the build MCP server, with the same inputs and outputs.
+//   npx filelayer init --apply
+//   npx filelayer check --baseUrl http://localhost:3000
+//   npx filelayer prove_isolation --baseUrl http://localhost:3000 --a '{"headers":{"cookie":"..."}}' --b '{...}'
+//   npx filelayer explain_error not_found
+//   npx filelayer example --task upload --framework next --auth clerk
+import { init, check, proveIsolation } from './index.ts';
+import { ERRORS, type ErrorCode } from '../generated/api.ts';
+import { EXAMPLES } from '../generated/examples.ts';
+
+const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example'] as const;
+type Tool = (typeof TOOLS)[number];
+
+/** --name value pairs; a flag with no value is true; a value that starts with { or [ is JSON. */
+export function parseArgs(argv: string[]): { tool: string | undefined; input: Record<string, unknown> } {
+  const [tool, ...rest] = argv;
+  const input: Record<string, unknown> = {};
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (!arg.startsWith('--')) {
+      if (tool === 'explain_error' && input['code'] === undefined) input['code'] = arg;
+      continue;
+    }
+    const [name, inline] = arg.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+    const next = rest[i + 1];
+    const raw = inline ?? (next !== undefined && !next.startsWith('--') ? (i++, next) : undefined);
+    input[name] = raw === undefined ? true : raw === 'true' ? true : raw === 'false' ? false : /^[[{]/.test(raw) ? JSON.parse(raw) : raw;
+  }
+  return { tool, input };
+}
+
+export async function run(tool: string | undefined, input: Record<string, unknown>): Promise<{ output: unknown; ok: boolean }> {
+  if (!tool || !(TOOLS as readonly string[]).includes(tool)) {
+    return { output: { error: { code: 'invalid_argument', message: `Name a tool: ${TOOLS.join(', ')}.`, fix: 'Run npx filelayer init to start.' } }, ok: false };
+  }
+  switch (tool as Tool) {
+    case 'init': {
+      const out = init(input as Parameters<typeof init>[0], { cwd: process.cwd() });
+      return { output: out, ok: true };
+    }
+    case 'check': {
+      const out = await check(input as Parameters<typeof check>[0], { cwd: process.cwd(), env: process.env as Record<string, string> });
+      return { output: out, ok: out.ok };
+    }
+    case 'prove_isolation': {
+      const session = (v: unknown) => typeof v === 'object' && v !== null && typeof (v as { headers?: unknown }).headers === 'object';
+      if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions, --a and --b, each {"headers": {...}} of a signed-in user in a different workspace.', fix: 'Sign up two users in two workspaces through the app, copy each one\'s cookie, and pass --a \'{"headers":{"cookie":"..."}}\' --b \'{"headers":{"cookie":"..."}}\'.' } }, ok: false };
+      const out = await proveIsolation(input as unknown as Parameters<typeof proveIsolation>[0]);
+      return { output: out, ok: out.passed };
+    }
+    case 'explain_error': {
+      const code = String(input['code'] ?? '');
+      if (!(code in ERRORS)) return { output: { error: { code: 'invalid_argument', message: `${code || 'No code'} is not a Filelayer error code.`, fix: `One of: ${Object.keys(ERRORS).join(', ')}.` } }, ok: false };
+      const e = ERRORS[code as ErrorCode];
+      return { output: { code, status: e.status, meaning: e.meaning, fix: e.fix, retry: e.retry }, ok: true };
+    }
+    case 'example': {
+      const task = String(input['task'] ?? 'setup');
+      const framework = String(input['framework'] ?? 'next');
+      const auth = String(input['auth'] ?? 'custom');
+      const byFramework = (EXAMPLES as Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>>)[task]?.[framework];
+      const files = byFramework?.[auth] ?? byFramework?.['*'];
+      if (!files) return { output: { error: { code: 'invalid_argument', message: `No example for ${task} with ${framework} and ${auth}.`, fix: 'task: setup, upload, share or publicAsset; framework: next or express; auth: clerk, authjs or custom.' } }, ok: false };
+      return { output: { files }, ok: true };
+    }
+  }
+}
+

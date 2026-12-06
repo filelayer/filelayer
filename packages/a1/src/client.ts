@@ -1,0 +1,231 @@
+// The browser client. It talks to the handler mounted on the app's own origin, with the browser's
+// own session (cookies go with every request), and holds no key. Bytes go straight to the signed
+// URLs the handler gives; the app's server never carries them.
+import { FilelayerError } from './errors.ts';
+import { ERRORS, type Access, type ErrorCode, type FileObject, type Metadata, type Share, type SignedPart, type SignedRequest, type Upload } from './generated/api.ts';
+
+export type { Access, FileObject, Metadata, Share, Upload };
+export { FilelayerError };
+
+export interface ClientOptions {
+  /** Where the handler is mounted. Default /api/filelayer, on the page's own origin. */
+  baseUrl?: string;
+}
+
+export interface UploadOptions {
+  /** Default: the file's own name. */
+  name?: string;
+  /** Default: the file's own type, else application/octet-stream. */
+  contentType?: string;
+  /** Default: the project's defaultAccess setting. public needs allowPublic. */
+  access?: Access;
+  metadata?: Metadata;
+  /** Called after each request that sent bytes: bytes the storage holds so far, and the total. */
+  onProgress?: (sent: number, total: number) => void;
+  /** Aborting it aborts the upload, as abort() does. */
+  signal?: AbortSignal;
+}
+
+/** The upload in flight: a promise of the file, and abort(), which also aborts it on the server. */
+export interface UploadTask extends Promise<FileObject> {
+  /** Stop sending and abort the upload. The promise rejects with an AbortError. */
+  abort(): Promise<void>;
+  /** The upload's id once it is created: what files.resume takes after a page reload. */
+  readonly uploadId: Promise<string>;
+}
+
+export interface FilesClient {
+  /** Create, send and complete in one call. Large files go in parts, several at a time. */
+  upload(file: Blob, options?: UploadOptions): UploadTask;
+  /** Send what the storage does not hold yet of an open upload, and complete it. */
+  resume(uploadId: string, file: Blob, options?: Pick<UploadOptions, 'onProgress' | 'signal'>): UploadTask;
+  list(query?: { limit?: number; cursor?: string; uploadedBy?: string; state?: 'ready' | 'trashed' }): Promise<{ files: FileObject[]; nextCursor: string | null }>;
+  get(fileId: string): Promise<FileObject>;
+  /** A URL of the file's bytes on the app's origin, for a link, an img or a fetch. No request is made. */
+  contentUrl(fileId: string, options?: { disposition?: 'attachment' | 'inline' }): string;
+  /** A short-lived signed URL of the file's bytes. */
+  downloadUrl(fileId: string, options?: { disposition?: 'attachment' | 'inline' }): Promise<{ url: string; expiresAt: string }>;
+  delete(fileId: string): Promise<void>;
+  restore(fileId: string): Promise<FileObject>;
+  setAccess(fileId: string, access: Access): Promise<FileObject>;
+  /** A link that downloads the file without signing in. Its url is in this answer only. */
+  share(fileId: string, options?: { expiresIn?: number | string; maxDownloads?: number | null }): Promise<Share>;
+  shares(fileId: string): Promise<Share[]>;
+  unshare(shareId: string): Promise<void>;
+}
+
+/** The client. Its methods are the files.* of the API; client.files is the same object. */
+export type Client = FilesClient & { readonly files: FilesClient };
+
+/** Parts in flight at once, and parts signed per request to the handler. */
+const PARALLEL = 4;
+const SIGN_BATCH = 16;
+
+export function createClient(options: ClientOptions = {}): Client {
+  const base = (options.baseUrl ?? '/api/filelayer').replace(/\/+$/, '');
+  const at = (path: string) => `${base}${path}`;
+  const enc = encodeURIComponent;
+
+  async function api<T>(method: string, path: string, body?: unknown, init: { signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<T> {
+    const res = await fetch(at(path), {
+      method,
+      credentials: 'same-origin',
+      headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...init.headers },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(init.signal ? { signal: init.signal } : {}),
+    });
+    if (res.status === 204) return undefined as T;
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : undefined;
+    if (!res.ok) throw toError(res.status, data);
+    return data as T;
+  }
+
+  /** One signed PUT, with exactly the headers it was signed with (less the ones a browser sets). */
+  async function put(req: SignedRequest, bytes: Blob, signal: AbortSignal): Promise<void> {
+    const headers = { ...req.headers };
+    delete headers['content-length'];
+    delete headers['host'];
+    const res = await fetch(req.url, { method: req.method, headers, body: bytes, signal, credentials: req.url.startsWith(base) || isSameOrigin(req.url) ? 'same-origin' : 'omit' });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      let data: unknown;
+      try { data = JSON.parse(text); } catch { data = undefined; }
+      throw data && typeof data === 'object' && 'error' in data ? toError(res.status, data) : new FilelayerError('internal', `The storage refused a part: ${res.status} ${text.slice(0, 200)}`);
+    }
+  }
+
+  /** Send every part the storage does not hold and complete. Shared by upload and resume. */
+  async function finish(u: Upload, file: Blob, signal: AbortSignal, onProgress?: (sent: number, total: number) => void): Promise<FileObject> {
+    if (file.size !== u.size) throw new FilelayerError('invalid_argument', `The file has ${file.size} bytes; the upload was created for ${u.size}.`, { param: 'file' });
+    if (u.state === 'completed') return api<FileObject>('GET', `/files/${enc(u.fileId)}`, undefined, { signal });
+    if (u.state !== 'open') throw new FilelayerError(u.state === 'expired' ? 'upload_expired' : 'upload_closed');
+    if (u.strategy === 'single') {
+      if (u.put) {
+        await put(u.put, file, signal);
+        onProgress?.(u.size, u.size);
+      }
+    } else {
+      const partSize = u.partSize!;
+      const count = u.partCount!;
+      const have = new Set(u.received ?? []);
+      let sent = [...have].reduce((n, p) => n + sizeOf(p, partSize, u.size), 0);
+      onProgress?.(sent, u.size);
+      const signed = new Map<number, SignedPart>((u.parts ?? []).map((p) => [p.partNumber, p]));
+      const queue: number[] = [];
+      for (let n = 1; n <= count; n++) if (!have.has(n)) queue.push(n);
+      const signedFor = async (n: number): Promise<SignedPart> => {
+        const ready = signed.get(n);
+        if (ready && Date.parse(ready.put.expiresAt) - Date.now() > 60_000) return ready;
+        const batch = [n, ...queue.filter((m) => m !== n && !signed.has(m)).slice(0, SIGN_BATCH - 1)];
+        const answer = await api<{ parts: SignedPart[] }>('POST', `/uploads/${enc(u.id)}/parts`, { partNumbers: batch }, { signal });
+        for (const p of answer.parts) signed.set(p.partNumber, p);
+        return signed.get(n)!;
+      };
+      const worker = async () => {
+        for (let n = queue.shift(); n !== undefined; n = queue.shift()) {
+          const part = await signedFor(n);
+          const from = (n - 1) * partSize;
+          await put(part.put, file.slice(from, from + part.size), signal);
+          signed.delete(n);
+          sent += part.size;
+          onProgress?.(sent, u.size);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, worker));
+    }
+    return api<FileObject>('POST', `/uploads/${enc(u.id)}/complete`, undefined, { signal });
+  }
+
+  /** The promise, abort() and uploadId around one run. */
+  function task(run: (signal: AbortSignal, created: (id: string) => void) => Promise<FileObject>, outer?: AbortSignal): UploadTask {
+    const controller = new AbortController();
+    let id: string | null = null;
+    let setId!: (id: string) => void;
+    let failId!: (e: unknown) => void;
+    const uploadId = new Promise<string>((resolve, reject) => { setId = resolve; failId = reject; });
+    uploadId.catch(() => {});
+    let aborting: Promise<void> | null = null;
+    const abort = (): Promise<void> => {
+      if (aborting) return aborting;
+      controller.abort(new DOMException('The upload was aborted.', 'AbortError'));
+      aborting = id ? api<void>('DELETE', `/uploads/${enc(id)}`).catch(() => {}) : Promise.resolve();
+      return aborting;
+    };
+    if (outer) {
+      if (outer.aborted) void abort();
+      else outer.addEventListener('abort', () => void abort(), { once: true });
+    }
+    const promise = run(controller.signal, (created) => { id = created; setId(created); }).catch(async (e) => {
+      failId(e);
+      if (controller.signal.aborted) {
+        await aborting;
+        throw controller.signal.reason;
+      }
+      throw e;
+    });
+    return Object.assign(promise, { abort, uploadId }) as UploadTask;
+  }
+
+  const files: FilesClient = {
+    upload(file, opts = {}) {
+      return task(async (signal, created) => {
+        const name = opts.name ?? ((file as File).name || 'file');
+        const body = {
+          name,
+          size: file.size,
+          contentType: opts.contentType ?? (file.type || 'application/octet-stream'),
+          ...(opts.access ? { access: opts.access } : {}),
+          ...(opts.metadata ? { metadata: opts.metadata } : {}),
+        };
+        // A retry of the same create (a lost answer) gets the same upload, not a second one.
+        const headers = { 'idempotency-key': randomKey() };
+        const u = await api<Upload>('POST', '/uploads', body, { signal, headers });
+        created(u.id);
+        return finish(u, file, signal, opts.onProgress);
+      }, opts.signal);
+    },
+    resume(uploadId, file, opts = {}) {
+      return task(async (signal, created) => {
+        created(uploadId);
+        return finish(await api<Upload>('GET', `/uploads/${enc(uploadId)}`, undefined, { signal }), file, signal, opts.onProgress);
+      }, opts.signal);
+    },
+    list(query = {}) {
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
+      const qs = params.toString();
+      return api('GET', `/files${qs ? `?${qs}` : ''}`);
+    },
+    get: (fileId) => api('GET', `/files/${enc(fileId)}`),
+    contentUrl: (fileId, o = {}) => at(`/files/${enc(fileId)}/content${o.disposition ? `?disposition=${o.disposition}` : ''}`),
+    downloadUrl: (fileId, o = {}) => api('POST', `/files/${enc(fileId)}/download-url`, o.disposition ? { disposition: o.disposition } : {}),
+    delete: (fileId) => api('DELETE', `/files/${enc(fileId)}`),
+    restore: (fileId) => api('POST', `/files/${enc(fileId)}/restore`),
+    setAccess: (fileId, access) => api('PUT', `/files/${enc(fileId)}/access`, { access }),
+    share: (fileId, o = {}) => api('POST', `/files/${enc(fileId)}/shares`, o),
+    shares: async (fileId) => (await api<{ shares: Share[] }>('GET', `/files/${enc(fileId)}/shares`)).shares,
+    unshare: (shareId) => api('DELETE', `/shares/${enc(shareId)}`),
+  };
+  return Object.assign(Object.create(null) as object, files, { files }) as Client;
+}
+
+function sizeOf(part: number, partSize: number, total: number): number {
+  return Math.min(partSize, total - (part - 1) * partSize);
+}
+
+/** The API's error body as a FilelayerError; the code is the one to branch on. */
+function toError(status: number, data: unknown): FilelayerError {
+  const e = (data as { error?: { code?: string; message?: string; param?: string; details?: Record<string, unknown> } } | undefined)?.error;
+  const code = e?.code && e.code in ERRORS ? (e.code as ErrorCode) : 'internal';
+  return new FilelayerError(code, e?.message ?? `The handler answered ${status}.`, { ...(e?.param ? { param: e.param } : {}), ...(e?.details ? { details: e.details } : {}) });
+}
+
+function isSameOrigin(url: string): boolean {
+  const here = (globalThis as { location?: { origin?: string } }).location?.origin;
+  return Boolean(here) && url.startsWith(`${here}/`);
+}
+
+function randomKey(): string {
+  return globalThis.crypto.randomUUID();
+}
