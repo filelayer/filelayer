@@ -434,6 +434,18 @@ test('check names the bucket settings that are missing: an error when some are, 
   assert.equal(none.findings.find((x) => x.id === 's3_settings_missing')?.severity, 'warning');
 });
 
+test('check warns when publicUrl is plain http outside this machine (N41)', async () => {
+  const base = await serve(goodApp);
+  const selfHosted = { 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),') };
+  const found = async (url: string) => (await check({ baseUrl: base }, { cwd: project(selfHosted), env: { DATABASE_URL: 'x', FILELAYER_PUBLIC_URL: url } })).findings.find((x) => x.id === 'public_url_not_https');
+  for (const url of ['http://portal.example', 'http://10.0.0.5:3000']) {
+    const f = await found(url);
+    assert.equal(f?.severity, 'warning', url);
+    assert.match(f!.fix!, /https/);
+  }
+  for (const url of ['https://portal.example', 'http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000']) assert.equal(await found(url), undefined, url);
+});
+
 test('the CLI names a session source it cannot parse, and shows none of its content (N32)', async () => {
   const { run } = await import('../src/build-tools/cli.ts');
   const dir = mkdtempSync(join(tmpdir(), 'fl-sessions-'));

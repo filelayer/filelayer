@@ -103,6 +103,8 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
   if (selfHosted) {
     const gone = missing(['DATABASE_URL']);
     if (gone.length) findings.push({ id: 'database_url_missing', severity: 'warning', message: 'DATABASE_URL is not set in this environment (it may be set only where the app runs).', fix: 'Set DATABASE_URL to the app\'s Postgres.' });
+    const pub = env['FILELAYER_PUBLIC_URL'];
+    if (pub && isPlainHttpElsewhere(pub)) findings.push({ id: 'public_url_not_https', severity: 'warning', message: `FILELAYER_PUBLIC_URL is ${new URL(pub).origin}: plain http outside this machine. Share links and upload URLs built from it can be read or changed on the way.`, fix: 'Use the https URL people reach the app at. Plain http is fine only for localhost, 127.0.0.1 and [::1].' });
     if (missing(['FILELAYER_PUBLIC_URL']).length) findings.push({ id: 'public_url_missing', severity: 'warning', message: 'FILELAYER_PUBLIC_URL is not set in this environment (it may be set only where the app runs). Without it, uploads through the handler, share links and public files fail with config_public_url.', fix: 'Set FILELAYER_PUBLIC_URL to the URL people reach the app at.' });
     const s3 = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
     // s3() checks its settings on first use, not at start: an app missing them starts, and its
@@ -307,5 +309,15 @@ async function bucketCors(endpoint: string, bucket: string, origin: string): Pro
     return [];
   } catch {
     return [{ id: 'bucket_unreachable', severity: 'error', message: 'The S3 endpoint did not answer.', fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
+  }
+}
+
+/** http:// on a host other than this machine (N41). A value that is not a URL is left to config_public_url. */
+function isPlainHttpElsewhere(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  } catch {
+    return false;
   }
 }
