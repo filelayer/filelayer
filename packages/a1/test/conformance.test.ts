@@ -569,6 +569,47 @@ test('public files: opt-in, a stable URL, taken back on the next request, never 
   assert.equal((await call(fl, 'public.content', { path: { fileId: f.id, name: 'logo.svg' } })).status, 404);
 });
 
+test('content types: one spelling at upload; inline only from an allow list, in /p and download-url (F1)', async () => {
+  const fl = instance({ allowPublic: true });
+  const t = team();
+  // Refused at upload: whitespace before the type, or a parameter other than charset.
+  for (const bad of [' text/html', '\ttext/html', 'text/html ', 'text/html; foo=bar', 'text/plain; charset=utf-8; x=1', 'text', 'text/', '/html']) {
+    const r = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'x', size: 1, contentType: bad } });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.equal(r.json.error.code, 'invalid_argument');
+    assert.equal(r.json.error.param, 'body.contentType');
+  }
+  // Stored in one spelling.
+  const plain = await upload(fl, t.ana, 'notes.txt', bytesOf(10), { contentType: 'Text/Plain;Charset=UTF-8' });
+  assert.equal(plain.contentType, 'text/plain; charset=utf-8');
+
+  const fetchAny = (u: string) => (u.startsWith(APP) ? fl.handlers.fetch(new Request(u)) : fetch(u));
+  const shown = async (fileId: string, name: string): Promise<[string, string]> => {
+    assert.equal((await call(fl, 'files.setAccess', { as: t.ana, path: { fileId }, body: { access: 'public' } })).status, 200);
+    const pub = await call(fl, 'public.content', { path: { fileId, name } });
+    assert.equal(pub.status, 200);
+    const url = await call(fl, 'files.downloadUrl', { as: t.ana, path: { fileId }, body: { disposition: 'inline' } });
+    const got = await fetchAny(url.json.url);
+    assert.equal(got.status, 200);
+    await got.arrayBuffer();
+    return [pub.headers.get('content-disposition')!.split(';')[0]!, got.headers.get('content-disposition')!.split(';')[0]!];
+  };
+  for (const type of ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'video/mp4', 'audio/mpeg', 'application/pdf', 'text/plain; charset=utf-8']) {
+    const f = await upload(fl, t.ana, 'shown', bytesOf(10), { contentType: type });
+    assert.deepEqual(await shown(f.id, 'shown'), ['inline', 'inline'], type);
+  }
+  for (const type of ['application/rss+xml', 'application/atom+xml', 'text/xsl', 'text/html', 'image/svg+xml', 'text/plain', 'text/plain; charset=iso-8859-1', 'application/octet-stream']) {
+    const f = await upload(fl, t.ana, 'feed', bytesOf(10), { contentType: type });
+    assert.deepEqual(await shown(f.id, 'feed'), ['attachment', 'attachment'], type);
+  }
+  // A type stored before this check (a leading space or tab) is never shown inline either.
+  for (const stored of [' text/html', '\ttext/html']) {
+    const f = await upload(fl, t.ana, 'old', bytesOf(10), { contentType: 'image/png' });
+    await db.query('UPDATE filelayer.file_version SET content_type = $2 WHERE file_id = $1', [decodeId('file', f.id, 'fileId'), stored]);
+    assert.deepEqual(await shown(f.id, 'old'), ['attachment', 'attachment'], JSON.stringify(stored));
+  }
+});
+
 test('delivery: ranges, and an inline image', async () => {
   const fl = instance({ allowPublic: true });
   const t = team();

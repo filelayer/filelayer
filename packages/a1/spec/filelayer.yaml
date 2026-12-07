@@ -253,7 +253,7 @@ errors:
   plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The project is at a limit of its plan. `details` names the limit and the usage.", fix: "Free space, or change plan in the dashboard."}
   public_access_disabled: {status: 403, retry: false, meaning: "The file was asked to be public and the project does not allow public files.", fix: "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."}
   cross_site_request:     {status: 403, retry: false,  meaning: "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.", fix: "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."}
-  config_allowed_origins: {status: null, retry: false, modes: [selfHosted], meaning: "An entry of allowedOrigins is not an http(s) origin: it has a path, a query or a fragment, or is not a URL.", fix: "List origins only, such as https://www.example.com or http://localhost:3000."}
+  config_allowed_origins: {status: null, retry: false, modes: [selfHosted], meaning: "An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL.", fix: "List origins only, such as https://www.example.com or http://localhost:3000."}
   forbidden:              {status: 403, retry: false,  meaning: "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.", fix: "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."}
   not_found:              {status: 404, retry: false,  meaning: "It does not exist, or this actor may not see it. The two are not told apart.", fix: "Check the id and the actor's workspace. A file of another workspace always answers this."}
   idempotency_key_reused: {status: 409, retry: false,  meaning: "This Idempotency-Key was already used with different input.", fix: "Use a new key for a new request."}
@@ -475,7 +475,7 @@ operations:
       path: {required: [fileId], properties: {fileId: {$ref: "#/types/FileId"}}}
       body:
         properties:
-          disposition: {type: string, enum: [attachment, inline], default: attachment, description: "Types that can run in a browser are always sent as attachment."}
+          disposition: {type: string, enum: [attachment, inline], default: attachment, description: "Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is sent as attachment."}
     output:
       type: object
       additionalProperties: false
@@ -575,8 +575,9 @@ operations:
     summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
     details: >-
       Answers 404 not_found, with the same body, for a file that does not exist, is not public, or
-      is in the trash. Types that can run in a browser are served as attachment. The name segment
-      is for people and caches; only the id decides. Not audited per request: making a file public
+      is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and
+      UTF-8 plain text; every other type is served as attachment. The name segment is for people
+      and caches; only the id decides. Not audited per request: making a file public
       and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a
       redirect to a signed URL carries the content type and disposition in its signature.
     sdk: {server: null, client: null}
@@ -720,7 +721,7 @@ sdk:
         storage:      {description: "Self-hosted. A storage adapter: s3(), r2(), b2() or disk()."}
         publicUrl:    {type: string, format: uri, description: "Self-hosted. The URL people reach the app at; share links are built on it."}
         mount:        {type: string, default: /api/filelayer, description: "Where the handler is mounted."}
-        allowedOrigins: {type: array, items: {type: string, format: uri}, description: "Self-hosted. The origins whose pages may change things through the handler (a browser's request from any other is cross_site_request). The origin of publicUrl is always allowed; add the others the app is served from (www and without, a preview URL, localhost and 127.0.0.1). Each an http(s) origin with no path, query or fragment. Also read from FILELAYER_ALLOWED_ORIGINS, comma-separated."}
+        allowedOrigins: {type: array, items: {type: string, format: uri}, description: "Self-hosted. The origins whose pages may change things through the handler (a browser's request from any other is cross_site_request). The origin of publicUrl is always allowed; add the others the app is served from (www and without, a preview URL, localhost and 127.0.0.1). Each an https origin with no path, query or fragment; http only for localhost, 127.0.0.1 and [::1]. Also read from FILELAYER_ALLOWED_ORIGINS, comma-separated."}
         resolveActor: {description: "(request) => ActorContext | null, sync or async. The only place the app says who is asking."}
         settings:     {$ref: "#/settings"}
         signingSecret: {type: string, description: "Self-hosted with disk storage. Signs the short-lived upload and download URLs the handler serves; set the same value on every instance. Default: random per process."}

@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 00768fd46a669218). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 e815a299c875ec45). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -98,7 +98,7 @@ Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx file
 | `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
 | `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
 | `cross_site_request` | 403 | no | A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. | If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected. |
-| `config_allowed_origins` | at startup | no | An entry of allowedOrigins is not an http(s) origin: it has a path, a query or a fragment, or is not a URL. | List origins only, such as https://www.example.com or http://localhost:3000. |
+| `config_allowed_origins` | at startup | no | An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL. | List origins only, such as https://www.example.com or http://localhost:3000. |
 | `forbidden` | 403 | no | The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. | Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. |
 | `not_found` | 404 | no | It does not exist, or this actor may not see it. The two are not told apart. | Check the id and the actor's workspace. A file of another workspace always answers this. |
 | `idempotency_key_reused` | 409 | no | This Idempotency-Key was already used with different input. | Use a new key for a new request. |

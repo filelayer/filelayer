@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 00768fd46a669218). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 e815a299c875ec45). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -717,7 +717,7 @@ export const SCHEMAS = {
               "inline"
             ],
             "default": "attachment",
-            "description": "Types that can run in a browser are always sent as attachment."
+            "description": "Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is sent as attachment."
           }
         }
       },

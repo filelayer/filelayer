@@ -52,7 +52,28 @@ const SIGNED_PART_MINUTES = 15;
 const PART_SIZE = 8 * 1024 * 1024;
 const MAX_PARTS = 10_000;
 const FIRST_SIGNED_PARTS = 100;
-const ACTIVE_TYPES = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/javascript|application\/javascript|application\/x-javascript)\b/i;
+// RFC 9110: type "/" subtype, each a token. The one parameter kept is charset; any other, or any
+// whitespace before the type, is refused at upload (a browser reads " text/html" as text/html).
+const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+const CONTENT_TYPE = new RegExp(`^(${TOKEN})/(${TOKEN})(?:; ?charset=(${TOKEN}))?$`, 'i');
+
+/** The declared type in one spelling (lower case, "; charset=x"), or null when it is not one Filelayer stores. */
+export function normalizeContentType(raw: string): string | null {
+  const m = CONTENT_TYPE.exec(raw);
+  if (!m) return null;
+  return `${m[1]!.toLowerCase()}/${m[2]!.toLowerCase()}${m[3] ? `; charset=${m[3].toLowerCase()}` : ''}`;
+}
+
+const INLINE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'application/pdf']);
+
+/** Shown in the browser only from an allow list; anything else, including a stored type that no longer parses, is a download. */
+export function servesInline(stored: string): boolean {
+  const t = normalizeContentType(stored);
+  if (!t) return false;
+  const base = t.split(';')[0]!;
+  if (base === 'text/plain') return t === 'text/plain; charset=utf-8';
+  return INLINE_TYPES.has(base) || base.startsWith('video/') || base.startsWith('audio/');
+}
 
 /** Who is asking, resolved: Filelayer's ids, and the role the app asserted (null: not a member). */
 export interface Principal {
@@ -136,7 +157,7 @@ export class Core {
 
   /**
    * The origins whose pages may change things: publicUrl's origin and every allowedOrigins entry,
-   * checked on first use like publicUrl (an http(s) origin with no path, query or fragment, or
+   * checked on first use like publicUrl (an https origin, or http on localhost, 127.0.0.1 or [::1], with no path, query or fragment, or
    * config_allowed_origins, a 500). null when neither is known (then only Sec-Fetch-Site counts).
    */
   allowedOrigins(): string[] | null {
@@ -148,6 +169,8 @@ export class Core {
       if (!URL.canParse(value)) throw new FilelayerError('config_allowed_origins');
       const u = new URL(value);
       if (!/^https?:$/.test(u.protocol) || u.pathname !== '/' || u.search || u.hash || value.includes('?') || value.includes('#') || u.username || u.password) throw new FilelayerError('config_allowed_origins');
+      // Plain http only for this machine: anywhere else a network in between could forge the page.
+      if (u.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)) throw new FilelayerError('config_allowed_origins');
       return u.origin;
     });
     return [...new Set([...own, ...listed])];
@@ -348,10 +371,9 @@ export class Core {
       const exp = Date.now() + seconds(this.settings.downloadUrlLifetime) * 1000;
       const disposition = (body as { disposition?: string }).disposition ?? 'attachment';
       if (signs(this.storage)) {
-        const active = ACTIVE_TYPES.test(f.content_type!);
         const url = this.storage.signGet(f.storage_key!, seconds(this.settings.downloadUrlLifetime), {
           contentType: f.content_type!,
-          disposition: `${active || disposition !== 'inline' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+          disposition: `${servesInline(f.content_type!) && disposition === 'inline' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
         });
         return { url, expiresAt: new Date(exp).toISOString() };
       }
@@ -452,11 +474,12 @@ export class Core {
       if (p.role === 'viewer') return this.#deny(p, action, this.#forbidden('role_too_low'));
       // Bytes through the handler need its public address: without it, nothing is written.
       if (!signs(this.storage)) void this.publicUrl;
-      const contentType = b.contentType ?? 'application/octet-stream';
+      const contentType = normalizeContentType(b.contentType ?? 'application/octet-stream');
+      if (!contentType) throw new FilelayerError('invalid_argument', 'contentType must be type/subtype, optionally with "; charset=", and nothing before the type.', { param: 'body.contentType' });
       const access = b.access ?? this.settings.defaultAccess;
       if (access === 'public' && !this.settings.allowPublic) return this.#deny(p, action, new FilelayerError('public_access_disabled'));
       if (b.size > this.settings.maxUploadBytes) return this.#deny(p, action, new FilelayerError('payload_too_large', undefined, { details: { limit: this.settings.maxUploadBytes } }));
-      if (!typeAllowed(contentType, this.settings.allowedContentTypes)) return this.#deny(p, action, new FilelayerError('unsupported_media_type', undefined, { details: { allowed: this.settings.allowedContentTypes } }));
+      if (!typeAllowed(contentType.split(';')[0]!, this.settings.allowedContentTypes)) return this.#deny(p, action, new FilelayerError('unsupported_media_type', undefined, { details: { allowed: this.settings.allowedContentTypes } }));
 
       const requestHash = hash(JSON.stringify(b));
       if (meta.idempotencyKey) {
@@ -713,7 +736,7 @@ export class Core {
     if (t.n !== undefined && length !== null && Number(length) !== t.n) throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: Number(length) } });
     const open = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1 AND state = 'open' AND expires_at > now()`, [t.u]);
     if (!open.rows.length) throw new FilelayerError('upload_closed');
-    if (t.key && !t.key.includes('.part-') && contentType !== null && contentType.split(';')[0]!.trim().toLowerCase() !== String(t.t).toLowerCase()) {
+    if (t.key && !t.key.includes('.part-') && contentType !== null && contentType.split(';')[0]!.trim().toLowerCase() !== String(t.t).split(';')[0]!.toLowerCase()) {
       throw new FilelayerError('unsupported_media_type', 'The content type is not the one the upload declared.');
     }
     let written: number;
@@ -956,8 +979,7 @@ export class Core {
   // ------------------------------------------------------------------ delivery
 
   async #deliver(key: string, size: number, contentType: string, name: string, disposition: string, rangeHeader: string | null, cache: string, headOnly = false): Promise<Delivery> {
-    const active = ACTIVE_TYPES.test(contentType);
-    const contentDisposition = `${active || disposition !== 'inline' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`;
+    const contentDisposition = `${servesInline(contentType) && disposition === 'inline' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`;
     if (signs(this.storage) && !headOnly) {
       // The browser follows the redirect to a short-lived signed URL, and sends its Range there.
       // A HEAD is answered here: a URL signed for GET does not take a HEAD.

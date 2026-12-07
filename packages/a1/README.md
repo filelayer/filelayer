@@ -13,3 +13,7 @@ Not published. This folder holds the next major version while it is built.
   on purpose.
 
 The released library is `packages/core` (0.37.x).
+
+Self-hosted: when files are served from the bucket (signed downloads, public files), give the
+bucket its own registrable domain, not a subdomain of your app's, so a file can never run with
+your app's cookies or origin.

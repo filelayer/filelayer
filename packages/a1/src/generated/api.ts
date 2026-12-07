@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 00768fd46a669218). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 e815a299c875ec45). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -220,7 +220,7 @@ export const ERRORS = {
   "config_allowed_origins": {
     "status": null,
     "retry": false,
-    "meaning": "An entry of allowedOrigins is not an http(s) origin: it has a path, a query or a fragment, or is not a URL.",
+    "meaning": "An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL.",
     "fix": "List origins only, such as https://www.example.com or http://localhost:3000."
   },
   "forbidden": {
@@ -460,7 +460,7 @@ export type FilesDownloadUrlPath = {
 export type FilesDownloadUrlOptions = {
   /** Who is asking, as the application knows them. */
   actor: ActorContext;
-  /** Types that can run in a browser are always sent as attachment. */
+  /** Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is sent as attachment. */
   disposition?: "attachment" | "inline";
 };
 export type FilesDownloadUrlResult = {

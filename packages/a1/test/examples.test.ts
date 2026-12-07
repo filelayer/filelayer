@@ -274,10 +274,14 @@ test('allowedOrigins: the app\'s other origins pass, any other is refused with w
   }
 
   // A bad entry: every change fails closed with config_allowed_origins; reads still work.
-  for (const bad of ['https://portal.example/app', 'https://portal.example?x=1', 'https://portal.example#a', 'portal.example', 'ftp://portal.example', 'https://user:pw@portal.example']) {
+  for (const bad of ['https://portal.example/app', 'https://portal.example?x=1', 'https://portal.example#a', 'portal.example', 'ftp://portal.example', 'https://user:pw@portal.example', 'http://portal.example', 'http://10.0.0.5:3000']) {
     const fl = make(['https://portal.example', bad]);
     const r = await post(fl, { origin: 'https://portal.example' });
     assert.deepEqual([r.status, r.body.error.code], [500, 'config_allowed_origins'], bad);
     assert.equal((await fl.handlers.fetch(new Request(`https://portal.example${fl.options.mount}/files`))).status, 200, `${bad}: reads work`);
+  }
+  // Plain http is an origin only on this machine (N39).
+  for (const local of ['http://localhost:3000', 'http://127.0.0.1:5173', 'http://[::1]:3000']) {
+    assert.equal((await post(make([local]), { origin: local })).status, 201, local);
   }
 });
