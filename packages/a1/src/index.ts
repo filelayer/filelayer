@@ -52,11 +52,13 @@ export function filelayer(options: FilelayerOptions) {
   if (apiKey) throw new Error('Managed mode is not in this build yet. Pass database and storage to run self-hosted.');
 
   const mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
+  // Set and empty (or only spaces and commas) is the same as not set: publicUrl's origin alone.
+  const allowedOrigins = (options.allowedOrigins ?? env('FILELAYER_ALLOWED_ORIGINS')?.split(',') ?? []).map((o) => o.trim()).filter(Boolean);
   const core = new Core({
     database: options.database!,
     storage: options.storage!,
     publicUrl: options.publicUrl ?? env('FILELAYER_PUBLIC_URL') ?? '',
-    ...((options.allowedOrigins ?? env('FILELAYER_ALLOWED_ORIGINS')?.split(',').filter((o) => o.trim())) ? { allowedOrigins: options.allowedOrigins ?? env('FILELAYER_ALLOWED_ORIGINS')!.split(',').filter((o) => o.trim()) } : {}),
+    ...(allowedOrigins.length ? { allowedOrigins } : {}),
     mount,
     ...(options.settings ? { settings: options.settings } : {}),
     ...(options.signingSecret ? { signingSecret: options.signingSecret } : {}),

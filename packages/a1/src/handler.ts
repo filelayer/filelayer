@@ -76,7 +76,11 @@ async function route(core: Core, resolveActor: ResolveActor, request: Request): 
     const origin = request.headers.get('origin');
     const allowed = core.allowedOrigins();
     const refused = origin !== null && allowed !== null ? !allowed.includes(origin) : request.headers.get('sec-fetch-site') === 'cross-site';
-    if (refused) throw new FilelayerError('cross_site_request', undefined, { details: { origin, allowed } });
+    if (refused) {
+      // The allowed list goes to the server's log, not to the browser that was refused.
+      console.warn(`[filelayer] cross_site_request: a change from ${origin ?? 'a cross-site page with no Origin'}; allowed: ${allowed ? allowed.join(', ') : 'unknown (no publicUrl)'}`);
+      throw new FilelayerError('cross_site_request', undefined, { details: { origin } });
+    }
   }
 
   // The byte routes of stores that cannot sign their own URLs.

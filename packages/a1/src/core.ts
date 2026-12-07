@@ -135,21 +135,22 @@ export class Core {
   }
 
   /**
-   * The origins whose pages may change things, checked on first use like publicUrl: each an
-   * http(s) origin with no path, query or fragment, or config_allowed_origins (a 500). Without the
-   * option, publicUrl's origin; null when neither is known (then only Sec-Fetch-Site is checked).
+   * The origins whose pages may change things: publicUrl's origin and every allowedOrigins entry,
+   * checked on first use like publicUrl (an http(s) origin with no path, query or fragment, or
+   * config_allowed_origins, a 500). null when neither is known (then only Sec-Fetch-Site counts).
    */
   allowedOrigins(): string[] | null {
-    if (this.#allowedOrigins === undefined) {
-      try { return [new URL(this.publicUrl).origin]; } catch { return null; }
-    }
-    return this.#allowedOrigins.map((raw) => {
+    let own: string[] = [];
+    try { own = [new URL(this.publicUrl).origin]; } catch { /* no publicUrl */ }
+    if (this.#allowedOrigins === undefined || this.#allowedOrigins.length === 0) return own.length ? own : null;
+    const listed = this.#allowedOrigins.map((raw) => {
       const value = raw.trim().replace(/\/$/, '');
       if (!URL.canParse(value)) throw new FilelayerError('config_allowed_origins');
       const u = new URL(value);
       if (!/^https?:$/.test(u.protocol) || u.pathname !== '/' || u.search || u.hash || value.includes('?') || value.includes('#') || u.username || u.password) throw new FilelayerError('config_allowed_origins');
       return u.origin;
     });
+    return [...new Set([...own, ...listed])];
   }
 
   /** The schema, the project and the default storage location, once. */

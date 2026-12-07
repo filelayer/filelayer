@@ -148,10 +148,10 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
   if (answer?.status === 401) {
     const origin = new URL(baseUrl).origin;
     const change = await fetch(`${baseUrl}${mount}/uploads`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: '{}', redirect: 'manual' }).catch(() => null);
-    const refused = (await change?.json().catch(() => null)) as { error?: { code?: string; details?: { allowed?: string[] | null } } } | null;
+    const refused = (await change?.json().catch(() => null)) as { error?: { code?: string } } | null;
     if (change?.status === 403 && refused?.error?.code === 'cross_site_request') {
-      const allowed = refused.error.details?.allowed;
-      findings.push({ id: 'origin_not_allowed', severity: 'warning', message: `The app answers at ${origin}, and the handler refuses changes from pages there${allowed?.length ? ` (allowed: ${allowed.join(', ')})` : ''}.`, fix: `If people use the app at ${origin}, add it to allowedOrigins in filelayer({ ... }) or to FILELAYER_ALLOWED_ORIGINS.` });
+      const configured = [env['FILELAYER_PUBLIC_URL'], ...(env['FILELAYER_ALLOWED_ORIGINS'] ?? '').split(',')].map((o) => o?.trim()).filter(Boolean);
+      findings.push({ id: 'origin_not_allowed', severity: 'warning', message: `The app answers at ${origin}, and the handler refuses changes from pages there${configured.length ? ` (this environment sets: ${configured.join(', ')})` : ''}.`, fix: `If people use the app at ${origin}, add it to allowedOrigins in filelayer({ ... }) or to FILELAYER_ALLOWED_ORIGINS.` });
     }
   }
 

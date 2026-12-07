@@ -233,10 +233,24 @@ test('allowedOrigins: the app\'s other origins pass, any other is refused with w
   const both = make(['https://www.portal.example', 'https://portal.example/']);
   assert.equal((await post(both, { origin: 'https://www.portal.example', 'sec-fetch-site': 'same-site' })).status, 201);
   assert.equal((await post(both, { origin: 'https://portal.example' })).status, 201);
-  const refused = await post(both, { origin: 'https://evil.test', 'sec-fetch-site': 'cross-site' });
+  const warned: string[] = [];
+  const warn = console.warn;
+  console.warn = (...a: unknown[]) => { warned.push(a.join(' ')); };
+  let refused: Awaited<ReturnType<typeof post>>;
+  try {
+    refused = await post(both, { origin: 'https://evil.test', 'sec-fetch-site': 'cross-site' });
+  } finally {
+    console.warn = warn;
+  }
   assert.equal(refused.status, 403);
-  assert.deepEqual(refused.body.error.details, { origin: 'https://evil.test', allowed: ['https://www.portal.example', 'https://portal.example'] });
+  assert.deepEqual(refused.body.error.details, { origin: 'https://evil.test' }, 'the browser learns only what it sent (N37)');
   assert.match(refused.body.error.fix, /allowedOrigins/);
+  assert.ok(warned.some((w) => w.includes('https://evil.test') && w.includes('https://portal.example') && w.includes('https://www.portal.example')), 'the list is in the server log');
+
+  // O1: publicUrl's origin and the list, together.
+  const extra = make(['https://www.portal.example']);
+  assert.equal((await post(extra, { origin: 'https://portal.example' })).status, 201, 'publicUrl\'s origin stays allowed');
+  assert.equal((await post(extra, { origin: 'https://www.portal.example' })).status, 201, 'and the extra one');
 
   // localhost and 127.0.0.1 are different sites to a browser; listed, both pass.
   const local = make(['http://localhost:3000', 'http://127.0.0.1:3000']);
@@ -244,11 +258,17 @@ test('allowedOrigins: the app\'s other origins pass, any other is refused with w
   // Without the option, only publicUrl's origin.
   assert.equal((await post(make(), { origin: 'https://www.portal.example' })).status, 403);
 
-  // From the environment, comma-separated.
+  // From the environment, comma-separated; set and empty is the same as not set (O2).
   const old = process.env['FILELAYER_ALLOWED_ORIGINS'];
-  process.env['FILELAYER_ALLOWED_ORIGINS'] = 'https://preview-123.vercel.app, https://portal.example';
+  process.env['FILELAYER_ALLOWED_ORIGINS'] = 'https://preview-123.vercel.app';
   try {
     assert.equal((await post(make(), { origin: 'https://preview-123.vercel.app' })).status, 201);
+    assert.equal((await post(make(), { origin: 'https://portal.example' })).status, 201);
+    for (const empty of ['', '   ', ' , ,', ',']) {
+      process.env['FILELAYER_ALLOWED_ORIGINS'] = empty;
+      assert.equal((await post(make(), { origin: 'https://portal.example' })).status, 201, `${JSON.stringify(empty)}: publicUrl's origin passes`);
+      assert.equal((await post(make(), { origin: 'https://evil.test' })).status, 403);
+    }
   } finally {
     if (old === undefined) delete process.env['FILELAYER_ALLOWED_ORIGINS']; else process.env['FILELAYER_ALLOWED_ORIGINS'] = old;
   }

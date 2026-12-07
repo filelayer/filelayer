@@ -17,7 +17,7 @@ const db = new PGlite();
 const servers: Server[] = [];
 
 /** The app: the Filelayer handler at /api/filelayer, anything else 404, served by node:http. */
-async function serve(resolveActor: ResolveActor, settings = {}, fail?: (req: { method: string; url: string }) => boolean, other?: (req: { method: string; url: string; headers: Headers }) => Response | null, extra: { allowedOrigins?: string[] } = {}): Promise<string> {
+async function serve(resolveActor: ResolveActor, settings = {}, fail?: (req: { method: string; url: string }) => boolean, other?: (req: { method: string; url: string; headers: Headers }) => Response | null, extra: { allowedOrigins?: string[]; publicUrl?: string } = {}): Promise<string> {
   let fl: ReturnType<typeof filelayer> | null = null;
   let base = '';
   const server = createServer(async (req, res) => {
@@ -534,9 +534,9 @@ test('check warns when the address the app answers on is not an allowed origin (
   const env = { FILELAYER_API_KEY: 'set' };
   const fine = await check({ baseUrl: await serve(goodApp) }, { cwd: project(files), env });
   assert.ok(!fine.findings.some((f) => f.id === 'origin_not_allowed'), 'publicUrl is the address: nothing to say');
-  const elsewhere = await check({ baseUrl: await serve(goodApp, {}, undefined, undefined, { allowedOrigins: ['https://portal.example'] }) }, { cwd: project(files), env });
+  const elsewhere = await check({ baseUrl: await serve(goodApp, {}, undefined, undefined, { publicUrl: 'https://portal.example' }) }, { cwd: project(files), env: { ...env, FILELAYER_PUBLIC_URL: 'https://portal.example' } });
   const f = elsewhere.findings.find((x) => x.id === 'origin_not_allowed');
   assert.equal(f?.severity, 'warning');
-  assert.match(f!.message, /allowed: https:\/\/portal\.example/);
+  assert.match(f!.message, /refuses changes from pages there \(this environment sets: https:\/\/portal\.example\)/);
   assert.match(f!.fix, /allowedOrigins/);
 });
