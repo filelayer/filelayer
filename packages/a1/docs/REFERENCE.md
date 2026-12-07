@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 c5f5c88d9806ec05). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 030da3660f78fd17). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -656,6 +656,7 @@ Example, redirect:
 | `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
 | `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
 | `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
+| `cross_site_request` | 403 | no | A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl). | Call the handler from pages on the app's own origin. A server calling it sends no Origin header and is not affected. |
 | `forbidden` | 403 | no | The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. | Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. |
 | `not_found` | 404 | no | It does not exist, or this actor may not see it. The two are not told apart. | Check the id and the actor's workspace. A file of another workspace always answers this. |
 | `idempotency_key_reused` | 409 | no | This Idempotency-Key was already used with different input. | Use a new key for a new request. |

@@ -392,7 +392,7 @@ test('init for Express writes the setup file and mounts the handler in the TypeS
   assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['src/app.ts', 'modify']]);
   assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), app, 'nothing written without apply');
   init({ apply: true }, { cwd: dir });
-  assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), 'import express from "express";\nimport { fl } from "./filelayer";\n\nexport const server = express();\nserver.use(fl.options.mount, fl.handlers.express); // Filelayer, before any body parser\nserver.use(express.json());\n');
+  assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), 'import express from "express";\nimport { fl } from "./filelayer";\n\nexport const server = express();\nserver.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware\nserver.use(express.json());\n');
 });
 
 test('init refuses a folder with neither Next.js nor Express, saying what to pass', () => {
@@ -463,7 +463,7 @@ test('init on Express: edits a TypeScript entry with two lines, with the import 
   const a = init({ mode: 'selfHosted', apply: true }, { cwd: nodenext });
   assert.deepEqual(a.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['src/index.ts', 'modify']]);
   const edited = readFileSync(join(nodenext, 'src/index.ts'), 'utf8');
-  assert.equal(edited, 'import express from "express";\nimport cors from "cors";\nimport { fl } from "./filelayer.js";\n\nconst app = express();\napp.use(fl.options.mount, fl.handlers.express); // Filelayer, before any body parser\napp.use(express.json());\napp.listen(3000);\n');
+  assert.equal(edited, 'import express from "express";\nimport cors from "cors";\nimport { fl } from "./filelayer.js";\n\nconst app = express();\napp.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware\napp.use(express.json());\napp.listen(3000);\n');
   assert.match(readFileSync(join(nodenext, 'src/filelayer.ts'), 'utf8'), /from "\.\/session\.js"/);
   // Run again: already mounted, left alone.
   const again = init({ mode: 'selfHosted', apply: true }, { cwd: nodenext });
@@ -499,4 +499,32 @@ test('init on Express: edits a TypeScript entry with two lines, with the import 
   const e = init({ apply: true }, { cwd: other });
   assert.ok(!e.files.some((f) => f.path === 'src/index.ts'));
   assert.ok(e.next.some((l) => /plain const app = express\(\)/.test(l)));
+});
+
+test('init on Express puts the mount after the session or auth middleware, and leaves an order it cannot read (E1)', () => {
+  const pkg = (deps: Record<string, string>) => JSON.stringify({ type: 'module', dependencies: { express: '5.0.0', ...deps }, devDependencies: { typescript: '5.9.0' } });
+  const withSession = 'import express from "express";\nimport session from "express-session";\nimport passport from "passport";\n\nconst app = express();\napp.use(express.json());\napp.use(session({ secret: "s" }));\napp.use(passport.initialize());\napp.use(passport.session());\napp.get("/", (_req, res) => res.send("ok"));\n';
+  const a = project({ 'package.json': pkg({ 'express-session': '1.18.0', passport: '0.7.0' }), 'src/index.ts': withSession });
+  init({ apply: true }, { cwd: a });
+  const lines = readFileSync(join(a, 'src/index.ts'), 'utf8').split('\n');
+  assert.equal(lines.findIndex((l) => l.includes('fl.handlers.express')), lines.findIndex((l) => l.includes('passport.session()')) + 1, 'right after the last session middleware');
+
+  // Clerk: after clerkMiddleware().
+  const clerk = 'import express from "express";\nimport { clerkMiddleware } from "@clerk/express";\n\nconst app = express();\napp.use(clerkMiddleware());\napp.use(express.json());\n';
+  const b = project({ 'package.json': pkg({ '@clerk/express': '1.0.0' }), 'src/index.ts': clerk });
+  init({ apply: true }, { cwd: b });
+  assert.match(readFileSync(join(b, 'src/index.ts'), 'utf8'), /app\.use\(clerkMiddleware\(\)\);\napp\.use\(fl\.options\.mount, fl\.handlers\.express\);/);
+
+  // Clerk without clerkMiddleware: getAuth(req) would throw, so the entry is left and the lines say why.
+  const c = project({ 'package.json': pkg({ '@clerk/express': '1.0.0' }), 'src/index.ts': 'import express from "express";\n\nconst app = express();\n' });
+  const out = init({ apply: true }, { cwd: c });
+  assert.ok(!out.files.some((f) => f.path === 'src/index.ts'));
+  assert.ok(out.next.some((l) => /does not use clerkMiddleware/.test(l)));
+
+  // A session set up over several lines: the order cannot be read, so nothing is edited.
+  const multi = 'import express from "express";\nimport session from "express-session";\n\nconst app = express();\napp.use(session({\n  secret: "s",\n}));\n';
+  const d = project({ 'package.json': pkg({ 'express-session': '1.18.0' }), 'src/index.ts': multi });
+  const out2 = init({ apply: true }, { cwd: d });
+  assert.equal(readFileSync(join(d, 'src/index.ts'), 'utf8'), multi);
+  assert.ok(out2.next.some((l) => /over several lines/.test(l)));
 });

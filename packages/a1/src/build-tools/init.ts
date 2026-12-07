@@ -80,13 +80,13 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
       const rel = posix.normalize(relative(dirname(join(cwd, from)), join(cwd, setupPath)).split('\\').join('/')).replace(/\.(ts|js)$/, '');
       return (rel.startsWith('.') ? rel : `./${rel}`) + ext;
     };
-    const edit = entry ? editEntry(readFileSync(join(cwd, entry), 'utf8'), entry, spec(entry)) : null;
+    const edit = entry ? editEntry(readFileSync(join(cwd, entry), 'utf8'), entry, spec(entry), auth) : null;
     if (entry && edit?.content) {
       planned.push({ path: entry, content: edit.content, action: 'modify', diff: edit.diff ?? '', write: true });
     } else {
       const why = !entry ? 'init found no file that calls express()' : edit?.reason ?? 'init does not edit it';
       next.push(
-        `Express: ${why}. Add to the file that calls express(), right after it and before any body parser:`,
+        `Express: ${why}. Add to the file that calls express(), after the session or auth middleware${auth === 'clerk' ? ' (app.use(clerkMiddleware()), which getAuth(req) needs)' : ''} and before any body parser if you can:`,
         `  import { fl } from "${spec(entry ?? 'src/index.ts')}";`,
         '  app.use(fl.options.mount, fl.handlers.express);',
       );
@@ -198,8 +198,15 @@ function findExpressEntry(cwd: string): string | null {
   return null;
 }
 
-/** The entry with the import and the mount added, or the reason it is left alone. */
-function editEntry(source: string, file: string, spec: string): { content?: string; diff?: string; reason?: string } {
+/** Middleware that puts the session on req: the mount goes after the last of them. */
+const SESSION_MIDDLEWARE = /\.use\(\s*(?:clerkMiddleware\s*\(|(?:express)?[sS]ession\s*\(|cookieSession\s*\(|passport\.(?:initialize|session)\s*\(|ExpressAuth\s*\(|auth\s*\(|requiresAuth\s*\(|toNodeHandler\s*\()/;
+
+/**
+ * The entry with the import and the mount added, or the reason it is left alone. The mount goes
+ * after the last session or auth middleware (resolveActor reads what it puts on req), else right
+ * after express(). When the order cannot be read from single-line statements, nothing is edited.
+ */
+function editEntry(source: string, file: string, spec: string, auth: string): { content?: string; diff?: string; reason?: string } {
   if (!/\.m?ts$/.test(file)) return { reason: `${file} is JavaScript, and init edits only TypeScript entries` };
   if (/\brequire\s*\(|module\.exports/.test(source)) return { reason: `${file} uses CommonJS, and init does not edit it` };
   if (source.includes('fl.handlers.express')) return { reason: `${file} already mounts fl.handlers.express` };
@@ -208,11 +215,17 @@ function editEntry(source: string, file: string, spec: string): { content?: stri
   if (at < 0) return { reason: `${file} does not create the app with a plain const app = express()` };
   const app = /(?:const|let|var)\s+(\w+)/.exec(lines[at]!)![1]!;
   const indent = /^\s*/.exec(lines[at]!)![0];
+  const sessions = lines.map((l, i) => (i > at && SESSION_MIDDLEWARE.test(l) ? i : -1)).filter((i) => i >= 0);
+  for (const i of sessions) {
+    if (!/\)\s*;?\s*(\/\/.*)?$/.test(lines[i]!)) return { reason: `${file} sets up its session middleware over several lines (line ${i + 1}), and init cannot tell where it ends` };
+  }
+  if (auth === 'clerk' && !lines.some((l) => /\.use\(\s*clerkMiddleware\s*\(/.test(l))) return { reason: `${file} does not use clerkMiddleware(), which getAuth(req) in the setup needs` };
+  const after = sessions.length ? sessions[sessions.length - 1]! : at;
   const lastImport = lines.reduce((last, l, i) => (/^import\s/.test(l) ? i : last), -1);
   const importLine = `import { fl } from "${spec}";`;
-  const mountLine = `${indent}${app}.use(fl.options.mount, fl.handlers.express); // Filelayer, before any body parser`;
+  const mountLine = `${indent}${app}.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware`;
   const out = [...lines];
-  out.splice(at + 1, 0, mountLine);
+  out.splice(after + 1, 0, mountLine);
   out.splice(lastImport + 1, 0, importLine);
   return { content: out.join('\n'), diff: [`+${importLine}`, `+${mountLine}`].join('\n') };
 }

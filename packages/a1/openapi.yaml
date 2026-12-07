@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 c5f5c88d9806ec05). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 030da3660f78fd17). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -78,7 +78,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -164,6 +164,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -224,6 +230,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -324,6 +336,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -396,6 +414,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -516,6 +540,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -575,6 +605,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -639,7 +675,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -739,6 +775,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -827,6 +869,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -899,7 +947,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -980,7 +1028,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -1068,6 +1116,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -1169,7 +1223,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -1251,7 +1305,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -1316,7 +1370,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -1402,6 +1456,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -1472,6 +1532,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
           content:
             application/json:
               schema:
@@ -1866,6 +1932,7 @@ components:
                 - unauthenticated
                 - plan_limit_reached
                 - public_access_disabled
+                - cross_site_request
                 - forbidden
                 - not_found
                 - idempotency_key_reused

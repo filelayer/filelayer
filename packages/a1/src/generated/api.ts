@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 c5f5c88d9806ec05). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 030da3660f78fd17). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -157,6 +157,7 @@ export type ErrorCode =
   | "unauthenticated"
   | "plan_limit_reached"
   | "public_access_disabled"
+  | "cross_site_request"
   | "forbidden"
   | "not_found"
   | "idempotency_key_reused"
@@ -208,6 +209,12 @@ export const ERRORS = {
     "retry": false,
     "meaning": "The file was asked to be public and the project does not allow public files.",
     "fix": "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."
+  },
+  "cross_site_request": {
+    "status": 403,
+    "retry": false,
+    "meaning": "A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl).",
+    "fix": "Call the handler from pages on the app's own origin. A server calling it sends no Origin header and is not affected."
   },
   "forbidden": {
     "status": 403,
@@ -325,7 +332,7 @@ export const ERRORS = {
   }
 } as const satisfies Record<ErrorCode, { status: number | null; retry: boolean; meaning: string; fix: string }>;
 
-export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","rate_limited","internal","storage_unavailable","actor_role_missing"] as const satisfies readonly ErrorCode[];
+export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","rate_limited","internal","storage_unavailable","actor_role_missing","cross_site_request"] as const satisfies readonly ErrorCode[];
 
 export type OperationName =
   | "uploads.create"

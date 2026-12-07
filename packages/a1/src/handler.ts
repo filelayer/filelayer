@@ -68,6 +68,18 @@ async function route(core: Core, resolveActor: ResolveActor, request: Request): 
     }
   }
 
+  // A browser's change from another site is refused: Sec-Fetch-Site says cross-site, or Origin is not
+  // the app's own (publicUrl). A request with neither header is not a browser's (a server, curl).
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    if (request.headers.get('sec-fetch-site') === 'cross-site') throw new FilelayerError('cross_site_request');
+    const origin = request.headers.get('origin');
+    if (origin !== null) {
+      let own: string | null = null;
+      try { own = new URL(core.publicUrl).origin; } catch { /* no publicUrl: Sec-Fetch-Site alone */ }
+      if (own !== null && origin !== own) throw new FilelayerError('cross_site_request');
+    }
+  }
+
   // The byte routes of stores that cannot sign their own URLs.
   const put = /^\/_put\/([^/]+)$/.exec(path);
   if (put && method === 'PUT') {
@@ -115,6 +127,20 @@ async function route(core: Core, resolveActor: ResolveActor, request: Request): 
     case 'shares.revoke': await core.shares.revoke(params['shareId'], options); return empty(status);
     default: throw new FilelayerError('not_found');
   }
+}
+
+/**
+ * What a request's body is to the handler: a file's bytes (the /_put route), a JSON body (an API
+ * route with one), or nothing. Adapters use it to know which bodies they may rebuild and which they
+ * must never touch.
+ */
+export function bodyKind(mount: string, method: string, pathname: string): 'bytes' | 'json' | 'none' {
+  if (!pathname.startsWith(`${mount}/`)) return 'none';
+  const path = pathname.slice(mount.length);
+  const m = method.toUpperCase();
+  if (/^\/_put\/[^/]+$/.test(path) && m === 'PUT') return 'bytes';
+  if (m !== 'POST' && m !== 'PUT') return 'none';
+  return matchRoute(m, path) ? 'json' : 'none';
 }
 
 function matchRoute(method: string, path: string): { op: OperationName; params: Record<string, string> } | null {

@@ -3,7 +3,7 @@ import type { ActorContext, Settings } from './generated/api.ts';
 import { Core } from './core.ts';
 export { migrate } from './core.ts';
 import { FilelayerError } from './errors.ts';
-import { createFetchHandler, type ResolveActor } from './handler.ts';
+import { bodyKind, createFetchHandler, type ResolveActor } from './handler.ts';
 import { expressAdapter } from './handler-express.ts';
 export type { ExpressMiddleware, ExpressRequestLike } from './handler-express.ts';
 import type { Database } from './db.ts';
@@ -63,7 +63,7 @@ export function filelayer(options: FilelayerOptions) {
   const fetch: Method = (request) => handle(request);
   const next: Record<'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD', Method> = { GET: fetch, POST: fetch, PUT: fetch, DELETE: fetch, HEAD: fetch };
   // Express: mount with app.use(fl.options.mount, fl.handlers.express), before any body parser.
-  const express = expressAdapter(handle);
+  const express = expressAdapter(handle, (method, pathname) => bodyKind(core.mount, method, pathname));
 
   return {
     uploads: core.uploads,

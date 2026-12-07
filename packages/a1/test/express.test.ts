@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
-import { filelayer, DiskStorage, type ActorContext } from '../src/index.ts';
+import { filelayer, DiskStorage, type ActorContext, type StorageAdapter } from '../src/index.ts';
 import { createClient, FilelayerError } from '../src/client.ts';
 
 let db: PGlite;
@@ -31,14 +31,14 @@ const SESSIONS: Record<string, ActorContext> = {
 };
 
 /** An Express app with the handler mounted, after the given middleware, signed in as `who`. */
-async function app(who: string, first: express.RequestHandler[] = []) {
+async function app(who: string, first: express.RequestHandler[] = [], storage: StorageAdapter = new DiskStorage(root)) {
   const server = http.createServer();
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   servers.push(server);
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const fl = filelayer({
     database: db,
-    storage: new DiskStorage(root),
+    storage,
     publicUrl: base,
     signingSecret: 'express-test',
     // Express's req, as an Express session library would read it.
@@ -124,4 +124,49 @@ test('express: a body a parser consumed and kept nothing of fails with a message
   errors.push(await res.text());
   assert.equal(res.status, 500);
   assert.match(errors[0]!, /^app error: fl\.handlers\.express: a body parser read this request first.*before express\.json\(\)/);
+});
+
+test('express: a file\'s bytes are never rebuilt from what a parser kept; the upload is refused instead (I1)', async () => {
+  // 26 bytes whose number does not fit a double: parsed and written again, it would read
+  // {"n":12345678901234567000}, also 26 bytes, so the size check would not catch it.
+  const content = '{"n":12345678901234567891}';
+  assert.equal(content.length, 26);
+  const { client } = await app('ana', [express.json()]);
+  await assert.rejects(client.upload(new Blob([content], { type: 'application/json' }), { name: 'big-number.json' }));
+  assert.ok(!(await client.list()).files.some((f) => f.name === 'big-number.json' && f.state === 'ready'), 'nothing other than the bytes sent is ever stored');
+
+  // express.raw() keeps the bytes as they came: the upload goes through, identical.
+  const { client: raw } = await app('ana', [express.raw({ type: '*/*' })]);
+  const file = await raw.upload(new Blob([content], { type: 'application/json' }), { name: 'big-number-raw.json' });
+  assert.equal(await (await fetch(raw.contentUrl(file.id))).text(), content);
+});
+
+test('express: a download the client leaves stops the read from the store (N34)', async () => {
+  let cancelled = 0;
+  const disk = new DiskStorage(root);
+  const watched = new Proxy(disk, {
+    get(target, prop) {
+      if (prop === 'read') {
+        return async (key: string, range?: unknown) => {
+          const inner = await target.read(key, range as never);
+          const reader = inner.getReader();
+          return new ReadableStream<Uint8Array>({
+            async pull(c) { const { done, value } = await reader.read(); if (done) c.close(); else c.enqueue(value); },
+            cancel(reason) { cancelled += 1; return reader.cancel(reason); },
+          }, { highWaterMark: 0 });
+        };
+      }
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  });
+  const { client } = await app('ana', [], watched);
+  const file = await client.upload(new Blob([bytes(8 * 1024 * 1024)]), { name: 'big.bin' });
+  const controller = new AbortController();
+  const res = await fetch(client.contentUrl(file.id), { signal: controller.signal });
+  const reader = res.body!.getReader();
+  await reader.read();
+  controller.abort();
+  for (let i = 0; i < 50 && cancelled === 0; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(cancelled, 1, 'the store read was cancelled');
 });

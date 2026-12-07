@@ -131,3 +131,62 @@ test('package: init edits an Express app in TypeScript, and the app it leaves st
     child.kill();
   }
 });
+
+test('package: init on an Express app with Clerk mounts after clerkMiddleware, and the app answers 401 without a session and 200 with one (E1)', { skip }, async () => {
+  const dir = join(work, 'express-clerk');
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  for (const m of ['@clerk/express', 'pg']) mkdirSync(join(dir, 'node_modules', m), { recursive: true });
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { express: '^5.0.0', '@clerk/express': '^1.0.0' } }));
+  writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { module: 'NodeNext', moduleResolution: 'NodeNext', allowImportingTsExtensions: true, noEmit: true } }));
+  writeFileSync(join(dir, 'src', 'index.ts'), [
+    'import express from "express";',
+    'import { clerkMiddleware } from "@clerk/express";',
+    '',
+    'const app = express();',
+    'app.use(express.json());',
+    'app.use(clerkMiddleware());',
+    'const server = app.listen(0, "127.0.0.1", () => console.log(`listening ${(server.address() as { port: number }).port}`));',
+    '',
+  ].join('\n'));
+  // A stand-in for @clerk/express that behaves as the real one where it matters: getAuth(req)
+  // throws unless clerkMiddleware() ran first. The session is a header, for the test.
+  writeFileSync(join(dir, 'node_modules', '@clerk/express', 'package.json'), JSON.stringify({ name: '@clerk/express', type: 'module', main: 'index.js' }));
+  writeFileSync(join(dir, 'node_modules', '@clerk/express', 'index.js'), [
+    'const KEY = Symbol("clerk");',
+    'export function clerkMiddleware() { return (req, _res, next) => { const user = req.headers["x-test-user"]; req[KEY] = user ? { userId: user, orgId: "org_1", orgRole: "org:member" } : { userId: null, orgId: null }; next(); }; }',
+    'export function getAuth(req) { if (!req[KEY]) throw new Error("getAuth: clerkMiddleware() did not run for this request"); return req[KEY]; }',
+  ].join('\n'));
+  // pg as a stand-in over PGlite, so the handler has a real database.
+  writeFileSync(join(dir, 'node_modules', 'pg', 'package.json'), JSON.stringify({ name: 'pg', type: 'module', main: 'index.js' }));
+  writeFileSync(join(dir, 'node_modules', 'pg', 'index.js'), 'import { PGlite } from "@electric-sql/pglite";\nconst db = new PGlite();\nexport class Pool { query(t, p) { return db.query(t, p); } async connect() { return { query: (t, p) => db.query(t, p), release() {} }; } async end() {} }\nexport default { Pool };\n');
+  symlinkSync(join(root, 'node_modules', 'express'), join(dir, 'node_modules', 'express'), 'dir');
+  mkdirSync(join(dir, 'node_modules', '@electric-sql'), { recursive: true });
+  symlinkSync(join(root, 'node_modules', '@electric-sql', 'pglite'), join(dir, 'node_modules', '@electric-sql', 'pglite'), 'dir');
+  symlinkSync(pkg, join(dir, 'node_modules', 'filelayer'), 'dir');
+
+  const bin = join(pkg, manifest.bin['filelayer']!);
+  const out = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--mode', 'selfHosted', '--apply'], { cwd: dir, encoding: 'utf8' }));
+  assert.deepEqual(out.files.map((f: { path: string }) => f.path), ['src/filelayer.ts', 'src/index.ts']);
+  const entry = readFileSync(join(dir, 'src', 'index.ts'), 'utf8').split('\n');
+  assert.equal(entry.findIndex((l) => l.includes('fl.handlers.express')), entry.findIndex((l) => l.includes('clerkMiddleware()')) + 1);
+
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [join(dir, 'src', 'index.ts')], { cwd: dir, env: { ...process.env, FILELAYER_PUBLIC_URL: 'http://127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const port = await new Promise<number>((resolvePort, reject) => {
+      let err = '';
+      child.stdout.on('data', (d: Buffer) => { const m = /listening (\d+)/.exec(String(d)); if (m) resolvePort(Number(m[1])); });
+      child.stderr.on('data', (d: Buffer) => { err += String(d); });
+      child.on('exit', (code) => reject(new Error(`the app exited (${code}): ${err}`)));
+      setTimeout(() => reject(new Error(`the app did not start: ${err}`)), 15_000);
+    });
+    const files = `http://127.0.0.1:${port}/api/filelayer/files`;
+    const anonymous = await fetch(files);
+    assert.equal(anonymous.status, 401, await anonymous.clone().text());
+    const signedIn = await fetch(files, { headers: { 'x-test-user': 'user_1' } });
+    assert.equal(signedIn.status, 200, await signedIn.clone().text());
+    assert.deepEqual((await signedIn.json()).files, []);
+  } finally {
+    child.kill();
+  }
+});

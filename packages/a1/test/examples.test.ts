@@ -179,11 +179,46 @@ test('publicUrl: checked when first needed, never taken from the request, and no
     const grants = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer."grant" WHERE file_id = (SELECT id FROM filelayer.file f WHERE f.name = 'a.txt' AND f.workspace_id = (SELECT id FROM filelayer.workspace WHERE external_id = 'org-n31'))`);
     assert.equal(grants.rows[0]!.n, 0, 'nor a share link');
 
-    // A forged Host, X-Forwarded-Host or Origin does not move the link.
-    const link = await call(good, 'POST', `/files/${file.id}/shares`, {}, { host: 'evil.test', 'x-forwarded-host': 'evil.test', 'x-forwarded-proto': 'http', origin: 'https://evil.test' });
+    // A forged Host or X-Forwarded-Host does not move the link (a foreign Origin is refused outright: N35).
+    const link = await call(good, 'POST', `/files/${file.id}/shares`, {}, { host: 'evil.test', 'x-forwarded-host': 'evil.test', 'x-forwarded-proto': 'http' });
     assert.equal(link.status, 201, link.text);
     assert.ok(link.json.url.startsWith('https://portal.example/api/filelayer/l/'), link.json.url);
   } finally {
     if (old !== undefined) process.env['FILELAYER_PUBLIC_URL'] = old;
   }
+});
+
+test('the handler refuses a browser\'s change from another site, and lets a server\'s through (N35)', async () => {
+  const fl = filelayer({ database: db, storage: memory(), publicUrl: 'https://portal.example', signingSecret: 'n35', resolveActor: () => ({ user: 'u-n35', workspace: 'org-n35', role: 'member' }) });
+  const call = async (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) => {
+    const res = await fl.handlers.fetch(new Request(`https://portal.example${fl.options.mount}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }));
+    const text = await res.text();
+    return { status: res.status, code: text ? (JSON.parse(text) as { error?: { code?: string } }).error?.code : undefined, json: text ? JSON.parse(text) : undefined };
+  };
+  // A file to act on, from the app's own page.
+  const own = { origin: 'https://portal.example', 'sec-fetch-site': 'same-origin' };
+  const u = await call('POST', '/uploads', own, { name: 'n35.txt', size: 3 });
+  assert.equal(u.status, 201);
+  const put = await fl.handlers.fetch(new Request(u.json.put.url, { method: 'PUT', headers: { ...u.json.put.headers, ...own }, body: new TextEncoder().encode('abc') }));
+  assert.equal(put.status, 200);
+  const file = (await call('POST', `/uploads/${u.json.id}/complete`, own)).json;
+
+  const crossSite = { 'sec-fetch-site': 'cross-site' };
+  const foreign = { origin: 'https://evil.test' };
+  for (const headers of [crossSite, foreign, { origin: 'null' }, { origin: 'https://portal.example.evil.test' }]) {
+    for (const [method, path, body] of [['POST', `/files/${file.id}/shares`, {}], ['PUT', `/files/${file.id}/access`, { access: 'private' }], ['DELETE', `/files/${file.id}`, undefined], ['POST', '/uploads', { name: 'x', size: 1 }]] as const) {
+      const r = await call(method, path, headers, body);
+      assert.deepEqual([r.status, r.code], [403, 'cross_site_request'], `${JSON.stringify(headers)} ${method} ${path}`);
+    }
+  }
+  // The byte route too.
+  const u2 = await call('POST', '/uploads', {}, { name: 'n35b.txt', size: 3 });
+  const crossPut = await fl.handlers.fetch(new Request(u2.json.put.url, { method: 'PUT', headers: { ...u2.json.put.headers, ...crossSite }, body: new TextEncoder().encode('abc') }));
+  assert.equal(crossPut.status, 403);
+
+  // Reads from another site still work (an img, a link), and so do a server's changes, which carry neither header.
+  assert.equal((await call('GET', `/files/${file.id}`, crossSite)).status, 200);
+  assert.equal((await call('POST', `/files/${file.id}/shares`, {}, {})).status, 201, 'no Origin, no Sec-Fetch-Site: not a browser');
+  assert.equal((await call('POST', `/files/${file.id}/shares`, own, {})).status, 201, 'the app\'s own page');
+  assert.equal((await call('POST', `/files/${file.id}/shares`, { 'sec-fetch-site': 'same-site', origin: 'https://portal.example' }, {})).status, 201);
 });
