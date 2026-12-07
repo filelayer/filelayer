@@ -57,7 +57,7 @@ export function createFetchHandler(core: Core, resolveActor: ResolveActor): (req
     return timing.run(t, async () => {
       let response: Response;
       try {
-        response = withId(await route(core, resolve, request), requestId);
+        response = withId(await core.inRequest(() => route(core, resolve, request)), requestId);
       } catch (e) {
         response = errorResponse(e, requestId);
       }

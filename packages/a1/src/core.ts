@@ -7,6 +7,7 @@ import { ROUTES, type ActorContext, type FileObject, type Settings, type Share, 
 import { FilelayerError } from './errors.ts';
 import { decodeId, encodeId, uuidv7 } from './ids.ts';
 import { ensureSchema, schemaVersion, SCHEMA_VERSION, type Queryable } from './schema.ts';
+import type { ProjectScopedDatabase } from './project-scope.ts';
 import { inTransaction, type Database } from './db.ts';
 import { instrument } from './timing.ts';
 import { resolveSettings, seconds, type ResolvedSettings } from './settings.ts';
@@ -131,14 +132,21 @@ export class Core {
   #ready: Promise<void> | null = null;
   #locationId: string | null = null;
 
+  /** Set when the database is project-scoped (Managed): every request runs in its transaction. */
+  readonly #scoped: ProjectScopedDatabase | null;
+
   constructor(options: CoreOptions) {
+    const d = options.database as Partial<ProjectScopedDatabase>;
+    this.#scoped = typeof d.run === 'function' && typeof d.projectId === 'string' ? (options.database as ProjectScopedDatabase) : null;
+    if (this.#scoped && options.projectId && options.projectId !== this.#scoped.projectId) throw new Error('filelayer: projectId differs from the project the database is scoped to');
+    if (this.#scoped && options.migrations !== 'deploy') throw new Error("filelayer: a project-scoped database needs migrations: 'deploy'; its role cannot change the schema");
     this.db = instrument(options.database);
     this.storage = options.storage;
     this.settings = resolveSettings(options.settings);
     this.#publicUrl = (options.publicUrl ?? '').replace(/\/+$/, '');
     this.#allowedOrigins = options.allowedOrigins;
     this.mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
-    this.projectId = options.projectId ?? SELF_HOSTED_PROJECT;
+    this.projectId = this.#scoped?.projectId ?? options.projectId ?? SELF_HOSTED_PROJECT;
     this.migrations = options.migrations ?? 'auto';
     this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
   }
@@ -181,8 +189,23 @@ export class Core {
   }
 
   /** The schema, the project and the default storage location, once. */
+  /** Runs fn as one request: with a project-scoped database, one transaction with the project set. */
+  inRequest<T>(fn: () => Promise<T>): Promise<T> {
+    return this.#scoped ? this.#scoped.run(fn) : fn();
+  }
+
   ready(): Promise<void> {
     this.#ready ??= (async () => {
+      if (this.#scoped) {
+        // Row security binds only a role that neither owns the tables nor bypasses it.
+        const r = (await this.db.query<{ bypass: boolean; owner: boolean }>(
+          `SELECT (r.rolsuper OR r.rolbypassrls) AS bypass, EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'filelayer' AND tableowner = current_user) AS owner
+             FROM pg_roles r WHERE r.rolname = current_user`)).rows[0];
+        if (!r || r.bypass || r.owner) {
+          this.#ready = null;
+          throw new Error(`filelayer: a project-scoped database must connect as a role that does not own Filelayer's tables and has neither SUPERUSER nor BYPASSRLS; ${!r ? 'the role was not found' : r.owner ? 'this role owns them' : 'this role bypasses row security'}.`);
+        }
+      }
       if (this.migrations === 'deploy') {
         const version = await schemaVersion(this.db);
         if (version !== SCHEMA_VERSION) {
@@ -900,7 +923,7 @@ export class Core {
      * so two runs at once never do the same work twice; a store call that fails leaves the row to
      * be retried by the next run.
      */
-    run: async (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number }> => {
+    run: (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number }> => this.inRequest(async () => {
       await this.ready();
       const limit = options.limit ?? 100;
       let purged = 0;
@@ -971,7 +994,7 @@ export class Core {
         }
       }
       return { purged, expired, orphans };
-    },
+    }),
   };
 
   /** With migrations auto, the jobs run by themselves at most every ten minutes, after a request. */

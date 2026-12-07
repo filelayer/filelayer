@@ -7,7 +7,28 @@ export interface Queryable {
   query<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[] }>;
 }
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+/** The tables whose rows belong to one project: every one carries project_id (project itself, its id). */
+export const PROJECT_TABLES = ['project', 'workspace', 'actor', 'membership', 'storage_location', 'collection', 'file', 'file_version', 'upload_session', 'grant', 'audit_event', 'job'] as const;
+
+/**
+ * The project a Managed request runs as, set with set_config(..., true) inside its transaction.
+ * NULLIF: once a transaction that set it ends, the connection reads '' (not NULL), and ''::uuid
+ * would be an error where no rows is meant.
+ */
+export const CURRENT_PROJECT = "NULLIF(current_setting('filelayer.project', true), '')::uuid";
+
+// Row security, the second layer for Managed (M1). The owner of the tables (self-hosted, and the
+// migration in Managed) is not subject to it: nothing changes for a self-hosted app. A role that
+// is neither owner nor BYPASSRLS sees and writes only the rows of the project its transaction set.
+const ROW_SECURITY_SQL = PROJECT_TABLES.map((t) => {
+  const table = `filelayer.${t === 'grant' ? '"grant"' : t}`;
+  const column = t === 'project' ? 'id' : 'project_id';
+  return `ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'filelayer' AND tablename = '${t}' AND policyname = 'filelayer_project') THEN CREATE POLICY filelayer_project ON ${table} FOR ALL USING (${column} = ${CURRENT_PROJECT}) WITH CHECK (${column} = ${CURRENT_PROJECT}); END IF; END $$;
+`;
+}).join('');
 
 export const SCHEMA_SQL = `
 CREATE SCHEMA IF NOT EXISTS filelayer;
@@ -206,8 +227,26 @@ CREATE TABLE IF NOT EXISTS filelayer.job (
   finished_at timestamptz
 );
 
+${ROW_SECURITY_SQL}
 INSERT INTO filelayer.schema_version (version) VALUES (${SCHEMA_VERSION}) ON CONFLICT DO NOTHING;
 `;
+
+/**
+ * Grants for Managed, run by the service's deploy as the tables' owner after migrate(). The app
+ * role reads and writes the filelayer tables, under row security. The maintenance role (the jobs
+ * loop over projects, account deletion) can only list project ids; it does the work itself as the
+ * app role with each project set.
+ */
+export function managedGrantsSql(appRole: string, maintenanceRole: string): string[] {
+  for (const r of [appRole, maintenanceRole]) if (!/^[a-z_][a-z0-9_]*$/.test(r)) throw new Error(`filelayer: role name ${JSON.stringify(r)} is not a plain identifier`);
+  return [
+    `GRANT USAGE ON SCHEMA filelayer TO ${appRole}, ${maintenanceRole}`,
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA filelayer TO ${appRole}`,
+    `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA filelayer TO ${appRole}`,
+    `GRANT SELECT (id) ON filelayer.project TO ${maintenanceRole}`,
+    `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'filelayer' AND tablename = 'project' AND policyname = 'filelayer_maintenance') THEN CREATE POLICY filelayer_maintenance ON filelayer.project FOR SELECT TO ${maintenanceRole} USING (true); END IF; END $$`,
+  ];
+}
 
 /** Applies the schema when it is not there. Idempotent. */
 /** The schema version the database has, or null when Filelayer's tables are not there. */

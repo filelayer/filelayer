@@ -1,0 +1,173 @@
+// Row security, the second layer for Managed (M1, with the points of 06's review of 7 December).
+// One PGlite is one connection: a pool of one, reused by every request in turn.
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { DiskStorage } from '../src/index.ts';
+import { Core, migrate } from '../src/core.ts';
+import { createFetchHandler } from '../src/handler.ts';
+import { managedGrantsSql, PROJECT_TABLES, type Queryable } from '../src/schema.ts';
+import { projectScoped } from '../src/project-scope.ts';
+
+const APP = 'https://app.example';
+const A = '0193a6f0-0000-7000-8000-0000000000aa';
+const B = '0193a6f0-0000-7000-8000-0000000000bb';
+let dir: string;
+let db: PGlite;
+
+async function as<T>(role: string, fn: () => Promise<T>): Promise<T> {
+  await db.exec(`SET ROLE ${role}`);
+  try {
+    return await fn();
+  } finally {
+    await db.exec('RESET ROLE');
+  }
+}
+const count = async (q: Queryable, table: string) => Number((await q.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.${table}`)).rows[0]!.n);
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'fl-rls-'));
+  db = new PGlite();
+  await migrate(db);
+  await db.exec(`CREATE ROLE filelayer_app NOLOGIN; CREATE ROLE filelayer_maintenance NOLOGIN; CREATE ROLE filelayer_bypass NOLOGIN BYPASSRLS;`);
+  for (const sql of managedGrantsSql('filelayer_app', 'filelayer_maintenance')) await db.query(sql);
+  for (const sql of managedGrantsSql('filelayer_bypass', 'filelayer_maintenance')) await db.query(sql);
+  await db.query('INSERT INTO filelayer.project (id) VALUES ($1), ($2)', [A, B]);
+});
+
+after(async () => {
+  await db.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+function core(projectId: string) {
+  const scoped = projectScoped(db, projectId);
+  const c = new Core({ database: scoped, storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's', migrations: 'deploy' });
+  const handle = createFetchHandler(c, () => ({ user: 'ana', workspace: 'acme', role: 'member' }));
+  return { scoped, core: c, handle };
+}
+
+async function uploadThrough(h: ReturnType<typeof core>, name: string): Promise<string> {
+  const create = await h.handle(new Request(`${APP}/api/filelayer/uploads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, size: 3, contentType: 'text/plain' }) }));
+  assert.equal(create.status, 201, await create.clone().text());
+  const u = (await create.json()) as { id: string; put: { url: string; headers: Record<string, string> } };
+  const headers = { ...u.put.headers };
+  delete headers['content-length'];
+  assert.equal((await h.handle(new Request(u.put.url, { method: 'PUT', headers, body: new Uint8Array([1, 2, 3]) }))).status, 200);
+  const done = await h.handle(new Request(`${APP}/api/filelayer/uploads/${u.id}/complete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
+  assert.equal(done.status, 200, await done.clone().text());
+  return ((await done.json()) as { id: string }).id;
+}
+
+test('ready() as filelayer_app works; as the owner, a superuser or a BYPASSRLS role it refuses to start (06, point 4)', async () => {
+  await assert.rejects(core(A).core.ready(), /owns them|bypasses row security/, 'the owner (here also superuser)');
+  await as('filelayer_bypass', () => assert.rejects(core(A).core.ready(), /bypasses row security/));
+  await as('filelayer_app', () => core(A).core.ready());
+  assert.throws(() => new Core({ database: projectScoped(db, A), storage: new DiskStorage(dir), publicUrl: APP }), /migrations: 'deploy'/);
+});
+
+test('two projects through the handler, as filelayer_app on one reused connection', async () => {
+  await as('filelayer_app', async () => {
+    const a = core(A);
+    const b = core(B);
+    await uploadThrough(a, 'a.txt');
+    await uploadThrough(b, 'b.txt');
+    // The code filters by project too; these raw queries have no filter, only row security.
+    for (let i = 0; i < 3; i++) {
+      assert.deepEqual(await a.scoped.run(async () => (await a.scoped.query<{ name: string }>('SELECT name FROM filelayer.file')).rows.map((r) => r.name)), ['a.txt']);
+      assert.deepEqual(await b.scoped.run(async () => (await b.scoped.query<{ name: string }>('SELECT name FROM filelayer.file')).rows.map((r) => r.name)), ['b.txt']);
+    }
+    const listed = await b.handle(new Request(`${APP}/api/filelayer/files`));
+    assert.deepEqual(((await listed.json()) as { files: { name: string }[] }).files.map((f) => f.name), ['b.txt']);
+    await a.core.jobs.run();
+    await b.core.jobs.run();
+  });
+});
+
+test('after a transaction that set the project, the same connection with none set reads zero rows, without an error (06, point 1)', async () => {
+  await as('filelayer_app', async () => {
+    const a = core(A);
+    assert.ok((await a.scoped.run(() => count(a.scoped, 'file'))) > 0);
+    for (const t of ['file', 'workspace', 'project', 'upload_session', 'audit_event']) assert.equal(await count(db, t), 0, t);
+  });
+  assert.ok((await count(db, 'file')) >= 2, 'the owner still sees every row');
+});
+
+test('with A set, rows of B can be neither written nor moved to (06, point 2)', async () => {
+  await as('filelayer_app', async () => {
+    const a = core(A);
+    await a.scoped.run(async () => {
+      await assert.rejects(a.scoped.transaction!((tx) => tx.query(`INSERT INTO filelayer.workspace (id, project_id, external_id) VALUES (gen_random_uuid(), $1, 'w')`, [B])), /row-level security/);
+      await assert.rejects(a.scoped.transaction!((tx) => tx.query('UPDATE filelayer.workspace SET project_id = $1', [B])), /row-level security/);
+      await assert.rejects(a.scoped.transaction!((tx) => tx.query('INSERT INTO filelayer.project (id) VALUES ($1)', ['0193a6f0-0000-7000-8000-0000000000cc'])), /row-level security/);
+      // B's rows are not there to change.
+      const r = await a.scoped.query(`UPDATE filelayer.file SET name = 'x' WHERE project_id = $1 RETURNING id`, [B]);
+      assert.equal(r.rows.length, 0);
+    });
+  });
+});
+
+test('every table with project_id has row security and a FOR ALL policy with a check (06, point 3)', async () => {
+  const tables = (await db.query<{ t: string; rls: boolean }>(
+    `SELECT c.relname AS t, c.relrowsecurity AS rls FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'filelayer' AND c.relkind = 'r'
+        AND (EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'project_id' AND NOT a.attisdropped) OR c.relname = 'project')
+      ORDER BY 1`)).rows;
+  assert.deepEqual(tables.map((r) => r.t), [...PROJECT_TABLES].sort());
+  const policies = (await db.query<{ t: string; cmd: string; qual: string | null; check: string | null }>(
+    `SELECT tablename AS t, cmd, qual, with_check AS check FROM pg_policies WHERE schemaname = 'filelayer' AND policyname = 'filelayer_project'`)).rows;
+  for (const { t, rls } of tables) {
+    assert.ok(rls, `${t}: row security is on`);
+    const p = policies.find((x) => x.t === t);
+    assert.ok(p, `${t}: has the policy`);
+    assert.equal(p!.cmd, 'ALL', t);
+    assert.match(p!.qual ?? '', /NULLIF/, `${t}: USING`);
+    assert.match(p!.check ?? '', /NULLIF/, `${t}: WITH CHECK`);
+  }
+  const others = (await db.query<{ t: string }>(`SELECT tablename AS t FROM pg_tables WHERE schemaname = 'filelayer'`)).rows.map((r) => r.t).filter((t) => !tables.some((x) => x.t === t));
+  assert.deepEqual(others, ['schema_version'], 'no other table holds customer rows');
+});
+
+test('no SECURITY DEFINER function, and no unique index across projects on a value the customer chooses (06)', async () => {
+  const definers = (await db.query(`SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'filelayer' AND p.prosecdef`)).rows;
+  assert.deepEqual(definers, []);
+  // A unique index is scoped when it includes project_id or a column that is ours and unique per
+  // project already (workspace_id, file_id), or is on a value we generate (id, secret_hash).
+  const scoped = new Set(['project_id', 'workspace_id', 'file_id']);
+  const ours = new Set(['id', 'secret_hash', 'version']);
+  const idx = (await db.query<{ t: string; i: string; cols: string[] }>(
+    `SELECT t.relname AS t, i.relname AS i, array_agg(a.attname::text ORDER BY a.attnum) AS cols
+       FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid JOIN pg_class t ON t.oid = x.indrelid
+       JOIN pg_namespace n ON n.oid = t.relnamespace JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(x.indkey)
+      WHERE n.nspname = 'filelayer' AND x.indisunique GROUP BY 1, 2`)).rows;
+  assert.ok(idx.length > 5);
+  for (const { t, i, cols } of idx) {
+    const ok = cols.some((c) => scoped.has(c)) || (cols.length === 1 && ours.has(cols[0]!));
+    assert.ok(ok, `${t}.${i} (${cols.join(', ')}) is unique across projects`);
+  }
+});
+
+test('the maintenance role can list project ids and nothing else (06)', async () => {
+  await as('filelayer_maintenance', async () => {
+    const ids = (await db.query<{ id: string }>('SELECT id FROM filelayer.project')).rows.map((r) => r.id);
+    assert.ok(ids.includes(A) && ids.includes(B));
+    await assert.rejects(db.query('SELECT * FROM filelayer.project'), /permission denied/);
+    await assert.rejects(db.query('SELECT id FROM filelayer.file'), /permission denied/);
+    await assert.rejects(db.query('DELETE FROM filelayer.project'), /permission denied/);
+  });
+});
+
+test('a query outside a request is logged, and still runs with its project set (06, point 5)', async () => {
+  const logged: string[] = [];
+  await as('filelayer_app', async () => {
+    const scoped = projectScoped(db, A, (m) => logged.push(m));
+    assert.ok((await count(scoped, 'file')) > 0);
+    await scoped.run(() => count(scoped, 'file'));
+  });
+  assert.equal(logged.length, 1);
+  assert.match(logged[0]!, /outside a request's transaction/);
+});
