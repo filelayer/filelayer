@@ -83,3 +83,51 @@ test('package: the bin runs init, check and explain_error', { skip }, () => {
   assert.match(help, /prove_isolation/);
   assert.match(help, /Example:\n  npx filelayer init/);
 });
+
+test('package: init edits an Express app in TypeScript, and the app it leaves starts and serves the handler', { skip }, async () => {
+  const dir = join(work, 'express-app');
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  mkdirSync(join(dir, 'node_modules', 'pg'), { recursive: true });
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: 'module', dependencies: { express: '^5.0.0' } }));
+  writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { module: 'NodeNext', moduleResolution: 'NodeNext', allowImportingTsExtensions: true, noEmit: true } }));
+  writeFileSync(join(dir, 'src', 'index.ts'), [
+    'import express from "express";',
+    '',
+    'const app = express();',
+    'app.use(express.json());',
+    'app.get("/", (_req, res) => { res.send("the app"); });',
+    'const server = app.listen(Number(process.env.PORT), "127.0.0.1", () => console.log(`listening ${(server.address() as { port: number }).port}`));',
+    '',
+  ].join('\n'));
+  // The session lookup init's setup imports: the app's own.
+  writeFileSync(join(dir, 'src', 'session.ts'), 'export async function getSession(req: { headers: Record<string, string | string[] | undefined> }) {\n  return req.headers["x-test-user"] ? { userId: "u1", workspaceId: "w1", role: "member" as const } : null;\n}\n');
+  // The installed packages: express from this repository, the built package, and pg as a stub (no database is reached).
+  symlinkSync(join(root, 'node_modules', 'express'), join(dir, 'node_modules', 'express'), 'dir');
+  // Under the name the setup imports, which is the package's published name.
+  symlinkSync(pkg, join(dir, 'node_modules', 'filelayer'), 'dir');
+  writeFileSync(join(dir, 'node_modules', 'pg', 'package.json'), JSON.stringify({ name: 'pg', type: 'module', main: 'index.js' }));
+  writeFileSync(join(dir, 'node_modules', 'pg', 'index.js'), 'export class Pool { async query() { throw new Error("no database in this test"); } }\n');
+
+  const bin = join(pkg, manifest.bin['filelayer']!);
+  const out = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--mode', 'selfHosted', '--apply'], { cwd: dir, encoding: 'utf8' }));
+  assert.deepEqual(out.files.map((f: { path: string; action: string }) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['src/index.ts', 'modify']]);
+
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [join(dir, 'src', 'index.ts')], { cwd: dir, env: { ...process.env, PORT: '0', FILELAYER_PUBLIC_URL: 'http://127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const port = await new Promise<number>((resolvePort, reject) => {
+      let err = '';
+      child.stdout.on('data', (d: Buffer) => { const m = /listening (\d+)/.exec(String(d)); if (m) resolvePort(Number(m[1])); });
+      child.stderr.on('data', (d: Buffer) => { err += String(d); });
+      child.on('exit', (code) => reject(new Error(`the app exited (${code}): ${err}`)));
+      setTimeout(() => reject(new Error(`the app did not start: ${err}`)), 15_000);
+    });
+    const base = `http://127.0.0.1:${port}`;
+    assert.equal(await (await fetch(`${base}/`)).text(), 'the app', 'the app\'s own route');
+    const anonymous = await fetch(`${base}/api/filelayer/files`);
+    assert.equal(anonymous.status, 401, 'the handler answers under the mount');
+    assert.equal((await anonymous.json()).error.code, 'unauthenticated');
+  } finally {
+    child.kill();
+  }
+});

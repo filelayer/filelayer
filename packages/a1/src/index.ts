@@ -4,6 +4,8 @@ import { Core } from './core.ts';
 export { migrate } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { createFetchHandler, type ResolveActor } from './handler.ts';
+import { expressAdapter } from './handler-express.ts';
+export type { ExpressMiddleware, ExpressRequestLike } from './handler-express.ts';
 import type { Database } from './db.ts';
 import type { StorageAdapter } from './storage.ts';
 
@@ -57,8 +59,11 @@ export function filelayer(options: FilelayerOptions) {
     ...(options.signingSecret ? { signingSecret: options.signingSecret } : {}),
     ...(options.migrations ? { migrations: options.migrations } : {}),
   });
-  const fetch = createFetchHandler(core, options.resolveActor);
+  const handle = createFetchHandler(core, options.resolveActor);
+  const fetch: Method = (request) => handle(request);
   const next: Record<'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD', Method> = { GET: fetch, POST: fetch, PUT: fetch, DELETE: fetch, HEAD: fetch };
+  // Express: mount with app.use(fl.options.mount, fl.handlers.express), before any body parser.
+  const express = expressAdapter(handle);
 
   return {
     uploads: core.uploads,
@@ -66,9 +71,10 @@ export function filelayer(options: FilelayerOptions) {
     shares: core.shares,
     links: core.links,
     jobs: core.jobs,
-    handlers: { fetch, next },
+    handlers: { fetch, next, express },
     /** What resolveActor returns for this request, for server code that then calls an operation. */
-    actor: async (request: Request): Promise<ActorContext> => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the framework's own request
+    actor: async (request: any): Promise<ActorContext> => {
       const actor = await options.resolveActor(request);
       if (!actor) throw new FilelayerError('unauthenticated');
       return actor;

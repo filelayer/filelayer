@@ -2,7 +2,8 @@
 // the route that mounts the handler. The files come from the spec's guide examples, so what init
 // writes is what the docs show.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { stripTypeScriptTypes } from 'node:module';
+import { dirname, join, posix, relative } from 'node:path';
 import { EXAMPLES, PACKAGE } from '../generated/examples.ts';
 
 export interface InitInput {
@@ -42,10 +43,22 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
   // Next.js self-hosted runs on serverless as a rule: migrate in the deploy step, and the cleanup on
   // a schedule through a cron route (guides.examples.deploy).
   const deploy = framework === 'next' && mode === 'selfHosted' ? (EXAMPLES['deploy']?.['next']?.[auth] ?? []) : [];
+  // Express: a project without TypeScript gets the setup as JavaScript, and relative imports take
+  // the extension the project's own imports need.
+  const entry = framework === 'express' ? findExpressEntry(cwd) : null;
+  const typescript = framework !== 'express' || Boolean(deps['typescript']) || existsSync(join(cwd, 'tsconfig.json')) || Boolean(entry && /\.[cm]?ts$/.test(entry));
+  const ext = framework === 'express' ? importExtension(cwd, typescript) : '';
   for (const file of [...example, ...deploy]) {
     if (file.path.startsWith('(')) continue;
-    const path = srcDir + file.path;
-    const content = file.path.endsWith('filelayer.ts') && mode === 'selfHosted' ? selfHosted(file.code, framework === 'next') : file.code;
+    let path = srcDir + file.path;
+    let content = file.path.endsWith('filelayer.ts') && mode === 'selfHosted' ? selfHosted(file.code, framework === 'next') : file.code;
+    if (framework === 'express') {
+      content = withExtension(content, ext);
+      if (!typescript && path.endsWith('.ts')) {
+        path = path.replace(/\.ts$/, '.js');
+        content = toJavaScript(content);
+      }
+    }
     const target = join(cwd, path);
     if (existsSync(target)) {
       const current = readFileSync(target, 'utf8');
@@ -56,6 +69,28 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
       continue;
     }
     planned.push({ path, content, action: 'create', diff: content.split('\n').map((l) => `+${l}`).join('\n'), write: true });
+  }
+
+  if (framework === 'express') {
+    // The file that calls express(), edited only when it is a TypeScript module with a plain
+    // `const app = express()`: two lines, the import and the mount before any body parser. A .js or
+    // CommonJS entry is never edited; the two lines are printed for it instead.
+    const setupPath = planned.find((f) => /filelayer\.(ts|js)$/.test(f.path))?.path ?? (typescript ? 'src/filelayer.ts' : 'src/filelayer.js');
+    const spec = (from: string) => {
+      const rel = posix.normalize(relative(dirname(join(cwd, from)), join(cwd, setupPath)).split('\\').join('/')).replace(/\.(ts|js)$/, '');
+      return (rel.startsWith('.') ? rel : `./${rel}`) + ext;
+    };
+    const edit = entry ? editEntry(readFileSync(join(cwd, entry), 'utf8'), entry, spec(entry)) : null;
+    if (entry && edit?.content) {
+      planned.push({ path: entry, content: edit.content, action: 'modify', diff: edit.diff ?? '', write: true });
+    } else {
+      const why = !entry ? 'init found no file that calls express()' : edit?.reason ?? 'init does not edit it';
+      next.push(
+        `Express: ${why}. Add to the file that calls express(), right after it and before any body parser:`,
+        `  import { fl } from "${spec(entry ?? 'src/index.ts')}";`,
+        '  app.use(fl.options.mount, fl.handlers.express);',
+      );
+    }
   }
 
   let applied = false;
@@ -75,15 +110,7 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
         'FILELAYER_PUBLIC_URL: the URL people reach the app at.',
         ...(framework === 'next' ? ['CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer <CRON_SECRET>.'] : []),
       ];
-  if (framework === 'express') {
-    // The Express adapter (fl.handlers.express) is not in this build. init writes the setup file and
-    // leaves the app's own entry file alone; these are the two lines it will take.
-    next.push(
-      'Express: fl.handlers.express is not in this build yet, so init does not edit your app. When it is, add to the file that calls express(), before any body parser:',
-      '  import { fl } from "./filelayer";',
-      '  app.use(fl.options.mount, fl.handlers.express);',
-    );
-  }
+
   const install = mode === 'selfHosted' ? `npm i ${PACKAGE} pg` : `npm i ${PACKAGE}`;
   next.unshift(...[
     ...(input.apply ? [] : ['Nothing was written. Run again with apply: true (npx filelayer init --apply) to write these files.']),
@@ -129,4 +156,63 @@ function readPackage(cwd: string): { dependencies?: Record<string, string>; devD
   } catch {
     return null;
   }
+}
+
+/** The extension the project's relative imports need: .ts (Node strips the types), .js (NodeNext), or none (a bundler). */
+function importExtension(cwd: string, typescript: boolean): '' | '.js' | '.ts' {
+  if (!typescript) return '.js';
+  let tsconfig = '';
+  try { tsconfig = readFileSync(join(cwd, 'tsconfig.json'), 'utf8'); } catch { return ''; }
+  const option = (name: string) => new RegExp(`"${name}"\\s*:\\s*(true|"([^"]*)")`, 'i').exec(tsconfig);
+  if (option('allowImportingTsExtensions')?.[1] === 'true' || option('rewriteRelativeImportExtensions')?.[1] === 'true') return '.ts';
+  const resolution = (option('moduleResolution')?.[2] ?? option('module')?.[2] ?? '').toLowerCase();
+  return resolution === 'nodenext' || resolution === 'node16' ? '.js' : '';
+}
+
+/** Relative imports with no extension get the one the project needs. */
+function withExtension(code: string, ext: string): string {
+  if (!ext) return code;
+  return code.replace(/(from\s+["'])(\.{1,2}\/[^"']+?)(["'])/g, (m, a: string, path: string, b: string) => (/\.[cm]?[jt]sx?$/.test(path) ? m : `${a}${path}${ext}${b}`));
+}
+
+/** The TypeScript setup as JavaScript: types removed by Node's own stripper, the gaps closed. */
+function toJavaScript(code: string): string {
+  const stripped = stripTypeScriptTypes(code);
+  return stripped
+    .split('\n')
+    .map((line) => line.replace(/(\S) {2,}(?=\S)/g, '$1 ').replace(/\s+$/, '').replace(/ ([,;)])/g, '$1').replace(/\( /g, '('))
+    .filter((line, i, all) => !(line === '' && (i === 0 || all[i - 1] === '')))
+    .join('\n');
+}
+
+const ENTRY_CANDIDATES = ['src/index.ts', 'src/app.ts', 'src/server.ts', 'src/main.ts', 'index.ts', 'app.ts', 'server.ts', 'main.ts', 'src/index.js', 'src/app.js', 'src/server.js', 'index.js', 'app.js', 'server.js', 'src/index.mts', 'src/index.cjs', 'index.cjs'];
+
+/** The file that calls express(): package.json's main first, then the usual names. */
+function findExpressEntry(cwd: string): string | null {
+  const pkg = readPackage(cwd) as { main?: string } | null;
+  const candidates = [...(pkg?.main ? [pkg.main.replace(/^\.\//, '')] : []), ...ENTRY_CANDIDATES];
+  for (const file of candidates) {
+    const at = join(cwd, file);
+    if (existsSync(at) && /\bexpress\s*\(\s*\)/.test(readFileSync(at, 'utf8'))) return file;
+  }
+  return null;
+}
+
+/** The entry with the import and the mount added, or the reason it is left alone. */
+function editEntry(source: string, file: string, spec: string): { content?: string; diff?: string; reason?: string } {
+  if (!/\.m?ts$/.test(file)) return { reason: `${file} is JavaScript, and init edits only TypeScript entries` };
+  if (/\brequire\s*\(|module\.exports/.test(source)) return { reason: `${file} uses CommonJS, and init does not edit it` };
+  if (source.includes('fl.handlers.express')) return { reason: `${file} already mounts fl.handlers.express` };
+  const lines = source.split('\n');
+  const at = lines.findIndex((l) => /^\s*(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*express\s*\(\s*\)\s*;?\s*$/.test(l));
+  if (at < 0) return { reason: `${file} does not create the app with a plain const app = express()` };
+  const app = /(?:const|let|var)\s+(\w+)/.exec(lines[at]!)![1]!;
+  const indent = /^\s*/.exec(lines[at]!)![0];
+  const lastImport = lines.reduce((last, l, i) => (/^import\s/.test(l) ? i : last), -1);
+  const importLine = `import { fl } from "${spec}";`;
+  const mountLine = `${indent}${app}.use(fl.options.mount, fl.handlers.express); // Filelayer, before any body parser`;
+  const out = [...lines];
+  out.splice(at + 1, 0, mountLine);
+  out.splice(lastImport + 1, 0, importLine);
+  return { content: out.join('\n'), diff: [`+${importLine}`, `+${mountLine}`].join('\n') };
 }

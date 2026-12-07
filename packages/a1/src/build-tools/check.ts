@@ -133,7 +133,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     if (answer.status === 401 && code === 'unauthenticated') {
       // The handler is mounted, and resolveActor returned nothing for a request with no session.
     } else if (answer.status === 404 && !code) {
-      findings.push({ id: 'handler_not_mounted', severity: 'error', message: `${mount} is not served by the Filelayer handler (${answer.status} without a Filelayer error).`, fix: existsSync(join(cwd, 'app')) || existsSync(join(cwd, 'src', 'app')) ? 'Add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' : 'Express is not served by this build yet: fl.handlers.express comes in a later one. With Next.js, add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' });
+      findings.push({ id: 'handler_not_mounted', severity: 'error', message: `${mount} is not served by the Filelayer handler (${answer.status} without a Filelayer error).`, fix: existsSync(join(cwd, 'app')) || existsSync(join(cwd, 'src', 'app')) ? 'Add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' : 'With Express, add app.use(fl.options.mount, fl.handlers.express) right after express(), before any body parser.' });
     } else if (answer.ok) {
       findings.push({ id: 'resolve_actor_without_session', severity: 'error', message: 'A request with no session got an answer: resolveActor returned an actor for it (possibly from the workspace named in the request).', fix: 'Return null from resolveActor when there is no signed-in user.' });
     } else if (code === 'actor_role_missing') {

@@ -1,5 +1,6 @@
 // init, check and prove_isolation, each against real files and a real running app: the handler
 // behind node:http, with sessions as the app would have them.
+import { execFileSync } from 'node:child_process';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
@@ -365,7 +366,7 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   const managed = init({}, { cwd: project({ 'package.json': pkg }) });
   assert.ok(!managed.files.some((f) => /cron|migrate/.test(f.path)), 'managed runs both for you');
   assert.doesNotMatch(managed.files[0]!.diff ?? '', /migrations/);
-  const express = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }) }) });
+  const express = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' }, devDependencies: { typescript: '5.9.0' } }) }) });
   assert.deepEqual(express.files.map((f) => f.path), ['src/filelayer.ts']);
   assert.doesNotMatch(express.files[0]!.diff ?? '', /migrations/);
 });
@@ -384,14 +385,14 @@ test('init self-hosted adds database, storage and publicUrl, and never overwrite
   assert.ok(out.next.some((n) => n.includes('scripts/filelayer-migrate.ts')) && out.next.some((n) => n.includes('CRON_SECRET')), 'the deploy-mode steps');
 });
 
-test('init for Express writes the setup file and leaves the app file alone, printing the two lines', () => {
+test('init for Express writes the setup file and mounts the handler in the TypeScript file that calls express()', () => {
   const app = 'import express from "express";\n\nexport const server = express();\nserver.use(express.json());\n';
   const dir = project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/app.ts': app });
-  const out = init({ apply: true }, { cwd: dir });
-  assert.deepEqual(out.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create']]);
-  assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), app, 'not edited');
-  assert.ok(out.next.some((n) => n.includes('app.use(fl.options.mount, fl.handlers.express)')));
-  assert.ok(out.next.some((n) => n.includes('not in this build')));
+  const dry = init({}, { cwd: dir });
+  assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['src/app.ts', 'modify']]);
+  assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), app, 'nothing written without apply');
+  init({ apply: true }, { cwd: dir });
+  assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), 'import express from "express";\nimport { fl } from "./filelayer";\n\nexport const server = express();\nserver.use(fl.options.mount, fl.handlers.express); // Filelayer, before any body parser\nserver.use(express.json());\n');
 });
 
 test('init refuses a folder with neither Next.js nor Express, saying what to pass', () => {
@@ -451,4 +452,51 @@ test('the CLI names a session source it cannot parse, and shows none of its cont
   } finally {
     if (old === undefined) delete process.env['FILELAYER_B_HEADERS']; else process.env['FILELAYER_B_HEADERS'] = old;
   }
+});
+
+test('init on Express: edits a TypeScript entry with two lines, with the import the project\'s style needs; never a .js or CommonJS one', () => {
+  const pkg = (extra = {}) => JSON.stringify({ type: 'module', dependencies: { express: '5.0.0' }, ...extra });
+  const entry = 'import express from "express";\nimport cors from "cors";\n\nconst app = express();\napp.use(express.json());\napp.listen(3000);\n';
+
+  // TypeScript with NodeNext: ".js" on relative imports, the setup's own included.
+  const nodenext = project({ 'package.json': pkg({ devDependencies: { typescript: '5.9.0' } }), 'tsconfig.json': '{ "compilerOptions": { "module": "NodeNext", "moduleResolution": "NodeNext" } }', 'src/index.ts': entry });
+  const a = init({ mode: 'selfHosted', apply: true }, { cwd: nodenext });
+  assert.deepEqual(a.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['src/index.ts', 'modify']]);
+  const edited = readFileSync(join(nodenext, 'src/index.ts'), 'utf8');
+  assert.equal(edited, 'import express from "express";\nimport cors from "cors";\nimport { fl } from "./filelayer.js";\n\nconst app = express();\napp.use(fl.options.mount, fl.handlers.express); // Filelayer, before any body parser\napp.use(express.json());\napp.listen(3000);\n');
+  assert.match(readFileSync(join(nodenext, 'src/filelayer.ts'), 'utf8'), /from "\.\/session\.js"/);
+  // Run again: already mounted, left alone.
+  const again = init({ mode: 'selfHosted', apply: true }, { cwd: nodenext });
+  assert.ok(!again.files.some((f) => f.path === 'src/index.ts'));
+
+  // Entry at the root, Node stripping the types (.ts imports): the import reaches into src/.
+  const root = project({ 'package.json': pkg({ devDependencies: { typescript: '5.9.0' } }), 'tsconfig.json': '{ "compilerOptions": { "allowImportingTsExtensions": true, "noEmit": true } }', 'server.ts': entry.replace('const app', 'export const app') });
+  init({ apply: true }, { cwd: root });
+  assert.match(readFileSync(join(root, 'server.ts'), 'utf8'), /^import \{ fl \} from "\.\/src\/filelayer\.ts";$/m);
+  assert.match(readFileSync(join(root, 'server.ts'), 'utf8'), /^export const app = express\(\);\napp\.use\(fl\.options\.mount, fl\.handlers\.express\);/m);
+
+  // A JavaScript project: the setup as JavaScript, the .js entry printed, not edited.
+  const js = project({ 'package.json': pkg(), 'src/index.js': entry });
+  const c = init({ mode: 'selfHosted', apply: true }, { cwd: js });
+  assert.deepEqual(c.files.map((f) => f.path), ['src/filelayer.js']);
+  const setup = readFileSync(join(js, 'src/filelayer.js'), 'utf8');
+  assert.doesNotMatch(setup, /: Request|import type|!,|!\)/, 'no TypeScript left');
+  assert.match(setup, /from "\.\/session\.js"/);
+  assert.equal(readFileSync(join(js, 'src/index.js'), 'utf8'), entry, 'the .js entry untouched');
+  assert.ok(c.next.some((l) => /src\/index\.js is JavaScript/.test(l)));
+  assert.ok(c.next.some((l) => l.trim() === 'import { fl } from "./filelayer.js";'));
+  writeFileSync(join(js, 'check.mjs'), setup.replace(/^import .*$/gm, ''));
+  assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', join(js, 'check.mjs')]), 'the JavaScript setup parses');
+
+  // CommonJS in a .ts file: printed, not edited.
+  const cjs = project({ 'package.json': pkg({ devDependencies: { typescript: '5.9.0' } }), 'src/index.ts': 'const express = require("express");\nconst app = express();\n' });
+  const d = init({ apply: true }, { cwd: cjs });
+  assert.ok(!d.files.some((f) => f.path === 'src/index.ts'));
+  assert.ok(d.next.some((l) => /uses CommonJS/.test(l)));
+
+  // An app created some other way: printed, not edited.
+  const other = project({ 'package.json': pkg({ devDependencies: { typescript: '5.9.0' } }), 'src/index.ts': 'import express from "express";\nexport function make() { return express(); }\n' });
+  const e = init({ apply: true }, { cwd: other });
+  assert.ok(!e.files.some((f) => f.path === 'src/index.ts'));
+  assert.ok(e.next.some((l) => /plain const app = express\(\)/.test(l)));
 });

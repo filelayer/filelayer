@@ -7,7 +7,12 @@ import { FilelayerError } from './errors.ts';
 import type { Core, Delivery } from './core.ts';
 import { timing, serverTiming } from './timing.ts';
 
-export type ResolveActor = (request: Request) => ActorContext | null | undefined | Promise<ActorContext | null | undefined>;
+/**
+ * Who is asking, from the app's own session. It receives the framework's request: a Request for
+ * fl.handlers.fetch and fl.handlers.next, Express's req for fl.handlers.express.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the framework's own request type
+export type ResolveActor = (request: any) => ActorContext | null | undefined | Promise<ActorContext | null | undefined>;
 
 const ASSERTION_HEADERS = ['filelayer-user', 'filelayer-workspace', 'filelayer-role'];
 
@@ -30,14 +35,16 @@ const SERVED: Route[] = (Object.entries(ROUTES) as [OperationName, (typeof ROUTE
     return { op, method: r.method, pattern: new RegExp(`^${source}$`), names };
   });
 
-export function createFetchHandler(core: Core, resolveActor: ResolveActor): (request: Request) => Promise<Response> {
-  return async (request) => {
+/** The handler. `asker`, when given, is what resolveActor receives instead of the Request (Express's req). */
+export function createFetchHandler(core: Core, resolveActor: ResolveActor): (request: Request, asker?: unknown) => Promise<Response> {
+  return async (request, asker) => {
+    const resolve: ResolveActor = asker === undefined ? resolveActor : () => resolveActor(asker);
     const requestId = `req_${randomBytes(12).toString('base64url')}`;
     const t = { started: performance.now(), queries: 0, dbMs: 0 };
     return timing.run(t, async () => {
       let response: Response;
       try {
-        response = withId(await route(core, resolveActor, request), requestId);
+        response = withId(await route(core, resolve, request), requestId);
       } catch (e) {
         response = errorResponse(e, requestId);
       }
