@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 e815a299c875ec45). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a7c6232ad2dbc1f4). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -174,6 +174,8 @@ export type ErrorCode =
   | "rate_limited"
   | "internal"
   | "storage_unavailable"
+  | "config_api_key"
+  | "config_api_url"
   | "config_no_backend"
   | "actor_role_missing"
   | "config_no_resolve_actor"
@@ -312,6 +314,18 @@ export const ERRORS = {
     "retry": true,
     "meaning": "The storage did not answer.",
     "fix": "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."
+  },
+  "config_api_key": {
+    "status": null,
+    "retry": false,
+    "meaning": "The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent.",
+    "fix": "Copy the whole key again from where it was created (npx filelayer keys create, or the .env that init wrote). It starts with fl_live_ or fl_test_ and is 46 characters long."
+  },
+  "config_api_url": {
+    "status": null,
+    "retry": false,
+    "meaning": "apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it.",
+    "fix": "Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]."
   },
   "config_no_backend": {
     "status": null,

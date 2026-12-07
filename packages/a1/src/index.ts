@@ -1,10 +1,11 @@
-// filelayer(options): the one entry point. Self-hosted in this build; managed waits for its service.
+// filelayer(options): the one entry point. Self-hosted with database and storage; Managed with apiKey.
 import type { ActorContext, Settings } from './generated/api.ts';
 import { Core } from './core.ts';
 export { migrate } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { bodyKind, createFetchHandler, type ResolveActor } from './handler.ts';
 import { expressAdapter } from './handler-express.ts';
+import { ManagedCore } from './managed.ts';
 export type { ExpressMiddleware, ExpressRequestLike } from './handler-express.ts';
 import type { Database } from './db.ts';
 import type { StorageAdapter } from './storage.ts';
@@ -25,6 +26,8 @@ export type * from './generated/api.ts';
 
 export interface FilelayerOptions {
   apiKey?: string;
+  /** Managed: where the API is. Default https://api.filelayer.dev; FILELAYER_API_URL overrides. */
+  apiUrl?: string;
   database?: Database;
   storage?: StorageAdapter;
   publicUrl?: string;
@@ -49,15 +52,23 @@ export function filelayer(options: FilelayerOptions) {
   const selfHosted = Boolean(options.database && options.storage);
   if (apiKey && (options.database || options.storage)) throw new FilelayerError('config_no_backend');
   if (!apiKey && !selfHosted) throw new FilelayerError('config_no_backend');
-  if (apiKey) throw new Error('Managed mode is not in this build yet. Pass database and storage to run self-hosted.');
 
   const mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
   // Set and empty (or only spaces and commas) is the same as not set: publicUrl's origin alone.
   const allowedOrigins = (options.allowedOrigins ?? env('FILELAYER_ALLOWED_ORIGINS')?.split(',') ?? []).map((o) => o.trim()).filter(Boolean);
-  const core = new Core({
+  const publicUrl = options.publicUrl ?? env('FILELAYER_PUBLIC_URL') ?? '';
+  const apiUrl = options.apiUrl ?? env('FILELAYER_API_URL');
+  const core = apiKey ? new ManagedCore({
+    apiKey,
+    ...(apiUrl ? { apiUrl } : {}),
+    publicUrl,
+    ...(allowedOrigins.length ? { allowedOrigins } : {}),
+    mount,
+    ...(options.settings ? { settings: options.settings } : {}),
+  }) : new Core({
     database: options.database!,
     storage: options.storage!,
-    publicUrl: options.publicUrl ?? env('FILELAYER_PUBLIC_URL') ?? '',
+    publicUrl,
     ...(allowedOrigins.length ? { allowedOrigins } : {}),
     mount,
     ...(options.settings ? { settings: options.settings } : {}),

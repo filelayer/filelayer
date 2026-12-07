@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 e815a299c875ec45). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 a7c6232ad2dbc1f4). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -1949,6 +1949,8 @@ components:
                 - rate_limited
                 - internal
                 - storage_unavailable
+                - config_api_key
+                - config_api_url
                 - config_no_backend
                 - actor_role_missing
                 - config_no_resolve_actor

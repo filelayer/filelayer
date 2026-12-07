@@ -5,6 +5,11 @@ import { ROUTES, type ActorContext, type OperationName } from './generated/api.t
 import { SCHEMAS } from './generated/schemas.ts';
 import { FilelayerError } from './errors.ts';
 import type { Core, Delivery } from './core.ts';
+
+/** What the handler needs from whatever answers the operations: the core (self-hosted) or the Managed client. */
+export type HandlerCore = Pick<Core, 'mount' | 'allowedOrigins' | 'inRequest' | 'maybeRunJobs' | 'receive' | 'serveSigned' | 'uploads' | 'files' | 'shares' | 'links'> & {
+  public: { content(fileId: unknown, range: string | null, method: 'GET' | 'HEAD', name?: string): Promise<Delivery> };
+};
 import { timing, serverTiming } from './timing.ts';
 
 /**
@@ -36,8 +41,8 @@ const SERVED: Route[] = (Object.entries(ROUTES) as [OperationName, (typeof ROUTE
   });
 
 // One warning per refused origin per minute and core (N40): a page that keeps trying cannot fill the log.
-const warned = new WeakMap<Core, Map<string, number>>();
-function warnNow(core: Core, origin: string, now = Date.now()): boolean {
+const warned = new WeakMap<object, Map<string, number>>();
+function warnNow(core: object, origin: string, now = Date.now()): boolean {
   let seen = warned.get(core);
   if (!seen) warned.set(core, (seen = new Map()));
   const last = seen.get(origin);
@@ -49,7 +54,7 @@ function warnNow(core: Core, origin: string, now = Date.now()): boolean {
 }
 
 /** The handler. `asker`, when given, is what resolveActor receives instead of the Request (Express's req). */
-export function createFetchHandler(core: Core, resolveActor: ResolveActor): (request: Request, asker?: unknown) => Promise<Response> {
+export function createFetchHandler(core: HandlerCore, resolveActor: ResolveActor): (request: Request, asker?: unknown) => Promise<Response> {
   return async (request, asker) => {
     const resolve: ResolveActor = asker === undefined ? resolveActor : () => resolveActor(asker);
     const requestId = `req_${randomBytes(12).toString('base64url')}`;
@@ -71,7 +76,7 @@ export function createFetchHandler(core: Core, resolveActor: ResolveActor): (req
   };
 }
 
-async function route(core: Core, resolveActor: ResolveActor, request: Request): Promise<Response> {
+async function route(core: HandlerCore, resolveActor: ResolveActor, request: Request): Promise<Response> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith(`${core.mount}/`)) throw new FilelayerError('not_found');
   const path = url.pathname.slice(core.mount.length);
@@ -114,7 +119,7 @@ async function route(core: Core, resolveActor: ResolveActor, request: Request): 
 
   // Routes anyone may call: the actor is not asked for.
   if (op === 'links.content') return deliver(await core.links.resolve(params['secret']!, method as 'GET' | 'HEAD', range), method);
-  if (op === 'public.content') return deliver(await core.public.content(params['fileId'], range, method as 'GET' | 'HEAD'), method);
+  if (op === 'public.content') return deliver(await core.public.content(params['fileId'], range, method as 'GET' | 'HEAD', params['name']), method);
 
   const actor = await resolveActor(request);
   if (!actor) throw new FilelayerError('unauthenticated');
