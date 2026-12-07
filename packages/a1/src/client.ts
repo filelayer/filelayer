@@ -149,6 +149,7 @@ export function createClient(options: ClientOptions = {}): Client {
     const abort = (): Promise<void> => {
       if (aborting) return aborting;
       controller.abort(new DOMException('The upload was aborted.', 'AbortError'));
+      if (id) forget(id);
       aborting = id ? api<void>('DELETE', `/uploads/${enc(id)}`).catch(() => {}) : Promise.resolve();
       return aborting;
     };
@@ -189,7 +190,7 @@ export function createClient(options: ClientOptions = {}): Client {
           if (signal.aborted || e instanceof FilelayerError) throw e;
           u = await create();
         }
-        remember(u.id, file);
+        await remember(u.id, file);
         created(u.id);
         const done = await finish(u, file, signal, opts.onProgress);
         forget(u.id);
@@ -201,8 +202,21 @@ export function createClient(options: ClientOptions = {}): Client {
       // upload began, kept in this browser. Any other file starts an upload of its own, and the one
       // that was open is left to expire. With nothing kept (another browser), the size must match.
       const kept = recall(uploadId);
-      const same = kept ? kept === fingerprint(file) : undefined;
-      if (same === false) return files.upload(file, opts);
+      if (kept) {
+        // Decided before anything is sent. Another file is uploaded anew under this task's signal,
+        // so abort() stops that upload too.
+        return task(async (signal, created) => {
+          if ((await fingerprint(file)) !== kept) {
+            const fresh = files.upload(file, { ...opts, signal });
+            created(await fresh.uploadId);
+            return fresh;
+          }
+          created(uploadId);
+          const done = await finish(await api<Upload>('GET', `/uploads/${enc(uploadId)}`, undefined, { signal }), file, signal, opts.onProgress);
+          forget(uploadId);
+          return done;
+        }, opts.signal);
+      }
       return task(async (signal, created) => {
         created(uploadId);
         const u = await api<Upload>('GET', `/uploads/${enc(uploadId)}`, undefined, { signal });
@@ -246,31 +260,58 @@ function isSameOrigin(url: string): boolean {
   return Boolean(here) && url.startsWith(`${here}/`);
 }
 
-/** What tells one file from another of the same size: name, size, type and last change. */
-function fingerprint(file: Blob): string {
+/**
+ * What tells one file from another of the same size: a SHA-256 of its name, size, type and last
+ * change. Only the digest is kept, so a shared browser shows no file names.
+ */
+async function fingerprint(file: Blob): Promise<string> {
   const f = file as Partial<File>;
-  return JSON.stringify([f.name ?? '', file.size, file.type, f.lastModified ?? 0]);
+  const text = JSON.stringify([f.name ?? '', file.size, file.type, f.lastModified ?? 0]);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Kept in localStorage where there is one, so a reloaded page can resume; in memory otherwise. */
+/**
+ * Kept in localStorage where there is one, so a reloaded page can resume; in memory otherwise.
+ * An entry goes when its upload completes or is aborted, and after a day (the longest an upload
+ * stays open) whatever happened to it.
+ */
+const MAX_AGE_MS = 24 * 3600 * 1000;
+const PREFIX = 'filelayer.upload.';
 const memory = new Map<string, string>();
-const KEY = (id: string) => `filelayer.upload.${id}`;
-function store(): { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } {
+type Kept = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; keys(): string[] };
+function store(): Kept {
   try {
     const ls = (globalThis as { localStorage?: Storage }).localStorage;
-    if (ls) return ls;
+    if (ls) return { getItem: (k) => ls.getItem(k), setItem: (k, v) => ls.setItem(k, v), removeItem: (k) => ls.removeItem(k), keys: () => Array.from({ length: ls.length }, (_, i) => ls.key(i) ?? '') };
   } catch { /* storage refused: keep it in memory */ }
-  return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v), removeItem: (k) => void memory.delete(k) };
+  return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v), removeItem: (k) => void memory.delete(k), keys: () => [...memory.keys()] };
 }
-function remember(id: string, file: Blob): void {
-  try { store().setItem(KEY(id), fingerprint(file)); } catch { memory.set(KEY(id), fingerprint(file)); }
+function sweep(kept: Kept, now = Date.now()): void {
+  for (const k of kept.keys()) {
+    if (!k.startsWith(PREFIX)) continue;
+    let at = Number.NaN;
+    try { at = (JSON.parse(kept.getItem(k) ?? '') as { at?: number }).at ?? Number.NaN; } catch { /* unreadable: goes */ }
+    if (!(now - at < MAX_AGE_MS)) kept.removeItem(k);
+  }
+}
+async function remember(id: string, file: Blob): Promise<void> {
+  const value = JSON.stringify({ digest: await fingerprint(file), at: Date.now() });
+  try { const kept = store(); sweep(kept); kept.setItem(PREFIX + id, value); } catch { memory.set(PREFIX + id, value); }
 }
 function recall(id: string): string | null {
-  try { return store().getItem(KEY(id)) ?? memory.get(KEY(id)) ?? null; } catch { return memory.get(KEY(id)) ?? null; }
+  try {
+    const kept = store();
+    sweep(kept);
+    const raw = kept.getItem(PREFIX + id) ?? memory.get(PREFIX + id) ?? null;
+    return raw ? (JSON.parse(raw) as { digest: string }).digest : null;
+  } catch {
+    return null;
+  }
 }
 function forget(id: string): void {
-  try { store().removeItem(KEY(id)); } catch { /* nothing kept */ }
-  memory.delete(KEY(id));
+  try { store().removeItem(PREFIX + id); } catch { /* nothing kept */ }
+  memory.delete(PREFIX + id);
 }
 
 function randomKey(): string {

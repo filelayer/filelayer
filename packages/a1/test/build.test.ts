@@ -397,3 +397,38 @@ test('init for Express writes the setup file and leaves the app file alone, prin
 test('init refuses a folder with neither Next.js nor Express, saying what to pass', () => {
   assert.throws(() => init({}, { cwd: project({ 'package.json': '{}' }) }), /pass framework/);
 });
+
+test('the CLI takes prove_isolation\'s sessions from a file or the environment, and never shows them back (N26)', async () => {
+  const { run, USAGE } = await import('../src/build-tools/cli.ts');
+  assert.doesNotMatch(USAGE, /--a\b(?!-file)|--b\b(?!-file)/, 'the usage shows no session on the command line');
+  const missing = await run('prove_isolation', { baseUrl: 'http://127.0.0.1:1' });
+  const fix = JSON.stringify(missing.output);
+  assert.equal(missing.ok, false);
+  assert.match(fix, /--a-file/);
+  assert.match(fix, /FILELAYER_A_HEADERS/);
+  assert.doesNotMatch(fix, /--a '/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'fl-sessions-'));
+  writeFileSync(join(dir, 'a.json'), JSON.stringify({ cookie: '__session=secret-a-cookie' }));
+  const old = process.env['FILELAYER_B_HEADERS'];
+  process.env['FILELAYER_B_HEADERS'] = JSON.stringify({ headers: { cookie: '__session=secret-b-cookie' } });
+  try {
+    const out = await run('prove_isolation', { baseUrl: 'http://127.0.0.1:1', 'a-file': join(dir, 'a.json') });
+    const text = JSON.stringify(out.output);
+    assert.doesNotMatch(text, /needs two sessions/, 'both sessions were read');
+    assert.doesNotMatch(text, /secret-a-cookie|secret-b-cookie/, 'and neither is in the output');
+  } finally {
+    if (old === undefined) delete process.env['FILELAYER_B_HEADERS']; else process.env['FILELAYER_B_HEADERS'] = old;
+  }
+});
+
+test('check names the bucket settings that are missing: an error when some are, a warning when all are (N25)', async () => {
+  const base = await serve(goodApp);
+  const selfHosted = { 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),') };
+  const some = await check({ baseUrl: base }, { cwd: project(selfHosted), env: { DATABASE_URL: 'x', S3_ENDPOINT: 'https://s3.test', S3_BUCKET: 'b' } });
+  const f = some.findings.find((x) => x.id === 's3_settings_missing');
+  assert.equal(f?.severity, 'error');
+  assert.match(f!.message, /^S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY are not set/);
+  const none = await check({ baseUrl: base }, { cwd: project(selfHosted), env: { DATABASE_URL: 'x' } });
+  assert.equal(none.findings.find((x) => x.id === 's3_settings_missing')?.severity, 'warning');
+});

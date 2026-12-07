@@ -104,7 +104,15 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     const gone = missing(['DATABASE_URL']);
     if (gone.length) findings.push({ id: 'database_url_missing', severity: 'warning', message: 'DATABASE_URL is not set in this environment (it may be set only where the app runs).', fix: 'Set DATABASE_URL to the app\'s Postgres.' });
     const s3 = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
-    if (missing(s3).length === 0) {
+    // s3() checks its settings on first use, not at start: an app missing them starts, and its
+    // first file request fails with a 500. Say so here.
+    const unset = missing(s3);
+    if (unset.length && unset.length < s3.length) {
+      findings.push({ id: 's3_settings_missing', severity: 'error', message: `${unset.join(', ')} ${unset.length === 1 ? 'is' : 'are'} not set in this environment; every file request would fail.`, fix: 'Set the bucket settings where the app runs, and where it builds if the build loads the setup file.' });
+    } else if (unset.length === s3.length) {
+      findings.push({ id: 's3_settings_missing', severity: 'warning', message: 'No bucket settings (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY) in this environment (they may be set only where the app runs).', fix: 'Set them where the app runs; without them every file request fails.' });
+    }
+    if (unset.length === 0) {
       if (!URL.canParse(env['S3_ENDPOINT']!) || !/^https?:$/.test(new URL(env['S3_ENDPOINT']!).protocol)) {
         findings.push({ id: 's3_endpoint_invalid', severity: 'error', message: 'S3_ENDPOINT is not an http(s) URL.', fix: 'Set S3_ENDPOINT to the bucket service\'s endpoint, such as https://<account>.r2.cloudflarestorage.com, with no path.' });
       } else findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
@@ -151,7 +159,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     } else if (cron.status === 401 || cron.status === 403) {
       findings.push({ id: 'cron_route_behind_middleware', severity: 'error', file: cronFile, message: `${path} answered ${cron.status} without the route's own header: a middleware refused it before the route ran.`, fix });
     } else if (cron.ok) {
-      findings.push({ id: 'cron_route_open', severity: 'error', file: cronFile, message: `${path} ran without a secret (${cron.status}).`, fix: 'Set CRON_SECRET, and keep the route\'s check: 401 unless Authorization is Bearer <CRON_SECRET>.' });
+      findings.push({ id: 'cron_route_open', severity: 'error', file: cronFile, message: `${path} ran without a secret (${cron.status}). check's own call ran the cleanup once, which is safe: it removes only what is due, and nothing from the request reaches it.`, fix: 'Close the route: set CRON_SECRET where the app runs, and keep the route\'s check, 401 unless Authorization is Bearer <CRON_SECRET>.' });
     } else {
       findings.push({ id: 'cron_route_unexpected', severity: 'warning', file: cronFile, message: `${path} answered ${cron.status} with no secret; 401 from the route was expected.`, fix: 'Look at the app\'s server log for this request.' });
     }

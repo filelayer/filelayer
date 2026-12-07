@@ -28,16 +28,30 @@ const MAX_PRESIGN_SECONDS = 7 * 24 * 3600;
 export class S3Storage implements SigningStorage {
   readonly provider: string;
   readonly signs = true as const;
-  readonly #o: Required<Pick<S3Options, 'endpoint' | 'bucket' | 'region' | 'accessKeyId' | 'secretAccessKey' | 'pathStyle' | 'prefix'>> & { sessionToken: string | undefined };
+  readonly #given: S3Options;
+  #checked: (Required<Pick<S3Options, 'endpoint' | 'bucket' | 'region' | 'accessKeyId' | 'secretAccessKey' | 'pathStyle' | 'prefix'>> & { sessionToken: string | undefined }) | null = null;
 
+  // The settings are checked on first use, not here: a framework that loads the module while it
+  // builds (next build) has no bucket settings then, and must not fail for it. The first use fails
+  // closed: a missing or malformed setting throws on every call, and nothing is signed or sent.
   constructor(options: S3Options) {
+    this.#given = { ...options };
+    let host = '';
+    try { host = new URL(options?.endpoint ?? '').hostname; } catch { /* reported on first use */ }
+    this.provider = options?.provider ?? (host.endsWith('.r2.cloudflarestorage.com') ? 'r2' : 's3');
+  }
+
+  get #o() {
+    if (this.#checked) return this.#checked;
+    const options = this.#given;
     for (const k of ['endpoint', 'bucket', 'region', 'accessKeyId', 'secretAccessKey'] as const) {
       if (!options?.[k]) throw new TypeError(`s3(): ${k} is required.`);
     }
-    const base = new URL(options.endpoint);
+    let base: URL;
+    try { base = new URL(options.endpoint); } catch { throw new TypeError('s3(): the endpoint is not a URL.'); }
     if (base.pathname !== '/' && base.pathname !== '') throw new TypeError(`s3(): the endpoint must not carry a path (got ${base.pathname}).`);
-    this.#o = { endpoint: options.endpoint, bucket: options.bucket, region: options.region, accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey, pathStyle: options.pathStyle ?? true, prefix: options.prefix ?? '', sessionToken: options.sessionToken };
-    this.provider = options.provider ?? (base.hostname.endsWith('.r2.cloudflarestorage.com') ? 'r2' : 's3');
+    this.#checked = { endpoint: options.endpoint, bucket: options.bucket, region: options.region, accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey, pathStyle: options.pathStyle ?? true, prefix: options.prefix ?? '', sessionToken: options.sessionToken };
+    return this.#checked;
   }
 
   // ---------------------------------------------------------------- signed for the browser

@@ -20,10 +20,12 @@ const ORPHAN_ID = 'old&amp;2';
 
 let createdKey = '';
 let listed = 0;
+let sent = 0;
 const aborted: string[] = [];
 const unexpected: string[] = [];
 
 const server = http.createServer((req, res) => {
+  sent += 1;
   const url = new URL(req.url ?? '/', 'http://store');
   const key = decodeURIComponent(url.pathname.slice(`/${BUCKET}/`.length));
   const xml = (status: number, body: string) => {
@@ -81,4 +83,17 @@ test('jobs.run aborts only the old store upload with nothing behind it, under it
   assert.deepEqual(unexpected, [], 'jobs.run asked the store only what this test answers');
   const stored = (await db.query<{ store_upload_id: string }>(`SELECT store_upload_id FROM filelayer.upload_session WHERE state = 'open'`)).rows;
   assert.deepEqual(stored.map((r) => r.store_upload_id), ['live&1~"x"'], 'the open upload holds the id the store means, unescaped');
+});
+
+test('s3() with missing settings constructs, and fails closed on first use: a 500, nothing signed or sent (N25)', async () => {
+  const before = sent;
+  const bare = new S3Storage({ endpoint: undefined as unknown as string, bucket: BUCKET, region: 'auto', accessKeyId: 'k', secretAccessKey: 's' });
+  assert.throws(() => bare.signGet('k', 60, { contentType: 'text/plain', disposition: 'inline' }), /s3\(\): endpoint is required/);
+  await assert.rejects(bare.head('k'), /s3\(\): endpoint is required/);
+  const malformed = new S3Storage({ endpoint: 'not a url', bucket: BUCKET, region: 'auto', accessKeyId: 'k', secretAccessKey: 's' });
+  assert.throws(() => malformed.signPut('k', 1, 'text/plain', 60), /not a URL/);
+  const fl = filelayer({ database: db, storage: bare, publicUrl: 'http://app.test', signingSecret: 'n25', resolveActor: () => ({ user: 'ana', workspace: 'org-n25', role: 'member' }) });
+  const res = await fl.handlers.fetch(new Request(`http://app.test${fl.options.mount}${ROUTES['uploads.create'].path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'a.txt', size: 3 }) }));
+  assert.equal(res.status, 500);
+  assert.equal(sent, before, 'no request reached any store');
 });

@@ -7,8 +7,8 @@ export default clerkMiddleware();
 export const config = {
   matcher: [
     // Pages, without Next.js internals, static files and the cleanup route.
-    "/((?!_next|api/cron/filelayer-jobs|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/((?!_next|api/cron/filelayer-jobs(?:$|[?#])|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
     // API routes, except /api/cron/filelayer-jobs.
-    "/(api(?!/cron/filelayer-jobs)|trpc)(.*)",
+    "/(api(?!/cron/filelayer-jobs(?:$|[?#]))|trpc)(.*)",
   ],
 };

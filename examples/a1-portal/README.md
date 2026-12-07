@@ -1,7 +1,8 @@
 # Customer portal: private files per organization
 
 A Next.js app where each Clerk organization is a workspace with its own files. Members upload,
-list, download, share a link and delete; nobody outside the organization reaches them. Filelayer
+list, download, share a link and delete; nobody outside the organization reaches them, except
+through a link a member shares. Filelayer
 A1 runs inside the app (self-hosted), on your Postgres and your bucket.
 
 Built from what `npx filelayer init --mode selfHosted` writes for a Next.js app with Clerk:
@@ -32,7 +33,7 @@ unchanged. The rest is the app around them.
 
 On Vercel, `npm run build` migrates production builds before `next build`. A preview build
 does not migrate unless it has a database of its own and `FILELAYER_MIGRATE_PREVIEW=1`. `next build`
-reads the bucket settings, so set them for the build as well.
+needs `FILELAYER_PUBLIC_URL`; the bucket and database settings are read when the app runs.
 
 ## In this repository
 

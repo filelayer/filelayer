@@ -221,3 +221,44 @@ test('client: resume goes on only with the same file; another of the same size s
   await same(original, await (await fetch(client.contentUrl(done.id))).arrayBuffer());
   assert.notEqual(done.id, otherFile.id);
 });
+
+test('client: the resume mark is a digest, gone on completion or abort, and after a day (N29)', async () => {
+  // A localStorage like a browser's, for this test.
+  const data = new Map<string, string>();
+  const ls = { get length() { return data.size; }, key: (i: number) => [...data.keys()][i] ?? null, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, String(v)), removeItem: (k: string) => void data.delete(k), clear: () => data.clear() };
+  (globalThis as { localStorage?: unknown }).localStorage = ls;
+  try {
+    const t = team();
+    const { client } = await app(t.ana, { multipartThresholdBytes: 5 * 1024 * 1024 });
+    const size = 11 * 1024 * 1024;
+    const secretName = 'salaries-2027-confidential.xlsx';
+    const file = new File([await blob(size, 4).arrayBuffer()], secretName, { type: 'application/vnd.ms-excel', lastModified: 1_700_000_000_000 });
+
+    // A stale mark from two days ago, and an unreadable one: both go at the next upload.
+    data.set('filelayer.upload.upl_old', JSON.stringify({ digest: 'ab', at: Date.now() - 48 * 3600 * 1000 }));
+    data.set('filelayer.upload.upl_junk', 'not json');
+    data.set('unrelated', 'kept');
+
+    const stopped = client.upload(file, { onProgress: (sent) => { if (sent > 0) throw new Error('the page went away'); } });
+    const id = await stopped.uploadId;
+    await assert.rejects(stopped, /page went away/);
+    assert.deepEqual([...data.keys()].sort(), [`filelayer.upload.${id}`, 'unrelated']);
+    const kept = data.get(`filelayer.upload.${id}`)!;
+    assert.doesNotMatch(kept, /salaries|xlsx|excel/i, 'no file name or type in clear');
+    assert.match((JSON.parse(kept) as { digest: string }).digest, /^[0-9a-f]{64}$/);
+
+    // Resumed with the same file and completed: the mark goes.
+    await client.resume(id, file);
+    assert.equal(data.has(`filelayer.upload.${id}`), false);
+
+    // Aborted: the mark goes too.
+    const again = client.upload(file);
+    const id2 = await again.uploadId;
+    assert.equal(data.has(`filelayer.upload.${id2}`), true);
+    await again.abort();
+    await assert.rejects(again);
+    assert.equal(data.has(`filelayer.upload.${id2}`), false);
+  } finally {
+    delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});

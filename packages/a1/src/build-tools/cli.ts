@@ -2,9 +2,10 @@
 // output as JSON. The same tools as the build MCP server, with the same inputs and outputs.
 //   npx filelayer init --apply
 //   npx filelayer check --baseUrl http://localhost:3000
-//   npx filelayer prove_isolation --baseUrl http://localhost:3000 --a '{"headers":{"cookie":"..."}}' --b '{...}'
+//   npx filelayer prove_isolation --baseUrl http://localhost:3000 --a-file a.json --b-file b.json
 //   npx filelayer explain_error not_found
 //   npx filelayer example --task upload --framework next --auth clerk
+import { readFileSync } from 'node:fs';
 import { init, check, proveIsolation } from './index.ts';
 import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
@@ -15,7 +16,9 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
 
   init              write the setup files for this app (Next.js or Express); --apply to write them
   check             review the setup and probe the running app (--baseUrl http://localhost:3000)
-  prove_isolation   two sessions in two workspaces: B must not reach A's file (--baseUrl, --a, --b)
+  prove_isolation   two sessions in two workspaces: B must not reach A's file (--baseUrl; the
+                    sessions from --a-file and --b-file, or FILELAYER_A_HEADERS and
+                    FILELAYER_B_HEADERS, so cookies stay out of the shell's history)
   explain_error     what an error code means and how to fix it
   example           the code for a task (--task setup|upload|share|publicAsset|deploy)
 
@@ -57,8 +60,19 @@ export async function run(tool: string | undefined, input: Record<string, unknow
       return { output: out, ok: out.ok };
     }
     case 'prove_isolation': {
+      // Sessions are credentials: from a file or the environment, never shown back.
+      for (const side of ['a', 'b'] as const) {
+        if (input[side] !== undefined) continue;
+        const file = input[`${side}-file`];
+        const env = process.env[`FILELAYER_${side.toUpperCase()}_HEADERS`];
+        const raw = typeof file === 'string' ? readFileSync(file, 'utf8') : env;
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          input[side] = typeof parsed['headers'] === 'object' ? parsed : { headers: parsed };
+        }
+      }
       const session = (v: unknown) => typeof v === 'object' && v !== null && typeof (v as { headers?: unknown }).headers === 'object';
-      if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions, --a and --b, each {"headers": {...}} of a signed-in user in a different workspace.', fix: 'Sign up two users in two workspaces through the app, copy each one\'s cookie, and pass --a \'{"headers":{"cookie":"..."}}\' --b \'{"headers":{"cookie":"..."}}\'.' } }, ok: false };
+      if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions of signed-in users in two different workspaces.', fix: 'Sign up two users in two workspaces through the app. Put each one\'s request headers, as JSON such as {"cookie":"..."}, in a file you pass with --a-file and --b-file, or in FILELAYER_A_HEADERS and FILELAYER_B_HEADERS. Delete the files when done.' } }, ok: false };
       const out = await proveIsolation(input as unknown as Parameters<typeof proveIsolation>[0]);
       return { output: out, ok: out.passed };
     }

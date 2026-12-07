@@ -27,7 +27,7 @@ test('template: the Clerk middleware leaves the cleanup route alone, and nothing
   // Next.js compiles these with path-to-regexp; as written they are plain regular expressions too.
   const covered = (path: string) => matchers.some((m) => new RegExp(`^${m}$`).test(path));
   assert.equal(covered('/api/cron/filelayer-jobs'), false, 'the scheduler reaches the route with no session');
-  for (const path of ['/', '/files', '/api/filelayer/files', '/api/filelayer/uploads/upl_x/complete', '/api/cron/other']) assert.ok(covered(path), `${path} goes through Clerk`);
+  for (const path of ['/', '/files', '/api/filelayer/files', '/api/filelayer/uploads/upl_x/complete', '/api/cron/other', '/api/cron/filelayer-jobs-report', '/api/cron/filelayer-jobs/x']) assert.ok(covered(path), `${path} goes through Clerk`);
   assert.equal(covered('/_next/static/chunk.js'), false);
 });
 
