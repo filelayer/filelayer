@@ -33,10 +33,13 @@ unchanged. The rest is the app around them.
 
 On Vercel, `npm run build` migrates production builds before `next build`. A preview build
 does not migrate unless it has a database of its own and `FILELAYER_MIGRATE_PREVIEW=1`. `next build`
-needs `FILELAYER_PUBLIC_URL`; the bucket and database settings are read when the app runs.
+needs none of Filelayer's settings: the bucket, the database and `FILELAYER_PUBLIC_URL` are read
+when the app runs.
 
 ## In this repository
 
 The template installs Filelayer from `../../packages/a1`. Build that first:
-`npm run build --prefix ../../packages/a1`. It moves to a repository of its own once the alpha is
-on npm.
+`npm run build --prefix ../../packages/a1`. From the repository root, `npm run example:a1-portal`
+builds the package, installs the template, typechecks it and runs `next build`; it needs npm's
+network, and running the app needs Clerk keys. The template moves to a repository of its own once
+the alpha is on npm.

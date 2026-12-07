@@ -85,6 +85,7 @@
     "check:pglite-install": "node tools/check-pglite-install.mjs",
     "example:mcp": "node tools/drive-mcp.mjs",
     "example:in-the-browser": "npm --prefix examples/in-the-browser install --no-audit --no-fund --no-package-lock && npm --prefix examples/in-the-browser start",
+    "example:a1-portal": "node examples/a1-portal/verify.mjs",
     "test:mcp-server": "npm run test:mcp-server --prefix packages/core",
     "check:registry": "node tools/check-registry-entry.mjs",
     "check:skill": "node tools/check-skill-frontmatter.mjs",

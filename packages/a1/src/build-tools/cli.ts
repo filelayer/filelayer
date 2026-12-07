@@ -67,8 +67,15 @@ export async function run(tool: string | undefined, input: Record<string, unknow
         const env = process.env[`FILELAYER_${side.toUpperCase()}_HEADERS`];
         const raw = typeof file === 'string' ? readFileSync(file, 'utf8') : env;
         if (raw) {
-          const parsed = JSON.parse(raw) as Record<string, unknown>;
-          input[side] = typeof parsed['headers'] === 'object' ? parsed : { headers: parsed };
+          // Parse errors name the source, never its content: the content is a session.
+          const source = typeof file === 'string' ? `--${side}-file` : `FILELAYER_${side.toUpperCase()}_HEADERS`;
+          let parsed: unknown;
+          try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
+          if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+            return { output: { error: { code: 'invalid_argument', message: `${source} is not a JSON object of request headers.`, fix: 'Write the headers as JSON, such as {"cookie":"..."}.' } }, ok: false };
+          }
+          const obj = parsed as Record<string, unknown>;
+          input[side] = typeof obj['headers'] === 'object' && obj['headers'] !== null ? obj : { headers: obj };
         }
       }
       const session = (v: unknown) => typeof v === 'object' && v !== null && typeof (v as { headers?: unknown }).headers === 'object';

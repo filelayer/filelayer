@@ -432,3 +432,23 @@ test('check names the bucket settings that are missing: an error when some are, 
   const none = await check({ baseUrl: base }, { cwd: project(selfHosted), env: { DATABASE_URL: 'x' } });
   assert.equal(none.findings.find((x) => x.id === 's3_settings_missing')?.severity, 'warning');
 });
+
+test('the CLI names a session source it cannot parse, and shows none of its content (N32)', async () => {
+  const { run } = await import('../src/build-tools/cli.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'fl-sessions-'));
+  const content = '{"cookie": "__session=topsecret-value-xyz", broken';
+  writeFileSync(join(dir, 'a.json'), content);
+  const old = process.env['FILELAYER_B_HEADERS'];
+  process.env['FILELAYER_B_HEADERS'] = '["__session=other-secret-abc"]';
+  try {
+    for (const [input, source] of [[{ 'a-file': join(dir, 'a.json') }, '--a-file'], [{ a: { headers: {} } }, 'FILELAYER_B_HEADERS']] as const) {
+      const out = await run('prove_isolation', { baseUrl: 'http://127.0.0.1:1', ...input });
+      const text = JSON.stringify(out.output);
+      assert.equal(out.ok, false);
+      assert.match(text, new RegExp(`${source} is not a JSON object`));
+      for (const piece of ['topsecret', 'xyz', 'other-secret', 'abc', '__session', 'broken']) assert.ok(!text.includes(piece), `${piece} in ${text}`);
+    }
+  } finally {
+    if (old === undefined) delete process.env['FILELAYER_B_HEADERS']; else process.env['FILELAYER_B_HEADERS'] = old;
+  }
+});

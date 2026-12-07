@@ -147,3 +147,43 @@ test('deploy/next: the cron route against a real instance', async () => {
     delete process.env['CRON_SECRET'];
   }
 });
+
+test('publicUrl: checked when first needed, never taken from the request, and nothing is handed out without it (N31)', async () => {
+  const old = process.env['FILELAYER_PUBLIC_URL'];
+  delete process.env['FILELAYER_PUBLIC_URL'];
+  const actor = () => ({ user: 'u-n31', workspace: 'org-n31', role: 'member' as const });
+  const make = (publicUrl?: string) => filelayer({ database: db, storage: memory(), signingSecret: 'n31', resolveActor: actor, ...(publicUrl === undefined ? {} : { publicUrl }) });
+  const call = async (fl: ReturnType<typeof make>, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await fl.handlers.fetch(new Request(`http://app.test${fl.options.mount}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }));
+    const text = await res.text();
+    return { status: res.status, text, json: text ? JSON.parse(text) : undefined };
+  };
+  try {
+    // A file, made through an instance that has the address.
+    const good = make('https://portal.example');
+    const u = await call(good, 'POST', '/uploads', { name: 'a.txt', size: 3 });
+    assert.equal((await good.handlers.fetch(new Request(u.json.put.url, { method: 'PUT', headers: u.json.put.headers, body: new TextEncoder().encode('abc') }))).status, 200);
+    const file = (await call(good, 'POST', `/uploads/${u.json.id}/complete`)).json;
+
+    for (const bad of [undefined, '', 'example.com', 'ftp://portal.example', 'https://portal.example/?next=x', 'https://portal.example/#x', 'javascript:alert(1)']) {
+      const fl = make(bad);
+      assert.equal((await call(fl, 'GET', '/files')).status, 200, `${bad}: what needs no address works`);
+      for (const [method, path, body] of [['POST', `/files/${file.id}/shares`, {}], ['POST', `/files/${file.id}/download-url`, {}], ['POST', '/uploads', { name: 'b.txt', size: 3 }]] as const) {
+        const r = await call(fl, method, path, body);
+        assert.deepEqual([r.status, r.json?.error?.code], [500, 'config_public_url'], `${bad} ${path}: ${r.text}`);
+        assert.doesNotMatch(r.text, /undefined/);
+      }
+    }
+    const rows = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.file f JOIN filelayer.workspace w ON w.id = f.workspace_id WHERE w.external_id = 'org-n31'`);
+    assert.equal(rows.rows[0]!.n, 1, 'no upload was written without the address');
+    const grants = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer."grant" WHERE file_id = (SELECT id FROM filelayer.file f WHERE f.name = 'a.txt' AND f.workspace_id = (SELECT id FROM filelayer.workspace WHERE external_id = 'org-n31'))`);
+    assert.equal(grants.rows[0]!.n, 0, 'nor a share link');
+
+    // A forged Host, X-Forwarded-Host or Origin does not move the link.
+    const link = await call(good, 'POST', `/files/${file.id}/shares`, {}, { host: 'evil.test', 'x-forwarded-host': 'evil.test', 'x-forwarded-proto': 'http', origin: 'https://evil.test' });
+    assert.equal(link.status, 201, link.text);
+    assert.ok(link.json.url.startsWith('https://portal.example/api/filelayer/l/'), link.json.url);
+  } finally {
+    if (old !== undefined) process.env['FILELAYER_PUBLIC_URL'] = old;
+  }
+});

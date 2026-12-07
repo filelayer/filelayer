@@ -97,7 +97,7 @@ export class Core {
   readonly db: Database;
   readonly storage: StorageAdapter;
   readonly settings: ResolvedSettings;
-  readonly publicUrl: string;
+  readonly #publicUrl: string;
   readonly mount: string;
   readonly migrations: 'auto' | 'deploy';
   readonly #secret: Buffer;
@@ -105,14 +105,29 @@ export class Core {
   #locationId: string | null = null;
 
   constructor(options: CoreOptions) {
-    if (!options.publicUrl) throw new FilelayerError('config_public_url');
     this.db = instrument(options.database);
     this.storage = options.storage;
     this.settings = resolveSettings(options.settings);
-    this.publicUrl = options.publicUrl.replace(/\/+$/, '');
+    this.#publicUrl = (options.publicUrl ?? '').replace(/\/+$/, '');
     this.mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
     this.migrations = options.migrations ?? 'auto';
     this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
+  }
+
+  /**
+   * The app's public address, for the URLs Filelayer hands out (uploads through the handler, share
+   * links, public files). Checked when one is first needed, not at construction, so a framework
+   * that loads the setup while it builds (next build) does not need it then. Without it, every
+   * operation that needs one fails with config_public_url, a 500; nothing is handed out.
+   */
+  get publicUrl(): string {
+    // Never taken from the request (Host, X-Forwarded-Host, Origin): a forged header must not
+    // decide where links point. An http(s) URL with no query or fragment, or nothing is handed out.
+    const u = this.#publicUrl;
+    if (!u || !URL.canParse(u)) throw new FilelayerError('config_public_url');
+    const parsed = new URL(u);
+    if (!/^https?:$/.test(parsed.protocol) || parsed.search || parsed.hash || u.includes('?') || u.includes('#')) throw new FilelayerError('config_public_url');
+    return u;
   }
 
   /** The schema, the project and the default storage location, once. */
@@ -412,6 +427,8 @@ export class Core {
       if (Buffer.byteLength(JSON.stringify(b.metadata ?? {})) > 2048) throw new FilelayerError('invalid_argument', 'metadata is larger than 2048 bytes.', { param: 'body.metadata' });
       if (p.role === null) return this.#deny(p, action, this.#notFound());
       if (p.role === 'viewer') return this.#deny(p, action, this.#forbidden('role_too_low'));
+      // Bytes through the handler need its public address: without it, nothing is written.
+      if (!signs(this.storage)) void this.publicUrl;
       const contentType = b.contentType ?? 'application/octet-stream';
       const access = b.access ?? this.settings.defaultAccess;
       if (access === 'public' && !this.settings.allowPublic) return this.#deny(p, action, new FilelayerError('public_access_disabled'));
@@ -722,6 +739,8 @@ export class Core {
           return this.#share(prior.rows[0].id, null);
         }
       }
+      // The link's address is needed before the grant is written: without it, nothing is written.
+      const base = `${this.publicUrl}${this.mount}`;
       const secret = randomBytes(32).toString('base64url');
       const id = uuidv7();
       await this.db.query(
@@ -729,7 +748,7 @@ export class Core {
          VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
         [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
       await this.audit(p, action, 'allow', { fileId: f.id, grantId: id });
-      return this.#share(id, `${this.publicUrl}${this.mount}/l/${secret}`);
+      return this.#share(id, `${base}/l/${secret}`);
     },
 
     list: async (fileId: unknown, options: unknown): Promise<{ shares: Share[] }> => {

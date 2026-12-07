@@ -271,7 +271,7 @@ errors:
   config_no_backend:      {status: null, retry: false, meaning: "Neither an API key nor a database and storage were given.", fix: "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."}
   actor_role_missing:     {status: 500, retry: false, meaning: "resolveActor answered an actor without role.", fix: "Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value."}
   config_no_resolve_actor: {status: null, retry: false, meaning: "The handler was mounted without resolveActor.", fix: "Pass resolveActor: a function from the request to { user, workspace, role } or null."}
-  config_public_url:      {status: null, retry: false, modes: [selfHosted], meaning: "Share links need the public address of the app.", fix: "Set publicUrl to the URL people reach the app at."}
+  config_public_url:      {status: null, retry: false, modes: [selfHosted], meaning: "Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL.", fix: "Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request."}
 
 # Any operation may answer these. not_found is here because an actor whose role is null gets it from every call.
 globalErrors: [invalid_argument, unauthenticated, not_found, rate_limited, internal, storage_unavailable, actor_role_missing]

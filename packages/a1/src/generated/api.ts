@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 825aca566875a9ec). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 c5f5c88d9806ec05). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -320,8 +320,8 @@ export const ERRORS = {
   "config_public_url": {
     "status": null,
     "retry": false,
-    "meaning": "Share links need the public address of the app.",
-    "fix": "Set publicUrl to the URL people reach the app at."
+    "meaning": "Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL.",
+    "fix": "Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request."
   }
 } as const satisfies Record<ErrorCode, { status: number | null; retry: boolean; meaning: string; fix: string }>;
 

@@ -1397,3 +1397,28 @@ jobs:
           fi
           echo "live AWS S3 suite: $passed assertion group(s) ran against a real bucket"
           echo "Live AWS S3 suite ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
+
+  a1-template:
+    name: the A1 template, installed, typechecked and built
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          cache: npm
+          cache-dependency-path: |
+            packages/a1/package-lock.json
+            examples/a1-portal/package-lock.json
+
+      - name: Install packages/a1
+        working-directory: packages/a1
+        run: npm ci
+
+      # examples/a1-portal is a Next.js app with Clerk that installs packages/a1. This builds the
+      # package, installs the template from its lockfile, typechecks it and runs next build with the
+      # Clerk keys and the public URL alone: the build must not need the bucket or the database.
+      # Running the app needs real Clerk keys, so it is not run here.
+      - name: Build the package, install the template, typecheck it and run next build
+        run: npm run example:a1-portal

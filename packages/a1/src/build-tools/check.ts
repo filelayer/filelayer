@@ -103,6 +103,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
   if (selfHosted) {
     const gone = missing(['DATABASE_URL']);
     if (gone.length) findings.push({ id: 'database_url_missing', severity: 'warning', message: 'DATABASE_URL is not set in this environment (it may be set only where the app runs).', fix: 'Set DATABASE_URL to the app\'s Postgres.' });
+    if (missing(['FILELAYER_PUBLIC_URL']).length) findings.push({ id: 'public_url_missing', severity: 'warning', message: 'FILELAYER_PUBLIC_URL is not set in this environment (it may be set only where the app runs). Without it, uploads through the handler, share links and public files fail with config_public_url.', fix: 'Set FILELAYER_PUBLIC_URL to the URL people reach the app at.' });
     const s3 = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
     // s3() checks its settings on first use, not at start: an app missing them starts, and its
     // first file request fails with a 500. Say so here.
