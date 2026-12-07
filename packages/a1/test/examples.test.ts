@@ -247,6 +247,18 @@ test('allowedOrigins: the app\'s other origins pass, any other is refused with w
   assert.match(refused.body.error.fix, /allowedOrigins/);
   assert.ok(warned.some((w) => w.includes('https://evil.test') && w.includes('https://portal.example') && w.includes('https://www.portal.example')), 'the list is in the server log');
 
+  // N40: one warning per origin and minute, however many refusals.
+  warned.length = 0;
+  console.warn = (...a: unknown[]) => { warned.push(a.join(' ')); };
+  try {
+    for (let i = 0; i < 5; i++) assert.equal((await post(both, { origin: 'https://evil.test' })).status, 403);
+    for (let i = 0; i < 3; i++) assert.equal((await post(both, { origin: 'https://other-evil.test' })).status, 403);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(warned.filter((w) => w.includes('https://evil.test')).length, 0, 'already warned about this origin this minute');
+  assert.equal(warned.filter((w) => w.includes('https://other-evil.test')).length, 1, 'a new origin is warned once');
+
   // O1: publicUrl's origin and the list, together.
   const extra = make(['https://www.portal.example']);
   assert.equal((await post(extra, { origin: 'https://portal.example' })).status, 201, 'publicUrl\'s origin stays allowed');

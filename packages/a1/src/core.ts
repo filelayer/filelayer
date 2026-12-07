@@ -21,6 +21,8 @@ export async function migrate(database: Database): Promise<void> {
 
 export interface CoreOptions {
   database: Database;
+  /** The project this core serves. Self-hosted, the one fixed project; Managed, one core per project. */
+  projectId?: string;
   storage: StorageAdapter;
   /** The URL people reach the app at. Upload, download and share URLs are built on it. */
   publicUrl: string;
@@ -123,6 +125,7 @@ export class Core {
   readonly #publicUrl: string;
   readonly #allowedOrigins: string[] | undefined;
   readonly mount: string;
+  readonly projectId: string;
   readonly migrations: 'auto' | 'deploy';
   readonly #secret: Buffer;
   #ready: Promise<void> | null = null;
@@ -135,6 +138,7 @@ export class Core {
     this.#publicUrl = (options.publicUrl ?? '').replace(/\/+$/, '');
     this.#allowedOrigins = options.allowedOrigins;
     this.mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
+    this.projectId = options.projectId ?? SELF_HOSTED_PROJECT;
     this.migrations = options.migrations ?? 'auto';
     this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
   }
@@ -186,13 +190,14 @@ export class Core {
           throw new Error(`filelayer: the database schema is at ${version ?? 'nothing'} and this version needs ${SCHEMA_VERSION}. With migrations: 'deploy', run migrate(database) at deploy time.`);
         }
       } else await migrate(this.db);
+      if (this.projectId !== SELF_HOSTED_PROJECT) await this.db.query('INSERT INTO filelayer.project (id) VALUES ($1) ON CONFLICT DO NOTHING', [this.projectId]);
       const loc = await this.db.query<{ id: string }>(
-        `SELECT id FROM filelayer.storage_location WHERE project_id = $1 AND is_default AND provider = $2`, [SELF_HOSTED_PROJECT, this.storage.provider]);
+        `SELECT id FROM filelayer.storage_location WHERE project_id = $1 AND is_default AND provider = $2`, [this.projectId, this.storage.provider]);
       if (loc.rows[0]) this.#locationId = loc.rows[0].id;
       else {
         this.#locationId = uuidv7();
         await this.db.query(`INSERT INTO filelayer.storage_location (id, project_id, provider, is_default) VALUES ($1, $2, $3, true)`,
-          [this.#locationId, SELF_HOSTED_PROJECT, this.storage.provider]);
+          [this.#locationId, this.projectId, this.storage.provider]);
       }
     })();
     return this.#ready;
@@ -221,20 +226,20 @@ export class Core {
                     ON CONFLICT (workspace_id, actor_id) DO UPDATE SET role = EXCLUDED.role, source = 'asserted', asserted_at = now()
                     WHERE filelayer.membership.role IS DISTINCT FROM EXCLUDED.role OR filelayer.membership.source <> 'asserted' RETURNING 1)
       SELECT w.id AS workspace_id, a.id AS actor_id FROM w, a`;
-    const params = [uuidv7(), uuidv7(), SELF_HOSTED_PROJECT, a.workspace, a.user, role];
+    const params = [uuidv7(), uuidv7(), this.projectId, a.workspace, a.user, role];
     let row = (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
     // Another request created the same workspace or actor between this statement's snapshot and its insert: once more sees it.
     row ??= (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
     if (!row) throw new Error('filelayer: could not record the actor');
     const { workspace_id: workspaceId, actor_id: actorId } = row;
-    return { projectId: SELF_HOSTED_PROJECT, workspaceId, actorId, user: a.user, workspace: a.workspace, role };
+    return { projectId: this.projectId, workspaceId, actorId, user: a.user, workspace: a.workspace, role };
   }
 
   async audit(p: Principal | null, action: string, decision: 'allow' | 'deny', ids: { workspaceId?: string | null; fileId?: string | null; grantId?: string | null; uploadId?: string | null; reason?: string | null } = {}): Promise<void> {
     await this.db.query(
       `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, grant_id, upload_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [SELF_HOSTED_PROJECT, ids.workspaceId ?? p?.workspaceId ?? null, p?.actorId ?? null, action, decision, ids.reason ?? null,
+      [this.projectId, ids.workspaceId ?? p?.workspaceId ?? null, p?.actorId ?? null, action, decision, ids.reason ?? null,
         ids.fileId ?? null, ids.grantId ?? null, ids.uploadId ?? null]);
   }
 
@@ -498,7 +503,7 @@ export class Core {
       const partSize = multipart ? Math.max(PART_SIZE, Math.ceil(b.size / MAX_PARTS)) : null;
       const partCount = partSize ? Math.ceil(b.size / partSize) : null;
       const expires = new Date(Date.now() + (multipart ? MULTIPART_UPLOAD_HOURS : SINGLE_UPLOAD_HOURS) * 3600_000);
-      const key = `w/${p.workspaceId}/f/${fileId}/v/${versionId}`;
+      const key = `${this.#keyPrefix}w/${p.workspaceId}/f/${fileId}/v/${versionId}`;
       // On a signing store even a single PUT is the one part of a multipart upload: completing it
       // ends the store's upload, so the signed URL cannot replace the bytes afterwards.
       const storeUploadId = signs(this.storage) ? await this.storage.createMultipart(key, contentType) : null;
@@ -521,7 +526,7 @@ export class Core {
           uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
       } catch (e) {
         if (storeUploadId !== null && signs(this.storage)) {
-          const written = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1`, [uploadId]).then((r) => r.rows.length > 0, () => true);
+          const written = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1 AND project_id = $2`, [uploadId, this.projectId]).then((r) => r.rows.length > 0, () => true);
           if (!written) await this.storage.abortMultipart(key, storeUploadId).catch(() => {});
         }
         throw e;
@@ -658,7 +663,7 @@ export class Core {
 
   /** The session's state as it is now; not_found when its row is gone. */
   async #sessionState(id: string): Promise<UploadRow['state']> {
-    const row = (await this.db.query<{ state: UploadRow['state'] }>(`SELECT state FROM filelayer.upload_session WHERE id = $1`, [id])).rows[0];
+    const row = (await this.db.query<{ state: UploadRow['state'] }>(`SELECT state FROM filelayer.upload_session WHERE id = $1 AND project_id = $2`, [id, this.projectId])).rows[0];
     if (!row) throw new FilelayerError('not_found');
     return row.state;
   }
@@ -734,7 +739,7 @@ export class Core {
     const t = this.#verify(token, 'put');
     if (!body) throw new FilelayerError('invalid_argument', 'The request has no body.');
     if (t.n !== undefined && length !== null && Number(length) !== t.n) throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: Number(length) } });
-    const open = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1 AND state = 'open' AND expires_at > now()`, [t.u]);
+    const open = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1 AND project_id = $2 AND state = 'open' AND expires_at > now()`, [t.u, this.projectId]);
     if (!open.rows.length) throw new FilelayerError('upload_closed');
     if (t.key && !t.key.includes('.part-') && contentType !== null && contentType.split(';')[0]!.trim().toLowerCase() !== String(t.t).split(';')[0]!.toLowerCase()) {
       throw new FilelayerError('unsupported_media_type', 'The content type is not the one the upload declared.');
@@ -828,7 +833,7 @@ export class Core {
   async #share(id: string, url: string | null): Promise<Share> {
     const g = (await this.db.query<{ id: string; file_id: string; expires_at: Date; max_downloads: number | null; download_count: number; created_by_ext: string | null; created_at: Date; revoked_at: Date | null; file_state: string }>(
       `SELECT g.*, a.external_id AS created_by_ext, f.state AS file_state FROM filelayer."grant" g
-         JOIN filelayer.file f ON f.id = g.file_id LEFT JOIN filelayer.actor a ON a.id = g.created_by WHERE g.id = $1`, [id])).rows[0]!;
+         JOIN filelayer.file f ON f.id = g.file_id LEFT JOIN filelayer.actor a ON a.id = g.created_by WHERE g.id = $1 AND g.project_id = $2`, [id, this.projectId])).rows[0]!;
     const active = !g.revoked_at && g.expires_at.getTime() > Date.now() && (g.max_downloads === null || g.download_count < g.max_downloads) && g.file_state === 'ready';
     return {
       id: encodeId('shr', g.id),
@@ -852,7 +857,7 @@ export class Core {
       if (!/^[A-Za-z0-9_-]{43}$/.test(secret)) throw this.#notFound();
       const row = (await this.db.query<{ id: string; workspace_id: string; file_id: string }>(
         `SELECT g.id, g.workspace_id, g.file_id FROM filelayer."grant" g JOIN filelayer.file f ON f.id = g.file_id
-          WHERE g.secret_hash = $1 AND g.subject_type = 'link' AND g.revoked_at IS NULL AND g.expires_at > now() AND f.state = 'ready'`, [hash(secret)])).rows[0];
+          WHERE g.secret_hash = $1 AND g.project_id = $2 AND g.subject_type = 'link' AND g.revoked_at IS NULL AND g.expires_at > now() AND f.state = 'ready'`, [hash(secret), this.projectId])).rows[0];
       if (!row) throw this.#notFound();
       if (method === 'GET') {
         const taken = await this.db.query(
@@ -876,8 +881,8 @@ export class Core {
       let fileId: string;
       try { fileId = decodeId('file', fileParam, 'fileId'); } catch { throw this.#notFound(); }
       const r = await this.db.query<{ workspace_id: string }>(
-        `SELECT f.workspace_id FROM filelayer.file f WHERE f.id = $1 AND f.state = 'ready'
-            AND EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.subject_type = 'anonymous' AND g.revoked_at IS NULL)`, [fileId]);
+        `SELECT f.workspace_id FROM filelayer.file f WHERE f.id = $1 AND f.project_id = $2 AND f.state = 'ready'
+            AND EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.subject_type = 'anonymous' AND g.revoked_at IS NULL)`, [fileId, this.projectId]);
       if (!r.rows[0]) throw this.#notFound();
       const f = (await this.#file(fileId, r.rows[0].workspace_id))!;
       return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, 'inline', range, 'public, max-age=300', method === 'HEAD');
@@ -906,8 +911,8 @@ export class Core {
       //    refused), its grants are revoked, and then each version's bytes are removed.
       const files = await this.db.query<{ id: string; workspace_id: string }>(
         `UPDATE filelayer.file SET state = 'purged', current_version_id = NULL, updated_at = now()
-          WHERE id IN (SELECT id FROM filelayer.file WHERE state = 'trashed' AND purge_after <= now() ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
-          RETURNING id, workspace_id`, [limit]);
+          WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'trashed' AND purge_after <= now() ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
+          RETURNING id, workspace_id`, [limit, this.projectId]);
       for (const f of files.rows) {
         await this.db.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_purged' WHERE file_id = $1 AND revoked_at IS NULL`, [f.id]);
         await this.db.query(`UPDATE filelayer.job SET state = 'done', finished_at = now() WHERE file_id = $1 AND kind = 'purge_file' AND state = 'queued'`, [f.id]);
@@ -917,7 +922,7 @@ export class Core {
       // The bytes of purged files, including any a previous run could not remove.
       const versions = await this.db.query<{ id: string; storage_key: string }>(
         `SELECT v.id, v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
-          WHERE f.state = 'purged' AND v.state <> 'purged' LIMIT $1`, [limit]);
+          WHERE f.project_id = $2 AND f.state = 'purged' AND v.state <> 'purged' LIMIT $1`, [limit, this.projectId]);
       for (const v of versions.rows) {
         try {
           await this.storage.delete(v.storage_key);
@@ -931,9 +936,9 @@ export class Core {
       const uploads = await this.db.query<{ id: string; file_id: string; version_id: string; workspace_id: string; storage_key: string; store_upload_id: string | null; part_count: number | null }>(
         `WITH closed AS (
            UPDATE filelayer.upload_session SET state = 'expired', closed_at = now()
-            WHERE id IN (SELECT id FROM filelayer.upload_session WHERE state = 'open' AND expires_at <= now() ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+            WHERE id IN (SELECT id FROM filelayer.upload_session WHERE project_id = $2 AND state = 'open' AND expires_at <= now() ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)
             RETURNING id, file_id, version_id, workspace_id, store_upload_id, part_count)
-         SELECT c.*, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`, [limit]);
+         SELECT c.*, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`, [limit, this.projectId]);
       for (const u of uploads.rows) {
         await this.db.query(`UPDATE filelayer.file SET state = 'purged', updated_at = now() WHERE id = $1 AND state = 'uploading'`, [u.file_id]);
         try {
@@ -956,8 +961,8 @@ export class Core {
         // Told apart by key, which is unique to each upload (it carries the new version's id): R2 lists
         // an upload under a different id than the one its create returned.
         const open = new Set((await this.db.query<{ storage_key: string }>(
-          `SELECT v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.state = 'open'`)).rows.map((r) => r.storage_key));
-        for (const u of await this.storage.listOpenUploads('w/')) {
+          `SELECT v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.project_id = $1 AND u.state = 'open'`, [this.projectId])).rows.map((r) => r.storage_key));
+        for (const u of await this.storage.listOpenUploads(`${this.#keyPrefix}w/`)) {
           // A store that does not say when an upload began never has it treated as old.
           const began = u.initiated.getTime();
           if (open.has(u.key) || !Number.isFinite(began) || Date.now() - began < age) continue;
@@ -1005,9 +1010,21 @@ export class Core {
 
   // ------------------------------------------------------------------ tokens
 
+  /** Self-hosted keys stay as they were; a Managed project's keys live under its own prefix in the shared bucket. */
+  get #keyPrefix(): string {
+    return this.projectId === SELF_HOSTED_PROJECT ? '' : `p/${this.projectId}/`;
+  }
+
+  #tokenKeyCache: Buffer | undefined;
+  /** HMAC-SHA256(secret, "filelayer-token\0" + projectId): a key that signs for one project only. */
+  get #tokenKey(): Buffer {
+    return (this.#tokenKeyCache ??= createHmac('sha256', this.#secret).update(`filelayer-token\0${this.projectId}`).digest());
+  }
+
   #sign(payload: Record<string, unknown>): string {
-    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    const mac = createHmac('sha256', this.#secret).update(body).digest('base64url');
+    // Bound to the project: with one bucket and a shared secret, a token signed for one project is refused by another.
+    const body = Buffer.from(JSON.stringify({ ...payload, p: this.projectId })).toString('base64url');
+    const mac = createHmac('sha256', this.#tokenKey).update(body).digest('base64url');
     return `${body}.${mac}`;
   }
 
@@ -1015,11 +1032,14 @@ export class Core {
     const [body, mac] = token.split('.');
     if (!body || !mac) throw this.#notFound();
     // Compared as text: base64url decoding ignores the last character's spare bits, so two spellings would pass.
-    const expected = Buffer.from(createHmac('sha256', this.#secret).update(body).digest('base64url'));
+    const expected = Buffer.from(createHmac('sha256', this.#tokenKey).update(body).digest('base64url'));
     const given = Buffer.from(mac);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw this.#notFound();
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { k: string; e: number };
-    if (payload.k !== kind || payload.e <= Date.now()) throw this.#notFound();
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { k: string; e: number; p?: string };
+    if (payload.k !== kind || payload.p !== this.projectId || payload.e <= Date.now()) throw this.#notFound();
+    // And only this project's objects, even with a valid signature.
+    const key = (payload as { key?: unknown }).key;
+    if (typeof key === 'string' && !key.startsWith(this.#keyPrefix)) throw this.#notFound();
     return payload as never;
   }
 }

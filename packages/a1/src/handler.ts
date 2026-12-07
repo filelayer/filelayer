@@ -35,6 +35,19 @@ const SERVED: Route[] = (Object.entries(ROUTES) as [OperationName, (typeof ROUTE
     return { op, method: r.method, pattern: new RegExp(`^${source}$`), names };
   });
 
+// One warning per refused origin per minute and core (N40): a page that keeps trying cannot fill the log.
+const warned = new WeakMap<Core, Map<string, number>>();
+function warnNow(core: Core, origin: string, now = Date.now()): boolean {
+  let seen = warned.get(core);
+  if (!seen) warned.set(core, (seen = new Map()));
+  const last = seen.get(origin);
+  if (last !== undefined && now - last < 60_000) return false;
+  if (seen.size >= 1000) for (const [o, t] of seen) if (now - t >= 60_000) seen.delete(o);
+  if (seen.size >= 1000) return false;
+  seen.set(origin, now);
+  return true;
+}
+
 /** The handler. `asker`, when given, is what resolveActor receives instead of the Request (Express's req). */
 export function createFetchHandler(core: Core, resolveActor: ResolveActor): (request: Request, asker?: unknown) => Promise<Response> {
   return async (request, asker) => {
@@ -78,7 +91,7 @@ async function route(core: Core, resolveActor: ResolveActor, request: Request): 
     const refused = origin !== null && allowed !== null ? !allowed.includes(origin) : request.headers.get('sec-fetch-site') === 'cross-site';
     if (refused) {
       // The allowed list goes to the server's log, not to the browser that was refused.
-      console.warn(`[filelayer] cross_site_request: a change from ${origin ?? 'a cross-site page with no Origin'}; allowed: ${allowed ? allowed.join(', ') : 'unknown (no publicUrl)'}`);
+      if (warnNow(core, origin ?? '')) console.warn(`[filelayer] cross_site_request: a change from ${origin ?? 'a cross-site page with no Origin'}; allowed: ${allowed ? allowed.join(', ') : 'unknown (no publicUrl)'}`);
       throw new FilelayerError('cross_site_request', undefined, { details: { origin } });
     }
   }
