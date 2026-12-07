@@ -143,6 +143,18 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     }
   }
 
+  // 3b. A change from a page at the address the app answers on: refused, the handler does not count
+  // that origin as the app's own (www and without, a preview URL, localhost and 127.0.0.1).
+  if (answer?.status === 401) {
+    const origin = new URL(baseUrl).origin;
+    const change = await fetch(`${baseUrl}${mount}/uploads`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: '{}', redirect: 'manual' }).catch(() => null);
+    const refused = (await change?.json().catch(() => null)) as { error?: { code?: string; details?: { allowed?: string[] | null } } } | null;
+    if (change?.status === 403 && refused?.error?.code === 'cross_site_request') {
+      const allowed = refused.error.details?.allowed;
+      findings.push({ id: 'origin_not_allowed', severity: 'warning', message: `The app answers at ${origin}, and the handler refuses changes from pages there${allowed?.length ? ` (allowed: ${allowed.join(', ')})` : ''}.`, fix: `If people use the app at ${origin}, add it to allowedOrigins in filelayer({ ... }) or to FILELAYER_ALLOWED_ORIGINS.` });
+    }
+  }
+
   // 4. The cleanup route, when the project has one: called with no secret, it must answer its own
   // 401. A redirect, or a 401 without its header, is a middleware in front of it, which the
   // scheduler would meet too.

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 030da3660f78fd17). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 0e8a804d64ea87c7). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -158,6 +158,7 @@ export type ErrorCode =
   | "plan_limit_reached"
   | "public_access_disabled"
   | "cross_site_request"
+  | "config_allowed_origins"
   | "forbidden"
   | "not_found"
   | "idempotency_key_reused"
@@ -213,8 +214,14 @@ export const ERRORS = {
   "cross_site_request": {
     "status": 403,
     "retry": false,
-    "meaning": "A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl).",
-    "fix": "Call the handler from pages on the app's own origin. A server calling it sends no Origin header and is not affected."
+    "meaning": "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones.",
+    "fix": "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."
+  },
+  "config_allowed_origins": {
+    "status": null,
+    "retry": false,
+    "meaning": "An entry of allowedOrigins is not an http(s) origin: it has a path, a query or a fragment, or is not a URL.",
+    "fix": "List origins only, such as https://www.example.com or http://localhost:3000."
   },
   "forbidden": {
     "status": 403,

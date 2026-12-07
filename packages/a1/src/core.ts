@@ -24,6 +24,8 @@ export interface CoreOptions {
   storage: StorageAdapter;
   /** The URL people reach the app at. Upload, download and share URLs are built on it. */
   publicUrl: string;
+  /** The origins whose pages may change things through the handler. Default: publicUrl's origin. */
+  allowedOrigins?: string[];
   /** Where the handler is mounted. */
   mount?: string;
   settings?: Settings;
@@ -98,6 +100,7 @@ export class Core {
   readonly storage: StorageAdapter;
   readonly settings: ResolvedSettings;
   readonly #publicUrl: string;
+  readonly #allowedOrigins: string[] | undefined;
   readonly mount: string;
   readonly migrations: 'auto' | 'deploy';
   readonly #secret: Buffer;
@@ -109,6 +112,7 @@ export class Core {
     this.storage = options.storage;
     this.settings = resolveSettings(options.settings);
     this.#publicUrl = (options.publicUrl ?? '').replace(/\/+$/, '');
+    this.#allowedOrigins = options.allowedOrigins;
     this.mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
     this.migrations = options.migrations ?? 'auto';
     this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
@@ -128,6 +132,24 @@ export class Core {
     const parsed = new URL(u);
     if (!/^https?:$/.test(parsed.protocol) || parsed.search || parsed.hash || u.includes('?') || u.includes('#')) throw new FilelayerError('config_public_url');
     return u;
+  }
+
+  /**
+   * The origins whose pages may change things, checked on first use like publicUrl: each an
+   * http(s) origin with no path, query or fragment, or config_allowed_origins (a 500). Without the
+   * option, publicUrl's origin; null when neither is known (then only Sec-Fetch-Site is checked).
+   */
+  allowedOrigins(): string[] | null {
+    if (this.#allowedOrigins === undefined) {
+      try { return [new URL(this.publicUrl).origin]; } catch { return null; }
+    }
+    return this.#allowedOrigins.map((raw) => {
+      const value = raw.trim().replace(/\/$/, '');
+      if (!URL.canParse(value)) throw new FilelayerError('config_allowed_origins');
+      const u = new URL(value);
+      if (!/^https?:$/.test(u.protocol) || u.pathname !== '/' || u.search || u.hash || value.includes('?') || value.includes('#') || u.username || u.password) throw new FilelayerError('config_allowed_origins');
+      return u.origin;
+    });
   }
 
   /** The schema, the project and the default storage location, once. */

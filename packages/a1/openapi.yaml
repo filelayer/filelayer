@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 030da3660f78fd17). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 0e8a804d64ea87c7). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -78,7 +78,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -165,7 +165,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -235,7 +235,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -337,7 +337,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -419,7 +419,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -541,7 +541,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -610,7 +610,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -675,7 +675,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -776,7 +776,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -870,7 +870,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -947,7 +947,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -1028,7 +1028,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -1121,7 +1121,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -1223,7 +1223,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -1305,7 +1305,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -1370,7 +1370,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -1457,7 +1457,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -1537,7 +1537,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "cross_site_request: A browser sent this change from a page on another site: the mounted handler takes changes only from the app's own origin (publicUrl)."
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received and `details.allowed` the allowed ones."
           content:
             application/json:
               schema:
@@ -1933,6 +1933,7 @@ components:
                 - plan_limit_reached
                 - public_access_disabled
                 - cross_site_request
+                - config_allowed_origins
                 - forbidden
                 - not_found
                 - idempotency_key_reused

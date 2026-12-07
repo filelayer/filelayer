@@ -68,16 +68,15 @@ async function route(core: Core, resolveActor: ResolveActor, request: Request): 
     }
   }
 
-  // A browser's change from another site is refused: Sec-Fetch-Site says cross-site, or Origin is not
-  // the app's own (publicUrl). A request with neither header is not a browser's (a server, curl).
+  // A browser's change from a page whose origin is not allowed is refused. With Origin and a known
+  // list (allowedOrigins, by default publicUrl's origin), the list decides, so an allowed origin on
+  // another site (localhost and 127.0.0.1) passes. Otherwise Sec-Fetch-Site: cross-site refuses. A
+  // request with neither header is not a browser's (a server, curl).
   if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-    if (request.headers.get('sec-fetch-site') === 'cross-site') throw new FilelayerError('cross_site_request');
     const origin = request.headers.get('origin');
-    if (origin !== null) {
-      let own: string | null = null;
-      try { own = new URL(core.publicUrl).origin; } catch { /* no publicUrl: Sec-Fetch-Site alone */ }
-      if (own !== null && origin !== own) throw new FilelayerError('cross_site_request');
-    }
+    const allowed = core.allowedOrigins();
+    const refused = origin !== null && allowed !== null ? !allowed.includes(origin) : request.headers.get('sec-fetch-site') === 'cross-site';
+    if (refused) throw new FilelayerError('cross_site_request', undefined, { details: { origin, allowed } });
   }
 
   // The byte routes of stores that cannot sign their own URLs.

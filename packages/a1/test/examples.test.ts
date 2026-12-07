@@ -222,3 +222,42 @@ test('the handler refuses a browser\'s change from another site, and lets a serv
   assert.equal((await call('POST', `/files/${file.id}/shares`, own, {})).status, 201, 'the app\'s own page');
   assert.equal((await call('POST', `/files/${file.id}/shares`, { 'sec-fetch-site': 'same-site', origin: 'https://portal.example' }, {})).status, 201);
 });
+
+test('allowedOrigins: the app\'s other origins pass, any other is refused with what was received and what is allowed; a bad entry fails closed (N36)', async () => {
+  const make = (allowedOrigins?: string[]) => filelayer({ database: db, storage: memory(), publicUrl: 'https://portal.example', signingSecret: 'n36', resolveActor: () => ({ user: 'u-n36', workspace: 'org-n36', role: 'member' }), ...(allowedOrigins ? { allowedOrigins } : {}) });
+  const post = async (fl: ReturnType<typeof make>, headers: Record<string, string>) => {
+    const res = await fl.handlers.fetch(new Request(`https://portal.example${fl.options.mount}/uploads`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ name: 'n36.txt', size: 1 }) }));
+    return { status: res.status, body: await res.json() };
+  };
+
+  const both = make(['https://www.portal.example', 'https://portal.example/']);
+  assert.equal((await post(both, { origin: 'https://www.portal.example', 'sec-fetch-site': 'same-site' })).status, 201);
+  assert.equal((await post(both, { origin: 'https://portal.example' })).status, 201);
+  const refused = await post(both, { origin: 'https://evil.test', 'sec-fetch-site': 'cross-site' });
+  assert.equal(refused.status, 403);
+  assert.deepEqual(refused.body.error.details, { origin: 'https://evil.test', allowed: ['https://www.portal.example', 'https://portal.example'] });
+  assert.match(refused.body.error.fix, /allowedOrigins/);
+
+  // localhost and 127.0.0.1 are different sites to a browser; listed, both pass.
+  const local = make(['http://localhost:3000', 'http://127.0.0.1:3000']);
+  assert.equal((await post(local, { origin: 'http://127.0.0.1:3000', 'sec-fetch-site': 'cross-site' })).status, 201);
+  // Without the option, only publicUrl's origin.
+  assert.equal((await post(make(), { origin: 'https://www.portal.example' })).status, 403);
+
+  // From the environment, comma-separated.
+  const old = process.env['FILELAYER_ALLOWED_ORIGINS'];
+  process.env['FILELAYER_ALLOWED_ORIGINS'] = 'https://preview-123.vercel.app, https://portal.example';
+  try {
+    assert.equal((await post(make(), { origin: 'https://preview-123.vercel.app' })).status, 201);
+  } finally {
+    if (old === undefined) delete process.env['FILELAYER_ALLOWED_ORIGINS']; else process.env['FILELAYER_ALLOWED_ORIGINS'] = old;
+  }
+
+  // A bad entry: every change fails closed with config_allowed_origins; reads still work.
+  for (const bad of ['https://portal.example/app', 'https://portal.example?x=1', 'https://portal.example#a', 'portal.example', 'ftp://portal.example', 'https://user:pw@portal.example']) {
+    const fl = make(['https://portal.example', bad]);
+    const r = await post(fl, { origin: 'https://portal.example' });
+    assert.deepEqual([r.status, r.body.error.code], [500, 'config_allowed_origins'], bad);
+    assert.equal((await fl.handlers.fetch(new Request(`https://portal.example${fl.options.mount}/files`))).status, 200, `${bad}: reads work`);
+  }
+});

@@ -31,6 +31,12 @@ unchanged. The rest is the app around them.
 4. With the app running, `npx filelayer check` reviews the setup, and `npx filelayer
    prove_isolation` shows that a member of one organization cannot reach another's file.
 
+Changes from a browser are taken only from the app's own origins: `FILELAYER_PUBLIC_URL`'s, and
+any in `FILELAYER_ALLOWED_ORIGINS` (comma-separated). A Vercel preview has its own URL: set
+`FILELAYER_PUBLIC_URL` to it for previews, or add it to `FILELAYER_ALLOWED_ORIGINS`. The same for
+www and without, or localhost and 127.0.0.1. `npx filelayer check` says when the address it reaches
+is not allowed.
+
 On Vercel, `npm run build` migrates production builds before `next build`. A preview build
 does not migrate unless it has a database of its own and `FILELAYER_MIGRATE_PREVIEW=1`. `next build`
 needs none of Filelayer's settings: the bucket, the database and `FILELAYER_PUBLIC_URL` are read

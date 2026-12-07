@@ -28,6 +28,8 @@ export interface FilelayerOptions {
   database?: Database;
   storage?: StorageAdapter;
   publicUrl?: string;
+  /** The origins whose pages may change things through the handler. Default: publicUrl's origin. */
+  allowedOrigins?: string[];
   mount?: string;
   resolveActor: ResolveActor;
   settings?: Settings;
@@ -54,6 +56,7 @@ export function filelayer(options: FilelayerOptions) {
     database: options.database!,
     storage: options.storage!,
     publicUrl: options.publicUrl ?? env('FILELAYER_PUBLIC_URL') ?? '',
+    ...((options.allowedOrigins ?? env('FILELAYER_ALLOWED_ORIGINS')?.split(',').filter((o) => o.trim())) ? { allowedOrigins: options.allowedOrigins ?? env('FILELAYER_ALLOWED_ORIGINS')!.split(',').filter((o) => o.trim()) } : {}),
     mount,
     ...(options.settings ? { settings: options.settings } : {}),
     ...(options.signingSecret ? { signingSecret: options.signingSecret } : {}),
