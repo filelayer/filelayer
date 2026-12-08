@@ -5,9 +5,12 @@
 //
 //   Authorization: Bearer <key>                  the only place the key is read
 //   Filelayer-User, -Workspace, -Role            the actor (role "none" is null)
-//   Filelayer-Public-Base                        publicUrl + mount of the app, for links
-//   Filelayer-Settings                           base64url JSON of the app's settings, if any
-//   paths and bodies                             the spec's routes, without the mount
+//   PUT /v1/settings/{hash}                      settings.register: the settings in the body and
+//     with Filelayer-Public-Base                 publicUrl + mount of the app, kept per project,
+//                                                lowered to the plan; the hash is sha256 of both
+//   Filelayer-Settings: <hash>                   on every other call; an unknown hash is a 409
+//                                                settings_not_registered, and the SDK registers again
+//   /v1 + the spec's routes and bodies           without the app's mount
 //
 // It runs the open core per project, as filelayer_app under row security (M1), on PGlite, with
 // the local S3 as the bucket: every store URL is signed, as with R2.
@@ -17,6 +20,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { Core, migrate } from '../../src/core.ts';
 import { createFetchHandler } from '../../src/handler.ts';
 import { generateApiKey } from '../../src/keys.ts';
+import { settingsHash } from '../../src/managed.ts';
 import { projectScoped } from '../../src/project-scope.ts';
 import { managedGrantsSql } from '../../src/schema.ts';
 import { S3Storage } from '../../src/storage-s3.ts';
@@ -29,6 +33,8 @@ export interface ManagedService {
   projects: { a: string; b: string };
   /** The headers each API request arrived with, lower-cased, without the key's value. */
   seen: { method: string; path: string; headers: Record<string, string> }[];
+  /** As after a restart of the service: the registered settings are gone. */
+  forgetSettings(): void;
   close(): Promise<void>;
 }
 
@@ -53,6 +59,11 @@ export async function startManagedService(): Promise<ManagedService> {
 
   const unauthenticated = () => new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'A Filelayer API key is needed in Authorization.' } }), { status: 401, headers: { 'content-type': 'application/json' } });
 
+  // What a plan allows: the test plan caps uploads at 1 GiB, whatever the code asks for.
+  const PLAN_MAX_UPLOAD = 1024 ** 3;
+  const registered = new Map<string, { publicBase: string; settings: Settings }>();
+  const problem = (status: number, code: string, message: string) => new Response(JSON.stringify({ error: { code, message } }), { status, headers: { 'content-type': 'application/json' } });
+
   async function answer(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const headers: Record<string, string> = {};
@@ -62,13 +73,24 @@ export async function startManagedService(): Promise<ManagedService> {
     const m = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '');
     const projectId = m ? projectOf.get(m[1]!) : undefined;
     if (!projectId) return unauthenticated();
-    const base = request.headers.get('filelayer-public-base') ?? '';
-    const settingsHeader = request.headers.get('filelayer-settings');
-    const cacheKey = `${projectId} ${base} ${settingsHeader ?? ''}`;
+    if (!url.pathname.startsWith('/v1/')) return problem(404, 'not_found', 'Not an API route.');
+    const path = url.pathname.slice(3);
+    const reg = /^\/settings\/([0-9a-f]{64})$/.exec(path);
+    if (reg && request.method === 'PUT') {
+      const publicBase = request.headers.get('filelayer-public-base') ?? '';
+      const settings = (await request.json()) as Settings;
+      if (settingsHash(publicBase, settings) !== reg[1]) return problem(400, 'invalid_argument', 'The hash is not the hash of these settings.');
+      const kept = { ...settings, maxUploadBytes: Math.min(settings.maxUploadBytes ?? PLAN_MAX_UPLOAD, PLAN_MAX_UPLOAD) };
+      registered.set(`${projectId} ${reg[1]}`, { publicBase, settings: kept });
+      return new Response(null, { status: 204 });
+    }
+    const hash = request.headers.get('filelayer-settings') ?? '';
+    const config = registered.get(`${projectId} ${hash}`);
+    if (!config) return problem(409, 'settings_not_registered', 'Register the settings first (settings.register).');
+    const cacheKey = `${projectId} ${hash}`;
     let handle = cores.get(cacheKey);
     if (!handle) {
-      const settings = settingsHeader ? (JSON.parse(Buffer.from(settingsHeader, 'base64url').toString('utf8')) as Settings) : undefined;
-      const core = new Core({ database: projectScoped(db, projectId), storage, publicUrl: base, mount: '', signingSecret: secret, migrations: 'deploy', ...(settings ? { settings } : {}) });
+      const core = new Core({ database: projectScoped(db, projectId, { strict: true }), storage, publicUrl: config.publicBase, mount: '', signingSecret: secret, migrations: 'deploy', settings: config.settings });
       // The actor arrives as the asker, read from the headers below.
       handle = createFetchHandler(core, (asker) => asker as ActorContext | null);
       cores.set(cacheKey, handle);
@@ -82,7 +104,7 @@ export async function startManagedService(): Promise<ManagedService> {
     const names: string[] = [];
     inner.forEach((_v, k) => names.push(k));
     for (const h of names) if (h.startsWith('filelayer-') || h === 'authorization') inner.delete(h);
-    return handle(new Request(request, { headers: inner }), actor);
+    return handle(new Request(`http://127.0.0.1${path}${url.search}`, { method: request.method, headers: inner, ...(request.body ? { body: request.body, duplex: 'half' } : {}) } as RequestInit), actor);
   }
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -110,6 +132,7 @@ export async function startManagedService(): Promise<ManagedService> {
     keys,
     projects,
     seen,
+    forgetSettings: () => registered.clear(),
     close: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await s3.close();

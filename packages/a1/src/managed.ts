@@ -6,6 +6,10 @@ import type { Core, Delivery } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { ERRORS, ROUTES, type ActorContext, type ErrorCode, type OperationName, type Settings } from './generated/api.ts';
 import { parseApiKey } from './keys.ts';
+import { createHash } from 'node:crypto';
+import { decodeId } from './ids.ts';
+import { resolveSettings } from './settings.ts';
+import { checkPart } from './validate.ts';
 
 export interface ManagedOptions {
   apiKey: string;
@@ -44,6 +48,8 @@ export class ManagedCore {
     if (!u || u.search || u.hash || !(u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL.includes(u.hostname)))) throw new FilelayerError('config_api_url');
     this.#api = api;
     this.mount = options.mount;
+    // Checked here as self-hosted checks them; the service may lower them to the plan.
+    resolveSettings(options.settings);
     this.settings = options.settings ?? {};
     this.#publicUrl = options.publicUrl.replace(/\/+$/, '');
     this.#allowedOrigins = options.allowedOrigins;
@@ -78,6 +84,8 @@ export class ManagedCore {
     return fn();
   }
 
+  async beforeRequest(): Promise<void> {}
+
   /** The service runs the jobs. */
   maybeRunJobs(): void {}
 
@@ -91,26 +99,50 @@ export class ManagedCore {
     throw new FilelayerError('not_found');
   }
 
+  // settings.register (spec): the settings and the app's public base, registered once by content
+  // hash; each call names the hash. The service keeps them per project and may lower them to the plan.
+  #registered: Promise<string> | null = null;
+
+  #register(): Promise<string> {
+    this.#registered ??= (async () => {
+      const publicBase = `${this.publicUrl}${this.mount}`;
+      const hash = settingsHash(publicBase, this.settings);
+      const r = await this.#send(`/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json', 'filelayer-public-base': publicBase }, body: JSON.stringify(this.settings) });
+      if (r.status >= 400) throw await apiError(r);
+      return hash;
+    })().catch((e) => {
+      this.#registered = null;
+      throw e;
+    });
+    return this.#registered;
+  }
+
+  async #send(path: string, init: RequestInit): Promise<Response> {
+    try {
+      return await this.#fetch(`${this.#api}/v1${path}`, { ...init, redirect: 'manual' });
+    } catch {
+      throw new FilelayerError('storage_unavailable', 'The Filelayer API did not answer.');
+    }
+  }
+
   /** One operation over HTTPS. The actor goes in Filelayer-* headers; the key only in Authorization. */
   async #call(op: OperationName, params: Record<string, unknown>, options: unknown, meta: Meta = {}, deliver?: { range: string | null; method?: 'GET' | 'HEAD' }): Promise<Response> {
     const route = ROUTES[op];
-    const path = route.path.replace(/\{(\w+)\}/g, (_m, k: string) => encodeURIComponent(String(params[k] ?? '')));
+    const path = route.path.replace(/\{(\w+)\}/g, (_m, k: string) => encodeURIComponent(checkedParam(k, params[k])));
     const { actor, ...rest } = (options && typeof options === 'object' ? options : {}) as { actor?: ActorContext } & Record<string, unknown>;
-    const headers: Record<string, string> = {
-      authorization: `Bearer ${this.#key}`,
-      'filelayer-public-base': `${this.publicUrl}${this.mount}`,
-    };
-    if (Object.keys(this.settings).length) headers['filelayer-settings'] = Buffer.from(JSON.stringify(this.settings)).toString('base64url');
-    if (actor) {
-      if (!('role' in actor) || actor.role === undefined) throw new FilelayerError('actor_role_missing');
-      headers['filelayer-user'] = String(actor.user);
-      headers['filelayer-workspace'] = String(actor.workspace);
-      headers['filelayer-role'] = actor.role === null ? 'none' : String(actor.role);
+    const headers: Record<string, string> = { authorization: `Bearer ${this.#key}` };
+    if (actor !== undefined || route.actor === 'required') {
+      // The same checks as self-hosted, before anything is sent.
+      if (actor && typeof actor === 'object' && !Array.isArray(actor) && (actor as { role?: unknown }).role === undefined) throw new FilelayerError('actor_role_missing');
+      checkPart('actor', actor, 'actor');
+      headers['filelayer-user'] = String(actor!.user);
+      headers['filelayer-workspace'] = String(actor!.workspace);
+      headers['filelayer-role'] = actor!.role === null ? 'none' : String(actor!.role);
     }
     if (meta.idempotencyKey) headers['idempotency-key'] = meta.idempotencyKey;
     if (deliver?.range) headers['range'] = deliver.range;
     const method = deliver?.method ?? route.method;
-    let url = `${this.#api}${path}`;
+    let url = path;
     let body: string | undefined;
     if (method === 'POST' || method === 'PUT') {
       headers['content-type'] = 'application/json';
@@ -120,11 +152,12 @@ export class ManagedCore {
       for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null) q.set(k, String(v));
       if ([...q].length) url += `?${q}`;
     }
-    let response: Response;
-    try {
-      response = await this.#fetch(url, { method, headers, ...(body !== undefined ? { body } : {}), redirect: 'manual' });
-    } catch {
-      throw new FilelayerError('storage_unavailable', 'The Filelayer API did not answer.');
+    const send = async () => this.#send(url, { method, headers: { ...headers, 'filelayer-settings': await this.#register() }, ...(body !== undefined ? { body } : {}) });
+    let response = await send();
+    // The service forgot this hash (a restart, another deploy): register again, once.
+    if (response.status === 409 && (await peekCode(response)) === 'settings_not_registered') {
+      this.#registered = null;
+      response = await send();
     }
     if (response.status >= 400) throw await apiError(response);
     return response;
@@ -138,12 +171,20 @@ export class ManagedCore {
 
   async #deliver(op: OperationName, params: Record<string, unknown>, options: unknown, range: string | null, method?: 'GET' | 'HEAD'): Promise<Delivery> {
     const r = await this.#call(op, params, options, {}, { range, ...(method ? { method } : {}) });
+    // A delivery from the API is a redirect to the content domain, a 304, or a HEAD. Bytes from the
+    // API itself are not expected and not passed on (M2-1).
+    const redirect = r.status >= 300 && r.status < 400;
+    if (!redirect && !((method ?? 'GET') === 'HEAD' && r.status < 300)) {
+      await r.body?.cancel().catch(() => {});
+      throw new FilelayerError('internal');
+    }
     const headers: Record<string, string> = {};
     for (const h of PASSED_ON) {
       const v = r.headers.get(h);
       if (v !== null) headers[h] = v;
     }
-    return { status: r.status as Delivery['status'], headers, body: r.body };
+    await r.body?.cancel().catch(() => {});
+    return { status: r.status as Delivery['status'], headers, body: null };
   }
 
   readonly uploads: Core['uploads'] = {
@@ -182,6 +223,37 @@ export class ManagedCore {
   readonly jobs = {
     run: async () => ({ purged: 0, expired: 0, orphans: 0 }),
   };
+}
+
+/** Each path parameter checked against its pattern before it is put in a URL; "." and ".." never are (M2-2). */
+function checkedParam(name: string, value: unknown): string {
+  switch (name) {
+    case 'fileId': return (decodeId('file', value, name), value as string);
+    case 'uploadId': return (decodeId('upl', value, name), value as string);
+    case 'shareId': return (decodeId('shr', value, name), value as string);
+    case 'secret':
+      if (typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)) return value;
+      throw new FilelayerError('not_found');
+    case 'name':
+      if (typeof value === 'string' && value.length > 0 && value.length <= 255 && value !== '.' && value !== '..' && !/[\u0000-\u001f\u007f/\\]/.test(value)) return value;
+      throw new FilelayerError('not_found');
+    default:
+      throw new FilelayerError('internal', `unexpected path parameter ${name}`);
+  }
+}
+
+/** sha256 over the public base and the settings, keys sorted, so the same code gives the same hash. */
+export function settingsHash(publicBase: string, settings: Settings): string {
+  const sorted = Object.fromEntries(Object.entries(settings).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return createHash('sha256').update(JSON.stringify({ publicBase, settings: sorted })).digest('hex');
+}
+
+async function peekCode(r: Response): Promise<string | undefined> {
+  try {
+    return ((await r.clone().json()) as { error?: { code?: string } }).error?.code;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The API's error, as the same FilelayerError self-hosted would throw. An unknown code is internal. */

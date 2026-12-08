@@ -11,6 +11,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { filelayer, FilelayerError } from '../src/index.ts';
 import { API_KEY_PATTERN, crc32, generateApiKey, keyChecksum, parseApiKey } from '../src/keys.ts';
+import { ManagedCore, settingsHash } from '../src/managed.ts';
 import { startManagedService, type ManagedService } from './support/managed-service.ts';
 
 const APP = 'https://app.example';
@@ -138,7 +139,7 @@ test("the browser's credentials and Filelayer-* headers never reach the API; the
   before = api.seen.length;
   const r = await call(fl, 'GET', '/files', { headers: { authorization: 'Bearer browser-token', cookie: 'session=browser-cookie', 'x-forwarded-host': 'evil.test' } });
   assert.equal(r.status, 200);
-  const sent = api.seen.slice(before);
+  const sent = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
   assert.equal(sent.length, 1);
   const h = sent[0]!.headers;
   assert.equal(h['authorization'], 'Bearer <key>', 'the project key, not the browser token');
@@ -159,16 +160,101 @@ test('a change from another origin is refused by the app before the API is calle
 
 test('the API reads the key only from Authorization, sets no cookie and answers no CORS (M3 contract)', async () => {
   const key = api.keys.a;
-  const base = { 'filelayer-public-base': `${APP}/api/filelayer`, 'filelayer-user': 'ana', 'filelayer-workspace': 'acme', 'filelayer-role': 'member' };
-  assert.equal((await fetch(`${api.url}/files`, { headers: { ...base, authorization: `Bearer ${key}` } })).status, 200);
-  assert.equal((await fetch(`${api.url}/files?key=${key}`, { headers: base })).status, 401);
-  assert.equal((await fetch(`${api.url}/files`, { headers: { ...base, cookie: `key=${key}` } })).status, 401);
-  assert.equal((await fetch(`${api.url}/files`, { method: 'POST', headers: { ...base, 'content-type': 'application/json' }, body: JSON.stringify({ key }) })).status, 401);
-  const pre = await fetch(`${api.url}/files`, { method: 'OPTIONS', headers: { origin: 'https://evil.test', 'access-control-request-method': 'GET' } });
+  const base = `${APP}/api/filelayer`;
+  const hash = settingsHash(base, {});
+  const reg = await fetch(`${api.url}/v1/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'filelayer-public-base': base }, body: '{}' });
+  assert.equal(reg.status, 204);
+  const h = { 'filelayer-settings': hash, 'filelayer-user': 'ana', 'filelayer-workspace': 'acme', 'filelayer-role': 'member' };
+  assert.equal((await fetch(`${api.url}/v1/files`, { headers: { ...h, authorization: `Bearer ${key}` } })).status, 200);
+  assert.equal((await fetch(`${api.url}/v1/files?key=${key}`, { headers: h })).status, 401);
+  assert.equal((await fetch(`${api.url}/v1/files`, { headers: { ...h, cookie: `key=${key}` } })).status, 401);
+  assert.equal((await fetch(`${api.url}/v1/files`, { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ key }) })).status, 401);
+  const pre = await fetch(`${api.url}/v1/files`, { method: 'OPTIONS', headers: { origin: 'https://evil.test', 'access-control-request-method': 'GET' } });
   assert.equal(pre.headers.get('access-control-allow-origin'), null);
-  const ok = await fetch(`${api.url}/files`, { headers: { ...base, authorization: `Bearer ${key}`, origin: 'https://evil.test' } });
+  const ok = await fetch(`${api.url}/v1/files`, { headers: { ...h, authorization: `Bearer ${key}`, origin: 'https://evil.test' } });
   assert.equal(ok.headers.get('access-control-allow-origin'), null);
   assert.equal(ok.headers.get('set-cookie'), null);
+  // The public base is only ever taken from the registration: sent on a call, it changes nothing.
+  const s = await fetch(`${api.url}/v1/files`, { headers: { ...h, authorization: `Bearer ${key}`, 'filelayer-public-base': 'https://evil.test' } });
+  assert.equal(s.status, 200);
+});
+
+test('settings are registered once, by hash; the public base travels only then; the service lowers them to the plan', async () => {
+  const fl = app(api.keys.a, { settings: { maxUploadBytes: 10 * 1024 ** 3, linkSharing: 'members' } });
+  const before = api.seen.length;
+  for (let i = 0; i < 3; i++) assert.equal((await call(fl, 'GET', '/files')).status, 200);
+  const sent = api.seen.slice(before);
+  assert.deepEqual(sent.map((r) => `${r.method} ${r.path.replace(/[0-9a-f]{64}/, '<hash>')}`), ['PUT /v1/settings/<hash>', 'GET /v1/files', 'GET /v1/files', 'GET /v1/files']);
+  assert.equal(sent[0]!.headers['filelayer-public-base'], `${APP}/api/filelayer`);
+  for (const r of sent.slice(1)) {
+    assert.equal(r.headers['filelayer-public-base'], undefined);
+    assert.match(r.headers['filelayer-settings'] ?? '', /^[0-9a-f]{64}$/);
+  }
+  // 10 GiB in the code, 1 GiB on the plan: a 2 GiB upload is refused.
+  const big = await call(fl, 'POST', '/uploads', { body: { name: 'big.bin', size: 2 * 1024 ** 3 } });
+  assert.equal(big.status, 413);
+  // After a restart of the service the SDK registers again, once, and the call goes through.
+  api.forgetSettings();
+  const n = api.seen.length;
+  assert.equal((await call(fl, 'GET', '/files')).status, 200);
+  assert.deepEqual(api.seen.slice(n).map((r) => r.method), ['GET', 'PUT', 'GET']);
+});
+
+// A fake API for the checks the SDK makes on its own (M2-1, M2-2, M2-3).
+function fakeApi(answer: (url: string, init: RequestInit) => Response) {
+  const calls: string[] = [];
+  const core = new ManagedCore({
+    apiKey: generateApiKey('test'), apiUrl: 'https://api.example', publicUrl: APP, mount: '/api/filelayer',
+    fetch: (async (url: string, init: RequestInit) => {
+      calls.push(`${init.method} ${url}`);
+      return String(url).includes('/v1/settings/') ? new Response(null, { status: 204 }) : answer(String(url), init);
+    }) as typeof fetch,
+  });
+  return { core, calls };
+}
+
+test('a delivery from the API is a redirect, a 304 or a HEAD; bytes from the API are refused (M2-1)', async () => {
+  const fid = 'file_' + '0'.repeat(26);
+  const secret = 'A'.repeat(43);
+  const bytes = fakeApi(() => new Response('<script>steal()</script>', { status: 200, headers: { 'content-type': 'text/html' } }));
+  for (const get of [
+    () => bytes.core.links.resolve(secret, 'GET', null),
+    () => bytes.core.public.content(fid, null, 'GET', 'a.txt'),
+    () => bytes.core.files.content(fid, { actor: { user: 'ana', workspace: 'acme', role: 'member' } }, null),
+  ]) await assert.rejects(get(), (e: unknown) => e instanceof FilelayerError && e.code === 'internal');
+  const redirect = fakeApi(() => new Response(null, { status: 302, headers: { location: 'https://x.filelayercontent.com/t/a.txt', 'set-cookie': 'a=b' } }));
+  const d = await redirect.core.links.resolve(secret, 'GET', null);
+  assert.equal(d.status, 302);
+  assert.equal(d.headers['location'], 'https://x.filelayercontent.com/t/a.txt');
+  assert.equal(d.headers['set-cookie'], undefined);
+  assert.equal(d.body, null);
+  const head = fakeApi(() => new Response(null, { status: 200, headers: { 'content-length': '5' } }));
+  assert.equal((await head.core.links.resolve(secret, 'HEAD', null)).status, 200);
+  assert.equal((await fakeApi(() => new Response(null, { status: 304 })).core.links.resolve(secret, 'GET', null)).status, 304);
+});
+
+test('every path parameter is checked before it is put in a URL; ".." never reaches the API (M2-2)', async () => {
+  const f = fakeApi(() => new Response(null, { status: 302, headers: { location: 'https://x' } }));
+  const actor = { actor: { user: 'ana', workspace: 'acme', role: 'member' as const } };
+  for (const bad of ['..', '../files', 'file_..', 'file_' + '0'.repeat(25) + '/', '%2e%2e']) {
+    await assert.rejects(f.core.files.get(bad, actor), (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument', bad);
+    await assert.rejects(f.core.shares.revoke(bad, actor), (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument', bad);
+    await assert.rejects(f.core.links.resolve(bad, 'GET', null), (e: unknown) => e instanceof FilelayerError && e.code === 'not_found', bad);
+  }
+  for (const name of ['..', '.', 'a/b', 'a\\b', '', 'x'.repeat(256), 'a\u0000b']) {
+    await assert.rejects(f.core.public.content('file_' + '0'.repeat(26), null, 'GET', name), (e: unknown) => e instanceof FilelayerError && e.code === 'not_found', JSON.stringify(name));
+  }
+  assert.deepEqual(f.calls.filter((c) => !c.includes('/v1/settings/')), [], 'nothing was sent');
+});
+
+test("the actor is checked as self-hosted checks it, before anything is sent (M2-3)", async () => {
+  const f = fakeApi(() => new Response('{"files":[]}', { status: 200, headers: { 'content-type': 'application/json' } }));
+  for (const actor of [undefined, null, {}, { user: 'ana', workspace: 'acme' }, { user: '', workspace: 'acme', role: 'member' }, { user: 'ana\n', workspace: 'acme', role: 'member' }, { user: 'ana', workspace: 'acme', role: 'emperor' }, { user: 'ana', workspace: 'acme', role: 'member', extra: 1 }]) {
+    await assert.rejects(f.core.files.list({ actor } as never), (e: unknown) => e instanceof FilelayerError && (e.code === 'invalid_argument' || e.code === 'actor_role_missing'), JSON.stringify(actor));
+  }
+  assert.deepEqual(f.calls.filter((c) => c.includes('/v1/files')), []);
+  await f.core.files.list({ actor: { user: 'ana', workspace: 'acme', role: null } });
+  assert.equal(f.calls.filter((c) => c.includes('/v1/files')).length, 1);
 });
 
 test('the local service is test-only: never shipped, 127.0.0.1 only, and refuses production (06)', async () => {

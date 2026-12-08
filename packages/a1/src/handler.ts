@@ -7,7 +7,7 @@ import { FilelayerError } from './errors.ts';
 import type { Core, Delivery } from './core.ts';
 
 /** What the handler needs from whatever answers the operations: the core (self-hosted) or the Managed client. */
-export type HandlerCore = Pick<Core, 'mount' | 'allowedOrigins' | 'inRequest' | 'maybeRunJobs' | 'receive' | 'serveSigned' | 'uploads' | 'files' | 'shares' | 'links'> & {
+export type HandlerCore = Pick<Core, 'mount' | 'allowedOrigins' | 'inRequest' | 'beforeRequest' | 'maybeRunJobs' | 'receive' | 'serveSigned' | 'uploads' | 'files' | 'shares' | 'links'> & {
   public: { content(fileId: unknown, range: string | null, method: 'GET' | 'HEAD', name?: string): Promise<Delivery> };
 };
 import { timing, serverTiming } from './timing.ts';
