@@ -45,6 +45,13 @@
  *      on the v0.35.1 release run (npm had not propagated yet); an unbounded
  *      wait would hang a release instead of refusing it.
  *
+ *   6. The filelayer package (packages/a1) goes out in two jobs. build-filelayer
+ *      has no id-token. publish-filelayer runs in the npm-publish environment,
+ *      needs build-filelayer, holds id-token, checks the tag with
+ *      tools/check-a1-release-tag.mjs and the tarball's sha256 before it
+ *      publishes, installs one exact npm, runs no install, test or build of
+ *      its own, and every publish line in it carries --provenance.
+ *
  * --self-test feeds it a copy of the workflow with each of those broken, one at
  * a time, and requires each to be refused.
  */
@@ -121,6 +128,28 @@ export function judge(text) {
     if (!wait) out.push('the mcp-registry job does not wait, a bounded time (--timeout-s), for npm to serve the version');
     else if (publishAt >= 0 && publishAt < wait.index) out.push('the entry is published before npm is seen to serve the version');
   }
+
+  // 6. The filelayer package: build without id-token, publish with provenance after the checks.
+  const build = jobBlock(code, 'build-filelayer');
+  const pub = jobBlock(code, 'publish-filelayer');
+  if (build === null) out.push('there is no build-filelayer job');
+  else if (/id-token/.test(build)) out.push('the build-filelayer job can mint an id-token; only the publishing job may');
+  if (pub === null) out.push('there is no publish-filelayer job');
+  else {
+    if (!/^\s+environment:\s*npm-publish\s*$/m.test(pub)) out.push('the publish-filelayer job does not run in the npm-publish environment');
+    if (!/^\s+needs:\s*build-filelayer\s*$/m.test(pub)) out.push('the publish-filelayer job does not need build-filelayer');
+    if (!/^\s+id-token:\s*write\s*$/m.test(pub)) out.push('the publish-filelayer job has no id-token: write (trusted publishing needs it)');
+    const lines = pub.split('\n');
+    const publishAt = lines.findIndex((l) => /\bnpm (stage )?publish\b/.test(l) && !/^\s*-?\s*name:/.test(l));
+    if (publishAt < 0) out.push('the publish-filelayer job has no npm publish step');
+    for (const l of lines) if (/\bnpm (stage )?publish\b/.test(l) && !/^\s*-?\s*name:/.test(l) && !/--provenance\b/.test(l)) out.push(`a publish in publish-filelayer has no --provenance: ${l.trim().slice(0, 100)}`);
+    const tagAt = lines.findIndex((l) => /node tools\/check-a1-release-tag\.mjs "\$GITHUB_REF_NAME"/.test(l));
+    if (tagAt < 0 || (publishAt >= 0 && tagAt > publishAt)) out.push('the publish-filelayer job does not check the tag before it publishes');
+    const shaAt = lines.findIndex((l) => /sha256sum --check/.test(l));
+    if (shaAt < 0 || (publishAt >= 0 && shaAt > publishAt)) out.push("the publish-filelayer job does not check the tarball's sha256 before it publishes");
+    if (!/npm install -g npm@\d+\.\d+\.\d+\s*$/m.test(pub)) out.push('the publish-filelayer job does not install one exact npm version');
+    if (/\bnpm (ci|install(?! -g npm@)|test|run)\b/.test(pub)) out.push('the publish-filelayer job installs, tests or builds; that belongs in build-filelayer, without id-token');
+  }
   return out;
 }
 
@@ -139,6 +168,13 @@ if (process.argv.includes('--self-test')) {
     ['the checksum check removed', real.replace(/\n.*sha256sum --check --strict/, '')],
     ['the npm wait replaced by a single ask', real.replace(/node tools\/wait-npm-version\.mjs "@filelayer\/core" "\$v"[^\n]*/, 'npm view "@filelayer/core@$v" version | grep -qx "$v"')],
     ['the npm wait with no bound', real.replace(/ --timeout-s \d+/, '')],
+    ['filelayer published without --provenance', real.replace(/(npm stage publish "\$RUNNER_TEMP\/pkg\/\$TARBALL") --provenance/, '$1')],
+    ['filelayer published outside the npm-publish environment', real.replace(/(  publish-filelayer:[\s\S]*?)\n    environment: npm-publish/, '$1')],
+    ['an id-token in the filelayer build job', real.replace(/(  build-filelayer:[\s\S]*?    permissions:\n      contents: read\n)/, '$1      id-token: write\n')],
+    ['the filelayer tag not checked before publishing', real.replace(/(  publish-filelayer:[\s\S]*?)\n *node tools\/check-a1-release-tag\.mjs "\$GITHUB_REF_NAME"[^\n]*/, '$1')],
+    ['the filelayer tarball not checked', real.replace(/\n *echo "\$SHA256  \$RUNNER_TEMP\/pkg\/\$TARBALL" \| sha256sum --check --strict/, '')],
+    ['npm not pinned in the filelayer publish job', real.replace('npm install -g npm@11.18.0', 'npm install -g npm@^11.15.0')],
+    ['an install in the filelayer publish job', real.replace(/(      - name: npm 11\.18\.0 exactly, and no npm token\n        run: \|\n)/, '$1          npm ci\n')],
   ];
   let bad = 0;
   for (const [name, text] of cases) {
@@ -159,4 +195,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log(`check-publish-workflow: clean. ${SECRET} is read once, never printed, and the MCP entry is published only after a successful npm publish, by a pinned and checksummed mcp-publisher, once npm is seen serving the version (a bounded wait).`);
+console.log(`check-publish-workflow: clean. ${SECRET} is read once, never printed, and the MCP entry is published only after a successful npm publish, by a pinned and checksummed mcp-publisher, once npm is seen serving the version (a bounded wait); filelayer is built without id-token and staged with provenance after its tag and tarball checks.`);
