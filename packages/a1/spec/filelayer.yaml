@@ -603,7 +603,9 @@ operations:
     summary: Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
     details: >-
       The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in
-      this answer and nowhere else: only a hash of its secret is kept.
+      this answer and nowhere else: only a hash of its secret is kept. This version shares by link,
+      with the workspace (access workspace) or publicly; sharing with specific people comes in a
+      later version.
     sdk: {server: fl.shares.link, client: files.share}
     http: {method: POST, path: "/files/{fileId}/shares", success: 201}
     actor: required
@@ -886,6 +888,7 @@ guides:
     - "resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused."
     - "Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace."
     - "Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler."
+    - "This version shares a file by link, with its workspace or publicly. Sharing with specific people is not in this version; do not build it around the API with your own lists."
     - "A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either."
     - "Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL."
     - "Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would."

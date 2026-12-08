@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 a7c6232ad2dbc1f4). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 ab7d04c44e392dd7). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -507,7 +507,7 @@ Example, a logo:
 
 Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
 
-The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept.
+The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept. This version shares by link, with the workspace (access workspace) or publicly; sharing with specific people comes in a later version.
 
 - HTTP: `POST /files/{fileId}/shares`
 - Server: `fl.shares.link`

@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 a7c6232ad2dbc1f4). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 ab7d04c44e392dd7). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -62,6 +62,7 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 - resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.
 - Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
 - Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
+- This version shares a file by link, with its workspace or publicly. Sharing with specific people is not in this version; do not build it around the API with your own lists.
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
 - Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.
 - Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would.
