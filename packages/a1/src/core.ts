@@ -194,12 +194,25 @@ export class Core {
     return this.#scoped ? this.#scoped.run(fn) : fn();
   }
 
+  /** What the handler awaits before a request's transaction: ready() with a project-scoped database, nothing otherwise. */
+  beforeRequest(): Promise<void> {
+    return this.#scoped ? this.ready() : Promise.resolve();
+  }
+
+  /**
+   * With a project-scoped database, ready() runs in a transaction of its own: called first inside
+   * a request, a rollback of that request would undo what it wrote while it stays memoized. The
+   * handler and jobs.run call it before opening theirs.
+   */
   ready(): Promise<void> {
-    this.#ready ??= (async () => {
+    this.#ready ??= this.inRequest(async () => {
       if (this.#scoped) {
         // Row security binds only a role that neither owns the tables nor bypasses it.
+        // Also through membership (R1): a role that can become the owner, a superuser or a
+        // BYPASSRLS role is the same as being one.
         const r = (await this.db.query<{ bypass: boolean; owner: boolean }>(
-          `SELECT (r.rolsuper OR r.rolbypassrls) AS bypass, EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'filelayer' AND tableowner = current_user) AS owner
+          `SELECT EXISTS (SELECT 1 FROM pg_roles b WHERE (b.rolsuper OR b.rolbypassrls) AND pg_has_role(current_user, b.oid, 'MEMBER')) AS bypass,
+                  EXISTS (SELECT 1 FROM pg_tables t WHERE t.schemaname = 'filelayer' AND pg_has_role(current_user, t.tableowner, 'MEMBER')) AS owner
              FROM pg_roles r WHERE r.rolname = current_user`)).rows[0];
         if (!r || r.bypass || r.owner) {
           this.#ready = null;
@@ -222,7 +235,7 @@ export class Core {
         await this.db.query(`INSERT INTO filelayer.storage_location (id, project_id, provider, is_default) VALUES ($1, $2, $3, true)`,
           [this.#locationId, this.projectId, this.storage.provider]);
       }
-    })();
+    });
     return this.#ready;
   }
 
@@ -923,8 +936,7 @@ export class Core {
      * so two runs at once never do the same work twice; a store call that fails leaves the row to
      * be retried by the next run.
      */
-    run: (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number }> => this.inRequest(async () => {
-      await this.ready();
+    run: async (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number }> => (await this.ready(), this.inRequest(async () => {
       const limit = options.limit ?? 100;
       let purged = 0;
       let expired = 0;
@@ -994,7 +1006,7 @@ export class Core {
         }
       }
       return { purged, expired, orphans };
-    }),
+    })),
   };
 
   /** With migrations auto, the jobs run by themselves at most every ten minutes, after a request. */

@@ -232,7 +232,8 @@ INSERT INTO filelayer.schema_version (version) VALUES (${SCHEMA_VERSION}) ON CON
 `;
 
 /**
- * Grants for Managed, run by the service's deploy as the tables' owner after migrate(). The app
+ * Grants for Managed, run by the service's deploy as the tables' owner after every migrate(), so a
+ * table a migration adds is granted (and checked: no table the app can write lacks a policy). The app
  * role reads and writes the filelayer tables, under row security. The maintenance role (the jobs
  * loop over projects, account deletion) can only list project ids; it does the work itself as the
  * app role with each project set.
@@ -242,6 +243,8 @@ export function managedGrantsSql(appRole: string, maintenanceRole: string): stri
   return [
     `GRANT USAGE ON SCHEMA filelayer TO ${appRole}, ${maintenanceRole}`,
     `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA filelayer TO ${appRole}`,
+    // schema_version has no project and no policy: the app may read it (ready() checks it), never write it (N43).
+    `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON filelayer.schema_version FROM ${appRole}`,
     `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA filelayer TO ${appRole}`,
     `GRANT SELECT (id) ON filelayer.project TO ${maintenanceRole}`,
     `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'filelayer' AND tablename = 'project' AND policyname = 'filelayer_maintenance') THEN CREATE POLICY filelayer_maintenance ON filelayer.project FOR SELECT TO ${maintenanceRole} USING (true); END IF; END $$`,

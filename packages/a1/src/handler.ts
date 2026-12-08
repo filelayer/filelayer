@@ -57,6 +57,9 @@ export function createFetchHandler(core: Core, resolveActor: ResolveActor): (req
     return timing.run(t, async () => {
       let response: Response;
       try {
+        // Managed: ready() first, in a transaction of its own, so what it writes does not depend on
+        // whether this request commits. Self-hosted keeps calling it from each operation.
+        await core.beforeRequest();
         response = withId(await core.inRequest(() => route(core, resolve, request)), requestId);
       } catch (e) {
         response = errorResponse(e, requestId);

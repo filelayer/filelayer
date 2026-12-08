@@ -45,7 +45,7 @@ after(async () => {
 });
 
 function core(projectId: string) {
-  const scoped = projectScoped(db, projectId);
+  const scoped = projectScoped(db, projectId, { strict: true });
   const c = new Core({ database: scoped, storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's', migrations: 'deploy' });
   const handle = createFetchHandler(c, () => ({ user: 'ana', workspace: 'acme', role: 'member' }));
   return { scoped, core: c, handle };
@@ -164,10 +164,85 @@ test('the maintenance role can list project ids and nothing else (06)', async ()
 test('a query outside a request is logged, and still runs with its project set (06, point 5)', async () => {
   const logged: string[] = [];
   await as('filelayer_app', async () => {
-    const scoped = projectScoped(db, A, (m) => logged.push(m));
+    const scoped = projectScoped(db, A, { log: (m) => logged.push(m) });
     assert.ok((await count(scoped, 'file')) > 0);
     await scoped.run(() => count(scoped, 'file'));
+    // strict, as the service and the rest of this battery run it: refused, not run.
+    const strict = projectScoped(db, A, { strict: true, log: (m) => logged.push(m) });
+    await assert.rejects(count(strict, 'file'), /outside a request's transaction \(strict\)/);
+    await assert.rejects(strict.transaction!((tx) => tx.query('SELECT 1')), /strict/);
+    assert.ok((await strict.run(() => count(strict, 'file'))) > 0);
   });
   assert.equal(logged.length, 1);
   assert.match(logged[0]!, /outside a request's transaction/);
+});
+
+test('a role that can become the owner, a superuser or a BYPASSRLS role is refused too (R1)', async () => {
+  // An owner that is not a superuser, so only the ownership check can catch it.
+  const owner = (await db.query<{ o: string }>("SELECT tableowner AS o FROM pg_tables WHERE schemaname = 'filelayer' AND tablename = 'job'")).rows[0]!.o;
+  await db.exec('CREATE ROLE filelayer_jobs_owner NOLOGIN; ALTER TABLE filelayer.job OWNER TO filelayer_jobs_owner; CREATE ROLE filelayer_owners NOLOGIN; GRANT filelayer_jobs_owner TO filelayer_owners; GRANT filelayer_owners TO filelayer_app');
+  try {
+    await as('filelayer_app', () => assert.rejects(core(A).core.ready(), /owns them/));
+  } finally {
+    await db.exec(`REVOKE filelayer_owners FROM filelayer_app; DROP ROLE filelayer_owners; ALTER TABLE filelayer.job OWNER TO ${owner}; DROP ROLE filelayer_jobs_owner`);
+  }
+  await db.exec('CREATE ROLE filelayer_skips NOLOGIN BYPASSRLS; GRANT filelayer_skips TO filelayer_app');
+  try {
+    await as('filelayer_app', () => assert.rejects(core(A).core.ready(), /bypasses row security/));
+  } finally {
+    await db.exec('REVOKE filelayer_skips FROM filelayer_app; DROP ROLE filelayer_skips');
+  }
+  await as('filelayer_app', () => core(A).core.ready());
+});
+
+test('two transactions started at once in one request run one after the other (N42)', async () => {
+  await as('filelayer_app', async () => {
+    const a = core(A);
+    const names = await a.scoped.run(async () => {
+      const results = await Promise.allSettled([
+        a.scoped.transaction!(async (tx) => {
+          await tx.query(`INSERT INTO filelayer.workspace (id, project_id, external_id) VALUES (gen_random_uuid(), $1, 'n42-fails')`, [A]);
+          await new Promise((r) => setTimeout(r, 20));
+          throw new Error('first fails');
+        }),
+        a.scoped.transaction!((tx) => tx.query(`INSERT INTO filelayer.workspace (id, project_id, external_id) VALUES (gen_random_uuid(), $1, 'n42-kept')`, [A])),
+      ]);
+      assert.deepEqual(results.map((r) => r.status), ['rejected', 'fulfilled']);
+      return (await a.scoped.query<{ e: string }>("SELECT external_id AS e FROM filelayer.workspace WHERE external_id LIKE 'n42-%'")).rows.map((r) => r.e);
+    });
+    assert.deepEqual(names, ['n42-kept'], 'the second one is kept; only the first is undone');
+  });
+});
+
+test('the app role cannot write schema_version, and can touch no table without a policy (N43)', async () => {
+  await as('filelayer_app', async () => {
+    await assert.rejects(db.query('INSERT INTO filelayer.schema_version (version) VALUES (99)'), /permission denied/);
+    await assert.rejects(db.query('DELETE FROM filelayer.schema_version'), /permission denied/);
+    assert.ok((await db.query('SELECT version FROM filelayer.schema_version')).rows.length > 0, 'it may read it');
+  });
+  const open = (await db.query<{ t: string; rls: boolean; policy: boolean; writes: boolean }>(
+    `SELECT c.relname AS t, c.relrowsecurity AS rls,
+            EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'filelayer' AND p.tablename = c.relname AND p.policyname = 'filelayer_project') AS policy,
+            (has_table_privilege('filelayer_app', c.oid, 'INSERT') OR has_table_privilege('filelayer_app', c.oid, 'UPDATE') OR has_table_privilege('filelayer_app', c.oid, 'DELETE')) AS writes
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'filelayer' AND c.relkind = 'r' AND has_table_privilege('filelayer_app', c.oid, 'SELECT')`)).rows;
+  for (const r of open) {
+    if (r.t === 'schema_version') assert.equal(r.writes, false, 'schema_version: read only');
+    else assert.ok(r.rls && r.policy, `${r.t}: the app can use it, so it needs row security and the policy`);
+  }
+});
+
+test("ready() commits on its own: a first request that fails does not undo it", async () => {
+  await as('filelayer_app', async () => {
+    const pid = '0193a6f0-0000-7000-8000-0000000000dd';
+    await db.exec('RESET ROLE');
+    await db.query('INSERT INTO filelayer.project (id) VALUES ($1)', [pid]);
+    await db.exec('SET ROLE filelayer_app');
+    const fresh = core(pid);
+    // A first request that gets past ready() and then fails: an id of another project's file.
+    const other = await uploadThrough(core(A), 'elsewhere.txt');
+    const bad = await fresh.handle(new Request(`${APP}/api/filelayer/files/${other}`));
+    assert.equal(bad.status, 404);
+    await uploadThrough(fresh, 'after-a-failed-first.txt');
+  });
 });

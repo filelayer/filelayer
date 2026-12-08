@@ -12,20 +12,32 @@ export interface ProjectScopedDatabase extends Database {
   run<T>(fn: () => Promise<T>): Promise<T>;
 }
 
-/** Wraps a database for one project. Queries outside run() are logged and still run with the project set. */
-export function projectScoped(database: Database, projectId: string, log: (message: string) => void = (m) => console.warn(m)): ProjectScopedDatabase {
+export interface ProjectScopeOptions {
+  /** Refuse a query or transaction outside run() instead of logging it and running it in one of its own. */
+  strict?: boolean;
+  log?: (message: string) => void;
+}
+
+/** Wraps a database for one project. Outside run(), a query is logged and runs in its own transaction with the project set; with strict, it is refused. */
+export function projectScoped(database: Database, projectId: string, options: ProjectScopeOptions = {}): ProjectScopedDatabase {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(projectId)) throw new Error('filelayer: projectId is not a uuid');
-  const current = new AsyncLocalStorage<{ tx: Queryable; savepoints: number }>();
+  const log = options.log ?? ((m: string) => console.warn(m));
+  // queue: transactions inside one request run one after another (N42). Two SAVEPOINTs open at
+  // once on one connection would nest, and rolling back the first would undo the second.
+  const current = new AsyncLocalStorage<{ tx: Queryable; savepoints: number; queue: Promise<unknown> }>();
 
   const run = <T>(fn: () => Promise<T>): Promise<T> => {
     if (current.getStore()) return fn();
     return inTransaction(database, async (tx) => {
       await tx.query("SELECT set_config('filelayer.project', $1, true)", [projectId]);
-      return current.run({ tx, savepoints: 0 }, fn);
+      return current.run({ tx, savepoints: 0, queue: Promise.resolve() }, fn);
     });
   };
 
-  const outside = (what: string) => log(`[filelayer] ${what} ran outside a request's transaction; it ran in one of its own. Call it inside the handler or db.run().`);
+  const outside = (what: string) => {
+    if (options.strict) throw new Error(`filelayer: ${what} outside a request's transaction (strict). Call it inside the handler or db.run().`);
+    log(`[filelayer] ${what} ran outside a request's transaction; it ran in one of its own. Call it inside the handler or db.run().`);
+  };
 
   return {
     projectId,
@@ -42,16 +54,21 @@ export function projectScoped(database: Database, projectId: string, log: (messa
         outside('a transaction');
         return run(() => this.transaction!(fn));
       }
-      const name = `filelayer_sp_${++store.savepoints}`;
-      await store.tx.query(`SAVEPOINT ${name}`);
-      try {
-        const out = await fn(store.tx);
-        await store.tx.query(`RELEASE SAVEPOINT ${name}`);
-        return out;
-      } catch (e) {
-        await store.tx.query(`ROLLBACK TO SAVEPOINT ${name}`).catch(() => {});
-        throw e;
-      }
+      const step = async (): Promise<T> => {
+        const name = `filelayer_sp_${++store.savepoints}`;
+        await store.tx.query(`SAVEPOINT ${name}`);
+        try {
+          const out = await fn(store.tx);
+          await store.tx.query(`RELEASE SAVEPOINT ${name}`);
+          return out;
+        } catch (e) {
+          await store.tx.query(`ROLLBACK TO SAVEPOINT ${name}`).catch(() => {});
+          throw e;
+        }
+      };
+      const mine = store.queue.then(step, step);
+      store.queue = mine.catch(() => {});
+      return mine;
     },
   };
 }
