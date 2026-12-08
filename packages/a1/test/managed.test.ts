@@ -213,6 +213,15 @@ function fakeApi(answer: (url: string, init: RequestInit) => Response) {
   return { core, calls };
 }
 
+test('settings_not_registered: the SDK registers again and repeats once; if the service still has none, the caller gets that code with its fix, not internal', async () => {
+  const notRegistered = () => new Response(JSON.stringify({ error: { code: 'settings_not_registered', message: 'Register the settings first.' } }), { status: 409, headers: { 'content-type': 'application/json' } });
+  const f = fakeApi(notRegistered);
+  await assert.rejects(f.core.files.list({ actor: { user: 'ana', workspace: 'acme', role: 'member' } }), (e: unknown) =>
+    e instanceof FilelayerError && e.code === 'settings_not_registered' && e.status === 409 && e.retry === false && /PUT \/v1\/settings\/\{hash\}/.test(e.fix));
+  assert.deepEqual(f.calls.map((c) => c.split(' ')[0] + ' ' + new URL(c.split(' ')[1]!).pathname.replace(/[0-9a-f]{64}/, '<hash>')),
+    ['PUT /v1/settings/<hash>', 'GET /v1/files', 'PUT /v1/settings/<hash>', 'GET /v1/files']);
+});
+
 test('a delivery from the API is a redirect, a 304 or a HEAD; bytes from the API are refused (M2-1)', async () => {
   const fid = 'file_' + '0'.repeat(26);
   const secret = 'A'.repeat(43);

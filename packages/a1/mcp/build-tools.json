@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 ab7d04c44e392dd7). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 2c207530825c8b1a). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -472,6 +472,12 @@
       "retry": false,
       "meaning": "The file is under retention and cannot be trashed until `details.retainUntil`.",
       "fix": "Wait, or lift the hold."
+    },
+    "settings_not_registered": {
+      "status": 409,
+      "retry": false,
+      "meaning": "The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done.",
+      "fix": "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/{hash} first, then repeat the request."
     },
     "upload_expired": {
       "status": 410,

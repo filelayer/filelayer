@@ -261,6 +261,7 @@ errors:
   upload_size_mismatch:   {status: 409, retry: false,  meaning: "What arrived is not the size that was declared.", fix: "Abort and create the upload again with the real size."}
   upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted.", fix: "Completed: use the file. Aborted: create a new upload."}
   retention_hold:         {status: 409, retry: false,  meaning: "The file is under retention and cannot be trashed until `details.retainUntil`.", fix: "Wait, or lift the hold."}
+  settings_not_registered: {status: 409, retry: false, modes: [managed], meaning: "The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done.", fix: "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/{hash} first, then repeat the request."}
   upload_expired:         {status: 410, retry: false,  meaning: "The upload was not completed in time and its parts were removed.", fix: "Create a new upload."}
   upload_lost:            {status: 410, retry: false,  meaning: "Storage no longer holds this upload: it was removed outside Filelayer before it was completed.", fix: "Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads."}
   payload_too_large:      {status: 413, retry: false,  meaning: "The declared size is over maxUploadBytes. `details.limit` is the limit.", fix: "Raise maxUploadBytes in the settings, or send a smaller file."}
@@ -278,7 +279,7 @@ errors:
   config_public_url:      {status: null, retry: false, meaning: "Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL.", fix: "Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request."}
 
 # Any operation may answer these. not_found is here because an actor whose role is null gets it from every call.
-globalErrors: [invalid_argument, unauthenticated, not_found, rate_limited, internal, storage_unavailable, actor_role_missing, cross_site_request]
+globalErrors: [invalid_argument, unauthenticated, not_found, settings_not_registered, rate_limited, internal, storage_unavailable, actor_role_missing, cross_site_request]
 
 operations:
 

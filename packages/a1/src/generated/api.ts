@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ab7d04c44e392dd7). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 2c207530825c8b1a). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -166,6 +166,7 @@ export type ErrorCode =
   | "upload_size_mismatch"
   | "upload_closed"
   | "retention_hold"
+  | "settings_not_registered"
   | "upload_expired"
   | "upload_lost"
   | "payload_too_large"
@@ -267,6 +268,12 @@ export const ERRORS = {
     "meaning": "The file is under retention and cannot be trashed until `details.retainUntil`.",
     "fix": "Wait, or lift the hold."
   },
+  "settings_not_registered": {
+    "status": 409,
+    "retry": false,
+    "meaning": "The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done.",
+    "fix": "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/{hash} first, then repeat the request."
+  },
   "upload_expired": {
     "status": 410,
     "retry": false,
@@ -353,7 +360,7 @@ export const ERRORS = {
   }
 } as const satisfies Record<ErrorCode, { status: number | null; retry: boolean; meaning: string; fix: string }>;
 
-export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","rate_limited","internal","storage_unavailable","actor_role_missing","cross_site_request"] as const satisfies readonly ErrorCode[];
+export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","settings_not_registered","rate_limited","internal","storage_unavailable","actor_role_missing","cross_site_request"] as const satisfies readonly ErrorCode[];
 
 export type OperationName =
   | "uploads.create"

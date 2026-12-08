@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 ab7d04c44e392dd7). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 2c207530825c8b1a). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -90,7 +90,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "idempotency_key_reused: This Idempotency-Key was already used with different input."
+          description: "idempotency_key_reused: This Idempotency-Key was already used with different input. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -176,6 +176,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "410":
           description: "upload_lost: Storage no longer holds this upload: it was removed outside Filelayer before it was completed."
           content:
@@ -247,7 +253,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "upload_closed: The upload is already completed or aborted."
+          description: "upload_closed: The upload is already completed or aborted. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -349,7 +355,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "upload_closed: The upload is already completed or aborted."
+          description: "upload_closed: The upload is already completed or aborted. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -431,7 +437,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "upload_incomplete: The storage does not hold every byte yet. `details.missingParts` lists the part numbers. upload_size_mismatch: What arrived is not the size that was declared. upload_closed: The upload is already completed or aborted."
+          description: "upload_incomplete: The storage does not hold every byte yet. `details.missingParts` lists the part numbers. upload_size_mismatch: What arrived is not the size that was declared. upload_closed: The upload is already completed or aborted. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -552,6 +558,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           description: "rate_limited: Too many requests. Retry-After says when."
           content:
@@ -617,6 +629,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -687,7 +705,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "retention_hold: The file is under retention and cannot be trashed until `details.retainUntil`."
+          description: "retention_hold: The file is under retention and cannot be trashed until `details.retainUntil`. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -787,6 +805,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           description: "rate_limited: Too many requests. Retry-After says when."
           content:
@@ -881,6 +905,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "416":
           description: "range_not_satisfiable: The Range header asks for bytes the file does not have."
           content:
@@ -954,6 +984,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1035,6 +1071,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1128,6 +1170,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1235,7 +1283,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "idempotency_key_reused: This Idempotency-Key was already used with different input."
+          description: "idempotency_key_reused: This Idempotency-Key was already used with different input. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1316,6 +1364,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           description: "rate_limited: Too many requests. Retry-After says when."
           content:
@@ -1377,6 +1431,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1468,6 +1528,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "416":
           description: "range_not_satisfiable: The Range header asks for bytes the file does not have."
           content:
@@ -1544,6 +1610,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1941,6 +2013,7 @@ components:
                 - upload_size_mismatch
                 - upload_closed
                 - retention_hold
+                - settings_not_registered
                 - upload_expired
                 - upload_lost
                 - payload_too_large

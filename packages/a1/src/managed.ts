@@ -156,7 +156,7 @@ export class ManagedCore {
     const send = async () => (await this.#register(), this.#send(url, { method, headers, ...(body !== undefined ? { body } : {}) }));
     let response = await send();
     // The service has none for this project (a new project, or forgotten): register again, once.
-    if (response.status === 409 && (await peekCode(response)) === 'settings_not_registered') {
+    if (response.status === 409 && (await peekCode(response)) === ('settings_not_registered' satisfies ErrorCode)) {
       this.#registered = null;
       response = await send();
     }
