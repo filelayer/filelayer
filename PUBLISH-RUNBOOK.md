@@ -778,13 +778,16 @@ because the entry names a version. That is a recurring step, not a one-off.
 and `publish-filelayer` checks that tarball and stages it with
 `npm stage publish --provenance`. The trusted publisher on npm allows staging
 only, so nothing reaches users until a maintainer approves the version with
-2FA. A final version is published only from `main`; `a1-core` may publish
+2FA. That setting on npm is the barrier. `tools/check-publish-workflow.mjs`
+refusing a plain `npm publish` in the workflow is only an alarm that the file
+drifted from it, so keep the trusted publisher on staging only. A final version is published only from `main`; `a1-core` may publish
 pre-releases until it is merged.
 
 ### Per version, before approving
 
 1. Open the run of the tag on GitHub Actions. The summary of the
-   `publish filelayer-v<version>` job names the tarball and its sha256.
+   `publish filelayer-v<version>` job names the tarball, its sha256 and its
+   npm integrity (sha512).
 
 2. Download the staged tarball and hash it yourself:
 
@@ -801,6 +804,15 @@ shasum -a 256 filelayer-*.tgz
    in `npm stage list` are the ones the tag names, approve it on npmjs.com or
    with `npm stage approve <stage-id>` (2FA). If anything differs, reject it
    with `npm stage reject <stage-id>` and find out why before staging again.
+
+### After approving
+
+```bash
+npm view filelayer@<version> dist.integrity
+```
+
+It must print the integrity in the run summary. If it does not, deprecate the
+version with a message saying not to use it and find out why.
 
 ### What this comparison does and does not prove
 

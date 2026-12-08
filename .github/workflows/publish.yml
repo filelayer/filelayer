@@ -112,7 +112,9 @@ jobs:
   # that environment and allows only `npm stage publish` (since 8 Dec 2026): the
   # version waits on npm until a maintainer approves it with 2FA (`npm stage
   # approve <id>` or the Staged Packages tab on npmjs.com). A run alone never
-  # makes a version installable.
+  # makes a version installable. That stage-only setting on npm is the barrier;
+  # tools/check-publish-workflow.mjs refusing a plain `npm publish` here is only
+  # the alarm that this file drifted from it.
   #
   # Where from: tools/check-a1-release-tag.mjs allows a final version (latest)
   # only from a commit on main, and pre-releases (dist-tag next) from main or
@@ -130,6 +132,7 @@ jobs:
       dist_tag: ${{ steps.tag.outputs.dist_tag }}
       tarball: ${{ steps.pack.outputs.tarball }}
       sha256: ${{ steps.pack.outputs.sha256 }}
+      integrity: ${{ steps.pack.outputs.integrity }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -174,11 +177,14 @@ jobs:
         run: |
           npm run build
           mkdir -p "$RUNNER_TEMP/pkg"
-          tarball=$(npm pack --pack-destination "$RUNNER_TEMP/pkg" --silent)
+          npm pack --pack-destination "$RUNNER_TEMP/pkg" --json > "$RUNNER_TEMP/pack.json"
+          tarball=$(node -e 'const [p] = require(process.argv[1]); process.stdout.write(p.filename)' "$RUNNER_TEMP/pack.json")
+          integrity=$(node -e 'const [p] = require(process.argv[1]); process.stdout.write(p.integrity)' "$RUNNER_TEMP/pack.json")
           sha=$(sha256sum "$RUNNER_TEMP/pkg/$tarball" | cut -d' ' -f1)
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
-          echo "$tarball $sha"
+          echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
+          echo "$tarball $sha $integrity"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -227,16 +233,21 @@ jobs:
         env:
           TARBALL: ${{ needs.build-filelayer.outputs.tarball }}
           SHA256: ${{ needs.build-filelayer.outputs.sha256 }}
+          INTEGRITY: ${{ needs.build-filelayer.outputs.integrity }}
         run: |
           [ "$TARBALL" = "filelayer-${GITHUB_REF_NAME#filelayer-v}.tgz" ] || { echo "::error::the tarball is $TARBALL, not filelayer-${GITHUB_REF_NAME#filelayer-v}.tgz"; exit 1; }
           echo "$SHA256  $RUNNER_TEMP/pkg/$TARBALL" | sha256sum --check --strict
+          got="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/pkg/$TARBALL" | base64 -w0)"
+          [ "$got" = "$INTEGRITY" ] || { echo "::error::the tarball's integrity is $got, not $INTEGRITY"; exit 1; }
           {
             echo "### filelayer ${GITHUB_REF_NAME#filelayer-v}, the tarball this run checked and stages"
             echo ""
             echo "- tarball: \`$TARBALL\`"
             echo "- sha256: \`$SHA256\`"
+            echo "- integrity: \`$INTEGRITY\`"
             echo ""
             echo "Before approving the staged version on npm, check that its tarball has this sha256."
+            echo "After approving, npm view filelayer@${GITHUB_REF_NAME#filelayer-v} dist.integrity must print this integrity."
           } >> "$GITHUB_STEP_SUMMARY"
 
       # One exact npm: npm stage needs 11.15.0 or later. And no token, so the

@@ -53,9 +53,12 @@
  *      its own, and every publish line in it carries --provenance. Every
  *      publish there is `npm stage publish` with npm 11.15.0 or later: a
  *      maintainer approves each version with 2FA before anyone can install
- *      it, and a plain `npm publish` would skip that approval. Before it
- *      publishes it checks the tarball's name is filelayer-<tag version>.tgz,
- *      and it writes the checked name and sha256 to the run summary.
+ *      it, and a plain `npm publish` would skip that approval. This rule is
+ *      the alarm, not the barrier: the barrier is the trusted publisher on
+ *      npm, set to allow staging only. Before it publishes the job checks the
+ *      tarball's name is filelayer-<tag version>.tgz and its sha256 and npm
+ *      integrity (sha512) are the build job's, and it writes the name, the
+ *      sha256 and the integrity to the run summary.
  *   7. Every job that can mint an id-token uses actions pinned by full commit
  *      sha; a moved tag would otherwise run new code with that token.
  *
@@ -168,7 +171,9 @@ export function judge(text) {
     const nameAt = lines.findIndex((l) => l.includes('[ "$TARBALL" = "filelayer-${GITHUB_REF_NAME#filelayer-v}.tgz" ]'));
     if (nameAt < 0 || (publishAt >= 0 && nameAt > publishAt)) out.push('the publish-filelayer job does not check, before it publishes, that the tarball is filelayer-<tag version>.tgz');
     const summary = /\{\n((?:.*\n)*?)\s*\}\s*>>\s*"\$GITHUB_STEP_SUMMARY"/.exec(pub);
-    if (!summary || !/\$TARBALL/.test(summary[1]) || !/\$SHA256/.test(summary[1])) out.push("the publish-filelayer job does not write the checked tarball name and sha256 to the run summary");
+    if (!summary || !/\$TARBALL/.test(summary[1]) || !/\$SHA256/.test(summary[1]) || !/\$INTEGRITY/.test(summary[1])) out.push("the publish-filelayer job does not write the checked tarball name, sha256 and integrity to the run summary");
+    const intAt = lines.findIndex((l) => /\[ "\$got" = "\$INTEGRITY" \]/.test(l));
+    if (intAt < 0 || (publishAt >= 0 && intAt > publishAt)) out.push("the publish-filelayer job does not check the tarball's npm integrity (sha512) before it publishes");
     if (/\bnpm (ci|install(?! -g npm@)|test|run)\b/.test(pub)) out.push('the publish-filelayer job installs, tests or builds; that belongs in build-filelayer, without id-token');
   }
 
@@ -213,6 +218,8 @@ if (process.argv.includes('--self-test')) {
     ['a short sha in the filelayer publish job', real.replace(/(  publish-filelayer:[\s\S]*?actions\/download-artifact@)([0-9a-f]{12})[0-9a-f]{28}/, '$1$2')],
     ['the filelayer tarball name not checked', real.replace(/\n *\[ "\$TARBALL" = "filelayer-\$\{GITHUB_REF_NAME#filelayer-v\}\.tgz" \][^\n]*/, '')],
     ['the checked tarball and sha256 not in the run summary', real.replace(/\} >> "\$GITHUB_STEP_SUMMARY"/, '} > /dev/null')],
+    ['the integrity not in the run summary', real.replace(/\n *echo "- integrity: [^\n]*/, '')],
+    ['the integrity not checked', real.replace(/\n *\[ "\$got" = "\$INTEGRITY" \][^\n]*/, '')],
     ['an install in the filelayer publish job', real.replace(/(      - name: npm 11\.18\.0 exactly, and no npm token\n        run: \|\n)/, '$1          npm ci\n')],
   ];
   let bad = 0;
