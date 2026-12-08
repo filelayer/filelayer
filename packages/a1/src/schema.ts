@@ -7,7 +7,7 @@ export interface Queryable {
   query<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[] }>;
 }
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** The tables whose rows belong to one project: every one carries project_id (project itself, its id). */
 export const PROJECT_TABLES = ['project', 'workspace', 'actor', 'membership', 'storage_location', 'collection', 'file', 'file_version', 'upload_session', 'grant', 'audit_event', 'job'] as const;
@@ -59,10 +59,15 @@ CREATE TABLE IF NOT EXISTS filelayer.actor (
   id uuid PRIMARY KEY,
   project_id uuid NOT NULL REFERENCES filelayer.project(id),
   external_id text NOT NULL CHECK (length(external_id) BETWEEN 1 AND 255),
-  kind text NOT NULL DEFAULT 'user' CHECK (kind IN ('user', 'system')),
+  -- 'agent': an agent acting under a delegated permission (not used in A1). An agent's id never
+  -- collides with a user's: the identity is (project, kind, external id).
+  kind text NOT NULL DEFAULT 'user' CONSTRAINT actor_kind CHECK (kind IN ('user', 'system', 'agent')),
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (project_id, external_id)
+  CONSTRAINT actor_identity UNIQUE (project_id, kind, external_id)
 );
+-- Schema 3 and earlier: the same constraints under the names Postgres gave them.
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'filelayer.actor'::regclass AND conname = 'actor_kind') THEN ALTER TABLE filelayer.actor DROP CONSTRAINT IF EXISTS actor_kind_check; ALTER TABLE filelayer.actor ADD CONSTRAINT actor_kind CHECK (kind IN ('user', 'system', 'agent')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'filelayer.actor'::regclass AND conname = 'actor_identity') THEN ALTER TABLE filelayer.actor DROP CONSTRAINT IF EXISTS actor_project_id_external_id_key; ALTER TABLE filelayer.actor ADD CONSTRAINT actor_identity UNIQUE (project_id, kind, external_id); END IF; END $$;
 
 -- What the application last asserted. A row is the role; no row means "not a member".
 CREATE TABLE IF NOT EXISTS filelayer.membership (
@@ -189,13 +194,15 @@ CREATE TABLE IF NOT EXISTS filelayer."grant" (
   created_at timestamptz NOT NULL DEFAULT now(),
   idempotency_key text,
   request_hash text,
-  CHECK ((file_id IS NULL) <> (collection_id IS NULL)),
-  CHECK (max_downloads IS NULL OR download_count <= max_downloads),
-  CHECK ((subject_type = 'link') = (secret_hash IS NOT NULL)),
+  -- Named, so a later migration that adds a target (a label, an owner) replaces them by name.
+  CONSTRAINT grant_target CHECK ((file_id IS NULL) <> (collection_id IS NULL)),
+  CONSTRAINT grant_downloads CHECK (max_downloads IS NULL OR download_count <= max_downloads),
+  CONSTRAINT grant_link_secret CHECK ((subject_type = 'link') = (secret_hash IS NOT NULL)),
   FOREIGN KEY (workspace_id, file_id) REFERENCES filelayer.file(workspace_id, id),
   FOREIGN KEY (workspace_id, collection_id) REFERENCES filelayer.collection(workspace_id, id)
 );
 CREATE INDEX IF NOT EXISTS grant_file ON filelayer."grant" (file_id) WHERE revoked_at IS NULL;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'filelayer."grant"'::regclass AND conname = 'grant_target') THEN ALTER TABLE filelayer."grant" DROP CONSTRAINT IF EXISTS grant_check, DROP CONSTRAINT IF EXISTS grant_check1, DROP CONSTRAINT IF EXISTS grant_check2; ALTER TABLE filelayer."grant" ADD CONSTRAINT grant_target CHECK ((file_id IS NULL) <> (collection_id IS NULL)), ADD CONSTRAINT grant_downloads CHECK (max_downloads IS NULL OR download_count <= max_downloads), ADD CONSTRAINT grant_link_secret CHECK ((subject_type = 'link') = (secret_hash IS NOT NULL)); END IF; END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS grant_idempotency ON filelayer."grant" (workspace_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS filelayer.audit_event (

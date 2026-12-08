@@ -272,8 +272,8 @@ export class Core {
     const statement = `
       WITH wi AS (INSERT INTO filelayer.workspace (id, project_id, external_id) VALUES ($1, $3, $4) ON CONFLICT (project_id, external_id) DO NOTHING RETURNING id),
            w AS (SELECT id FROM wi UNION ALL SELECT id FROM filelayer.workspace WHERE project_id = $3 AND external_id = $4 LIMIT 1),
-           ai AS (INSERT INTO filelayer.actor (id, project_id, external_id) VALUES ($2, $3, $5) ON CONFLICT (project_id, external_id) DO NOTHING RETURNING id),
-           a AS (SELECT id FROM ai UNION ALL SELECT id FROM filelayer.actor WHERE project_id = $3 AND external_id = $5 LIMIT 1),
+           ai AS (INSERT INTO filelayer.actor (id, project_id, kind, external_id) VALUES ($2, $3, 'user', $5) ON CONFLICT (project_id, kind, external_id) DO NOTHING RETURNING id),
+           a AS (SELECT id FROM ai UNION ALL SELECT id FROM filelayer.actor WHERE project_id = $3 AND kind = 'user' AND external_id = $5 LIMIT 1),
            gone AS (DELETE FROM filelayer.membership m USING w, a WHERE $6::text IS NULL AND m.workspace_id = w.id AND m.actor_id = a.id RETURNING 1),
            kept AS (INSERT INTO filelayer.membership (workspace_id, actor_id, project_id, role) SELECT w.id, a.id, $3, $6 FROM w, a WHERE $6::text IS NOT NULL
                     ON CONFLICT (workspace_id, actor_id) DO UPDATE SET role = EXCLUDED.role, source = 'asserted', asserted_at = now()

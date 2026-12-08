@@ -1,9 +1,28 @@
 {
-  "name": "@filelayer/a1-dev",
-  "private": true,
-  "version": "1.0.0-dev.0",
-  "description": "Filelayer 1.0, slice A1, under construction. Not published; the package name is not final.",
+  "name": "filelayer",
+  "version": "1.0.0-alpha.0",
+  "description": "The file layer for SaaS applications: private uploads, workspace permissions, expiring share links and audit, on your own Postgres and S3-compatible bucket.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/filelayer/filelayer.git",
+    "directory": "packages/a1"
+  },
+  "homepage": "https://filelayer.dev",
+  "bugs": {
+    "url": "https://github.com/filelayer/filelayer/issues"
+  },
+  "keywords": [
+    "file uploads",
+    "user files",
+    "saas",
+    "permissions",
+    "share links",
+    "s3",
+    "r2",
+    "postgres",
+    "multi-tenant"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -61,5 +80,9 @@
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  }
 }
