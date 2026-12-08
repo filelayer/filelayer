@@ -50,7 +50,14 @@
  *      needs build-filelayer, holds id-token, checks the tag with
  *      tools/check-a1-release-tag.mjs and the tarball's sha256 before it
  *      publishes, installs one exact npm, runs no install, test or build of
- *      its own, and every publish line in it carries --provenance.
+ *      its own, and every publish line in it carries --provenance. Every
+ *      publish there is `npm stage publish` with npm 11.15.0 or later: a
+ *      maintainer approves each version with 2FA before anyone can install
+ *      it, and a plain `npm publish` would skip that approval. Before it
+ *      publishes it checks the tarball's name is filelayer-<tag version>.tgz,
+ *      and it writes the checked name and sha256 to the run summary.
+ *   7. Every job that can mint an id-token uses actions pinned by full commit
+ *      sha; a moved tag would otherwise run new code with that token.
  *
  * --self-test feeds it a copy of the workflow with each of those broken, one at
  * a time, and requires each to be refused.
@@ -148,7 +155,31 @@ export function judge(text) {
     const shaAt = lines.findIndex((l) => /sha256sum --check/.test(l));
     if (shaAt < 0 || (publishAt >= 0 && shaAt > publishAt)) out.push("the publish-filelayer job does not check the tarball's sha256 before it publishes");
     if (!/npm install -g npm@\d+\.\d+\.\d+\s*$/m.test(pub)) out.push('the publish-filelayer job does not install one exact npm version');
+    for (const l of lines) {
+      if (/^\s*-?\s*name:/.test(l) || /^\s*#/.test(l)) continue;
+      if (/(^|[\s;&|(])(npm|npx|pnpm|yarn|bun)(@\S*)?\s[^\n]*\bpublish\b/.test(l) && !/^\s*(run:\s*)?npm stage publish\s/.test(l)) {
+        out.push(`a publish in publish-filelayer is not npm stage publish; each version waits for a maintainer's 2FA approval: ${l.trim().slice(0, 100)}`);
+      }
+    }
+    const pinned = /npm install -g npm@(\d+)\.(\d+)\.(\d+)\s*$/m.exec(pub);
+    if (pinned && (Number(pinned[1]) < 11 || (Number(pinned[1]) === 11 && Number(pinned[2]) < 15))) {
+      out.push(`the publish-filelayer job pins npm ${pinned[1]}.${pinned[2]}.${pinned[3]}; npm stage publish needs 11.15.0 or later`);
+    }
+    const nameAt = lines.findIndex((l) => l.includes('[ "$TARBALL" = "filelayer-${GITHUB_REF_NAME#filelayer-v}.tgz" ]'));
+    if (nameAt < 0 || (publishAt >= 0 && nameAt > publishAt)) out.push('the publish-filelayer job does not check, before it publishes, that the tarball is filelayer-<tag version>.tgz');
+    const summary = /\{\n((?:.*\n)*?)\s*\}\s*>>\s*"\$GITHUB_STEP_SUMMARY"/.exec(pub);
+    if (!summary || !/\$TARBALL/.test(summary[1]) || !/\$SHA256/.test(summary[1])) out.push("the publish-filelayer job does not write the checked tarball name and sha256 to the run summary");
     if (/\bnpm (ci|install(?! -g npm@)|test|run)\b/.test(pub)) out.push('the publish-filelayer job installs, tests or builds; that belongs in build-filelayer, without id-token');
+  }
+
+  // 7. Actions pinned by full sha in every job that can mint an id-token.
+  const jobNames = [...code.matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)].map((m) => m[1]);
+  for (const name of jobNames) {
+    const block = jobBlock(code, name);
+    if (!block || !/^\s+id-token:\s*write\s*$/m.test(block)) continue;
+    for (const m of block.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)) {
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/.test(m[1])) out.push(`the ${name} job can mint an id-token and uses ${m[1]}, which is not pinned by full commit sha`);
+    }
   }
   return out;
 }
@@ -174,6 +205,14 @@ if (process.argv.includes('--self-test')) {
     ['the filelayer tag not checked before publishing', real.replace(/(  publish-filelayer:[\s\S]*?)\n *node tools\/check-a1-release-tag\.mjs "\$GITHUB_REF_NAME"[^\n]*/, '$1')],
     ['the filelayer tarball not checked', real.replace(/\n *echo "\$SHA256  \$RUNNER_TEMP\/pkg\/\$TARBALL" \| sha256sum --check --strict/, '')],
     ['npm not pinned in the filelayer publish job', real.replace('npm install -g npm@11.18.0', 'npm install -g npm@^11.15.0')],
+    ['filelayer published with npm publish instead of npm stage publish', real.replace('npm stage publish "$RUNNER_TEMP/pkg/$TARBALL"', 'npm publish "$RUNNER_TEMP/pkg/$TARBALL"')],
+    ['filelayer published through npx', real.replace('npm stage publish "$RUNNER_TEMP/pkg/$TARBALL"', 'npx npm@11 publish "$RUNNER_TEMP/pkg/$TARBALL"')],
+    ['npm pinned below 11.15.0 in the filelayer publish job', real.replace('npm install -g npm@11.18.0', 'npm install -g npm@11.14.1')],
+    ['a mutable tag in the filelayer publish job', real.replace(/(  publish-filelayer:[\s\S]*?)actions\/checkout@[0-9a-f]{40}/, '$1actions/checkout@v7')],
+    ['a mutable tag in the core publish job', real.replace(/(  publish:[\s\S]*?)actions\/setup-node@[0-9a-f]{40}/, '$1actions/setup-node@v7')],
+    ['a short sha in the filelayer publish job', real.replace(/(  publish-filelayer:[\s\S]*?actions\/download-artifact@)([0-9a-f]{12})[0-9a-f]{28}/, '$1$2')],
+    ['the filelayer tarball name not checked', real.replace(/\n *\[ "\$TARBALL" = "filelayer-\$\{GITHUB_REF_NAME#filelayer-v\}\.tgz" \][^\n]*/, '')],
+    ['the checked tarball and sha256 not in the run summary', real.replace(/\} >> "\$GITHUB_STEP_SUMMARY"/, '} > /dev/null')],
     ['an install in the filelayer publish job', real.replace(/(      - name: npm 11\.18\.0 exactly, and no npm token\n        run: \|\n)/, '$1          npm ci\n')],
   ];
   let bad = 0;

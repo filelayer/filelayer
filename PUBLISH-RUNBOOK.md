@@ -769,3 +769,46 @@ The registry is in **preview**: breaking changes and data resets are possible
 before general availability, so the entry may need republishing for reasons
 that have nothing to do with us. And every release has to republish it anyway,
 because the entry names a version. That is a recurring step, not a one-off.
+
+## 8. The `filelayer` package: each version is staged, then approved by hand
+
+`filelayer` (packages/a1) is not published by the steps above. A tag
+`filelayer-v<version>` starts two jobs in `.github/workflows/publish.yml`:
+`build-filelayer` runs the gates and packs the tarball, without an id-token,
+and `publish-filelayer` checks that tarball and stages it with
+`npm stage publish --provenance`. The trusted publisher on npm allows staging
+only, so nothing reaches users until a maintainer approves the version with
+2FA. A final version is published only from `main`; `a1-core` may publish
+pre-releases until it is merged.
+
+### Per version, before approving
+
+1. Open the run of the tag on GitHub Actions. The summary of the
+   `publish filelayer-v<version>` job names the tarball and its sha256.
+
+2. Download the staged tarball and hash it yourself:
+
+```bash
+npm stage list filelayer
+npm stage download <stage-id>
+shasum -a 256 filelayer-*.tgz
+```
+
+   The name of the downloaded file may carry the stage id; compare the hash,
+   not the name.
+
+3. If the sha256 is the one in the run summary, and the version and dist-tag
+   in `npm stage list` are the ones the tag names, approve it on npmjs.com or
+   with `npm stage approve <stage-id>` (2FA). If anything differs, reject it
+   with `npm stage reject <stage-id>` and find out why before staging again.
+
+### What this comparison does and does not prove
+
+It proves the version you approve is the tarball this repository's workflow
+built and checked, and not one staged by anyone or anything else. It does not
+prove that build was sound: if the build job or one of its dependencies were
+compromised, the run summary would report the compromised tarball's hash and
+the two would still match. The protections for the build are elsewhere: the
+gates it runs, `npm audit`, the publishing job holding the only id-token,
+actions pinned by commit sha in that job, and the provenance attestation npm
+shows for the version.
