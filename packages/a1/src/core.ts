@@ -30,6 +30,11 @@ export interface CoreOptions {
    * never creates it, and its tokens are refused by a core of another region.
    */
   region?: string;
+  /**
+   * Managed: deliveries go to https://<project>.<domain>/<token>/<name>, served by the content
+   * Worker (design, section 12), instead of a URL signed by the bucket. Needs region.
+   */
+  delivery?: ContentDelivery;
   storage: StorageAdapter;
   /** The URL people reach the app at. Upload, download and share URLs are built on it. */
   publicUrl: string;
@@ -64,28 +69,9 @@ const SIGNED_PART_MINUTES = 15;
 const PART_SIZE = 8 * 1024 * 1024;
 const MAX_PARTS = 10_000;
 const FIRST_SIGNED_PARTS = 100;
-// RFC 9110: type "/" subtype, each a token. The one parameter kept is charset; any other, or any
-// whitespace before the type, is refused at upload (a browser reads " text/html" as text/html).
-const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
-const CONTENT_TYPE = new RegExp(`^(${TOKEN})/(${TOKEN})(?:; ?charset=(${TOKEN}))?$`, 'i');
-
-/** The declared type in one spelling (lower case, "; charset=x"), or null when it is not one Filelayer stores. */
-export function normalizeContentType(raw: string): string | null {
-  const m = CONTENT_TYPE.exec(raw);
-  if (!m) return null;
-  return `${m[1]!.toLowerCase()}/${m[2]!.toLowerCase()}${m[3] ? `; charset=${m[3].toLowerCase()}` : ''}`;
-}
-
-const INLINE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'application/pdf']);
-
-/** Shown in the browser only from an allow list; anything else, including a stored type that no longer parses, is a download. */
-export function servesInline(stored: string): boolean {
-  const t = normalizeContentType(stored);
-  if (!t) return false;
-  const base = t.split(';')[0]!;
-  if (base === 'text/plain') return t === 'text/plain; charset=utf-8';
-  return INLINE_TYPES.has(base) || base.startsWith('video/') || base.startsWith('audio/');
-}
+export { normalizeContentType, servesInline } from './content-types.ts';
+import { checkDelivery, contentUrl, CONTENT_TOKEN_MAX_MS, issueContentToken, type ContentDelivery } from './content-token.ts';
+import { normalizeContentType, servesInline } from './content-types.ts';
 
 /** Who is asking, resolved: Filelayer's ids, and the role the app asserted (null: not a member). */
 export interface Principal {
@@ -144,6 +130,16 @@ export class Core {
 
   /** Set when the database is project-scoped (Managed): every request runs in its transaction. */
   readonly #scoped: ProjectScopedDatabase | null;
+  readonly #delivery: { domain: string; kid: string; secret: Buffer } | null;
+
+  /** A URL on the content domain, living min(downloadUrlLifetime, 5 minutes). */
+  #contentUrl(key: string, contentType: string, name: string, disposition: string): { url: string; exp: number } {
+    const d = this.#delivery!;
+    const iat = Date.now();
+    const exp = iat + Math.min(seconds(this.settings.downloadUrlLifetime) * 1000, CONTENT_TOKEN_MAX_MS);
+    const token = issueContentToken({ p: this.projectId, r: this.region!, key, t: contentType, d: disposition === 'inline' ? 'inline' : 'attachment', n: name, iat, exp }, d.kid, d.secret);
+    return { url: contentUrl(d.domain, this.projectId, token, name), exp };
+  }
 
   constructor(options: CoreOptions) {
     const d = options.database as Partial<ProjectScopedDatabase>;
@@ -159,6 +155,8 @@ export class Core {
     this.projectId = this.#scoped?.projectId ?? options.projectId ?? SELF_HOSTED_PROJECT;
     if (options.region !== undefined && !REGION_ID.test(options.region)) throw new Error(`filelayer: region ${JSON.stringify(options.region)} is not a region id (lower-case letters, digits and hyphens)`);
     this.region = options.region ?? null;
+    if (options.delivery && !this.region) throw new Error('filelayer: delivery through the content domain needs a region');
+    this.#delivery = options.delivery ? checkDelivery(options.delivery) : null;
     this.migrations = options.migrations ?? 'auto';
     this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
   }
@@ -430,6 +428,10 @@ export class Core {
       await this.audit(p, ROUTES['files.downloadUrl'].audit, 'allow', { fileId: f.id });
       const exp = Date.now() + seconds(this.settings.downloadUrlLifetime) * 1000;
       const disposition = (body as { disposition?: string }).disposition ?? 'attachment';
+      if (this.#delivery) {
+        const c = this.#contentUrl(f.storage_key!, f.content_type!, f.name, disposition);
+        return { url: c.url, expiresAt: new Date(c.exp).toISOString() };
+      }
       if (signs(this.storage)) {
         const url = this.storage.signGet(f.storage_key!, seconds(this.settings.downloadUrlLifetime), {
           contentType: f.content_type!,
@@ -1039,6 +1041,9 @@ export class Core {
 
   async #deliver(key: string, size: number, contentType: string, name: string, disposition: string, rangeHeader: string | null, cache: string, headOnly = false): Promise<Delivery> {
     const contentDisposition = `${servesInline(contentType) && disposition === 'inline' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`;
+    if (this.#delivery && !headOnly) {
+      return { status: 302, headers: { location: this.#contentUrl(key, contentType, name, disposition).url, 'cache-control': 'private, no-store' }, body: null };
+    }
     if (signs(this.storage) && !headOnly) {
       // The browser follows the redirect to a short-lived signed URL, and sends its Range there.
       // A HEAD is answered here: a URL signed for GET does not take a HEAD.

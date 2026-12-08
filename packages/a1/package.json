@@ -21,6 +21,10 @@
       "types": "./dist/build-tools/index.d.ts",
       "default": "./dist/build-tools/index.js"
     },
+    "./content-types": {
+      "types": "./dist/content-types.d.ts",
+      "default": "./dist/content-types.js"
+    },
     "./package.json": "./package.json"
   },
   "bin": {

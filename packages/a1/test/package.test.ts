@@ -35,7 +35,7 @@ after(() => { if (work) rmSync(work, { recursive: true, force: true }); });
 const inApp = (code: string) => execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: app, encoding: 'utf8' });
 
 test('package: the exports map loads the server, the client and the build tools by name', { skip }, () => {
-  assert.deepEqual(Object.keys(manifest.exports).sort(), ['.', './build', './client', './package.json']);
+  assert.deepEqual(Object.keys(manifest.exports).sort(), ['.', './build', './client', './content-types', './package.json']);
   const name = manifest.name;
   const out = JSON.parse(inApp(`
     const server = await import('${name}');
@@ -46,6 +46,15 @@ test('package: the exports map loads the server, the client and the build tools 
   assert.deepEqual(out, { server: 'function', migrate: 'function', createClient: 'function', error: 'function', init: 'function', check: 'function', prove: 'function' });
   // FileObject is exported from the client entry too, for the browser code that holds one.
   assert.match(readFileSync(join(pkg, 'dist', 'client.d.ts'), 'utf8'), /export type \{[^}]*\bFileObject\b[^}]*\}/);
+});
+
+test('package: content-types loads by name and imports nothing, for the content Worker', { skip }, () => {
+  const out = JSON.parse(inApp(`
+    const ct = await import('${manifest.name}/content-types');
+    console.log(JSON.stringify({ n: ct.normalizeContentType('Text/Plain;Charset=UTF-8'), html: ct.servesInline('text/html'), png: ct.servesInline('image/png') }));
+  `));
+  assert.deepEqual(out, { n: 'text/plain; charset=utf-8', html: false, png: true });
+  assert.doesNotMatch(readFileSync(join(pkg, 'dist', 'content-types.js'), 'utf8'), /^\s*import\b|\brequire\(|\bimport\(/m);
 });
 
 test('package: the client entry loads nothing of Node', { skip }, () => {
