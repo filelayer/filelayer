@@ -446,6 +446,25 @@ test('check warns when publicUrl is plain http outside this machine (N41)', asyn
   for (const url of ['https://portal.example', 'http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000']) assert.equal(await found(url), undefined, url);
 });
 
+test('the CLI refuses a session in argv, unread: --a and --b, with a value or with =', async () => {
+  const { parseArgs, run } = await import('../src/build-tools/cli.ts');
+  for (const argv of [
+    ['prove_isolation', '--baseUrl', 'http://127.0.0.1:1', '--a', '{"cookie":"__session=argv-secret-1"}', '--b-file', 'b.json'],
+    ['prove_isolation', '--baseUrl', 'http://127.0.0.1:1', '--a-file', 'a.json', '--b={"cookie":"__session=argv-secret-2"}'],
+    ['prove_isolation', '--a', '{not json argv-secret-3', '--b', 'argv-secret-4'],
+  ]) {
+    const { tool, input } = parseArgs(argv);
+    assert.ok(!JSON.stringify(input).includes('argv-secret'), 'not kept in the parsed input');
+    const out = await run(tool, input);
+    assert.equal(out.ok, false);
+    const text = JSON.stringify(out.output);
+    assert.match(text, /puts a session on the command line/);
+    assert.ok(!text.includes('argv-secret') && !text.includes('__session'), text);
+  }
+  // Other tools keep their --name value pairs.
+  assert.deepEqual(parseArgs(['example', '--task', 'upload', '--framework', 'next']).input, { task: 'upload', framework: 'next' });
+});
+
 test('the CLI names a session source it cannot parse, and shows none of its content (N32)', async () => {
   const { run } = await import('../src/build-tools/cli.ts');
   const dir = mkdtempSync(join(tmpdir(), 'fl-sessions-'));

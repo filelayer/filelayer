@@ -41,6 +41,12 @@ export function parseArgs(argv: string[]): { tool: string | undefined; input: Re
     const [name, inline] = arg.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
     const next = rest[i + 1];
     const raw = inline ?? (next !== undefined && !next.startsWith('--') ? (i++, next) : undefined);
+    // A session on the command line stays in the shell's history and in the process list. It is
+    // dropped here, unread and unparsed, and run() refuses the call.
+    if (tool === 'prove_isolation' && (name === 'a' || name === 'b')) {
+      input[`${name}-in-argv`] = true;
+      continue;
+    }
     input[name] = raw === undefined ? true : raw === 'true' ? true : raw === 'false' ? false : /^[[{]/.test(raw) ? JSON.parse(raw) : raw;
   }
   return { tool, input };
@@ -60,7 +66,12 @@ export async function run(tool: string | undefined, input: Record<string, unknow
       return { output: out, ok: out.ok };
     }
     case 'prove_isolation': {
-      // Sessions are credentials: from a file or the environment, never shown back.
+      // Sessions are credentials: from a file or the environment, never shown back, never in argv.
+      for (const side of ['a', 'b'] as const) {
+        if (input[`${side}-in-argv`]) {
+          return { output: { error: { code: 'invalid_argument', message: `--${side} puts a session on the command line, where the shell's history and the process list keep it. It was not read.`, fix: `Write the headers, as JSON such as {"cookie":"..."}, to a file and pass --${side}-file, or set FILELAYER_${side.toUpperCase()}_HEADERS. Delete the file when done.` } }, ok: false };
+        }
+      }
       for (const side of ['a', 'b'] as const) {
         if (input[side] !== undefined) continue;
         const file = input[`${side}-file`];
