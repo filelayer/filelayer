@@ -390,6 +390,14 @@ jobs:
       - name: The published guide pages match their markdown
         run: npm run check:guides
 
+      # Easy. Secure. Reliable. Portable. (D094): the line beside the category
+      # line is generated from web/proofs.json, and a word with no proof there
+      # is not shown. This fails on a hand-edited line, a proof that is not a
+      # page of the site or a file of this repository, and the words used as a
+      # positioning line anywhere else, including the guides.
+      - name: Each of the four words is shown only with its proof
+        run: npm run check:proofs
+
       # A page stamped softwareVersion X may only call API that X's PUBLISHED
       # dist declares. check:docs runs the samples against this checkout, so on
       # 31 October 2026 two live guides stamped 0.33.0 called runMaintenance()

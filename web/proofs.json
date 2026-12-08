@@ -1,0 +1,9 @@
+{
+  "about": "What proves each of the four words beside Filelayer's category line. tools/build-proofs.mjs generates the line on the home page and in the READMEs from this file, and a word with no evidence here is not shown. Every URL is a page of filelayer.dev or a file in the filelayer/filelayer repository.",
+  "words": [
+    { "word": "Easy", "href": null, "evidence": [] },
+    { "word": "Secure", "href": null, "evidence": [] },
+    { "word": "Reliable", "href": null, "evidence": [] },
+    { "word": "Portable", "href": null, "evidence": [] }
+  ]
+}

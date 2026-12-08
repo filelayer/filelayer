@@ -57,6 +57,9 @@ Or try it with nothing to install: [a demo in the browser](https://stackblitz.co
 uploads a file, is refused from another organization, revokes a share link and
 shows the audit trail that recorded both refusals.
 
+<!-- proofs:start -->
+<!-- proofs:end -->
+
 **The file layer for SaaS applications.** A customer's security review asks who
 opened a file and who was refused. A link you sent has to stop working now.
 [Someone asks to be erased from your logs](https://github.com/filelayer/filelayer/blob/main/docs/guides/erasing-a-user-with-an-append-only-audit-log.md).
