@@ -811,8 +811,41 @@ shasum -a 256 filelayer-*.tgz
 npm view filelayer@<version> dist.integrity
 ```
 
-It must print the integrity in the run summary. If it does not, deprecate the
-version with a message saying not to use it and find out why.
+It must print the integrity in the run summary. If it does not, the version
+on npm is not the tarball this repository built, and it is already
+installable: approving made it so. Deprecating it alone is not enough, because
+a deprecated version still installs and only prints a warning. In this order,
+each step by the maintainer with 2FA:
+
+1. Stop new installs from reaching it through a dist-tag. Point the dist-tag
+   at the last good version, or remove it if there is none:
+
+```bash
+npm dist-tag add filelayer@<last good version> next
+npm dist-tag rm filelayer next
+```
+
+   Use the first line when a good version exists, the second when this was
+   the first one. Use `latest` instead of `next` for a final version.
+
+2. Remove the version if npm still allows it: within 72 hours of publishing,
+   and with no other public package depending on it.
+
+```bash
+npm unpublish filelayer@<version>
+```
+
+   The version number can never be used again, so the fix ships as a new
+   version.
+
+3. If npm no longer allows unpublishing, deprecate it with a message that says
+   not to install it and names the version to use instead:
+
+```bash
+npm deprecate filelayer@<version> "Do not install: this tarball does not match the release build. Use <good version>."
+```
+
+Then find out why before staging anything again.
 
 ### What this comparison does and does not prove
 
