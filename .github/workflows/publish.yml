@@ -1,7 +1,9 @@
-# PUBLISH @filelayer/core TO npm, FROM A TAG, WITH NO npm TOKEN ANYWHERE.
+# PUBLISH @filelayer/core AND filelayer TO npm, FROM A TAG, WITH NO npm TOKEN
+# ANYWHERE.
 #
-# A release is a tag `vX.Y.Z` pushed after the maintainer approved that exact
-# version. This workflow is the only thing that runs `npm publish`. It
+# A release of @filelayer/core (packages/core) is a tag `vX.Y.Z`; a release of
+# filelayer (packages/a1, the 1.0 line) is a tag `filelayer-vX.Y.Z[-pre]`. Each
+# is pushed after the maintainer approved that exact version. This workflow is the only thing that runs `npm publish`. It
 # authenticates with npm trusted publishing (OIDC): npm trusts this repository,
 # this file and the `npm-publish` environment, and exchanges the job's
 # short-lived OIDC token for a one-shot publish token. No npm credential exists
@@ -17,7 +19,7 @@ name: Publish
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'filelayer-v*']
   # Catch-up path: publish the MCP registry entry for the version main already
   # carries, without publishing to npm. Its own "ok publish" (D049).
   workflow_dispatch:
@@ -37,7 +39,7 @@ defaults:
 jobs:
   publish:
     name: publish ${{ github.ref_name }}
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-24.04
     environment: npm-publish
     permissions:
@@ -99,6 +101,88 @@ jobs:
       - name: npm publish (trusted publishing, with provenance)
         working-directory: packages/core
         run: npm publish --provenance --access public --tag latest
+
+  # THE filelayer PACKAGE (packages/a1), FROM A TAG filelayer-vX.Y.Z[-pre]. The
+  # same trust as above: OIDC through the npm-publish environment, no token, and
+  # provenance. The npm trusted publisher for `filelayer` names this file and
+  # that environment. A pre-release goes out under the dist-tag `next`, never
+  # `latest` (tools/check-a1-release-tag.mjs decides and prints it). The 1.0 line
+  # is built on a1-core until it merges, so the tagged commit must be on main or
+  # on a1-core. It publishes no MCP registry entry: that entry still names
+  # @filelayer/core, and on a filelayer-v tag the publish job is skipped, so the
+  # mcp-registry job (which needs it to succeed) does not run.
+  publish-filelayer:
+    name: publish ${{ github.ref_name }}
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'filelayer-v')
+    runs-on: ubuntu-24.04
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      - name: The tag names the package version, and the commit is on main or a1-core
+        id: tag
+        run: |
+          node tools/check-a1-release-tag.mjs --self-test
+          dist_tag=$(node tools/check-a1-release-tag.mjs "$GITHUB_REF_NAME")
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || git merge-base --is-ancestor "$GITHUB_SHA" origin/a1-core \
+            || { echo "::error::$GITHUB_REF_NAME points at a commit that is on neither main nor a1-core"; exit 1; }
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+
+      - name: An npm that supports trusted publishing, and no npm token
+        run: |
+          npm install -g npm@^11.5.1
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map(Number);
+            if (a < 11 || (a === 11 && (b < 5 || (b === 5 && c < 1)))) {
+              console.error("npm " + process.argv[1] + " cannot use trusted publishing (needs 11.5.1+)");
+              process.exit(1);
+            }
+            console.log("npm " + process.argv[1]);
+          ' "$(npm --version)"
+          if [ -n "${NODE_AUTH_TOKEN:-}${NPM_TOKEN:-}" ]; then
+            echo "::error::an npm token is set; this workflow publishes through OIDC only"
+            exit 1
+          fi
+
+      - name: Install packages/a1
+        working-directory: packages/a1
+        run: npm ci
+
+      - name: Its runtime dependencies have no high or critical advisory
+        working-directory: packages/a1
+        run: npm audit --omit=dev --audit-level=high
+
+      # The same gate CI runs on every push: every generated surface matches the
+      # spec, the generator's own checks, the typecheck, and the conformance
+      # battery on disk and on S3, the package test included (it builds and
+      # loads the tarball by name).
+      - name: The spec, the generator, the typecheck and the conformance battery
+        working-directory: packages/a1
+        run: |
+          npm run check:generated
+          npm run test:generator
+          npm run typecheck
+          npm test
+
+      - name: Build
+        working-directory: packages/a1
+        run: npm run build
+
+      - name: npm publish (trusted publishing, with provenance)
+        working-directory: packages/a1
+        env:
+          DIST_TAG: ${{ steps.tag.outputs.dist_tag }}
+        run: npm publish --provenance --access public --tag "$DIST_TAG"
 
   # THE MCP REGISTRY ENTRY, PUBLISHED AFTER npm AND ONLY AFTER A SUCCESSFUL npm
   # PUBLISH (D049). An MCP client reads the registry entry and installs what it
