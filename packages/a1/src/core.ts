@@ -24,6 +24,12 @@ export interface CoreOptions {
   database: Database;
   /** The project this core serves. Self-hosted, the one fixed project; Managed, one core per project. */
   projectId?: string;
+  /**
+   * Managed: the region of this core's database and bucket, an id from the service's list (any
+   * lower-case id; no fixed set). The project must already exist there with this region; the core
+   * never creates it, and its tokens are refused by a core of another region.
+   */
+  region?: string;
   storage: StorageAdapter;
   /** The URL people reach the app at. Upload, download and share URLs are built on it. */
   publicUrl: string;
@@ -43,6 +49,9 @@ export interface CoreOptions {
 }
 
 const SELF_HOSTED_PROJECT = '00000000-0000-7000-8000-000000000001';
+
+/** A region id: an entry of the service's list, never a fixed set in the code or the spec. */
+export const REGION_ID = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
 const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
 const SINGLE_UPLOAD_HOURS = 1;
 export const MULTIPART_UPLOAD_HOURS = 24;
@@ -127,6 +136,7 @@ export class Core {
   readonly #allowedOrigins: string[] | undefined;
   readonly mount: string;
   readonly projectId: string;
+  readonly region: string | null;
   readonly migrations: 'auto' | 'deploy';
   readonly #secret: Buffer;
   #ready: Promise<void> | null = null;
@@ -147,6 +157,8 @@ export class Core {
     this.#allowedOrigins = options.allowedOrigins;
     this.mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
     this.projectId = this.#scoped?.projectId ?? options.projectId ?? SELF_HOSTED_PROJECT;
+    if (options.region !== undefined && !REGION_ID.test(options.region)) throw new Error(`filelayer: region ${JSON.stringify(options.region)} is not a region id (lower-case letters, digits and hyphens)`);
+    this.region = options.region ?? null;
     this.migrations = options.migrations ?? 'auto';
     this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
   }
@@ -226,7 +238,14 @@ export class Core {
           throw new Error(`filelayer: the database schema is at ${version ?? 'nothing'} and this version needs ${SCHEMA_VERSION}. With migrations: 'deploy', run migrate(database) at deploy time.`);
         }
       } else await migrate(this.db);
-      if (this.projectId !== SELF_HOSTED_PROJECT) await this.db.query('INSERT INTO filelayer.project (id) VALUES ($1) ON CONFLICT DO NOTHING', [this.projectId]);
+      if (this.region) {
+        // The service creates the project in its region; a core never creates one, or serves one from another region.
+        const row = (await this.db.query<{ region: string | null }>('SELECT region FROM filelayer.project WHERE id = $1', [this.projectId])).rows[0];
+        if (!row || row.region !== this.region) {
+          this.#ready = null;
+          throw new Error(`filelayer: project ${this.projectId} is not in region ${this.region} on this database${row ? ` (it is in ${row.region ?? 'no region'})` : ''}.`);
+        }
+      } else if (this.projectId !== SELF_HOSTED_PROJECT) await this.db.query('INSERT INTO filelayer.project (id) VALUES ($1) ON CONFLICT DO NOTHING', [this.projectId]);
       const loc = await this.db.query<{ id: string }>(
         `SELECT id FROM filelayer.storage_location WHERE project_id = $1 AND is_default AND provider = $2`, [this.projectId, this.storage.provider]);
       if (loc.rows[0]) this.#locationId = loc.rows[0].id;
@@ -1058,7 +1077,7 @@ export class Core {
 
   #sign(payload: Record<string, unknown>): string {
     // Bound to the project: with one bucket and a shared secret, a token signed for one project is refused by another.
-    const body = Buffer.from(JSON.stringify({ ...payload, p: this.projectId })).toString('base64url');
+    const body = Buffer.from(JSON.stringify({ ...payload, p: this.projectId, ...(this.region ? { r: this.region } : {}) })).toString('base64url');
     const mac = createHmac('sha256', this.#tokenKey).update(body).digest('base64url');
     return `${body}.${mac}`;
   }
@@ -1070,8 +1089,8 @@ export class Core {
     const expected = Buffer.from(createHmac('sha256', this.#tokenKey).update(body).digest('base64url'));
     const given = Buffer.from(mac);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw this.#notFound();
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { k: string; e: number; p?: string };
-    if (payload.k !== kind || payload.p !== this.projectId || payload.e <= Date.now()) throw this.#notFound();
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { k: string; e: number; p?: string; r?: string };
+    if (payload.k !== kind || payload.p !== this.projectId || (payload.r ?? null) !== this.region || payload.e <= Date.now()) throw this.#notFound();
     // And only this project's objects, even with a valid signature.
     const key = (payload as { key?: unknown }).key;
     if (typeof key === 'string' && !key.startsWith(this.#keyPrefix)) throw this.#notFound();

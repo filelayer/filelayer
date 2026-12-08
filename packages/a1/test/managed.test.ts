@@ -164,7 +164,7 @@ test('the API reads the key only from Authorization, sets no cookie and answers 
   const hash = settingsHash(base, {});
   const reg = await fetch(`${api.url}/v1/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'filelayer-public-base': base }, body: '{}' });
   assert.equal(reg.status, 204);
-  const h = { 'filelayer-settings': hash, 'filelayer-user': 'ana', 'filelayer-workspace': 'acme', 'filelayer-role': 'member' };
+  const h = { 'filelayer-user': 'ana', 'filelayer-workspace': 'acme', 'filelayer-role': 'member' };
   assert.equal((await fetch(`${api.url}/v1/files`, { headers: { ...h, authorization: `Bearer ${key}` } })).status, 200);
   assert.equal((await fetch(`${api.url}/v1/files?key=${key}`, { headers: h })).status, 401);
   assert.equal((await fetch(`${api.url}/v1/files`, { headers: { ...h, cookie: `key=${key}` } })).status, 401);
@@ -179,7 +179,7 @@ test('the API reads the key only from Authorization, sets no cookie and answers 
   assert.equal(s.status, 200);
 });
 
-test('settings are registered once, by hash; the public base travels only then; the service lowers them to the plan', async () => {
+test('settings are registered once per process, by hash; neither they nor the public base travel on calls; the service lowers them to the plan', async () => {
   const fl = app(api.keys.a, { settings: { maxUploadBytes: 10 * 1024 ** 3, linkSharing: 'members' } });
   const before = api.seen.length;
   for (let i = 0; i < 3; i++) assert.equal((await call(fl, 'GET', '/files')).status, 200);
@@ -188,7 +188,7 @@ test('settings are registered once, by hash; the public base travels only then; 
   assert.equal(sent[0]!.headers['filelayer-public-base'], `${APP}/api/filelayer`);
   for (const r of sent.slice(1)) {
     assert.equal(r.headers['filelayer-public-base'], undefined);
-    assert.match(r.headers['filelayer-settings'] ?? '', /^[0-9a-f]{64}$/);
+    assert.equal(r.headers['filelayer-settings'], undefined);
   }
   // 10 GiB in the code, 1 GiB on the plan: a 2 GiB upload is refused.
   const big = await call(fl, 'POST', '/uploads', { body: { name: 'big.bin', size: 2 * 1024 ** 3 } });

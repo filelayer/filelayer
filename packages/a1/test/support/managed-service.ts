@@ -6,10 +6,11 @@
 //   Authorization: Bearer <key>                  the only place the key is read
 //   Filelayer-User, -Workspace, -Role            the actor (role "none" is null)
 //   PUT /v1/settings/{hash}                      settings.register: the settings in the body and
-//     with Filelayer-Public-Base                 publicUrl + mount of the app, kept per project,
-//                                                lowered to the plan; the hash is sha256 of both
-//   Filelayer-Settings: <hash>                   on every other call; an unknown hash is a 409
-//                                                settings_not_registered, and the SDK registers again
+//     with Filelayer-Public-Base                 publicUrl + mount of the app, kept per project
+//                                                (the last one is in force), lowered to the plan;
+//                                                the hash is sha256 of both. With none registered a
+//                                                call is a 409 settings_not_registered, and the SDK
+//                                                registers again. No settings header on calls.
 //   /v1 + the spec's routes and bodies           without the app's mount
 //
 // It runs the open core per project, as filelayer_app under row security (M1), on PGlite, with
@@ -17,11 +18,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { PGlite } from '@electric-sql/pglite';
-import { Core, migrate } from '../../src/core.ts';
+import { migrate } from '../../src/core.ts';
 import { createFetchHandler } from '../../src/handler.ts';
 import { generateApiKey } from '../../src/keys.ts';
 import { settingsHash } from '../../src/managed.ts';
-import { projectScoped } from '../../src/project-scope.ts';
+import { coreInRegion, regionList, type Region } from '../../src/regions.ts';
 import { managedGrantsSql } from '../../src/schema.ts';
 import { S3Storage } from '../../src/storage-s3.ts';
 import { createLocalS3 } from './local-s3.mjs';
@@ -40,19 +41,26 @@ export interface ManagedService {
 
 export async function startManagedService(): Promise<ManagedService> {
   if (process.env['NODE_ENV'] === 'production') throw new Error('the local Managed service is for tests and does not start with NODE_ENV=production');
-  const s3Secret = `managed-${crypto.randomUUID()}`;
-  const s3 = createLocalS3({ accessKeyId: 'AKIDMANAGED', secretAccessKey: s3Secret, bucket: 'managed' });
-  await s3.listen();
-  const storage = new S3Storage({ endpoint: s3.endpoint(), bucket: 'managed', region: 'auto', accessKeyId: 'AKIDMANAGED', secretAccessKey: s3Secret });
-  const db = new PGlite();
-  await migrate(db);
-  await db.exec('CREATE ROLE filelayer_app NOLOGIN; CREATE ROLE filelayer_maintenance NOLOGIN;');
-  for (const sql of managedGrantsSql('filelayer_app', 'filelayer_maintenance')) await db.query(sql);
+  // Two regions, each with its own Postgres and bucket, as the service's list will have.
   const projects = { a: crypto.randomUUID(), b: crypto.randomUUID() };
-  await db.query('INSERT INTO filelayer.project (id) VALUES ($1), ($2)', [projects.a, projects.b]);
-  await db.exec('SET ROLE filelayer_app');
+  const closers: (() => Promise<void>)[] = [];
+  const makeRegion = async (id: string, projectIds: string[]): Promise<Region> => {
+    const s3Secret = `managed-${crypto.randomUUID()}`;
+    const s3 = createLocalS3({ accessKeyId: 'AKIDMANAGED', secretAccessKey: s3Secret, bucket: `managed-${id}` });
+    await s3.listen();
+    const db = new PGlite();
+    await migrate(db);
+    await db.exec('CREATE ROLE filelayer_app NOLOGIN; CREATE ROLE filelayer_maintenance NOLOGIN;');
+    for (const sql of managedGrantsSql('filelayer_app', 'filelayer_maintenance')) await db.query(sql);
+    for (const p of projectIds) await db.query('INSERT INTO filelayer.project (id, region) VALUES ($1, $2)', [p, id]);
+    await db.exec('SET ROLE filelayer_app');
+    closers.push(() => s3.close(), () => db.close());
+    return { id, database: db, storage: new S3Storage({ endpoint: s3.endpoint(), bucket: `managed-${id}`, region: 'auto', accessKeyId: 'AKIDMANAGED', secretAccessKey: s3Secret }) };
+  };
+  const regions = regionList([await makeRegion('eu', [projects.a]), await makeRegion('us', [projects.b])]);
   const keys = { a: generateApiKey('test'), b: generateApiKey('test') };
-  const projectOf = new Map([[keys.a, projects.a], [keys.b, projects.b]]);
+  // The key's format carries no region: the service looks the project and its region up.
+  const projectOf = new Map([[keys.a, { id: projects.a, region: 'eu' }], [keys.b, { id: projects.b, region: 'us' }]]);
   const secret = `delivery-${crypto.randomUUID()}`;
   const cores = new Map<string, ReturnType<typeof createFetchHandler>>();
   const seen: ManagedService['seen'] = [];
@@ -61,7 +69,7 @@ export async function startManagedService(): Promise<ManagedService> {
 
   // What a plan allows: the test plan caps uploads at 1 GiB, whatever the code asks for.
   const PLAN_MAX_UPLOAD = 1024 ** 3;
-  const registered = new Map<string, { publicBase: string; settings: Settings }>();
+  const registered = new Map<string, { hash: string; publicBase: string; settings: Settings }>();
   const problem = (status: number, code: string, message: string) => new Response(JSON.stringify({ error: { code, message } }), { status, headers: { 'content-type': 'application/json' } });
 
   async function answer(request: Request): Promise<Response> {
@@ -71,8 +79,8 @@ export async function startManagedService(): Promise<ManagedService> {
     seen.push({ method: request.method, path: url.pathname, headers });
     // The key only in Authorization; anywhere else, as if it were missing.
     const m = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '');
-    const projectId = m ? projectOf.get(m[1]!) : undefined;
-    if (!projectId) return unauthenticated();
+    const project = m ? projectOf.get(m[1]!) : undefined;
+    if (!project) return unauthenticated();
     if (!url.pathname.startsWith('/v1/')) return problem(404, 'not_found', 'Not an API route.');
     const path = url.pathname.slice(3);
     const reg = /^\/settings\/([0-9a-f]{64})$/.exec(path);
@@ -81,16 +89,16 @@ export async function startManagedService(): Promise<ManagedService> {
       const settings = (await request.json()) as Settings;
       if (settingsHash(publicBase, settings) !== reg[1]) return problem(400, 'invalid_argument', 'The hash is not the hash of these settings.');
       const kept = { ...settings, maxUploadBytes: Math.min(settings.maxUploadBytes ?? PLAN_MAX_UPLOAD, PLAN_MAX_UPLOAD) };
-      registered.set(`${projectId} ${reg[1]}`, { publicBase, settings: kept });
+      // Kept per project; the last registration is the one in force.
+      registered.set(project.id, { hash: reg[1]!, publicBase, settings: kept });
       return new Response(null, { status: 204 });
     }
-    const hash = request.headers.get('filelayer-settings') ?? '';
-    const config = registered.get(`${projectId} ${hash}`);
+    const config = registered.get(project.id);
     if (!config) return problem(409, 'settings_not_registered', 'Register the settings first (settings.register).');
-    const cacheKey = `${projectId} ${hash}`;
+    const cacheKey = `${project.id} ${config.hash}`;
     let handle = cores.get(cacheKey);
     if (!handle) {
-      const core = new Core({ database: projectScoped(db, projectId, { strict: true }), storage, publicUrl: config.publicBase, mount: '', signingSecret: secret, migrations: 'deploy', settings: config.settings });
+      const core = coreInRegion(regions, project, { publicUrl: config.publicBase, mount: '', signingSecret: secret, settings: config.settings });
       // The actor arrives as the asker, read from the headers below.
       handle = createFetchHandler(core, (asker) => asker as ActorContext | null);
       cores.set(cacheKey, handle);
@@ -135,8 +143,7 @@ export async function startManagedService(): Promise<ManagedService> {
     forgetSettings: () => registered.clear(),
     close: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      await s3.close();
-      await db.close();
+      for (const c of closers) await c();
     },
   };
 }

@@ -99,8 +99,9 @@ export class ManagedCore {
     throw new FilelayerError('not_found');
   }
 
-  // settings.register (spec): the settings and the app's public base, registered once by content
-  // hash; each call names the hash. The service keeps them per project and may lower them to the plan.
+  // settings.register (spec): the settings and the app's public base, registered once at start,
+  // by content hash. The service keeps them per project (the last registration is in force) and may
+  // lower them to what the account allows. Other calls carry neither.
   #registered: Promise<string> | null = null;
 
   #register(): Promise<string> {
@@ -152,9 +153,9 @@ export class ManagedCore {
       for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null) q.set(k, String(v));
       if ([...q].length) url += `?${q}`;
     }
-    const send = async () => this.#send(url, { method, headers: { ...headers, 'filelayer-settings': await this.#register() }, ...(body !== undefined ? { body } : {}) });
+    const send = async () => (await this.#register(), this.#send(url, { method, headers, ...(body !== undefined ? { body } : {}) }));
     let response = await send();
-    // The service forgot this hash (a restart, another deploy): register again, once.
+    // The service has none for this project (a new project, or forgotten): register again, once.
     if (response.status === 409 && (await peekCode(response)) === 'settings_not_registered') {
       this.#registered = null;
       response = await send();

@@ -7,7 +7,7 @@ export interface Queryable {
   query<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[] }>;
 }
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** The tables whose rows belong to one project: every one carries project_id (project itself, its id). */
 export const PROJECT_TABLES = ['project', 'workspace', 'actor', 'membership', 'storage_location', 'collection', 'file', 'file_version', 'upload_session', 'grant', 'audit_event', 'job'] as const;
@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS filelayer.project (
   id uuid PRIMARY KEY,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Managed: the region the project lives in, an id from the service's list of regions (no fixed
+-- set here). Self-hosted leaves it empty.
+ALTER TABLE filelayer.project ADD COLUMN IF NOT EXISTS region text;
 
 CREATE TABLE IF NOT EXISTS filelayer.workspace (
   id uuid PRIMARY KEY,
