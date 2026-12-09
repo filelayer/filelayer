@@ -139,6 +139,29 @@ function validatorSchemas(spec) {
  * The validators as plain code, compiled here rather than at run time: runtimes such as Workers
  * do not allow code generation, and the core does not ship a schema compiler.
  */
+/**
+ * ajv's runtime helpers that generated validators may call, as source to write into the file.
+ * ucs2length: the length of a string in Unicode code points, as JSON Schema counts maxLength
+ * (ajv/dist/runtime/ucs2length, MIT).
+ */
+const RUNTIME_HELPERS = {
+  'ajv/dist/runtime/ucs2length.default': `function ucs2length(str) {
+  const len = str.length;
+  let length = 0;
+  let pos = 0;
+  let value;
+  while (pos < len) {
+    length++;
+    value = str.charCodeAt(pos++);
+    if (value >= 0xd800 && value <= 0xdbff && pos < len) {
+      value = str.charCodeAt(pos);
+      if ((value & 0xfc00) === 0xdc00) pos++;
+    }
+  }
+  return length;
+}`,
+};
+
 export function emitValidators(spec, hash) {
   const Ajv2020 = Ajv2020Module.default ?? Ajv2020Module;
   const addFormats = addFormatsModule.default ?? addFormatsModule;
@@ -154,17 +177,20 @@ export function emitValidators(spec, hash) {
     names[id] = id;
   }
   let code = standalone(ajv, names).replace(/^"use strict";/, '');
-  // The generated code reaches ajv's small runtime helpers with require(); turn them into imports.
-  const imports = [];
+  // The generated code reaches ajv's small runtime helpers with require(). They are written into the
+  // file instead of imported: importing ajv's CommonJS from ESM gives a different default under each
+  // loader (node gives module.exports, esbuild and tsx give exports.default), and one of them made
+  // func1 undefined. A helper not listed here stops the generation rather than slip in an import.
+  const helpers = [];
   code = code.replace(/const (\w+) = require\("([^"]+)"\)((?:\.\w+)*);/g, (_m, name, mod, props) => {
-    const file = mod.endsWith('.js') ? mod : `${mod}.js`;
-    const local = `__${name}`;
-    imports.push(`import ${local} from ${JSON.stringify(file)};`);
-    return `const ${name} = ${local}${props};`;
+    const key = `${mod.replace(/\.js$/, '')}${props}`;
+    if (!(key in RUNTIME_HELPERS)) throw new Error(`generated validators need ${key}; add it to RUNTIME_HELPERS in tools/emit.mjs`);
+    helpers.push(`const ${name} = ${RUNTIME_HELPERS[key]};`);
+    return '';
   });
-  if (/\brequire\(|new Function|\beval\(/.test(code)) throw new Error('generated validators still use require, eval or new Function');
+  if (/\brequire\(|\bimport\b|new Function|\beval\(/.test(code)) throw new Error('generated validators still use require, import, eval or new Function');
   const table = Object.keys(out).map((k) => `  ${JSON.stringify(k)}: ${'v_' + k.replace(/[^A-Za-z0-9]/g, '_')},`).join('\n');
-  return `// ${note(hash)}\n${imports.join('\n')}\n${code}\n\nexport const VALIDATORS = {\n${table}\n};\n`;
+  return `// ${note(hash)}\n${helpers.join('\n')}\n${code}\n\nexport const VALIDATORS = {\n${table}\n};\n`;
 }
 
 export function emitValidatorTypes(spec, hash) {

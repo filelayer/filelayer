@@ -39,6 +39,10 @@ format; each entry says what to change.
   Auth.js, `await fl.actor()` is enough. New example task `list`
   (`npx filelayer example --task list`): the workspace's files read in a
   Server Component, or in an Express route.
+- The request validators no longer import ajv's runtime: the one helper they
+  use is written into the generated file. Run under tsx or esbuild, the
+  import resolved differently and every request failed with
+  "func1 is not a function". `filelayer` now installs with no dependencies.
 - New error code `settings_not_registered` (409, Managed): the service holds
   no settings for the project. The SDK registers them and repeats the call
   once; if the service still has none, the call now fails with this code

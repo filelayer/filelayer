@@ -37,6 +37,18 @@ test('{{install}} is name@next for a pre-release and the bare name for a final v
   assert.doesNotMatch(pre + final, /\{\{install\}\}/);
 });
 
+test('the generated validators import nothing, and maxLength counts code points (P1 W50: func1 under tsx)', async () => {
+  // An import of ajv's CommonJS runtime broke under tsx and esbuild, which read its default export
+  // differently from node. The file carries its helpers instead.
+  const { spec, hash } = loadSpec(text);
+  const code = outputs(spec, hash)['src/generated/validators.js'];
+  assert.doesNotMatch(code, /^\s*import\b|\brequire\(/m);
+  const { v_actor } = await import('../src/generated/validators.js');
+  const face = String.fromCodePoint(0x1f600);
+  assert.equal(v_actor({ user: face.repeat(255), workspace: 'acme', role: 'member' }), true, '255 code points, 510 UTF-16 units');
+  assert.equal(v_actor({ user: face.repeat(256), workspace: 'acme', role: 'member' }), false);
+});
+
 // Each mutation breaks the spec in one way; the check must name it.
 const MUTATIONS = [
   ['a $ref to a type that does not exist', '{$ref: "#/types/Upload"}\n    errors: [forbidden, public_access_disabled', '{$ref: "#/types/Uploadd"}\n    errors: [forbidden, public_access_disabled', /unresolved \$ref #\/types\/Uploadd/],
