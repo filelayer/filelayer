@@ -16,8 +16,11 @@ test('template: its Filelayer files are what init writes for Next.js with Clerk,
   const dir = mkdtempSync(join(tmpdir(), 'fl-template-'));
   writeFileSync(join(dir, 'package.json'), read('package.json'));
   const out = init({ mode: 'selfHosted', apply: true }, { cwd: dir });
-  assert.deepEqual(out.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.ts', 'app/api/cron/filelayer-jobs/route.ts']);
-  for (const f of out.files) assert.equal(read(f.path), readFileSync(join(dir, f.path), 'utf8'), `${f.path} differs from init's output: run init again and copy it`);
+  assert.deepEqual(out.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.ts', 'app/api/cron/filelayer-jobs/route.ts', '.env.example']);
+  for (const f of out.files.filter((x) => x.path !== '.env.example')) assert.equal(read(f.path), readFileSync(join(dir, f.path), 'utf8'), `${f.path} differs from init's output: run init again and copy it`);
+  // The template's .env.example has the app's own variables too: it must list every one init lists.
+  const listed = (text: string) => [...text.matchAll(/^([A-Z_]+)=/gm)].map((m) => m[1]);
+  for (const name of listed(readFileSync(join(dir, '.env.example'), 'utf8'))) assert.ok(listed(read('.env.example')).includes(name), `the template's .env.example lacks ${name}`);
 });
 
 test('template: the Clerk middleware leaves the cleanup route alone, and nothing else', () => {
