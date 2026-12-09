@@ -12,6 +12,16 @@ format; each entry says what to change.
   the MCP examples and the output of `npx filelayer init`) says
   `npm i filelayer@next` while 1.0 is a pre-release. Without `@next`, npm
   installs the `latest` dist-tag, not this version.
+- `npx filelayer init` with Next.js and Clerk: when the middleware protects
+  every route except a list of public ones, init adds `/api/filelayer(.*)`
+  (and, self-hosted, the cleanup route) to that list. When the middleware is
+  written another way, init prints the change instead. The handler checks the
+  session itself, and share links and public files must work signed out.
+- `npx filelayer check` reports `handler_behind_auth_middleware`, with the
+  change to make, when an auth middleware answers for the handler (Clerk's
+  headers, a redirect to sign-in, or a protecting Clerk middleware), instead
+  of `handler_not_mounted`. A 404 with the route file present now names a
+  middleware as the likely cause.
 - New error code `settings_not_registered` (409, Managed): the service holds
   no settings for the project. The SDK registers them and repeats the call
   once; if the service still has none, the call now fails with this code

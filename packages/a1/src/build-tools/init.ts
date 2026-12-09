@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, posix, relative } from 'node:path';
 import { EXAMPLES, INSTALL, PACKAGE } from '../generated/examples.ts';
+import { readAuthMiddleware } from './middleware.ts';
 
 export interface InitInput {
   mode?: 'managed' | 'selfHosted';
@@ -69,6 +70,18 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
       continue;
     }
     planned.push({ path, content, action: 'create', diff: content.split('\n').map((l) => `+${l}`).join('\n'), write: true });
+  }
+
+  // Clerk's auth.protect() answers before any route: the handler's routes go with the public ones.
+  // Edited only when the file has a list of public routes in front of protect(); otherwise the
+  // change is printed.
+  if (framework === 'next' && auth === 'clerk') {
+    const routes = ['/api/filelayer(.*)', ...(mode === 'selfHosted' ? ['/api/cron/filelayer-jobs'] : [])];
+    const mw = readAuthMiddleware(cwd, routes);
+    if (mw?.edited && mw.added) {
+      planned.push({ path: mw.path, content: mw.edited, action: 'modify', diff: mw.added.map((a) => `+  ${a},`).join('\n'), write: true });
+      next.push(`${mw.path}: ${input.apply ? 'added' : 'adds'} ${mw.added.join(', ')} to the routes Clerk leaves public. The Filelayer handler checks the session itself (resolveActor, 401 without one), and share links (/l/) and public files (/p/) must work signed out.`);
+    } else if (mw && mw.state !== 'open') next.push(mw.advice);
   }
 
   if (framework === 'express') {

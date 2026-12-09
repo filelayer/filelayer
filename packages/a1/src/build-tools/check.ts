@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { ERRORS } from '../generated/api.ts';
+import { readAuthMiddleware, type MiddlewareReading } from './middleware.ts';
 
 export interface CheckInput {
   baseUrl?: string;
@@ -130,12 +131,18 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     findings.push({ id: 'app_not_running', severity: 'error', message: `Nothing answers at ${baseUrl}.`, fix: 'Start the app, or pass baseUrl (npx filelayer check --baseUrl http://localhost:PORT).' });
   }
   if (answer) {
+    const mw = readAuthMiddleware(cwd, [`${mount}(.*)`]);
     const body = (await answer.json().catch(() => null)) as { error?: { code?: string } } | null;
     const code = body?.error?.code;
     if (answer.status === 401 && code === 'unauthenticated') {
       // The handler is mounted, and resolveActor returned nothing for a request with no session.
+    } else if (!code && authAnswered(answer, mw)) {
+      const by = fromClerk(answer) || mw ? 'Clerk\'s auth.protect() in the middleware' : 'an auth middleware';
+      findings.push({ id: 'handler_behind_auth_middleware', severity: 'error', ...(mw ? { file: mw.path } : {}), message: `${mount} answered ${answer.status} before the Filelayer handler ran: ${by} refused the request. Uploads from signed-in users may work, but share links (/l/) and public files (/p/) need to reach the handler signed out.`, fix: mw && mw.state !== 'open' ? mw.advice : `Leave ${mount} and everything under it out of the auth middleware's protection: the Filelayer handler checks the session itself (resolveActor, 401 without one).` });
     } else if (answer.status === 404 && !code) {
-      findings.push({ id: 'handler_not_mounted', severity: 'error', message: `${mount} is not served by the Filelayer handler (${answer.status} without a Filelayer error).`, fix: existsSync(join(cwd, 'app')) || existsSync(join(cwd, 'src', 'app')) ? 'Add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' : 'With Express, add app.use(fl.options.mount, fl.handlers.express) right after express(), before any body parser.' });
+      const route = existsSync(join(cwd, 'app')) || existsSync(join(cwd, 'src', 'app'));
+      const routeFile = ['app', 'src/app'].map((d) => `${d}/api/filelayer/[...path]/route.ts`).find((f) => existsSync(join(cwd, f)));
+      findings.push({ id: 'handler_not_mounted', severity: 'error', message: `${mount} is not served by the Filelayer handler (${answer.status} without a Filelayer error).${routeFile ? ` ${routeFile} exists, so the likely cause is a middleware in front of it that answers 404, such as an auth middleware that protects ${mount}.` : ''}`, fix: routeFile ? `Leave ${mount} and everything under it out of the auth middleware's protection: the Filelayer handler checks the session itself (resolveActor, 401 without one).` : route ? 'Add app/api/filelayer/[...path]/route.ts with: export const { GET, POST, PUT, DELETE } = fl.handlers.next' : 'With Express, add app.use(fl.options.mount, fl.handlers.express) right after express(), before any body parser.' });
     } else if (answer.ok) {
       findings.push({ id: 'resolve_actor_without_session', severity: 'error', message: 'A request with no session got an answer: resolveActor returned an actor for it (possibly from the workspace named in the request).', fix: 'Return null from resolveActor when there is no signed-in user.' });
     } else if (code === 'actor_role_missing') {
@@ -320,4 +327,22 @@ function isPlainHttpElsewhere(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The answer came from an auth middleware, not the handler: Clerk's headers on it, a redirect to a
+ * sign-in page, or a 404 or 401/403 without a Filelayer error while the project's Clerk middleware
+ * protects the mount.
+ */
+function fromClerk(answer: Response): boolean {
+  let clerk = false;
+  answer.headers.forEach((_value, name) => { if (name.toLowerCase().startsWith('x-clerk-auth')) clerk = true; });
+  return clerk;
+}
+
+function authAnswered(answer: Response, mw: MiddlewareReading | null): boolean {
+  if (fromClerk(answer)) return true;
+  const location = answer.headers.get('location');
+  if (answer.status >= 300 && answer.status < 400 && location && /sign-?in|login|auth/i.test(location)) return true;
+  return Boolean(mw && mw.state !== 'open' && [401, 403, 404].includes(answer.status));
 }

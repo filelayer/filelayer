@@ -571,3 +571,78 @@ test('check warns when the address the app answers on is not an allowed origin (
   assert.match(f!.message, /refuses changes from pages there \(this environment sets: https:\/\/portal\.example\)/);
   assert.match(f!.fix, /allowedOrigins/);
 });
+
+// ------------------------------------------------------------------ Clerk's middleware (P1, W50)
+
+const clerkTemplate = `import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+
+const isPublic = createRouteMatcher(["/", "/sign-in(.*)"]);
+
+export default clerkMiddleware(async (auth, req) => {
+  if (!isPublic(req)) await auth.protect();
+});
+`;
+const clerkApp = (middleware: string) => project({
+  'package.json': JSON.stringify({ dependencies: { next: '15.5.0', '@clerk/nextjs': '7.0.0' } }),
+  'src/app/page.tsx': 'export default function Page() { return null; }\n',
+  'src/middleware.ts': middleware,
+});
+
+test('init with Clerk adds the handler route to the routes Clerk leaves public, only with apply, once', () => {
+  const dir = clerkApp(clerkTemplate);
+  const dry = init({}, { cwd: dir });
+  const planned = dry.files.find((f) => f.path === 'src/middleware.ts');
+  assert.equal(planned?.action, 'modify');
+  assert.match(planned?.diff ?? '', /\+ {2}"\/api\/filelayer\(\.\*\)",/);
+  assert.ok(dry.next.some((l) => /src\/middleware\.ts: adds "\/api\/filelayer\(\.\*\)"/.test(l) && /signed out/.test(l)), JSON.stringify(dry.next));
+  assert.equal(readFileSync(join(dir, 'src/middleware.ts'), 'utf8'), clerkTemplate, 'nothing written without apply');
+  init({ apply: true }, { cwd: dir });
+  assert.match(readFileSync(join(dir, 'src/middleware.ts'), 'utf8'), /createRouteMatcher\(\["\/", "\/sign-in\(\.\*\)", "\/api\/filelayer\(\.\*\)"\]\)/);
+  assert.equal(init({ apply: true }, { cwd: dir }).files.some((f) => f.path === 'src/middleware.ts'), false, 'run again: nothing to add');
+  const selfHosted = init({ mode: 'selfHosted' }, { cwd: clerkApp(clerkTemplate) });
+  assert.match(selfHosted.files.find((f) => f.path === 'src/middleware.ts')?.diff ?? '', /"\/api\/cron\/filelayer-jobs"/);
+});
+
+test('init with Clerk prints the change when it cannot make it: a protected list that covers the handler, or protect() for everything', () => {
+  const covering = clerkApp(`import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+const isProtected = createRouteMatcher(["/dashboard(.*)", "/api(.*)"]);
+export default clerkMiddleware(async (auth, req) => { if (isProtected(req)) await auth.protect(); });
+`);
+  const a = init({ apply: true }, { cwd: covering });
+  assert.equal(a.files.some((f) => f.path === 'src/middleware.ts'), false);
+  assert.ok(a.next.some((l) => /isProtected protects "\/api\(\.\*\)"/.test(l)), JSON.stringify(a.next));
+  const all = init({}, { cwd: clerkApp('import { clerkMiddleware } from "@clerk/nextjs/server";\nexport default clerkMiddleware(async (auth) => { await auth.protect(); });\n') });
+  assert.ok(all.next.some((l) => /leave "\/api\/filelayer\(\.\*\)" out of auth\.protect\(\)/.test(l) && /createRouteMatcher/.test(l)), JSON.stringify(all.next));
+  const open = init({}, { cwd: clerkApp('import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";\nconst isProtected = createRouteMatcher(["/dashboard(.*)"]);\nexport default clerkMiddleware(async (auth, req) => { if (isProtected(req)) await auth.protect(); });\n') });
+  assert.equal(open.next.some((l) => /middleware/.test(l) && /protect/.test(l)), false, 'a protected list that leaves the handler out needs nothing');
+});
+
+/** An app whose every answer is the given one: what an auth middleware in front of the handler gives. */
+async function answering(status: number, headers: Record<string, string>): Promise<string> {
+  const server = createServer((_req, res) => { res.writeHead(status, headers); res.end(status === 404 ? 'not found' : ''); });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  servers.push(server);
+  return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+}
+
+test('check says when an auth middleware answers for the handler, with the change to make, instead of "not mounted"', async () => {
+  const dir = clerkApp(clerkTemplate);
+  mkdirSync(join(dir, 'lib'), { recursive: true });
+  writeFileSync(join(dir, 'lib/filelayer.ts'), goodSetup);
+  const clerk404 = await check({ baseUrl: await answering(404, { 'x-clerk-auth-status': 'signed-out', 'x-clerk-auth-reason': 'protect-rewrite' }) }, { cwd: dir, env: { FILELAYER_API_KEY: 'set' } });
+  const f = clerk404.findings.find((x) => x.id === 'handler_behind_auth_middleware');
+  assert.ok(f, JSON.stringify(clerk404.findings));
+  assert.equal(f.file, 'src/middleware.ts');
+  assert.match(f.message, /Clerk's auth\.protect\(\)/);
+  assert.match(f.fix, /add "\/api\/filelayer\(\.\*\)" to isPublic/);
+  assert.equal(clerk404.findings.some((x) => x.id === 'handler_not_mounted'), false);
+  const redirect = await check({ baseUrl: await answering(307, { location: '/sign-in?redirect_url=%2Fapi%2Ffilelayer%2Ffiles' }) }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: 'set' } });
+  const r = redirect.findings.find((x) => x.id === 'handler_behind_auth_middleware');
+  assert.ok(r, JSON.stringify(redirect.findings));
+  assert.match(r.fix, /Leave \/api\/filelayer and everything under it out of the auth middleware/);
+  const routeButPlain404 = project({ 'lib/filelayer.ts': goodSetup, 'app/api/filelayer/[...path]/route.ts': 'export const { GET } = fl.handlers.next;\n' });
+  const plain = await check({ baseUrl: await answering(404, {}) }, { cwd: routeButPlain404, env: { FILELAYER_API_KEY: 'set' } });
+  const p = plain.findings.find((x) => x.id === 'handler_not_mounted');
+  assert.ok(p, JSON.stringify(plain.findings));
+  assert.match(p.message, /route\.ts exists, so the likely cause is a middleware in front of it/);
+});
