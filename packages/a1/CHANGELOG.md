@@ -16,7 +16,14 @@ format; each entry says what to change.
   `SIGNING_KEYS` (a JSON object of key id to secret) with `SIGNING_KID`
   rotates without a cut; `SIGNING_SECRET` alone is one key, as before.
 
-## 1.0.0-alpha.1 (unreleased)
+## 1.0.0-alpha.1 (9 December 2026)
+
+Limits of this version: integrated cold by three coding agents from the
+published tarball, without credentials, so these were not tried.
+- `npx filelayer prove_isolation` with two real Clerk sessions.
+- CORS and signed requests against a real bucket.
+- The upload UI in a browser.
+
 
 - `npx filelayer init` writes the self-hosted setup by default (your Postgres
   and an S3-compatible bucket): Managed is not open yet. It writes the
