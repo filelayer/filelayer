@@ -91,9 +91,15 @@ const TOP_LEVEL = new Set(
 );
 
 const NOT_SCANNED = [
-  // Nothing. Deliberately empty, and kept here rather than deleted so that the
-  // next person tempted to exempt a document has somewhere to write down why,
-  // and so that the empty case is visibly a decision rather than an omission.
+  {
+    path: 'docs/a1-guides/vendor/README.md',
+    why:
+      'the README of filelayer@1.0.0-alpha.1 exactly as npm ships it, pinned by sha256 in ' +
+      'tools/a1-spec.mjs and compared byte for byte with the package. Its relative links ' +
+      '(docs/REFERENCE.md, skills/filelayer/SKILL.md) are paths inside that package, which ' +
+      'resolve for anyone reading it on npm and not in this repository. Only its Stability ' +
+      'section is served, at /stability, and check:web checks the links of that page.',
+  },
 ];
 
 const DOCS = (() => {

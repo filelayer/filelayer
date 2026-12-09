@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+/**
+ * THE SPECIFICATION THE A1 GUIDES ARE GENERATED FROM, PINNED TO WHAT NPM SERVES.
+ *
+ *     node tools/a1-spec.mjs              # check the pinned copy and its JSON
+ *     node tools/a1-spec.mjs --write      # regenerate the JSON from the pinned YAML
+ *     node tools/a1-spec.mjs --published  # also check against filelayer@VERSION on npm
+ *     node tools/a1-spec.mjs --self-test
+ *
+ * The guides for filelayer@1.0.0-alpha.1 are generated from the specification
+ * that version was built from (D099), not from whatever packages/a1 holds today.
+ * docs/a1-guides/spec/filelayer.yaml is that file, byte for byte, from the tag
+ * filelayer-v1.0.0-alpha.1. Its sha256 is pinned below, and it is the hash the
+ * published package names in the header of dist/generated/examples.js, so the
+ * pin ties the guides to what an installer gets, not only to a tag.
+ *
+ * docs/a1-guides/spec/filelayer.json is the same specification as data, with
+ * {{package}} and {{install}} replaced exactly as the generator of that version
+ * replaced them (packages/a1/tools/spec.mjs at the tag). tools/build-guides.mjs
+ * reads the JSON, so it needs no YAML parser; this tool keeps the two equal.
+ *
+ * --published downloads the package from the registry and checks that its
+ * examples name the pinned hash and equal guides.examples in the JSON.
+ */
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const VERSION = '1.0.0-alpha.1';
+export const TAG = 'filelayer-v1.0.0-alpha.1';
+export const PIN = '7b297dd9ba5da926';
+export const YAML_PATH = 'docs/a1-guides/spec/filelayer.yaml';
+export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
+
+// Documents the package ships that the site serves verbatim: the README's
+// Stability section at /stability and the browser method at /prove-isolation.
+// Pinned by sha256 here, and compared byte for byte with the package on npm by
+// --published.
+export const VENDORED = [
+  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: '20d1b3a434d25a51ec8f87330f8a75f5b52c058d8af8bb4b23b2d940f464ac82' },
+  { file: 'docs/a1-guides/vendor/PROVE-ISOLATION.md', inPackage: 'docs/PROVE-ISOLATION.md', sha256: 'e1df0dc0fad573b15e1b60d844be9018ecf8f1afe8210028a69ce659eb05bc5d' },
+];
+
+// The YAML parser packages/a1 already depends on (installed for check:a1).
+const { parse } = createRequire(join(ROOT, 'packages/a1/package.json'))('yaml');
+
+// As packages/a1/tools/spec.mjs did at the tag: a pre-release installs name@next.
+export const installSpec = (pkg, version) => (/^\d+\.\d+\.\d+-/.test(version) ? `${pkg}@next` : pkg);
+function substitute(value, pkg, install) {
+  if (typeof value === 'string') return value.replaceAll('{{package}}', pkg).replaceAll('{{install}}', install);
+  if (Array.isArray(value)) return value.map((v) => substitute(v, pkg, install));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, pkg, install)]));
+  return value;
+}
+
+export const hashOf = (text) => createHash('sha256').update(text).digest('hex');
+
+export function toJson(text, version = VERSION) {
+  const raw = parse(text, { maxAliasCount: 1000 });
+  const pkg = raw?.info?.package;
+  if (typeof pkg !== 'string') throw new Error('the specification has no info.package');
+  const spec = substitute(raw, pkg, installSpec(pkg, version));
+  return `${JSON.stringify({ $generated: `From ${YAML_PATH} (sha256 ${hashOf(text).slice(0, 16)}, tag ${TAG}) by tools/a1-spec.mjs. Do not edit.`, version, spec }, null, 2)}\n`;
+}
+
+export function problemsOf(yamlText, jsonText) {
+  const p = [];
+  const got = hashOf(yamlText).slice(0, 16);
+  if (got !== PIN) p.push(`${YAML_PATH} has sha256 ${got}; filelayer@${VERSION} was built from ${PIN}. It must be the file at ${TAG}, unchanged.`);
+  if (jsonText !== toJson(yamlText)) p.push(`${JSON_PATH} differs from what ${YAML_PATH} parses to. Run node tools/a1-spec.mjs --write.`);
+  return p;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+
+  if (process.argv.includes('--self-test')) {
+    const yamlText = read(YAML_PATH);
+    const json = toJson(yamlText);
+    const cases = [
+      ['the pinned copy', yamlText, json, true],
+      ['one byte added to the YAML', `${yamlText} `, json, false],
+      ['the JSON edited by hand', yamlText, json.replace('"filelayer"', '"filelayer-x"'), false],
+      ['the JSON left from another YAML', yamlText.replace('Private user files', 'Private user filez'), json, false],
+    ];
+    let bad = 0;
+    for (const [name, y, j, ok] of cases) {
+      const clean = problemsOf(y, j).length === 0;
+      if (clean !== ok) {
+        bad++;
+        console.error(`  self-test FAILED: ${name} was ${clean ? 'accepted' : 'refused'}`);
+      }
+    }
+    if (/\{\{(?:package|install)\}\}/.test(json)) {
+      bad++;
+      console.error('  self-test FAILED: a {{package}} or {{install}} was left in the JSON');
+    }
+    if (bad) process.exit(1);
+    console.log(`a1-spec --self-test: ${cases.length} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
+    process.exit(0);
+  }
+
+  if (process.argv.includes('--write')) {
+    writeFileSync(join(ROOT, JSON_PATH), toJson(read(YAML_PATH)));
+    console.log(`a1-spec: wrote ${JSON_PATH}.`);
+    process.exit(0);
+  }
+
+  const problems = problemsOf(read(YAML_PATH), read(JSON_PATH));
+  for (const v of VENDORED) {
+    const got = hashOf(readFileSync(join(ROOT, v.file)));
+    if (got !== v.sha256) problems.push(`${v.file} has sha256 ${got.slice(0, 16)}; the one filelayer@${VERSION} ships is ${v.sha256.slice(0, 16)}. It is served verbatim, so it is not edited here.`);
+  }
+
+  if (process.argv.includes('--published') && !problems.length) {
+    const dir = mkdtempSync(join(tmpdir(), 'fl-a1-spec-'));
+    try {
+      execFileSync('npm', ['pack', `filelayer@${VERSION}`, '--silent'], { cwd: dir, stdio: 'pipe' });
+      execFileSync('tar', ['xzf', `filelayer-${VERSION}.tgz`], { cwd: dir });
+      const file = join(dir, 'package/dist/generated/examples.js');
+      const head = readFileSync(file, 'utf8').split('\n')[0];
+      if (!head.includes(`sha256 ${PIN}`)) problems.push(`filelayer@${VERSION} on npm names another specification: ${head}`);
+      for (const v of VENDORED) {
+        if (!readFileSync(join(dir, 'package', v.inPackage)).equals(readFileSync(join(ROOT, v.file)))) problems.push(`${v.file} is not byte for byte the ${v.inPackage} that filelayer@${VERSION} ships`);
+      }
+      const { EXAMPLES } = await import(pathToFileURL(file).href);
+      const { guides } = JSON.parse(read(JSON_PATH)).spec;
+      // The generator expands "*" (any auth library) to each one A1 lists.
+      const expand = (byAuth) => (byAuth['*'] ? Object.fromEntries(guides.auths.map((a) => [a, byAuth['*']])) : byAuth);
+      const mine = Object.fromEntries(
+        Object.entries(guides.examples).map(([task, v]) => [task, Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'summary').map(([fw, byAuth]) => [fw, expand(byAuth)]))]),
+      );
+      if (JSON.stringify(mine) !== JSON.stringify(EXAMPLES)) problems.push(`the examples in ${JSON_PATH} are not the ones filelayer@${VERSION} ships in dist/generated/examples.js`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  if (problems.length) {
+    console.error(`a1-spec: FAILED\n${problems.map((x) => `  - ${x}`).join('\n')}`);
+    process.exit(1);
+  }
+  console.log(`a1-spec: clean. ${YAML_PATH} is the specification of filelayer@${VERSION} (sha256 ${PIN})${process.argv.includes('--published') ? ', the package on npm ships its examples and the documents served verbatim' : ''}; the JSON matches it, and ${VENDORED.length} vendored documents match their pins.`);
+}

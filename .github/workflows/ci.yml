@@ -275,6 +275,13 @@ jobs:
       - name: A1 surfaces match their spec, and the generator is tested
         run: npm run check:a1
 
+      # The A1 guides are generated from the specification filelayer@1.0.0-alpha.1
+      # was built from, pinned in docs/a1-guides/spec by the hash the published
+      # package names. This also downloads that version from npm and checks that
+      # it ships the same examples and the documents the site serves verbatim.
+      - name: The A1 guides' specification is the one filelayer@1.0.0-alpha.1 was built from
+        run: npm run check:a1-spec
+
       - name: Every documented code sample runs
         run: npm run check:docs
 
