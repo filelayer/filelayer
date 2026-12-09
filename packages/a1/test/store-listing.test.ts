@@ -68,7 +68,7 @@ test('jobs.run aborts only the old store upload with nothing behind it, under it
     database: db,
     storage,
     publicUrl: 'http://app.test',
-    signingSecret: 'store-listing',
+    signingSecret: 'store-listing-signing-secret',
     resolveActor: () => ({ user: 'ana', workspace: 'org', role: 'member' }),
   });
   const res = await fl.handlers.fetch(new Request(`http://app.test${fl.options.mount}${ROUTES['uploads.create'].path}`, {
@@ -92,7 +92,7 @@ test('s3() with missing settings constructs, and fails closed on first use: a 50
   await assert.rejects(bare.head('k'), /s3\(\): endpoint is required/);
   const malformed = new S3Storage({ endpoint: 'not a url', bucket: BUCKET, region: 'auto', accessKeyId: 'k', secretAccessKey: 's' });
   assert.throws(() => malformed.signPut('k', 1, 'text/plain', 60), /not a URL/);
-  const fl = filelayer({ database: db, storage: bare, publicUrl: 'http://app.test', signingSecret: 'n25', resolveActor: () => ({ user: 'ana', workspace: 'org-n25', role: 'member' }) });
+  const fl = filelayer({ database: db, storage: bare, publicUrl: 'http://app.test', signingSecret: 'n25-signing-secret', resolveActor: () => ({ user: 'ana', workspace: 'org-n25', role: 'member' }) });
   const res = await fl.handlers.fetch(new Request(`http://app.test${fl.options.mount}${ROUTES['uploads.create'].path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'a.txt', size: 3 }) }));
   assert.equal(res.status, 500);
   assert.equal(sent, before, 'no request reached any store');

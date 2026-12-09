@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 7866a8a4ceeb7cab). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 7b297dd9ba5da926). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -874,7 +874,10 @@ export const ROUTES = {
 /** Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write. */
 
 export type InitInput = {
+  /** Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. Managed is not open yet. */
   mode?: "managed" | "selfHosted";
+  /** Same as mode managed. */
+  managed?: boolean;
   framework?: "auto" | "next" | "express";
   auth?: "auto" | "clerk" | "authjs" | "custom";
   /** Write the files. Without it nothing is written. */

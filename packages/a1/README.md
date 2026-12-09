@@ -2,23 +2,23 @@
 
 The file layer for SaaS applications. Private user files per workspace:
 direct uploads, listing, downloads, share links, public assets and trash, with
-the access check and the audit record built in. One API, two ways to run it:
-Managed (one API key, nothing to provision) or self-hosted (your Postgres and
-your bucket).
+the access check and the audit record built in. It runs in your app, on your
+Postgres and an S3-compatible bucket (S3, R2 or B2).
 
 This is a pre-release of 1.0, published under the `next` dist-tag.
 
 ## Install
 
 ```sh
-npm i filelayer@next
+npm i filelayer@next pg
 npx filelayer init --apply
 ```
 
 `init` detects your framework (Next.js or Express) and auth library (Clerk,
-Auth.js or your own), writes the setup file and the route that mounts the
-handler, and prints what is left to do. Without `--apply` it only shows the
-files it would write.
+Auth.js or your own), writes the setup file, the route that mounts the
+handler and, for Next.js, the migration script and the cleanup route, lists
+the variables in `.env.example`, and prints what is left to do. Without
+`--apply` it only shows the files it would write.
 
 ## Say who is asking
 
@@ -27,12 +27,23 @@ role in it from your session. Never from the URL, the body or a header.
 
 ```ts
 // lib/filelayer.ts (Next.js and Clerk)
-import { filelayer } from "filelayer";
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
 import { auth } from "@clerk/nextjs/server";
 
 const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
 
 export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  migrations: "deploy",
   resolveActor: async () => {
     const { userId, orgId, orgRole } = await auth();
     if (!userId || !orgId) return null;
@@ -56,16 +67,20 @@ import { createClient } from "filelayer/client";
 const file = await createClient().upload(input.files[0], { access: "workspace" });
 ```
 
-## Managed or self-hosted
+## Your database and your bucket
 
-- **Managed:** set `FILELAYER_API_KEY` to your project's key (`fl_live_...` or
-  `fl_test_...`). Nothing else to run.
-- **Self-hosted:** pass your Postgres and an S3-compatible bucket (S3, R2 or
-  B2) instead of a key. `npx filelayer init --mode selfHosted --apply`
-  writes that setup and, for Next.js, the migration script and the cleanup
-  route.
+- **Postgres:** Filelayer keeps its tables in the schema `filelayer` of the
+  database the app already uses. `scripts/filelayer-migrate.ts` creates and
+  upgrades them in the deploy step, never on a request.
+- **Bucket:** any S3-compatible store. The browser uploads to it directly, so
+  its CORS must allow PUT and GET from the app's origin; `npx filelayer
+  check` tells you when it does not.
+- **Cleanup:** files in the trash past their retention are purged, and
+  expired or abandoned uploads removed, when `/api/cron/filelayer-jobs` runs,
+  once a day.
 
-The same calls work in both.
+Managed, where Filelayer runs the database and the storage behind one API
+key, is not open yet. The same calls will work there.
 
 ## Check it before you ship
 
@@ -75,9 +90,8 @@ npx filelayer prove_isolation      # signed in as two real users of two workspac
 npx filelayer explain_error <code> # what an error code means and the change that fixes it
 ```
 
-prove_isolation needs the request headers of two real sessions. How to get
-them from the browser, or with Clerk's Backend API in a development instance:
-`docs/PROVE-ISOLATION.md` in this package.
+prove_isolation needs the request headers of two real sessions. How to copy
+them from the browser: `docs/PROVE-ISOLATION.md` in this package.
 
 ## Reference
 

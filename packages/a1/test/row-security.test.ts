@@ -46,7 +46,7 @@ after(async () => {
 
 function core(projectId: string) {
   const scoped = projectScoped(db, projectId, { strict: true });
-  const c = new Core({ database: scoped, storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's', migrations: 'deploy' });
+  const c = new Core({ database: scoped, storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's-signing-secret', migrations: 'deploy' });
   const handle = createFetchHandler(c, () => ({ user: 'ana', workspace: 'acme', role: 'member' }));
   return { scoped, core: c, handle };
 }

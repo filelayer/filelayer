@@ -42,7 +42,7 @@ for (const framework of ['next', 'express'] as const) {
     stub.__clerk = as('constructor');
     assert.equal((await resolveActor({}))?.role, null, 'nor for a name Object.prototype carries');
 
-    const fl = filelayer({ database: db, storage: memory(), publicUrl: APP, signingSecret: 'examples', resolveActor });
+    const fl = filelayer({ database: db, storage: memory(), publicUrl: APP, signingSecret: 'examples-signing-secret', resolveActor });
     const at = (path: string) => `${APP}${fl.options.mount}${path}`;
     const json = (method: string, path: string, body?: unknown) => fl.handlers.fetch(new Request(at(path), { method, headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }));
 
@@ -135,7 +135,7 @@ test('deploy: the migrate script migrates production and unset builds, not a Ver
 
 test('deploy/next: the cron route against a real instance', async () => {
   const { GET } = await cronRoute();
-  (globalThis as unknown as { __fl: unknown }).__fl = filelayer({ database: db, storage: memory(), publicUrl: APP, signingSecret: 'examples', resolveActor: () => null });
+  (globalThis as unknown as { __fl: unknown }).__fl = filelayer({ database: db, storage: memory(), publicUrl: APP, signingSecret: 'examples-signing-secret', resolveActor: () => null });
   process.env['CRON_SECRET'] = 'real-instance-secret';
   try {
     const res = await GET(new Request('http://app.test/api/cron/filelayer-jobs', { headers: { authorization: 'Bearer real-instance-secret' } }));
@@ -152,7 +152,7 @@ test('publicUrl: checked when first needed, never taken from the request, and no
   const old = process.env['FILELAYER_PUBLIC_URL'];
   delete process.env['FILELAYER_PUBLIC_URL'];
   const actor = () => ({ user: 'u-n31', workspace: 'org-n31', role: 'member' as const });
-  const make = (publicUrl?: string) => filelayer({ database: db, storage: memory(), signingSecret: 'n31', resolveActor: actor, ...(publicUrl === undefined ? {} : { publicUrl }) });
+  const make = (publicUrl?: string) => filelayer({ database: db, storage: memory(), signingSecret: 'n31-signing-secret', resolveActor: actor, ...(publicUrl === undefined ? {} : { publicUrl }) });
   const call = async (fl: ReturnType<typeof make>, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const res = await fl.handlers.fetch(new Request(`http://app.test${fl.options.mount}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }));
     const text = await res.text();
@@ -189,7 +189,7 @@ test('publicUrl: checked when first needed, never taken from the request, and no
 });
 
 test('the handler refuses a browser\'s change from another site, and lets a server\'s through (N35)', async () => {
-  const fl = filelayer({ database: db, storage: memory(), publicUrl: 'https://portal.example', signingSecret: 'n35', resolveActor: () => ({ user: 'u-n35', workspace: 'org-n35', role: 'member' }) });
+  const fl = filelayer({ database: db, storage: memory(), publicUrl: 'https://portal.example', signingSecret: 'n35-signing-secret', resolveActor: () => ({ user: 'u-n35', workspace: 'org-n35', role: 'member' }) });
   const call = async (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) => {
     const res = await fl.handlers.fetch(new Request(`https://portal.example${fl.options.mount}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }));
     const text = await res.text();
@@ -224,7 +224,7 @@ test('the handler refuses a browser\'s change from another site, and lets a serv
 });
 
 test('allowedOrigins: the app\'s other origins pass, any other is refused with what was received and what is allowed; a bad entry fails closed (N36)', async () => {
-  const make = (allowedOrigins?: string[]) => filelayer({ database: db, storage: memory(), publicUrl: 'https://portal.example', signingSecret: 'n36', resolveActor: () => ({ user: 'u-n36', workspace: 'org-n36', role: 'member' }), ...(allowedOrigins ? { allowedOrigins } : {}) });
+  const make = (allowedOrigins?: string[]) => filelayer({ database: db, storage: memory(), publicUrl: 'https://portal.example', signingSecret: 'n36-signing-secret', resolveActor: () => ({ user: 'u-n36', workspace: 'org-n36', role: 'member' }), ...(allowedOrigins ? { allowedOrigins } : {}) });
   const post = async (fl: ReturnType<typeof make>, headers: Record<string, string>) => {
     const res = await fl.handlers.fetch(new Request(`https://portal.example${fl.options.mount}/uploads`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ name: 'n36.txt', size: 1 }) }));
     return { status: res.status, body: await res.json() };

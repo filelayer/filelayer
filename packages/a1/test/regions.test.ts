@@ -94,12 +94,12 @@ test("a project's rows and bytes are only in its region's database and bucket", 
 
 test('a core never serves a project from a region it is not in, and never creates one', async () => {
   // The eu project on the us region: not there.
-  await assert.rejects(coreInRegion(regions, { id: P.eu, region: 'us' }, { publicUrl: APP, signingSecret: 's' }).ready(), /is not in region us/);
+  await assert.rejects(coreInRegion(regions, { id: P.eu, region: 'us' }, { publicUrl: APP, signingSecret: 's-signing-secret' }).ready(), /is not in region us/);
   const us = dbs.get('us')!;
   assert.equal((await asOwner(us, () => us.query('SELECT 1 FROM filelayer.project WHERE id = $1', [P.eu]))).rows.length, 0, 'not created');
   // A stale copy of the eu project's row in us, still marked eu: refused.
   await asOwner(us, () => us.query("INSERT INTO filelayer.project (id, region) VALUES ($1, 'eu')", [P.eu]));
-  await assert.rejects(coreInRegion(regions, { id: P.eu, region: 'us' }, { publicUrl: APP, signingSecret: 's' }).ready(), /it is in eu/);
+  await assert.rejects(coreInRegion(regions, { id: P.eu, region: 'us' }, { publicUrl: APP, signingSecret: 's-signing-secret' }).ready(), /it is in eu/);
   await asOwner(us, () => us.query('DELETE FROM filelayer.project WHERE id = $1', [P.eu]));
 });
 

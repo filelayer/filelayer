@@ -309,25 +309,25 @@ test('check says the S3 endpoint did not answer without printing its host', asyn
 
 test('init writes nothing without apply, and the Next.js and Clerk files with it', () => {
   const dir = project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', '@clerk/nextjs': '6.0.0' } }) });
-  const dry = init({}, { cwd: dir });
+  const dry = init({ mode: 'managed' }, { cwd: dir });
   assert.equal(dry.applied, false);
   assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['lib/filelayer.ts', 'create'], ['app/api/filelayer/[...path]/route.ts', 'create'], ['.env.example', 'create']]);
   assert.equal(existsSync(join(dir, 'lib/filelayer.ts')), false, 'nothing written');
   assert.ok(dry.next[0]!.startsWith('Nothing was written'));
   assert.ok(dry.env[0]!.startsWith('FILELAYER_API_KEY'));
   assert.ok(dry.next.some((l) => /Clerk Organizations/.test(l) && /401/.test(l) && /personal workspace/.test(l)), 'what happens without Clerk Organizations');
-  const authjs = init({}, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', 'next-auth': '5.0.0' } }) }) });
+  const authjs = init({ mode: 'managed' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', 'next-auth': '5.0.0' } }) }) });
   assert.ok(authjs.next.some((l) => /currentWorkspace/.test(l) && /check the user is a member/.test(l)), 'authjs: write currentWorkspace, and check membership');
   for (const auth of ['authjs', 'custom']) {
-    const setup = init({ auth: auth as 'authjs' | 'custom' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' } }) }) }).files.find((f) => f.path === 'lib/filelayer.ts')!;
+    const setup = init({ mode: 'managed', auth: auth as 'authjs' | 'custom' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' } }) }) }).files.find((f) => f.path === 'lib/filelayer.ts')!;
     assert.match(setup.diff ?? "", /check the user is a\n?\+?\s*\/\/ member|check the user is a member/, `${auth}: the membership comment is in the setup file`);
   }
-  const wet = init({ apply: true }, { cwd: dir });
+  const wet = init({ mode: 'managed', apply: true }, { cwd: dir });
   assert.equal(wet.applied, true);
   assert.match(readFileSync(join(dir, 'lib/filelayer.ts'), 'utf8'), /@clerk\/nextjs\/server/);
   assert.match(readFileSync(join(dir, 'app/api/filelayer/[...path]/route.ts'), 'utf8'), /fl\.handlers\.next/);
   // Run again: nothing to write, nothing overwritten.
-  assert.deepEqual(init({ apply: true }, { cwd: dir }).files, []);
+  assert.deepEqual(init({ mode: 'managed', apply: true }, { cwd: dir }).files, []);
 });
 
 test('check calls the cron route with no secret and expects the route\'s own 401 (N21)', async () => {
@@ -363,7 +363,7 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   const withSrc = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg, 'src/app/page.tsx': '' }) });
   assert.ok(withSrc.files.some((f) => f.path === 'src/app/api/cron/filelayer-jobs/route.ts'));
 
-  const managed = init({}, { cwd: project({ 'package.json': pkg }) });
+  const managed = init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg }) });
   assert.ok(!managed.files.some((f) => /cron|migrate/.test(f.path)), 'managed runs both for you');
   assert.doesNotMatch(managed.files[0]!.diff ?? '', /migrations/);
   const express = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' }, devDependencies: { typescript: '5.9.0' } }) }) });
@@ -388,10 +388,10 @@ test('init self-hosted adds database, storage and publicUrl, and never overwrite
 test('init for Express writes the setup file and mounts the handler in the TypeScript file that calls express()', () => {
   const app = 'import express from "express";\n\nexport const server = express();\nserver.use(express.json());\n';
   const dir = project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/app.ts': app });
-  const dry = init({}, { cwd: dir });
+  const dry = init({ mode: 'managed' }, { cwd: dir });
   assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['.env.example', 'create'], ['src/app.ts', 'modify']]);
   assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), app, 'nothing written without apply');
-  init({ apply: true }, { cwd: dir });
+  init({ mode: 'managed', apply: true }, { cwd: dir });
   assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), 'import express from "express";\nimport { fl } from "./filelayer";\n\nexport const server = express();\nserver.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware\nserver.use(express.json());\n');
 });
 
@@ -502,7 +502,7 @@ test('init on Express: edits a TypeScript entry with two lines, with the import 
 
   // Entry at the root, Node stripping the types (.ts imports): the import reaches into src/.
   const root = project({ 'package.json': pkg({ devDependencies: { typescript: '5.9.0' } }), 'tsconfig.json': '{ "compilerOptions": { "allowImportingTsExtensions": true, "noEmit": true } }', 'server.ts': entry.replace('const app', 'export const app') });
-  init({ apply: true }, { cwd: root });
+  init({ mode: 'managed', apply: true }, { cwd: root });
   assert.match(readFileSync(join(root, 'server.ts'), 'utf8'), /^import \{ fl \} from "\.\/src\/filelayer\.ts";$/m);
   assert.match(readFileSync(join(root, 'server.ts'), 'utf8'), /^export const app = express\(\);\napp\.use\(fl\.options\.mount, fl\.handlers\.express\);/m);
 
@@ -521,13 +521,13 @@ test('init on Express: edits a TypeScript entry with two lines, with the import 
 
   // CommonJS in a .ts file: printed, not edited.
   const cjs = project({ 'package.json': pkg({ devDependencies: { typescript: '5.9.0' } }), 'src/index.ts': 'const express = require("express");\nconst app = express();\n' });
-  const d = init({ apply: true }, { cwd: cjs });
+  const d = init({ mode: 'managed', apply: true }, { cwd: cjs });
   assert.ok(!d.files.some((f) => f.path === 'src/index.ts'));
   assert.ok(d.next.some((l) => /uses CommonJS/.test(l)));
 
   // An app created some other way: printed, not edited.
   const other = project({ 'package.json': pkg({ devDependencies: { typescript: '5.9.0' } }), 'src/index.ts': 'import express from "express";\nexport function make() { return express(); }\n' });
-  const e = init({ apply: true }, { cwd: other });
+  const e = init({ mode: 'managed', apply: true }, { cwd: other });
   assert.ok(!e.files.some((f) => f.path === 'src/index.ts'));
   assert.ok(e.next.some((l) => /plain const app = express\(\)/.test(l)));
 });
@@ -536,26 +536,26 @@ test('init on Express puts the mount after the session or auth middleware, and l
   const pkg = (deps: Record<string, string>) => JSON.stringify({ type: 'module', dependencies: { express: '5.0.0', ...deps }, devDependencies: { typescript: '5.9.0' } });
   const withSession = 'import express from "express";\nimport session from "express-session";\nimport passport from "passport";\n\nconst app = express();\napp.use(express.json());\napp.use(session({ secret: "s" }));\napp.use(passport.initialize());\napp.use(passport.session());\napp.get("/", (_req, res) => res.send("ok"));\n';
   const a = project({ 'package.json': pkg({ 'express-session': '1.18.0', passport: '0.7.0' }), 'src/index.ts': withSession });
-  init({ apply: true }, { cwd: a });
+  init({ mode: 'managed', apply: true }, { cwd: a });
   const lines = readFileSync(join(a, 'src/index.ts'), 'utf8').split('\n');
   assert.equal(lines.findIndex((l) => l.includes('fl.handlers.express')), lines.findIndex((l) => l.includes('passport.session()')) + 1, 'right after the last session middleware');
 
   // Clerk: after clerkMiddleware().
   const clerk = 'import express from "express";\nimport { clerkMiddleware } from "@clerk/express";\n\nconst app = express();\napp.use(clerkMiddleware());\napp.use(express.json());\n';
   const b = project({ 'package.json': pkg({ '@clerk/express': '1.0.0' }), 'src/index.ts': clerk });
-  init({ apply: true }, { cwd: b });
+  init({ mode: 'managed', apply: true }, { cwd: b });
   assert.match(readFileSync(join(b, 'src/index.ts'), 'utf8'), /app\.use\(clerkMiddleware\(\)\);\napp\.use\(fl\.options\.mount, fl\.handlers\.express\);/);
 
   // Clerk without clerkMiddleware: getAuth(req) would throw, so the entry is left and the lines say why.
   const c = project({ 'package.json': pkg({ '@clerk/express': '1.0.0' }), 'src/index.ts': 'import express from "express";\n\nconst app = express();\n' });
-  const out = init({ apply: true }, { cwd: c });
+  const out = init({ mode: 'managed', apply: true }, { cwd: c });
   assert.ok(!out.files.some((f) => f.path === 'src/index.ts'));
   assert.ok(out.next.some((l) => /does not use clerkMiddleware/.test(l)));
 
   // A session set up over several lines: the order cannot be read, so nothing is edited.
   const multi = 'import express from "express";\nimport session from "express-session";\n\nconst app = express();\napp.use(session({\n  secret: "s",\n}));\n';
   const d = project({ 'package.json': pkg({ 'express-session': '1.18.0' }), 'src/index.ts': multi });
-  const out2 = init({ apply: true }, { cwd: d });
+  const out2 = init({ mode: 'managed', apply: true }, { cwd: d });
   assert.equal(readFileSync(join(d, 'src/index.ts'), 'utf8'), multi);
   assert.ok(out2.next.some((l) => /over several lines/.test(l)));
 });
@@ -590,15 +590,15 @@ const clerkApp = (middleware: string) => project({
 
 test('init with Clerk adds the handler route to the routes Clerk leaves public, only with apply, once', () => {
   const dir = clerkApp(clerkTemplate);
-  const dry = init({}, { cwd: dir });
+  const dry = init({ mode: 'managed' }, { cwd: dir });
   const planned = dry.files.find((f) => f.path === 'src/middleware.ts');
   assert.equal(planned?.action, 'modify');
-  assert.match(planned?.diff ?? '', /\+ {2}"\/api\/filelayer\(\.\*\)",/);
-  assert.ok(dry.next.some((l) => /src\/middleware\.ts: adds "\/api\/filelayer\(\.\*\)"/.test(l) && /signed out/.test(l)), JSON.stringify(dry.next));
+  assert.match(planned?.diff ?? '', /\+ {2}"\/api\/filelayer\/\(\.\*\)",/);
+  assert.ok(dry.next.some((l) => /src\/middleware\.ts: adds "\/api\/filelayer\/\(\.\*\)"/.test(l) && /signed out/.test(l)), JSON.stringify(dry.next));
   assert.equal(readFileSync(join(dir, 'src/middleware.ts'), 'utf8'), clerkTemplate, 'nothing written without apply');
-  init({ apply: true }, { cwd: dir });
-  assert.match(readFileSync(join(dir, 'src/middleware.ts'), 'utf8'), /createRouteMatcher\(\["\/", "\/sign-in\(\.\*\)", "\/api\/filelayer\(\.\*\)"\]\)/);
-  assert.equal(init({ apply: true }, { cwd: dir }).files.some((f) => f.path === 'src/middleware.ts'), false, 'run again: nothing to add');
+  init({ mode: 'managed', apply: true }, { cwd: dir });
+  assert.match(readFileSync(join(dir, 'src/middleware.ts'), 'utf8'), /createRouteMatcher\(\["\/", "\/sign-in\(\.\*\)", "\/api\/filelayer\/\(\.\*\)"\]\)/);
+  assert.equal(init({ mode: 'managed', apply: true }, { cwd: dir }).files.some((f) => f.path === 'src/middleware.ts'), false, 'run again: nothing to add');
   const selfHosted = init({ mode: 'selfHosted' }, { cwd: clerkApp(clerkTemplate) });
   assert.match(selfHosted.files.find((f) => f.path === 'src/middleware.ts')?.diff ?? '', /"\/api\/cron\/filelayer-jobs"/);
 });
@@ -608,12 +608,12 @@ test('init with Clerk prints the change when it cannot make it: a protected list
 const isProtected = createRouteMatcher(["/dashboard(.*)", "/api(.*)"]);
 export default clerkMiddleware(async (auth, req) => { if (isProtected(req)) await auth.protect(); });
 `);
-  const a = init({ apply: true }, { cwd: covering });
+  const a = init({ mode: 'managed', apply: true }, { cwd: covering });
   assert.equal(a.files.some((f) => f.path === 'src/middleware.ts'), false);
   assert.ok(a.next.some((l) => /isProtected protects "\/api\(\.\*\)"/.test(l)), JSON.stringify(a.next));
-  const all = init({}, { cwd: clerkApp('import { clerkMiddleware } from "@clerk/nextjs/server";\nexport default clerkMiddleware(async (auth) => { await auth.protect(); });\n') });
-  assert.ok(all.next.some((l) => /leave "\/api\/filelayer\(\.\*\)" out of auth\.protect\(\)/.test(l) && /createRouteMatcher/.test(l)), JSON.stringify(all.next));
-  const open = init({}, { cwd: clerkApp('import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";\nconst isProtected = createRouteMatcher(["/dashboard(.*)"]);\nexport default clerkMiddleware(async (auth, req) => { if (isProtected(req)) await auth.protect(); });\n') });
+  const all = init({ mode: 'managed' }, { cwd: clerkApp('import { clerkMiddleware } from "@clerk/nextjs/server";\nexport default clerkMiddleware(async (auth) => { await auth.protect(); });\n') });
+  assert.ok(all.next.some((l) => /leave "\/api\/filelayer\/\(\.\*\)" out of auth\.protect\(\)/.test(l) && /createRouteMatcher/.test(l)), JSON.stringify(all.next));
+  const open = init({ mode: 'managed' }, { cwd: clerkApp('import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";\nconst isProtected = createRouteMatcher(["/dashboard(.*)"]);\nexport default clerkMiddleware(async (auth, req) => { if (isProtected(req)) await auth.protect(); });\n') });
   assert.equal(open.next.some((l) => /middleware/.test(l) && /protect/.test(l)), false, 'a protected list that leaves the handler out needs nothing');
 });
 
@@ -634,7 +634,7 @@ test('check says when an auth middleware answers for the handler, with the chang
   assert.ok(f, JSON.stringify(clerk404.findings));
   assert.equal(f.file, 'src/middleware.ts');
   assert.match(f.message, /Clerk's auth\.protect\(\)/);
-  assert.match(f.fix, /add "\/api\/filelayer\(\.\*\)" to isPublic/);
+  assert.match(f.fix, /add "\/api\/filelayer\/\(\.\*\)" to isPublic/);
   assert.equal(clerk404.findings.some((x) => x.id === 'handler_not_mounted'), false);
   const redirect = await check({ baseUrl: await answering(307, { location: '/sign-in?redirect_url=%2Fapi%2Ffilelayer%2Ffiles' }) }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: 'set' } });
   const r = redirect.findings.find((x) => x.id === 'handler_behind_auth_middleware');
@@ -650,19 +650,19 @@ test('check says when an auth middleware answers for the handler, with the chang
 test('init lists the variables the setup reads in .env.example, with empty values, once (P1 W50)', () => {
   const next = { 'package.json': JSON.stringify({ dependencies: { next: '15.5.0', '@clerk/nextjs': '7.0.0' } }) };
   const fresh = project(next);
-  const dry = init({}, { cwd: fresh });
+  const dry = init({ mode: 'managed' }, { cwd: fresh });
   assert.deepEqual(dry.files.find((f) => f.path === '.env.example'), { path: '.env.example', action: 'create', diff: '+# Filelayer (npx filelayer init)\n+FILELAYER_API_KEY=' });
   assert.equal(existsSync(join(fresh, '.env.example')), false, 'nothing written without apply');
-  init({ apply: true }, { cwd: fresh });
+  init({ mode: 'managed', apply: true }, { cwd: fresh });
   assert.equal(readFileSync(join(fresh, '.env.example'), 'utf8'), '# Filelayer (npx filelayer init)\nFILELAYER_API_KEY=\n');
-  assert.equal(init({ apply: true }, { cwd: fresh }).files.some((f) => f.path === '.env.example'), false, 'run again: already listed');
+  assert.equal(init({ mode: 'managed', apply: true }, { cwd: fresh }).files.some((f) => f.path === '.env.example'), false, 'run again: already listed');
 
   const theirs = project({ ...next, '.env.example': 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=\nCLERK_SECRET_KEY=' });
-  init({ apply: true }, { cwd: theirs });
+  init({ mode: 'managed', apply: true }, { cwd: theirs });
   assert.equal(readFileSync(join(theirs, '.env.example'), 'utf8'), 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=\nCLERK_SECRET_KEY=\n\n# Filelayer (npx filelayer init)\nFILELAYER_API_KEY=\n', 'appended after theirs, nothing of theirs changed');
 
   const listed = project({ ...next, '.env.example': 'export FILELAYER_API_KEY=fl_test_example\n' });
-  assert.equal(init({ apply: true }, { cwd: listed }).files.some((f) => f.path === '.env.example'), false, 'listed already, even with export and a value');
+  assert.equal(init({ mode: 'managed', apply: true }, { cwd: listed }).files.some((f) => f.path === '.env.example'), false, 'listed already, even with export and a value');
 
   const selfHosted = project({ ...next, '.env.example': 'DATABASE_URL=\n' });
   const s = init({ mode: 'selfHosted' }, { cwd: selfHosted }).files.find((f) => f.path === '.env.example')!;
@@ -713,4 +713,41 @@ test('prove_isolation takes its sessions as "Name: value" lines too, as DevTools
   assert.equal(half.ok, false);
   assert.match(JSON.stringify(half.output), /--a-file is neither a JSON object of request headers nor header lines/);
   assert.doesNotMatch(JSON.stringify(half.output), /secret-half|tok-a/);
+});
+
+test('init is self-hosted by default while Managed is not open; managed with --managed, mode managed, or a FILELAYER_API_KEY already set', async () => {
+  const pkg = JSON.stringify({ dependencies: { next: '15.5.0', '@clerk/nextjs': '7.0.0' } });
+  const setup = (out: ReturnType<typeof init>) => out.files.find((f) => f.path === 'lib/filelayer.ts')!;
+  const none = init({}, { cwd: project({ 'package.json': pkg }), env: {} });
+  assert.ok(none.files.some((f) => f.path === 'scripts/filelayer-migrate.ts'), 'the self-hosted files');
+  assert.ok(none.env.some((e) => e.startsWith('DATABASE_URL')) && !none.env.some((e) => e.startsWith('FILELAYER_API_KEY')), JSON.stringify(none.env));
+  assert.equal(setup(none).action, 'create');
+  const managed = (out: ReturnType<typeof init>) => out.env.some((e) => e.startsWith('FILELAYER_API_KEY')) && !out.files.some((f) => f.path === 'scripts/filelayer-migrate.ts');
+  assert.ok(managed(init({ managed: true }, { cwd: project({ 'package.json': pkg }), env: {} })), '--managed');
+  assert.ok(managed(init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg }), env: {} })), 'mode managed');
+  assert.ok(managed(init({}, { cwd: project({ 'package.json': pkg }), env: { FILELAYER_API_KEY: 'fl_test_x' } })), 'a key in the environment');
+  assert.ok(managed(init({}, { cwd: project({ 'package.json': pkg, '.env.local': 'CLERK_SECRET_KEY=sk\nFILELAYER_API_KEY="fl_test_x"\n' }), env: {} })), 'a key in .env.local');
+  assert.ok(!managed(init({}, { cwd: project({ 'package.json': pkg, '.env': 'FILELAYER_API_KEY=\n', '.env.example': 'FILELAYER_API_KEY=fl_test_example\n' }), env: { FILELAYER_API_KEY: ' ' } })), 'an empty key, and .env.example, do not count');
+  assert.ok(!managed(init({ mode: 'selfHosted', managed: true }, { cwd: project({ 'package.json': pkg }), env: {} })), 'mode wins over the flag');
+  const { parseArgs } = await import('../src/build-tools/cli.ts');
+  assert.deepEqual(parseArgs(['init', '--managed', '--apply']).input, { managed: true, apply: true });
+});
+
+test('A1-1: init opens "/api/filelayer/(.*)", not "/api/filelayer(.*)", which also opened /api/filelayer-admin; an app with the broader one gets it replaced', async () => {
+  const { patternMatches } = await import('../src/build-tools/middleware.ts');
+  assert.equal(patternMatches('/api/filelayer/(.*)', '/api/filelayer/l/x'), true);
+  assert.equal(patternMatches('/api/filelayer/(.*)', '/api/filelayer/files'), true);
+  assert.equal(patternMatches('/api/filelayer/(.*)', '/api/filelayer-admin'), false);
+  assert.equal(patternMatches('/api/filelayer/(.*)', '/api/filelayer-admin/users'), false);
+  assert.equal(patternMatches('/api/filelayer(.*)', '/api/filelayer-admin'), true, 'why the old one is too broad');
+  // The middleware P1's first run wrote by hand.
+  const p1 = clerkTemplate.replace('createRouteMatcher(["/", "/sign-in(.*)"])', 'createRouteMatcher(["/", "/sign-in(.*)", "/api/filelayer(.*)"])');
+  const dir = clerkApp(p1);
+  const dry = init({ mode: 'managed' }, { cwd: dir });
+  assert.ok(dry.next.some((l) => /replaces "\/api\/filelayer\(\.\*\)" with "\/api\/filelayer\/\(\.\*\)"/.test(l) && /filelayer-admin/.test(l)), JSON.stringify(dry.next));
+  init({ mode: 'managed', apply: true }, { cwd: dir });
+  const after = readFileSync(join(dir, 'src/middleware.ts'), 'utf8');
+  assert.match(after, /createRouteMatcher\(\["\/", "\/sign-in\(\.\*\)", "\/api\/filelayer\/\(\.\*\)"\]\)/);
+  assert.doesNotMatch(after, /"\/api\/filelayer\(\.\*\)"/);
+  assert.equal(init({ mode: 'managed', apply: true }, { cwd: dir }).files.some((f) => f.path === 'src/middleware.ts'), false, 'run again: nothing to change');
 });

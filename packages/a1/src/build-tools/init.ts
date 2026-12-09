@@ -8,7 +8,10 @@ import { EXAMPLES, INSTALL, PACKAGE } from '../generated/examples.ts';
 import { readAuthMiddleware } from './middleware.ts';
 
 export interface InitInput {
+  /** Default: selfHosted, unless a FILELAYER_API_KEY is around (managedKeyAround) or managed is true. */
   mode?: 'managed' | 'selfHosted';
+  /** --managed on the command line: the same as mode managed. */
+  managed?: boolean;
   framework?: 'auto' | 'next' | 'express';
   auth?: 'auto' | 'clerk' | 'authjs' | 'custom';
   apply?: boolean;
@@ -21,9 +24,10 @@ export interface InitOutput {
   next: string[];
 }
 
-export function init(input: InitInput = {}, options: { cwd?: string } = {}): InitOutput {
+export function init(input: InitInput = {}, options: { cwd?: string; env?: Record<string, string | undefined> } = {}): InitOutput {
   const cwd = options.cwd ?? process.cwd();
-  const mode = input.mode ?? 'managed';
+  // Managed is not open yet: self-hosted unless asked for, or a key is already there.
+  const mode = input.mode ?? (input.managed || managedKeyAround(cwd, options.env ?? process.env) ? 'managed' : 'selfHosted');
   const pkg = readPackage(cwd);
   const deps = { ...(pkg?.dependencies ?? {}), ...(pkg?.devDependencies ?? {}) };
   const framework = input.framework && input.framework !== 'auto' ? input.framework : deps['next'] ? 'next' : deps['express'] ? 'express' : null;
@@ -90,11 +94,13 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
   // Edited only when the file has a list of public routes in front of protect(); otherwise the
   // change is printed.
   if (framework === 'next' && auth === 'clerk') {
-    const routes = ['/api/filelayer(.*)', ...(mode === 'selfHosted' ? ['/api/cron/filelayer-jobs'] : [])];
+    const routes = ['/api/filelayer/(.*)', ...(mode === 'selfHosted' ? ['/api/cron/filelayer-jobs'] : [])];
     const mw = readAuthMiddleware(cwd, routes);
     if (mw?.edited && mw.added) {
       planned.push({ path: mw.path, content: mw.edited, action: 'modify', diff: mw.added.map((a) => `+  ${a},`).join('\n'), write: true });
-      next.push(`${mw.path}: ${input.apply ? 'added' : 'adds'} ${mw.added.join(', ')} to the routes Clerk leaves public. The Filelayer handler checks the session itself (resolveActor, 401 without one), and share links (/l/) and public files (/p/) must work signed out.`);
+      next.push(mw.state === 'open'
+        ? `${mw.path}: ${input.apply ? 'replaced' : 'replaces'} "/api/filelayer(.*)" with ${mw.added.join(', ')} in the routes Clerk leaves public. The broader pattern also made routes such as /api/filelayer-admin public.`
+        : `${mw.path}: ${input.apply ? 'added' : 'adds'} ${mw.added.join(', ')} to the routes Clerk leaves public. The Filelayer handler checks the session itself (resolveActor, 401 without one), and share links (/l/) and public files (/p/) must work signed out.`);
     } else if (mw && mw.state !== 'open') next.push(mw.advice);
   }
 
@@ -255,4 +261,13 @@ function editEntry(source: string, file: string, spec: string, auth: string): { 
   out.splice(after + 1, 0, mountLine);
   out.splice(lastImport + 1, 0, importLine);
   return { content: out.join('\n'), diff: [`+${importLine}`, `+${mountLine}`].join('\n') };
+}
+
+/** FILELAYER_API_KEY with a value in the environment, or in one of the project's own .env files (not .env.example). */
+export function managedKeyAround(cwd: string, env: Record<string, string | undefined>): boolean {
+  if (env['FILELAYER_API_KEY']?.trim()) return true;
+  return ['.env', '.env.local', '.env.development.local'].some((f) => {
+    const path = join(cwd, f);
+    return existsSync(path) && /^\s*(?:export\s+)?FILELAYER_API_KEY\s*=\s*["']?[^\s"'#]/m.test(readFileSync(path, 'utf8'));
+  });
 }

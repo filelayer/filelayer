@@ -109,7 +109,7 @@ function instance(settings: Settings = {}): FL {
     database: db,
     storage,
     publicUrl: APP,
-    signingSecret: 'conformance',
+    signingSecret: 'conformance-signing-secret',
     settings,
     resolveActor: (request) => {
       const user = request.headers.get('x-test-user');
@@ -941,7 +941,7 @@ test('store uploads: a replayed create makes no second store upload, and a creat
   const t = team();
   const { storage: counted, created } = countingStorage(storage);
   const as = (user: string) => ({ user, workspace: t.ws, role: 'member' as const });
-  const make = (database: unknown, user: string) => filelayer({ database: database as never, storage: counted, publicUrl: APP, signingSecret: 'conformance', resolveActor: () => as(user) });
+  const make = (database: unknown, user: string) => filelayer({ database: database as never, storage: counted, publicUrl: APP, signingSecret: 'conformance-signing-secret', resolveActor: () => as(user) });
   const post = (fl: FL, headers: Record<string, string> = {}) => fl.handlers.fetch(new Request(`${APP}${fl.options.mount}${ROUTES['uploads.create'].path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ name: 'once.bin', size: 4 }) }));
   const per = S3 ? 1 : 0;
 
@@ -964,7 +964,7 @@ test('store uploads: a replayed create makes no second store upload, and a creat
 test('store uploads: a create whose row was written before the error keeps its upload for the retry (N14)', { skip: Boolean(REMOTE) }, async () => {
   const t = team();
   const { storage: counted, created } = countingStorage(storage);
-  const make = (database: unknown) => filelayer({ database: database as never, storage: counted, publicUrl: APP, signingSecret: 'conformance', resolveActor: () => ({ user: t.ana.user, workspace: t.ws, role: 'member' }) });
+  const make = (database: unknown) => filelayer({ database: database as never, storage: counted, publicUrl: APP, signingSecret: 'conformance-signing-secret', resolveActor: () => ({ user: t.ana.user, workspace: t.ws, role: 'member' }) });
   const headers = { 'content-type': 'application/json', 'idempotency-key': `n14-${n}` };
   const body = JSON.stringify({ name: 'kept.bin', size: 4 });
   const url = (fl: FL) => `${APP}${fl.options.mount}${ROUTES['uploads.create'].path}`;
@@ -1024,7 +1024,7 @@ function listPartsBy(inner: StorageAdapter, answer: (call: number, real: () => P
 
 test('store uploads: a store that says once it holds no upload is asked again, and a session row that is gone is not_found', { skip: Boolean(REMOTE) || !S3 }, async () => {
   const t = team();
-  const make = (st: StorageAdapter) => filelayer({ database: db, storage: st, publicUrl: APP, signingSecret: 'conformance', resolveActor: () => ({ user: t.ana.user, workspace: t.ws, role: 'member' }) });
+  const make = (st: StorageAdapter) => filelayer({ database: db, storage: st, publicUrl: APP, signingSecret: 'conformance-signing-secret', resolveActor: () => ({ user: t.ana.user, workspace: t.ws, role: 'member' }) });
   const complete = (fl: FL, id: string) => fl.handlers.fetch(new Request(`${APP}${fl.options.mount}${ROUTES['uploads.complete'].path.replace('{uploadId}', id)}`, { method: 'POST' }));
 
   // 404 the first time, the parts the second: complete finishes.

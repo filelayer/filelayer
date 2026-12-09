@@ -16,10 +16,13 @@
  *   2. any shipped text presents 0.37 or packages/core as the released,
  *      current or stable library (a code comment saying where something came
  *      from is fine);
- *   3. the version is a pre-release and an install line (`npm i` or
- *      `npm install` of filelayer) lacks @next; or the version is final and
+ *   3. the version is a pre-release and an install line (npm, pnpm, yarn or
+ *      bun) of filelayer lacks @next; or the version is final and
  *      one still says @next;
- *   4. README.md has no install line at all.
+ *   4. README.md has no install line at all;
+ *   5. package.json lists dependencies, optionalDependencies or bundled ones:
+ *      filelayer installs nothing beside itself at run time. Optional peers
+ *      (pg, the app's own driver) are the app's choice.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -30,11 +33,20 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = join(ROOT, 'packages', 'a1');
 const TEXT = /\.(md|txt|json|yaml|js|ts)$/;
-const INSTALL = /\bnpm (?:i|install)(?: -[-\w]+)* filelayer(@[\w.-]+)?(?![\w/@-])/g;
+const INSTALL = /\b(?:npm (?:i|install|add)|pnpm (?:add|i|install)|yarn add|bun (?:add|i|install))(?: -[-\w]+)* filelayer(@[\w.-]+)?(?![\w/@-])/g;
 
 /** Problems for one set of shipped files ({path: text}) at one version. */
 export function judge(files, version) {
   const out = [];
+  const manifest = files['package.json'] === undefined ? null : JSON.parse(files['package.json']);
+  if (!manifest) out.push('package.json is not in the tarball');
+  else {
+    for (const field of ['dependencies', 'optionalDependencies', 'bundleDependencies', 'bundledDependencies']) {
+      const listed = manifest[field];
+      if (listed && (Array.isArray(listed) ? listed.length : Object.keys(listed).length)) out.push(`package.json lists ${field} (${(Array.isArray(listed) ? listed : Object.keys(listed)).join(', ')}): filelayer installs nothing beside itself`);
+    }
+    for (const name of Object.keys(manifest.peerDependencies ?? {})) if (!manifest.peerDependenciesMeta?.[name]?.optional) out.push(`package.json lists ${name} as a required peer: peers are the app's choice, so mark it optional`);
+  }
   const pre = /^\d+\.\d+\.\d+-/.test(version);
   const readme = files['README.md'];
   if (readme === undefined) out.push('README.md is not in the tarball');
@@ -64,6 +76,7 @@ function packed() {
 
 if (process.argv.includes('--self-test')) {
   const good = {
+    'package.json': JSON.stringify({ name: 'filelayer', peerDependencies: { pg: '>=8' }, peerDependenciesMeta: { pg: { optional: true } }, devDependencies: { ajv: '^8' } }),
     'README.md': '# filelayer\n\n```sh\nnpm i filelayer@next\nnpx filelayer init --apply\n```\n\nThe current stable library is `@filelayer/core` (0.x).\n',
     'llms.txt': 'Install: `npm i filelayer@next`, then `npx filelayer init`.',
     'dist/build-tools/init.js': 'const x = "npm i filelayer@next pg";',
@@ -80,12 +93,18 @@ if (process.argv.includes('--self-test')) {
     ['a bare install line in a pre-release README', { ...good, 'README.md': good['README.md'].replace('filelayer@next', 'filelayer') }, '1.0.0-alpha.1', /README\.md: "npm i filelayer" in a pre-release/],
     ['a bare install line in llms.txt', { ...good, 'llms.txt': 'Install: `npm i filelayer`, then init.' }, '1.0.0-alpha.1', /llms\.txt: "npm i filelayer"/],
     ['a bare install line in init', { ...good, 'dist/build-tools/init.js': 'const x = "npm i filelayer pg";' }, '1.0.0-alpha.1', /init\.js: "npm i filelayer"/],
+    ['pnpm add without @next', { ...good, 'skills/filelayer/SKILL.md': 'pnpm add filelayer' }, '1.0.0-alpha.1', /"pnpm add filelayer" in a pre-release/],
+    ['yarn add without @next', { ...good, 'llms-full.txt': 'yarn add filelayer pg' }, '1.0.0-alpha.1', /"yarn add filelayer" in a pre-release/],
+    ['bun add -d without @next', { ...good, 'README.md': good['README.md'] + 'Or: bun add -d filelayer\n' }, '1.0.0-alpha.1', /"bun add -d filelayer" in a pre-release/],
     ['npm install --save filelayer@latest', { ...good, 'llms.txt': 'npm install --save filelayer@latest' }, '1.0.0-alpha.1', /in a pre-release/],
     ['@next left in a final version', good, '1.0.0', /@next" in the final version/],
+    ['a runtime dependency (ajv, as in alpha.0)', { ...good, 'package.json': JSON.stringify({ name: 'filelayer', dependencies: { ajv: '^8', 'ajv-formats': '^3' } }) }, '1.0.0-alpha.1', /lists dependencies \(ajv, ajv-formats\)/],
+    ['an optional dependency', { ...good, 'package.json': JSON.stringify({ name: 'filelayer', optionalDependencies: { sharp: '^0.33' } }) }, '1.0.0-alpha.1', /lists optionalDependencies/],
+    ['a required peer', { ...good, 'package.json': JSON.stringify({ name: 'filelayer', peerDependencies: { pg: '>=8' } }) }, '1.0.0-alpha.1', /pg as a required peer/],
   ];
   let failed = 0;
   if (judge(good, '1.0.0-alpha.1').length) { failed++; console.error('FAIL: a good pre-release tarball is refused:', judge(good, '1.0.0-alpha.1')); }
-  const final = Object.fromEntries(Object.entries(good).map(([k, v]) => [k, v.replaceAll('filelayer@next', 'filelayer')]));
+  const final = Object.fromEntries(Object.entries(good).map(([k, v]) => [k, k === 'package.json' ? v : v.replaceAll('filelayer@next', 'filelayer')]));
   if (judge(final, '1.0.0').length) { failed++; console.error('FAIL: a good final tarball is refused:', judge(final, '1.0.0')); }
   for (const [name, files, version, want] of cases) {
     const got = judge(files, version);
@@ -102,4 +121,4 @@ if (problems.length) {
   for (const p of problems) console.error(`check-a1-package-docs: ${p}`);
   process.exit(1);
 }
-console.log(`check-a1-package-docs: clean. filelayer ${version}, ${Object.keys(files).length} shipped text file(s), README for people who install it, every install line ${/^\d+\.\d+\.\d+-/.test(version) ? 'on @next' : 'bare'}.`);
+console.log(`check-a1-package-docs: clean. filelayer ${version}, ${Object.keys(files).length} shipped text file(s), no runtime dependencies, README for people who install it, every install line ${/^\d+\.\d+\.\d+-/.test(version) ? 'on @next' : 'bare'}.`);

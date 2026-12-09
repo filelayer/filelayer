@@ -51,7 +51,7 @@ async function app(actor: ActorContext, settings: Settings = {}): Promise<{ clie
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   servers.push(server);
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  fl = filelayer({ database: db, storage, publicUrl: base, signingSecret: 'client-test', resolveActor: () => actor, settings });
+  fl = filelayer({ database: db, storage, publicUrl: base, signingSecret: 'client-test-signing-secret', resolveActor: () => actor, settings });
   return { client: createClient({ baseUrl: `${base}${fl.options.mount}` }), base };
 }
 

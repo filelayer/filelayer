@@ -73,7 +73,7 @@ test('package: the client entry loads nothing of Node', { skip }, () => {
 test('package: the bin runs init, check and explain_error', { skip }, () => {
   const bin = join(app, 'node_modules', manifest.name, manifest.bin['filelayer']!);
   assert.ok(existsSync(bin));
-  const init = JSON.parse(execFileSync(process.execPath, [bin, 'init'], { cwd: app, encoding: 'utf8' }));
+  const init = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--managed'], { cwd: app, encoding: 'utf8' }));
   assert.equal(init.applied, false);
   assert.deepEqual(init.files.map((f: { path: string }) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', '.env.example']);
   const explained = JSON.parse(execFileSync(process.execPath, [bin, 'explain_error', 'not_found'], { cwd: app, encoding: 'utf8' }));

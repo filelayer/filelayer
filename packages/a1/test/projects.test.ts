@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { DiskStorage } from '../src/index.ts';
+import { DiskStorage, filelayer } from '../src/index.ts';
 import { Core } from '../src/core.ts';
 import { createFetchHandler } from '../src/handler.ts';
 import { ROUTES, type OperationName } from '../src/generated/api.ts';
@@ -27,7 +27,7 @@ let a: P;
 let b: P;
 let selfHosted: P;
 
-function project(projectId?: string, signingSecret: ConstructorParameters<typeof Core>[0]['signingSecret'] = 'shared'): P {
+function project(projectId?: string, signingSecret: ConstructorParameters<typeof Core>[0]['signingSecret'] = 'shared-signing-secret'): P {
   const core = new Core({ database: db, storage: new DiskStorage(dir), publicUrl: APP, signingSecret, ...(projectId ? { projectId } : {}) });
   const handle = createFetchHandler(core, (request) => {
     const user = request.headers.get('x-test-user');
@@ -150,7 +150,7 @@ test("a token signed with one project's key, its project changed, does not verif
   const url = new URL(d.json.url);
   const token = decodeURIComponent(url.pathname.split('/').find((seg) => seg.includes('.'))!);
   const payload = JSON.parse(Buffer.from(token.split('.')[2]!, 'base64url').toString('utf8'));
-  const key = (project: string) => createHmac('sha256', 'shared').update(`filelayer-token\0${project}`).digest();
+  const key = (project: string) => createHmac('sha256', 'shared-signing-secret').update(`filelayer-token\0${project}`).digest();
   const forge = (signWith: string, p = PROJECT_B) => {
     const signed = `f1.0.${Buffer.from(JSON.stringify({ ...payload, p })).toString('base64url')}`;
     return `${signed}.${createHmac('sha256', key(signWith)).update(signed).digest('base64url')}`;
@@ -179,7 +179,7 @@ test('D097: a core token is f1.<kid>.<body>.<mac>, and the MAC covers the format
   assert.equal(format, 'f1');
   assert.equal(kid, '0', 'a plain string secret is kid 0');
   assert.equal((await p.fetch(at(token))).status, 200);
-  const key = createHmac('sha256', 'shared').update(`filelayer-token\0${PROJECT_A}`).digest();
+  const key = createHmac('sha256', 'shared-signing-secret').update(`filelayer-token\0${PROJECT_A}`).digest();
   assert.equal(mac, createHmac('sha256', key).update(`f1.0.${body}`).digest('base64url'));
   for (const bad of [`f2.0.${body}.${mac}`, `f1.9.${body}.${mac}`, `f1.0.${body}.${mac}.x`, `${body}.${mac}`, `f1..${body}.${mac}`]) {
     assert.equal((await p.fetch(at(bad))).status, 404, bad.slice(0, 12));
@@ -190,7 +190,7 @@ test('D097: a token in the format of 1.0.0-alpha.0 (body.mac) still verifies wit
   const p = project(PROJECT_A);
   const { token, at } = await downloadToken(p, 'legacy.txt');
   const body = token.split('.')[2]!;
-  const key = createHmac('sha256', 'shared').update(`filelayer-token\0${PROJECT_A}`).digest();
+  const key = createHmac('sha256', 'shared-signing-secret').update(`filelayer-token\0${PROJECT_A}`).digest();
   assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', key).update(body).digest('base64url')}`))).status, 200);
   const other = createHmac('sha256', 'another').update(`filelayer-token\0${PROJECT_A}`).digest();
   assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', other).update(body).digest('base64url')}`))).status, 404);
@@ -212,4 +212,16 @@ test('D097: rotation without a cut: sign with the new key, accept both, then dro
     [{ current: 'K1', keys: { K1: 'old-secret-0123456789' } }, /key id "K1"/],
     [{ current: 'k1', keys: { k1: 'short' } }, /16 characters or more/],
   ] as const) assert.throws(() => project(PROJECT_A, secret as never), want);
+});
+
+test('A1-2: a string signingSecret needs 16 characters; an empty one is a configuration error, not a silent random key', async () => {
+  for (const bad of ['', 'short', 'fifteen-chars-x']) {
+    assert.throws(() => project(PROJECT_A, bad), /signingSecret must be a string of 16 characters or more/, JSON.stringify(bad));
+    assert.throws(() => filelayer({ database: db, storage: new DiskStorage(dir), publicUrl: APP, signingSecret: bad, resolveActor: () => null }), /signingSecret must be a string of 16 characters or more/, `filelayer() with ${JSON.stringify(bad)}`);
+  }
+  const ok = project(PROJECT_A, 'sixteen-chars-xx');
+  const { token } = await downloadToken(ok, 'sixteen.txt');
+  assert.match(token, /^f1\.0\./);
+  const random = project(PROJECT_A, undefined);
+  assert.ok(random.core, 'left out: a random key per process, as before');
 });

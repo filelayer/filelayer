@@ -6,6 +6,11 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.1 (unreleased)
 
+- `npx filelayer init` writes the self-hosted setup by default (your Postgres
+  and an S3-compatible bucket): Managed is not open yet. It writes the
+  Managed setup with `--managed` or `--mode managed`, or when
+  `FILELAYER_API_KEY` already has a value in the environment or in the
+  project's `.env`, `.env.local` or `.env.development.local`.
 - The README published with the package is written for people who install
   it.
 - Every install line (README, `llms.txt`, `llms-full.txt`, the Agent Skill,
@@ -13,8 +18,10 @@ format; each entry says what to change.
   `npm i filelayer@next` while 1.0 is a pre-release. Without `@next`, npm
   installs the `latest` dist-tag, not this version.
 - `npx filelayer init` with Next.js and Clerk: when the middleware protects
-  every route except a list of public ones, init adds `/api/filelayer(.*)`
-  (and, self-hosted, the cleanup route) to that list. When the middleware is
+  every route except a list of public ones, init adds `/api/filelayer/(.*)`
+  (and, self-hosted, the cleanup route) to that list. When the list has
+  `/api/filelayer(.*)`, which also makes routes such as `/api/filelayer-admin`
+  public, init replaces it with `/api/filelayer/(.*)`. When the middleware is
   written another way, init prints the change instead. The handler checks the
   session itself, and share links and public files must work signed out.
 - `npx filelayer check` reports `handler_behind_auth_middleware`, with the
@@ -45,8 +52,12 @@ format; each entry says what to change.
   "func1 is not a function". `filelayer` now installs with no dependencies.
 - `npx filelayer prove_isolation` reads each session's headers as JSON or
   as `Name: value` lines, as DevTools copies them; its error names both
-  forms. New guide `docs/PROVE-ISOLATION.md`: two sessions from the browser,
-  or from Clerk's Backend API in a development instance.
+  forms. New guide `docs/PROVE-ISOLATION.md`: two sessions copied from the
+  browser.
+- `signingSecret` as a string needs 16 characters or more. An empty or
+  shorter one is a configuration error; before, an empty one gave a random
+  key per process without a word. Left out, it is still a random key per
+  process.
 - The upload and download URLs the handler signs carry the format and the
   key that made them: `f1.<kid>.<body>.<mac>`. `signingSecret` also takes
   `{ current, keys }`, to rotate the key without breaking the URLs in

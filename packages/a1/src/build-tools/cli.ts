@@ -108,7 +108,7 @@ export async function run(tool: string | undefined, input: Record<string, unknow
         }
       }
       const session = (v: unknown) => typeof v === 'object' && v !== null && typeof (v as { headers?: unknown }).headers === 'object';
-      if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions of signed-in users in two different workspaces.', fix: 'Sign up two users in two workspaces through the app. Put each one\'s request headers, as JSON such as {"cookie":"..."} or as "Name: value" lines, in a file you pass with --a-file and --b-file, or in FILELAYER_A_HEADERS and FILELAYER_B_HEADERS. Delete the files when done. With Clerk, docs/PROVE-ISOLATION.md in the package creates them with the Backend API.' } }, ok: false };
+      if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions of signed-in users in two different workspaces.', fix: 'Sign up two users in two workspaces through the app. Put each one\'s request headers, as JSON such as {"cookie":"..."} or as "Name: value" lines, in a file you pass with --a-file and --b-file, or in FILELAYER_A_HEADERS and FILELAYER_B_HEADERS. Delete the files when done. How to copy them from the browser: docs/PROVE-ISOLATION.md in the package.' } }, ok: false };
       const out = await proveIsolation(input as unknown as Parameters<typeof proveIsolation>[0]);
       return { output: out, ok: out.passed };
     }

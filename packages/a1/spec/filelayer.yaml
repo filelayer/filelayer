@@ -18,9 +18,9 @@ info:
   tagline: The file layer for SaaS applications.
   summary: >-
     Private user files per workspace: direct uploads, listing, downloads, share links, public
-    assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed
-    (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
-  install: "Install: `npm i {{install}}`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY."
+    assets and trash, with the access check and the audit record built in. It runs in your app, on your
+    Postgres and an S3-compatible bucket. Managed (one API key, nothing to provision) is not open yet.
+  install: "Install: `npm i {{install}} pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. Managed is not open yet."
   skillDescription: "Add user files to a SaaS app with {{package}}: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
   apiVersion: v1
   # The package name is not final. Every generated sample takes it from this one field.
@@ -271,9 +271,9 @@ errors:
   internal:               {status: 500, retry: true, meaning: "A fault on our side. Nothing about the request is wrong.", fix: "Repeat the request. Report `requestId` if it keeps happening."}
   storage_unavailable:    {status: 503, retry: true, meaning: "The storage did not answer.", fix: "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."}
   # Raised when filelayer() is called, never over HTTP. Each names the option to set.
-  config_api_key:         {status: null, retry: false, modes: [managed], meaning: "The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent.", fix: "Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long."}
-  config_api_url:         {status: null, retry: false, modes: [managed], meaning: "apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it.", fix: "Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]."}
-  config_no_backend:      {status: null, retry: false, meaning: "Neither an API key nor a database and storage were given.", fix: "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."}
+  config_api_key:         { when: call, status: null, retry: false, modes: [managed], meaning: "The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent.", fix: "Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long."}
+  config_api_url:         { when: call, status: null, retry: false, modes: [managed], meaning: "apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it.", fix: "Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]."}
+  config_no_backend:      { when: call, status: null, retry: false, meaning: "Neither an API key nor a database and storage were given.", fix: "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."}
   actor_role_missing:     {status: 500, retry: false, meaning: "resolveActor answered an actor without role.", fix: "Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value."}
   config_no_resolve_actor: {status: null, retry: false, meaning: "The handler was mounted without resolveActor.", fix: "Pass resolveActor: a function from the request to { user, workspace, role } or null."}
   config_public_url:      {status: null, retry: false, meaning: "Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL.", fix: "Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request."}
@@ -732,12 +732,12 @@ sdk:
         signingSecret:
           description: >-
             Self-hosted with disk storage. Signs the short-lived upload and download URLs the handler
-            serves; set the same value on every instance. Default: random per process. To rotate it
+            serves; set the same value, 16 characters or more, on every instance. Default: random per process. To rotate it
             without breaking the URLs in flight, give {current, keys}: URLs are signed with keys[current]
             and accepted with any key listed; drop the old key once the longest URL signed with it has
             expired.
           oneOf:
-            - {type: string}
+            - {type: string, minLength: 16}
             - type: object
               additionalProperties: false
               required: [current, keys]
@@ -794,7 +794,8 @@ buildTools:
       type: object
       additionalProperties: false
       properties:
-        mode:      {type: string, enum: [managed, selfHosted], default: managed}
+        mode:      {type: string, enum: [managed, selfHosted], description: "Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. Managed is not open yet."}
+        managed:   {type: boolean, default: false, description: "Same as mode managed."}
         framework: {type: string, enum: [auto, next, express], laterThanA1: [hono, fastify], default: auto}
         auth:      {type: string, enum: [auto, clerk, authjs, custom], laterThanA1: [supabase, better-auth], default: auto}
         apply:     {type: boolean, default: false, description: "Write the files. Without it nothing is written."}
@@ -862,10 +863,10 @@ guides:
     title: Private files per workspace in three steps
     steps:
       - title: Set up
-        text: "Install the package and run init. Managed needs one variable, FILELAYER_API_KEY."
+        text: "Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. Managed is not open yet."
         code:
           sh: |
-            npm i {{install}}
+            npm i {{install}} pg
             npx filelayer init
       - title: Say who is asking
         text: "One function. Take the user and the workspace from your session, never from the request's parameters."

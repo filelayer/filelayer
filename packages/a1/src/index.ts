@@ -127,7 +127,7 @@ function makeCore(options: FilelayerOptions, mount: string): Core | ManagedCore 
     ...(allowedOrigins.length ? { allowedOrigins } : {}),
     mount,
     ...(options.settings ? { settings: options.settings } : {}),
-    ...(options.signingSecret ? { signingSecret: options.signingSecret } : {}),
+    ...(options.signingSecret !== undefined ? { signingSecret: options.signingSecret } : {}),
     ...(options.migrations ? { migrations: options.migrations } : {}),
   });
 }

@@ -60,7 +60,7 @@ test('the issuer refuses a token longer than 5 minutes, for another project or w
 
 test('with a delivery configuration, downloads, links and public files point at <project>.<domain>', async () => {
   const core = new Core({
-    database: db, storage: new DiskStorage(dir), publicUrl: APP, projectId: P, region: 'eu', signingSecret: 's',
+    database: db, storage: new DiskStorage(dir), publicUrl: APP, projectId: P, region: 'eu', signingSecret: 's-signing-secret',
     settings: { allowPublic: true, downloadUrlLifetime: '1h' },
     delivery: { kid: '7', domain: 'filelayercontent.com', secret: Buffer.from(SECRET).toString('base64url') },
   });

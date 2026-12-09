@@ -40,7 +40,7 @@ async function app(who: string, first: express.RequestHandler[] = [], storage: S
     database: db,
     storage,
     publicUrl: base,
-    signingSecret: 'express-test',
+    signingSecret: 'express-test-signing-secret',
     // Express's req, as an Express session library would read it.
     resolveActor: (req: express.Request) => {
       seen.push(req);

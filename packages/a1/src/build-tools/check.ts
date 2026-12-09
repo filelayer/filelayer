@@ -131,7 +131,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     findings.push({ id: 'app_not_running', severity: 'error', message: `Nothing answers at ${baseUrl}.`, fix: 'Start the app, or pass baseUrl (npx filelayer check --baseUrl http://localhost:PORT).' });
   }
   if (answer) {
-    const mw = readAuthMiddleware(cwd, [`${mount}(.*)`]);
+    const mw = readAuthMiddleware(cwd, [`${mount}/(.*)`]);
     const body = (await answer.json().catch(() => null)) as { error?: { code?: string } } | null;
     const code = body?.error?.code;
     if (answer.status === 401 && code === 'unauthenticated') {

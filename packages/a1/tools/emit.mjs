@@ -348,7 +348,7 @@ function settingsTable(spec) {
 }
 
 function errorsTable(spec) {
-  const rows = Object.entries(spec.errors).map(([c, e]) => `| \`${c}\` | ${e.status ?? 'at startup'} | ${e.retry ? 'yes' : 'no'} | ${e.meaning} | ${e.fix} |`);
+  const rows = Object.entries(spec.errors).map(([c, e]) => `| \`${c}\` | ${e.status ?? (e.when === 'call' ? 'on each call' : 'at startup')} | ${e.retry ? 'yes' : 'no'} | ${e.meaning} | ${e.fix} |`);
   return ['| Code | Status | Retry | Meaning | Fix |', '|---|---|---|---|---|', ...rows].join('\n');
 }
 

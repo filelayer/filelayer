@@ -35,9 +35,18 @@ export function patternMatches(pattern: string, path: string): boolean {
   return new RegExp(`^${re}$`).test(path);
 }
 
-/** A path inside a route given as a pattern: "/api/filelayer(.*)" -> "/api/filelayer/l/x". */
+/** A path inside a route given as a pattern: "/api/filelayer/(.*)" -> "/api/filelayer/l/x". */
 function sample(route: string): string {
-  return route.replace('(.*)', '/l/x');
+  return route.replace('/(.*)', '/l/x').replace('(.*)', '/l/x');
+}
+
+/**
+ * The broader spelling of a route under a mount: "/api/filelayer(.*)" for "/api/filelayer/(.*)". In
+ * Clerk's patterns it also matches /api/filelayer-admin and every route that starts the same way,
+ * so in a list of public routes it opens more than the handler.
+ */
+function broader(route: string): string | null {
+  return route.endsWith('/(.*)') ? `${route.slice(0, -5)}(.*)` : null;
 }
 
 /**
@@ -63,9 +72,18 @@ export function readAuthMiddleware(cwd: string, routes: string[]): MiddlewareRea
   if (publicGuard && matchers.has(publicGuard[1]!)) {
     const name = publicGuard[1]!;
     const m = matchers.get(name)!;
-    const missing = routes.filter((r) => !m.items.some((item) => item === r || patternMatches(item, sample(r))));
-    if (!missing.length) return { path, state: 'open', advice: '' };
-    return { path, state: 'blocks', ...insert(content, m, missing), advice: `In ${path}, add ${list(missing)} to ${name}, the routes Clerk leaves public: the Filelayer handler checks the session itself (resolveActor, 401 without one), and share links (/l/) and public files (/p/) must work signed out.` };
+    // "/api/filelayer(.*)" in the list: replaced by "/api/filelayer/(.*)", which opens the handler only.
+    const tooBroad = routes.map((r) => [broader(r), r] as const).filter(([b]) => b && m.items.includes(b)) as Array<readonly [string, string]>;
+    const narrowed = tooBroad.length ? narrow(content, m, tooBroad) : null;
+    const items = narrowed ? m.items.map((i) => tooBroad.find(([b]) => b === i)?.[1] ?? i) : m.items;
+    const missing = routes.filter((r) => !items.some((item) => item === r || (!broader(r) || item !== broader(r)) && patternMatches(item, sample(r))));
+    const why = 'the Filelayer handler checks the session itself (resolveActor, 401 without one), and share links (/l/) and public files (/p/) must work signed out';
+    if (!missing.length && !narrowed) return { path, state: 'open', advice: '' };
+    if (!missing.length && narrowed) {
+      return { path, state: 'open', edited: narrowed.content, added: narrowed.added, advice: `In ${path}, replace ${tooBroad.map(([b]) => `"${b}"`).join(', ')} in ${name} with ${list(tooBroad.map(([, r]) => r))}: the first also makes routes such as /api/filelayer-admin public.` };
+    }
+    const inserted = insert(narrowed?.content ?? content, narrowed ? { ...m, inner: narrowed.inner } : m, missing);
+    return { path, state: 'blocks', edited: inserted.edited, added: [...(narrowed?.added ?? []), ...inserted.added], advice: `In ${path}, add ${list(missing)} to ${name}, the routes Clerk leaves public: ${why}.` };
   }
 
   // if (isProtected(req)) await auth.protect(): a list of protected routes.
@@ -78,6 +96,16 @@ export function readAuthMiddleware(cwd: string, routes: string[]): MiddlewareRea
   }
 
   return { path, state: 'unclear', advice: handBy };
+}
+
+/** The file with each broader spelling in the matcher's array replaced by the route itself, in the same quotes. */
+function narrow(content: string, m: { inner: string; at: number }, pairs: ReadonlyArray<readonly [string, string]>): { content: string; inner: string; added: string[] } {
+  let inner = m.inner;
+  const added: string[] = [];
+  for (const [from, to] of pairs) {
+    inner = inner.replace(new RegExp(`(["'\`])${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`), (_q, q: string) => { added.push(`${q}${to}${q}`); return `${q}${to}${q}`; });
+  }
+  return { content: content.slice(0, m.at) + inner + content.slice(m.at + m.inner.length), inner, added };
 }
 
 /** The matcher's array with the missing routes added after its last string, in its own quotes and layout. */

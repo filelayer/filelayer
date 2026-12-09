@@ -1,10 +1,10 @@
-# Generated from spec/filelayer.yaml (sha256 7866a8a4ceeb7cab). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 7b297dd9ba5da926). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
   version: v1
   summary: The file layer for SaaS applications.
-  description: "Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket)."
+  description: "Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Managed (one API key, nothing to provision) is not open yet."
 servers:
   - url: https://api.filelayer.dev/v1
     description: Managed. The server SDK calls this with the API key and the actor headers.

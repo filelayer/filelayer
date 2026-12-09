@@ -1126,8 +1126,12 @@ export type SigningSecret = string | { current: string; keys: Record<string, str
 
 /** The signing keys by kid, and the one that signs. A plain string is kid "0". */
 function signingKeys(secret: SigningSecret | undefined): { keys: Map<string, Buffer>; current: string } {
-  if (secret === undefined || secret === '') return { keys: new Map([['0', randomBytes(32)]]), current: '0' };
-  if (typeof secret === 'string') return { keys: new Map([['0', Buffer.from(secret)]]), current: '0' };
+  if (secret === undefined) return { keys: new Map([['0', randomBytes(32)]]), current: '0' };
+  // Set but short (or empty, as an unset variable often reads) is a mistake, not a request for a random key.
+  if (typeof secret === 'string') {
+    if (secret.length < 16) throw new Error('filelayer: signingSecret must be a string of 16 characters or more; leave it out for a random key per process');
+    return { keys: new Map([['0', Buffer.from(secret)]]), current: '0' };
+  }
   const keys = new Map<string, Buffer>();
   for (const [kid, value] of Object.entries(secret.keys ?? {})) {
     if (!KID.test(kid)) throw new Error(`filelayer: signingSecret key id ${JSON.stringify(kid)} must be 1 to 16 lower-case letters or digits`);
