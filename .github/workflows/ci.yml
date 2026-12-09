@@ -282,6 +282,12 @@ jobs:
       - name: The A1 guides' specification is the one filelayer@1.0.0-alpha.1 was built from
         run: npm run check:a1-spec
 
+      # Every code example of the A1 guides, from that specification, compiles
+      # strictly against filelayer@1.0.0-alpha.1 installed from npm. Third-party
+      # libraries and the reader's own modules are typed any; Filelayer is not.
+      - name: Every A1 code example compiles against the published package
+        run: npm run check:a1-examples
+
       - name: Every documented code sample runs
         run: npm run check:docs
 

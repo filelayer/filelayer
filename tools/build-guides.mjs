@@ -125,7 +125,11 @@ function a1Example(spec, ref, file, line) {
   if (m) {
     const files = spec.guides.examples[m[1]]?.[m[2]]?.[m[3]];
     if (!Array.isArray(files) || !files.length) throw no();
-    return files.map((f) => (f.path === '(shell)' ? fence('sh', f.code) : `\`${f.path}\`\n\n${fence(fenceLang(f.path), f.code)}`)).join('\n\n');
+    // "(shell)" is commands; another path in parentheses is a fragment, not a
+    // file ("(settings)", "(vercel.json)"), shown without a file name.
+    return files
+      .map((f) => (f.path === '(shell)' ? fence('sh', f.code) : f.path.startsWith('(') ? fence('ts', f.code) : `\`${f.path}\`\n\n${fence(fenceLang(f.path), f.code)}`))
+      .join('\n\n');
   }
   m = /^operations\.([\w.]+)#(.+)$/.exec(ref);
   if (m) {
@@ -673,8 +677,8 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
   // An A1 page says what is true of its code: it comes from the specification
   // of the version it names, not from a sample this repository runs.
   const samples = software
-    ? /<pre><code/.test(body)
-      ? ` The code on this page is generated from the specification of ${software.name}@${software.version} and is not edited by hand.`
+    ? software.examples
+      ? ` The code on this page is generated from the specification of ${software.name}@${software.version}, is not edited by hand, and is type-checked against that version from npm on every commit.`
       : ''
     : /<code class="lang-ts">/.test(body)
       ? ' The TypeScript on this page is executed by CI on every commit; a sample that' +
@@ -1084,7 +1088,16 @@ for (const s of [...sources, ...a1Sources]) {
     title,
     lede,
     ids,
-    text: page({ url: s.url, source: s.src, title, lede, body: html, lang: s.lang, software: s.a1 ? { name: A1.spec.info.package, version: A1.version } : null }),
+    text: page({
+      url: s.url,
+      source: s.src,
+      title,
+      lede,
+      body: html,
+      lang: s.lang,
+      // Only a page that puts in examples from the specification says its code comes from there.
+      software: s.a1 ? { name: A1.spec.info.package, version: A1.version, examples: /^\{\{example: /m.test(raw) } : null,
+    }),
   });
 }
 

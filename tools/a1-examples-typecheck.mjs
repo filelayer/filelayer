@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+/**
+ * EVERY A1 CODE EXAMPLE COMPILES AGAINST THE PACKAGE ON NPM (D099).
+ *
+ *     node tools/a1-examples-typecheck.mjs
+ *     node tools/a1-examples-typecheck.mjs --self-test
+ *
+ * The A1 guides show code from guides.examples in the pinned specification
+ * (docs/a1-guides/spec/filelayer.json). This installs filelayer@VERSION from
+ * the registry into an empty directory and type-checks every example against
+ * the types that version ships, strictly: a call, an option or an import the
+ * published package does not have fails here.
+ *
+ * What is checked is the use of Filelayer. The rest of an example is not ours
+ * to type: third-party libraries (Clerk, Auth.js, Express, Next.js, pg) are
+ * declared as `any`, and so are modules of the reader's own app that an
+ * example imports without showing (`@/lib/session`, `./workspaces`).
+ * Fragments whose path is in parentheses ("(settings)", "(vercel.json)") and
+ * shell blocks are not files and are not compiled.
+ *
+ * --self-test breaks an example on purpose (a call the package does not have,
+ * an option of the wrong type, an import that does not exist) and checks that
+ * each one fails.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const A1 = JSON.parse(readFileSync(join(ROOT, 'docs/a1-guides/spec/filelayer.json'), 'utf8'));
+const PKG = A1.spec.info.package;
+const VERSION = A1.version;
+
+/**
+ * Every distinct set of example files, keyed by where it is used. A task's
+ * files are compiled on top of the setup for the same framework and auth
+ * library, as a reader has them: the setup defines the `fl` the other tasks
+ * import. An auth of "*" is compiled on top of each auth's setup.
+ */
+export function exampleSets(spec) {
+  const sets = new Map();
+  const setup = spec.guides.examples.setup;
+  const auths = (byAuth) => (byAuth['*'] ? spec.guides.auths.map((a) => [a, byAuth['*']]) : Object.entries(byAuth));
+  for (const [task, v] of Object.entries(spec.guides.examples)) {
+    for (const [fw, byAuth] of Object.entries(v)) {
+      if (fw === 'summary') continue;
+      for (const [auth, own] of auths(byAuth)) {
+        const base = task === 'setup' ? [] : (setup[fw]?.[auth] ?? setup[fw]?.['*'] ?? []);
+        const mine = new Set(own.map((f) => f.path));
+        const files = [...base.filter((f) => !mine.has(f.path)), ...own];
+        const real = files.filter((f) => !f.path.startsWith('('));
+        if (!real.length) continue;
+        const key = JSON.stringify(real);
+        if (!sets.has(key)) sets.set(key, { name: `${task}.${fw}.${auth}`, files: real });
+      }
+    }
+  }
+  return [...sets.values()];
+}
+
+const importsOf = (code) => [...code.matchAll(/(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,]+\s+from\s+)?["']([^"']+)["']/g)].map((m) => m[1]);
+const namedOf = (code, spec) => {
+  const names = new Set();
+  const re = new RegExp(`import\\s+(?:type\\s+)?([\\w*{}\\s,]+)\\s+from\\s+["']${spec.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}["']`, 'g');
+  for (const m of code.matchAll(re)) {
+    const clause = m[1];
+    const def = /^\s*(\w+)\s*(,|$)/.exec(clause);
+    if (def) names.add('default');
+    for (const n of /\{([^}]*)\}/.exec(clause)?.[1].split(',') ?? []) {
+      const name = n.trim().split(/\s+as\s+/)[0].replace(/^type\s+/, '');
+      if (name) names.add(name);
+    }
+  }
+  return names;
+};
+
+/** Writes one example set into dir, with stand-ins for what is not ours. */
+function writeSet(dir, set) {
+  const files = new Map(set.files.map((f) => [f.path, f.code]));
+  const third = new Map(); // module -> names imported from it
+  const local = new Map(); // path in the set -> names imported from it
+  const resolveLocal = (from, spec) => {
+    if (spec.startsWith('@/')) return spec.slice(2);
+    if (spec.startsWith('.')) return join(dirname(from), spec).replace(/\\/g, '/');
+    return null;
+  };
+  for (const [path, code] of files) {
+    for (const spec of importsOf(code)) {
+      if (spec === PKG || spec.startsWith(`${PKG}/`) || spec.startsWith('node:')) continue;
+      const rel = resolveLocal(path, spec);
+      if (rel === null) {
+        const names = third.get(spec) ?? new Set();
+        for (const n of namedOf(code, spec)) names.add(n);
+        third.set(spec, names);
+        continue;
+      }
+      const exists = ['', '.ts', '.tsx', '/index.ts'].some((ext) => files.has(`${rel}${ext}`));
+      if (!exists) {
+        const names = local.get(rel) ?? new Set();
+        for (const n of namedOf(code, spec)) names.add(n);
+        local.set(rel, names);
+      }
+    }
+  }
+  for (const [path, code] of files) {
+    mkdirSync(join(dir, dirname(path)), { recursive: true });
+    writeFileSync(join(dir, path), code);
+  }
+  // The reader's own modules, which the example uses and does not show.
+  for (const [rel, names] of local) {
+    mkdirSync(join(dir, dirname(rel)), { recursive: true });
+    const lines = ['// Stand-in for a module of the reader\'s app.'];
+    for (const n of names) lines.push(n === 'default' ? 'declare const _default: any;\nexport default _default;' : `export declare const ${n}: any;`);
+    writeFileSync(join(dir, `${rel}.ts`), `${lines.join('\n')}\n`);
+  }
+  // Each name a third-party module is imported for is `any`, as a value and as a
+  // type. (A bodiless `declare module 'express';` would make
+  // `import type { Response } from 'express'` resolve to the DOM's Response.)
+  const decl = (m, names) => {
+    const lines = [`declare module '${m}' {`];
+    for (const n of names) if (n !== 'default') lines.push(`  export const ${n}: any;`, `  export type ${n} = any;`);
+    lines.push('  const _default: any;', '  export default _default;', '}');
+    return lines.join('\n');
+  };
+  writeFileSync(join(dir, 'third-party.d.ts'), [...third].map(([m, names]) => decl(m, names)).join('\n') + '\n');
+  writeFileSync(
+    join(dir, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        lib: ['ES2023', 'DOM', 'DOM.Iterable'],
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        jsx: 'react-jsx',
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        types: ['node', 'react'],
+        typeRoots: [join(dir, '..', 'node_modules', '@types')],
+        baseUrl: '.',
+        paths: { '@/*': ['./*'] },
+      },
+      include: ['**/*.ts', '**/*.tsx'],
+    }),
+  );
+}
+
+function check(root, sets) {
+  const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc');
+  const failures = [];
+  sets.forEach((set, i) => {
+    const dir = join(root, `set-${i}`);
+    writeSet(dir, set);
+    try {
+      execFileSync(process.execPath, [tsc, '-p', dir], { cwd: root, stdio: 'pipe' });
+    } catch (e) {
+      failures.push({ name: set.name, out: `${e.stdout ?? ''}${e.stderr ?? ''}`.trim().split('\n').slice(0, 8).join('\n') });
+    }
+  });
+  return failures;
+}
+
+const root = mkdtempSync(join(tmpdir(), 'fl-a1-tsc-'));
+try {
+  writeFileSync(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
+  execFileSync('npm', ['install', '--silent', '--no-audit', '--no-fund', `${PKG}@${VERSION}`, 'typescript@5.9', '@types/node@22', '@types/react@19'], { cwd: root, stdio: 'pipe' });
+  const installed = JSON.parse(readFileSync(join(root, 'node_modules', PKG, 'package.json'), 'utf8')).version;
+  if (installed !== VERSION) throw new Error(`npm installed ${PKG}@${installed}, not ${VERSION}`);
+  const sets = exampleSets(A1.spec);
+
+  if (process.argv.includes('--self-test')) {
+    const base = sets.find((s) => s.files.some((f) => f.code.includes(`from "${PKG}"`)));
+    const target = base.files.find((f) => f.code.includes(`from "${PKG}"`));
+    const breaks = [
+      ['a call the package does not have', (c) => `${c}\nimport { filelayer as __fl } from "${PKG}";\n__fl({} as any).files.noSuchCall();\n`],
+      ['an import the package does not export', (c) => `${c}\nimport { noSuchExport } from "${PKG}";\nvoid noSuchExport;\n`],
+      ['a setting of the wrong type', (c) => `${c}\nimport type { Settings as __S } from "${PKG}";\nconst __bad: __S = { allowPublic: "yes" };\nvoid __bad;\n`],
+    ];
+    let bad = 0;
+    if (check(root, [base]).length) {
+      bad++;
+      console.error(`  self-test FAILED: ${base.name} does not compile as published, so nothing can be learned from breaking it`);
+    }
+    for (const [what, edit] of breaks) {
+      const broken = { name: `${base.name} with ${what}`, files: base.files.map((f) => (f === target ? { ...f, code: edit(f.code) } : f)) };
+      if (!check(root, [broken]).length) {
+        bad++;
+        console.error(`  self-test FAILED: ${what} compiled`);
+      }
+    }
+    if (bad) process.exit(1);
+    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail.`);
+    process.exit(0);
+  }
+
+  const failures = check(root, sets);
+  if (failures.length) {
+    console.error(`a1-examples-typecheck: FAILED, ${failures.length} of ${sets.length} example set(s) do not compile against ${PKG}@${VERSION} from npm\n`);
+    for (const f of failures) console.error(`  - ${f.name}\n${f.out.replace(/^/gm, '      ')}`);
+    process.exit(1);
+  }
+  console.log(`a1-examples-typecheck: clean. ${sets.length} distinct example set(s) from the specification compile, strictly, against ${PKG}@${VERSION} installed from npm.`);
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}
