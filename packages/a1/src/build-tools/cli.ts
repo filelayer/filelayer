@@ -18,7 +18,8 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
   check             review the setup and probe the running app (--baseUrl http://localhost:3000)
   prove_isolation   two sessions in two workspaces: B must not reach A's file (--baseUrl; the
                     sessions from --a-file and --b-file, or FILELAYER_A_HEADERS and
-                    FILELAYER_B_HEADERS, so cookies stay out of the shell's history)
+                    FILELAYER_B_HEADERS, so cookies stay out of the shell's history; each as
+                    JSON such as {"cookie":"..."} or as "Name: value" lines)
   explain_error     what an error code means and how to fix it
   example           the code for a task (--task setup|upload|list|share|publicAsset|deploy)
 
@@ -27,6 +28,23 @@ Example:
   npx filelayer check --baseUrl http://localhost:3000
 `;
 type Tool = (typeof TOOLS)[number];
+
+/**
+ * Request headers written one per line as "Name: value", as a browser's DevTools copies them. Null
+ * unless every non-empty line is one. A repeated Cookie is joined with "; ", any other with ", ".
+ */
+export function headerLines(raw: string): Record<string, string> | null {
+  const headers: Record<string, string> = {};
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  for (const line of lines) {
+    const m = /^([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*(.*)$/.exec(line);
+    if (!m) return null;
+    const name = m[1]!.toLowerCase();
+    headers[name] = headers[name] === undefined ? m[2]! : `${headers[name]}${name === 'cookie' ? '; ' : ', '}${m[2]!}`;
+  }
+  return headers;
+}
 
 /** --name value pairs; a flag with no value is true; a value that starts with { or [ is JSON. */
 export function parseArgs(argv: string[]): { tool: string | undefined; input: Record<string, unknown> } {
@@ -81,16 +99,16 @@ export async function run(tool: string | undefined, input: Record<string, unknow
           // Parse errors name the source, never its content: the content is a session.
           const source = typeof file === 'string' ? `--${side}-file` : `FILELAYER_${side.toUpperCase()}_HEADERS`;
           let parsed: unknown;
-          try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
+          try { parsed = JSON.parse(raw); } catch { parsed = headerLines(raw); }
           if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-            return { output: { error: { code: 'invalid_argument', message: `${source} is not a JSON object of request headers.`, fix: 'Write the headers as JSON, such as {"cookie":"..."}.' } }, ok: false };
+            return { output: { error: { code: 'invalid_argument', message: `${source} is neither a JSON object of request headers nor header lines.`, fix: 'Write the headers as JSON, such as {"cookie":"..."}, or one per line as "Name: value", such as Cookie: ... or Authorization: Bearer ... (as DevTools copies them).' } }, ok: false };
           }
           const obj = parsed as Record<string, unknown>;
           input[side] = typeof obj['headers'] === 'object' && obj['headers'] !== null ? obj : { headers: obj };
         }
       }
       const session = (v: unknown) => typeof v === 'object' && v !== null && typeof (v as { headers?: unknown }).headers === 'object';
-      if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions of signed-in users in two different workspaces.', fix: 'Sign up two users in two workspaces through the app. Put each one\'s request headers, as JSON such as {"cookie":"..."}, in a file you pass with --a-file and --b-file, or in FILELAYER_A_HEADERS and FILELAYER_B_HEADERS. Delete the files when done.' } }, ok: false };
+      if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions of signed-in users in two different workspaces.', fix: 'Sign up two users in two workspaces through the app. Put each one\'s request headers, as JSON such as {"cookie":"..."} or as "Name: value" lines, in a file you pass with --a-file and --b-file, or in FILELAYER_A_HEADERS and FILELAYER_B_HEADERS. Delete the files when done. With Clerk, docs/PROVE-ISOLATION.md in the package creates them with the Backend API.' } }, ok: false };
       const out = await proveIsolation(input as unknown as Parameters<typeof proveIsolation>[0]);
       return { output: out, ok: out.passed };
     }

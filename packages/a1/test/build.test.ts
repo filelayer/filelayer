@@ -477,7 +477,7 @@ test('the CLI names a session source it cannot parse, and shows none of its cont
       const out = await run('prove_isolation', { baseUrl: 'http://127.0.0.1:1', ...input });
       const text = JSON.stringify(out.output);
       assert.equal(out.ok, false);
-      assert.match(text, new RegExp(`${source} is not a JSON object`));
+      assert.match(text, new RegExp(`${source} is neither a JSON object of request headers nor header lines`));
       for (const piece of ['topsecret', 'xyz', 'other-secret', 'abc', '__session', 'broken']) assert.ok(!text.includes(piece), `${piece} in ${text}`);
     }
   } finally {
@@ -695,4 +695,22 @@ test('fl.actor() needs no Request when resolveActor reads the session without on
   const fromRequest = filelayer({ database: db, storage: new MemoryStorage(), publicUrl: 'http://localhost:3000', resolveActor: goodApp });
   assert.deepEqual(await fromRequest.actor(new Request('http://localhost/', { headers: { 'x-session': 'tok-b' } })), sessions['tok-b']);
   await assert.rejects(fromRequest.actor(new Request('http://localhost/')), (e: unknown) => (e as { code?: string }).code === 'unauthenticated');
+});
+
+test('prove_isolation takes its sessions as "Name: value" lines too, as DevTools copies them, and refuses a file that is half one (P1 W50)', async () => {
+  const { run, headerLines } = await import('../src/build-tools/cli.ts');
+  assert.deepEqual(headerLines('Cookie: a=1\r\nX-Session: tok-a\ncookie: b=2\n'), { cookie: 'a=1; b=2', 'x-session': 'tok-a' });
+  assert.equal(headerLines('Cookie: a=1\nthis is not a header'), null);
+  assert.equal(headerLines('   \n'), null);
+  const app = await serve(goodApp);
+  const dir = mkdtempSync(join(tmpdir(), 'fl-sessions-'));
+  writeFileSync(join(dir, 'a.txt'), 'X-Session: tok-a\n');
+  writeFileSync(join(dir, 'b.txt'), 'Accept: application/json\nX-Session: tok-b\n');
+  const out = await run('prove_isolation', { baseUrl: app, 'a-file': join(dir, 'a.txt'), 'b-file': join(dir, 'b.txt') });
+  assert.equal(out.ok, true, JSON.stringify(out.output).slice(0, 400));
+  writeFileSync(join(dir, 'half.txt'), 'X-Session: tok-a\n{"cookie": "secret-half"}\n');
+  const half = await run('prove_isolation', { baseUrl: app, 'a-file': join(dir, 'half.txt'), 'b-file': join(dir, 'b.txt') });
+  assert.equal(half.ok, false);
+  assert.match(JSON.stringify(half.output), /--a-file is neither a JSON object of request headers nor header lines/);
+  assert.doesNotMatch(JSON.stringify(half.output), /secret-half|tok-a/);
 });

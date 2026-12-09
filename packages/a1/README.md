@@ -75,6 +75,10 @@ npx filelayer prove_isolation      # signed in as two real users of two workspac
 npx filelayer explain_error <code> # what an error code means and the change that fixes it
 ```
 
+prove_isolation needs the request headers of two real sessions. How to get
+them from the browser, or with Clerk's Backend API in a development instance:
+`docs/PROVE-ISOLATION.md` in this package.
+
 ## Reference
 
 - [API reference](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/docs/REFERENCE.md):

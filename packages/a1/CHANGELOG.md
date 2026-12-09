@@ -43,6 +43,10 @@ format; each entry says what to change.
   use is written into the generated file. Run under tsx or esbuild, the
   import resolved differently and every request failed with
   "func1 is not a function". `filelayer` now installs with no dependencies.
+- `npx filelayer prove_isolation` reads each session's headers as JSON or
+  as `Name: value` lines, as DevTools copies them; its error names both
+  forms. New guide `docs/PROVE-ISOLATION.md`: two sessions from the browser,
+  or from Clerk's Backend API in a development instance.
 - New error code `settings_not_registered` (409, Managed): the service holds
   no settings for the project. The SDK registers them and repeats the call
   once; if the service still has none, the call now fails with this code
