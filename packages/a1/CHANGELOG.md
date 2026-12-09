@@ -22,6 +22,12 @@ format; each entry says what to change.
   headers, a redirect to sign-in, or a protecting Clerk middleware), instead
   of `handler_not_mounted`. A 404 with the route file present now names a
   middleware as the likely cause.
+- `filelayer()` no longer throws `config_no_backend`, `config_api_key` or
+  `config_api_url` when the setup file is imported. Each operation and each
+  request to the handler fails with that error, and its fix, on the first
+  call and every call after it. A build such as `next build` no longer needs
+  a valid `FILELAYER_API_KEY`. A missing `resolveActor` or a setting of the
+  wrong type still fails at once.
 - New error code `settings_not_registered` (409, Managed): the service holds
   no settings for the project. The SDK registers them and repeats the call
   once; if the service still has none, the call now fails with this code

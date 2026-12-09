@@ -39,7 +39,7 @@ export class ManagedCore {
   readonly #fetch: typeof fetch;
 
   constructor(options: ManagedOptions) {
-    // Checked here, before any network call: a key copied wrong fails at start.
+    // Checked here, before any network call. filelayer() turns this into a failure of every call, not of the import.
     if (!parseApiKey(options.apiKey)) throw new FilelayerError('config_api_key');
     this.#key = options.apiKey;
     const api = (options.apiUrl ?? 'https://api.filelayer.dev').replace(/\/+$/, '');

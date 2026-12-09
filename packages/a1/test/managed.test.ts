@@ -83,14 +83,37 @@ test('no key with a valid checksum is written anywhere in the package (06)', () 
   assert.deepEqual(found, []);
 });
 
-test('a malformed key or a plain-http API fails at start, with nothing sent', async () => {
+test('a malformed key, a plain-http API or no backend at all: importing works, every call fails with the code and nothing is sent (P1 W50)', async () => {
+  // A build (next build) imports the setup file without the production environment. It must not fail
+  // there; the first real call does, with the error and its fix.
   const k = generateApiKey('test');
-  for (const bad of [k.slice(0, -1) + (k.at(-1) === 'a' ? 'b' : 'a'), 'sk_live_abc', '']) {
-    assert.throws(() => filelayer({ apiKey: bad || ' ', apiUrl: api.url, publicUrl: APP, resolveActor: actorFrom }), (e: unknown) => e instanceof FilelayerError && e.code === 'config_api_key');
+  const nowhere = 'http://127.0.0.1:1';
+  const cases: Array<[string, Parameters<typeof filelayer>[0]]> = [
+    ...[k.slice(0, -1) + (k.at(-1) === 'a' ? 'b' : 'a'), 'sk_live_abc', ' '].map((bad): [string, Parameters<typeof filelayer>[0]] => ['config_api_key', { apiKey: bad, apiUrl: nowhere, publicUrl: APP, resolveActor: actorFrom }]),
+    ...['http://api.example', 'ftp://api.example', 'https://api.example/?x=1'].map((url): [string, Parameters<typeof filelayer>[0]] => ['config_api_url', { apiKey: k, apiUrl: url, publicUrl: APP, resolveActor: actorFrom }]),
+    ['config_no_backend', { publicUrl: APP, resolveActor: actorFrom }],
+  ];
+  const saved = process.env['FILELAYER_API_KEY'];
+  delete process.env['FILELAYER_API_KEY'];
+  try {
+    for (const [code, options] of cases) {
+      const fl = filelayer(options);
+      assert.equal(fl.options.mount, '/api/filelayer');
+      await assert.rejects(fl.files.list({ actor: { user: 'ana', workspace: 'acme', role: 'member' } }), (e: unknown) => e instanceof FilelayerError && e.code === code, code);
+      await assert.rejects(fl.uploads.create({ actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'a.txt', size: 1, contentType: 'text/plain' }), (e: unknown) => e instanceof FilelayerError && e.code === code);
+      await assert.rejects(fl.ready(), (e: unknown) => e instanceof FilelayerError && e.code === code);
+      const answer = await fl.handlers.next.GET(new Request(`${APP}/api/filelayer/files`));
+      const body = await answer.json() as { error: { code: string; fix: string } };
+      assert.equal(answer.status, 500);
+      assert.equal(body.error.code, code);
+      assert.ok(body.error.fix.length > 10, 'the fix travels with it');
+    }
+  } finally {
+    if (saved !== undefined) process.env['FILELAYER_API_KEY'] = saved;
   }
-  for (const url of ['http://api.example', 'ftp://api.example', 'https://api.example/?x=1']) {
-    assert.throws(() => filelayer({ apiKey: k, apiUrl: url, publicUrl: APP, resolveActor: actorFrom }), (e: unknown) => e instanceof FilelayerError && e.code === 'config_api_url', url);
-  }
+  // Errors in the code itself still fail at once.
+  assert.throws(() => filelayer({} as never), (e: unknown) => e instanceof FilelayerError && e.code === 'config_no_resolve_actor');
+  assert.throws(() => filelayer({ apiKey: 'sk_bad', resolveActor: actorFrom, settings: { maxUploadBytes: 'big' as never } }), (e: unknown) => e instanceof FilelayerError && e.code !== 'config_api_key');
 });
 
 test('the whole flow through the app: upload, list, download, share link and public file', async () => {

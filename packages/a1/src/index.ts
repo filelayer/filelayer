@@ -1,9 +1,11 @@
 // filelayer(options): the one entry point. Self-hosted with database and storage; Managed with apiKey.
+import { randomBytes } from 'node:crypto';
 import type { ActorContext, Settings } from './generated/api.ts';
 import { Core } from './core.ts';
 export { migrate } from './core.ts';
 import { FilelayerError } from './errors.ts';
-import { bodyKind, createFetchHandler, type ResolveActor } from './handler.ts';
+import { bodyKind, createFetchHandler, errorResponse, type ResolveActor } from './handler.ts';
+import { resolveSettings } from './settings.ts';
 import { expressAdapter } from './handler-express.ts';
 import { ManagedCore } from './managed.ts';
 export type { ExpressMiddleware, ExpressRequestLike } from './handler-express.ts';
@@ -46,40 +48,32 @@ type Method = (request: Request) => Promise<Response>;
 
 const env = (name: string): string | undefined => (typeof process === 'undefined' ? undefined : process.env?.[name]);
 
+// Errors about the environment (which key, which API, which database), not about the code. A build
+// such as next build imports the setup file without the production environment, so these fail on the
+// first call and every call after it, never at import. Errors in the code itself (no resolveActor, a
+// setting of the wrong type) still fail at once.
+const ENVIRONMENT_ERRORS: ReadonlySet<string> = new Set(['config_no_backend', 'config_api_key', 'config_api_url']);
+
 export function filelayer(options: FilelayerOptions) {
   if (!options || typeof options.resolveActor !== 'function') throw new FilelayerError('config_no_resolve_actor');
-  const apiKey = options.apiKey ?? (options.database || options.storage ? undefined : env('FILELAYER_API_KEY'));
-  const selfHosted = Boolean(options.database && options.storage);
-  if (apiKey && (options.database || options.storage)) throw new FilelayerError('config_no_backend');
-  if (!apiKey && !selfHosted) throw new FilelayerError('config_no_backend');
-
   const mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
-  // Set and empty (or only spaces and commas) is the same as not set: publicUrl's origin alone.
-  const allowedOrigins = (options.allowedOrigins ?? env('FILELAYER_ALLOWED_ORIGINS')?.split(',') ?? []).map((o) => o.trim()).filter(Boolean);
-  const publicUrl = options.publicUrl ?? env('FILELAYER_PUBLIC_URL') ?? '';
-  const apiUrl = options.apiUrl ?? env('FILELAYER_API_URL');
-  const core = apiKey ? new ManagedCore({
-    apiKey,
-    ...(apiUrl ? { apiUrl } : {}),
-    publicUrl,
-    ...(allowedOrigins.length ? { allowedOrigins } : {}),
-    mount,
-    ...(options.settings ? { settings: options.settings } : {}),
-  }) : new Core({
-    database: options.database!,
-    storage: options.storage!,
-    publicUrl,
-    ...(allowedOrigins.length ? { allowedOrigins } : {}),
-    mount,
-    ...(options.settings ? { settings: options.settings } : {}),
-    ...(options.signingSecret ? { signingSecret: options.signingSecret } : {}),
-    ...(options.migrations ? { migrations: options.migrations } : {}),
-  });
-  const handle = createFetchHandler(core, options.resolveActor);
+  let core: Core | ManagedCore;
+  let failure: FilelayerError['code'] | null = null;
+  try {
+    core = makeCore(options, mount);
+  } catch (e) {
+    if (!(e instanceof FilelayerError) || !ENVIRONMENT_ERRORS.has(e.code)) throw e;
+    resolveSettings(options.settings);
+    failure = e.code;
+    core = unavailable(e.code, mount, options.settings ?? {});
+  }
+  const handle: (request: Request, asker?: unknown) => Promise<Response> = failure
+    ? async () => errorResponse(new FilelayerError(failure!), `req_${randomBytes(12).toString('base64url')}`)
+    : createFetchHandler(core, options.resolveActor);
   const fetch: Method = (request) => handle(request);
   const next: Record<'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD', Method> = { GET: fetch, POST: fetch, PUT: fetch, DELETE: fetch, HEAD: fetch };
   // Express: mount with app.use(fl.options.mount, fl.handlers.express), before any body parser.
-  const express = expressAdapter(handle, (method, pathname) => bodyKind(core.mount, method, pathname));
+  const express = expressAdapter(handle, (method, pathname) => bodyKind(mount, method, pathname));
 
   return {
     uploads: core.uploads,
@@ -99,4 +93,44 @@ export function filelayer(options: FilelayerOptions) {
     /** Create the tables now rather than on the first request. */
     ready: () => core.ready(),
   };
+}
+
+function makeCore(options: FilelayerOptions, mount: string): Core | ManagedCore {
+  const apiKey = options.apiKey ?? (options.database || options.storage ? undefined : env('FILELAYER_API_KEY'));
+  const selfHosted = Boolean(options.database && options.storage);
+  if (apiKey && (options.database || options.storage)) throw new FilelayerError('config_no_backend');
+  if (!apiKey && !selfHosted) throw new FilelayerError('config_no_backend');
+
+  // Set and empty (or only spaces and commas) is the same as not set: publicUrl's origin alone.
+  const allowedOrigins = (options.allowedOrigins ?? env('FILELAYER_ALLOWED_ORIGINS')?.split(',') ?? []).map((o) => o.trim()).filter(Boolean);
+  const publicUrl = options.publicUrl ?? env('FILELAYER_PUBLIC_URL') ?? '';
+  const apiUrl = options.apiUrl ?? env('FILELAYER_API_URL');
+  return apiKey ? new ManagedCore({
+    apiKey,
+    ...(apiUrl ? { apiUrl } : {}),
+    publicUrl,
+    ...(allowedOrigins.length ? { allowedOrigins } : {}),
+    mount,
+    ...(options.settings ? { settings: options.settings } : {}),
+  }) : new Core({
+    database: options.database!,
+    storage: options.storage!,
+    publicUrl,
+    ...(allowedOrigins.length ? { allowedOrigins } : {}),
+    mount,
+    ...(options.settings ? { settings: options.settings } : {}),
+    ...(options.signingSecret ? { signingSecret: options.signingSecret } : {}),
+    ...(options.migrations ? { migrations: options.migrations } : {}),
+  });
+}
+
+/**
+ * In place of a core the environment did not allow: each operation, under each namespace, rejects
+ * with that error when called. Reading fl.files or fl.options at import works.
+ */
+function unavailable(code: FilelayerError['code'], mount: string, settings: Settings): Core {
+  const fail = async (): Promise<never> => { throw new FilelayerError(code); };
+  const namespace = new Proxy({}, { get: (_t, name) => (typeof name === 'string' && name !== 'then' ? fail : undefined) });
+  const fields: Record<string, unknown> = { mount, settings, ready: fail };
+  return new Proxy({}, { get: (_t, name) => (typeof name !== 'string' || name === 'then' ? undefined : name in fields ? fields[name] : namespace) }) as Core;
 }
