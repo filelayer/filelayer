@@ -42,6 +42,18 @@ export function parseApiKey(key: string): { environment: 'live' | 'test' } | nul
   return keyChecksum(`fl_${m[1]}_${m[2]}`) === m[3] ? { environment: m[1] as 'live' | 'test' } : null;
 }
 
+/**
+ * Format 1 is fl_live_ or fl_test_ with the checksum above. A later format changes the first
+ * segment (fl2_, fl3_, ...), so this format's pattern never mistakes one for a key copied wrong. The
+ * SDK refuses locally only what is not a Filelayer key or claims format 1 and fails its checksum; a
+ * later format goes to the service, which knows it, so an older SDK keeps working with newer keys.
+ */
+export function apiKeyFormat(key: string): 1 | 'later' | null {
+  if (parseApiKey(key)) return 1;
+  if (/^fl(?:[2-9]|[1-9][0-9]+)_[0-9A-Za-z_]{8,200}$/.test(key)) return 'later';
+  return null;
+}
+
 /** A new key. For the service, and for tests, which generate theirs on every run. */
 export function generateApiKey(environment: 'live' | 'test'): string {
   let random = '';

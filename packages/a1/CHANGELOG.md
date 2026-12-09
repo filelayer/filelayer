@@ -52,6 +52,10 @@ format; each entry says what to change.
   `{ current, keys }`, to rotate the key without breaking the URLs in
   flight. A plain string works as before (key id `0`). Until 1.0.0-alpha.2,
   URLs in the format of 1.0.0-alpha.0 are still accepted.
+- API keys: `fl_live_` and `fl_test_` are format 1. The SDK sends a key in a
+  later format (`fl2_...`) to the service instead of refusing it, so an
+  older SDK keeps working with keys issued later. A format 1 key copied
+  wrong still fails with `config_api_key`, before any request.
 - New error code `settings_not_registered` (409, Managed): the service holds
   no settings for the project. The SDK registers them and repeats the call
   once; if the service still has none, the call now fails with this code

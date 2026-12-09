@@ -93,7 +93,11 @@ bucket's access key, held by the customer.
 - **Rotation.** API key: create a new one, deploy it, revoke the old one.
   Service secret: new keys are stored under the new `kid`; existing ones keep
   verifying under the `kid` stored beside them.
-- **Algorithm or version identifier.** None in the key itself.
+- **Algorithm or version identifier.** The first segment names the format:
+  `fl_live_` and `fl_test_` are format 1. A later format starts `fl2_`,
+  `fl3_` and so on. The SDK refuses locally only what is not a Filelayer key,
+  or claims format 1 and fails its checksum; a key in a later format goes to
+  the service, so an older SDK keeps working with newer keys.
 
 ### Settings registration (Managed)
 

@@ -116,6 +116,20 @@ test('a malformed key, a plain-http API or no backend at all: importing works, e
   assert.throws(() => filelayer({ apiKey: 'sk_bad', resolveActor: actorFrom, settings: { maxUploadBytes: 'big' as never } }), (e: unknown) => e instanceof FilelayerError && e.code !== 'config_api_key');
 });
 
+test('D097 2c: a key in a later format (fl2_...) reaches the service, which judges it; format 1 copied wrong still fails locally', async () => {
+  const { apiKeyFormat, generateApiKey: gen } = await import('../src/keys.ts');
+  const k = gen('live');
+  assert.equal(apiKeyFormat(k), 1);
+  assert.equal(apiKeyFormat('fl2_live_' + 'A'.repeat(40)), 'later');
+  assert.equal(apiKeyFormat('fl10_test_abcdefgh123'), 'later');
+  for (const bad of [k.slice(0, -1) + (k.at(-1) === 'a' ? 'b' : 'a'), 'fl_live_short', 'fl_agent_' + 'A'.repeat(38), 'fl1_live_' + 'A'.repeat(38), 'fl2_', 'sk_live_abc', '']) {
+    assert.equal(apiKeyFormat(bad), null, bad);
+  }
+  // The service does not know this key: the answer is its own 401, not the SDK's config_api_key.
+  const fl = app('fl2_live_' + 'A'.repeat(40));
+  await assert.rejects(fl.files.list({ actor: { user: 'ana', workspace: 'acme', role: 'member' } }), (e: unknown) => e instanceof FilelayerError && e.code === 'unauthenticated');
+});
+
 test('the whole flow through the app: upload, list, download, share link and public file', async () => {
   // Settings travel to the API with each call (Filelayer-Settings); public files need allowPublic.
   const fl = app(api.keys.a, { settings: { allowPublic: true } });
