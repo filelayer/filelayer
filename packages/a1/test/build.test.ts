@@ -686,3 +686,13 @@ test('every "npx filelayer <command>" the package tells people to run is a comma
   }
   assert.deepEqual(unknown, []);
 });
+
+test('fl.actor() needs no Request when resolveActor reads the session without one, as in a Next.js Server Component (P1 W50)', async () => {
+  const fl = filelayer({ database: db, storage: new MemoryStorage(), publicUrl: 'http://localhost:3000', resolveActor: async () => ({ user: 'alice', workspace: 'acme', role: 'member' }) });
+  assert.deepEqual(await fl.actor(), { user: 'alice', workspace: 'acme', role: 'member' });
+  const page = await fl.files.list({ actor: await fl.actor() });
+  assert.ok(Array.isArray(page.files));
+  const fromRequest = filelayer({ database: db, storage: new MemoryStorage(), publicUrl: 'http://localhost:3000', resolveActor: goodApp });
+  assert.deepEqual(await fromRequest.actor(new Request('http://localhost/', { headers: { 'x-session': 'tok-b' } })), sessions['tok-b']);
+  await assert.rejects(fromRequest.actor(new Request('http://localhost/')), (e: unknown) => (e as { code?: string }).code === 'unauthenticated');
+});

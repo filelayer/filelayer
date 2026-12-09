@@ -34,6 +34,11 @@ format; each entry says what to change.
   `.env.example` (`FILELAYER_API_KEY` in Managed), with empty values,
   creating the file if there is none and leaving the variables already
   there as they are.
+- `fl.actor()` takes the request as optional and passes it to
+  `resolveActor` as given. In a Next.js Server Component with Clerk or
+  Auth.js, `await fl.actor()` is enough. New example task `list`
+  (`npx filelayer example --task list`): the workspace's files read in a
+  Server Component, or in an Express route.
 - New error code `settings_not_registered` (409, Managed): the service holds
   no settings for the project. The SDK registers them and repeats the call
   once; if the service still has none, the call now fails with this code

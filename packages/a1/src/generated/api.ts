@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 693a90a560671dd8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 06a8e0497f1c3fe5). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -958,7 +958,7 @@ export type ExplainErrorResult = {
 /** The working code for one task (setup is the whole quickstart) for a given framework and auth library. Generated from guides.examples. */
 
 export type ExampleInput = {
-  task?: "setup" | "upload" | "share" | "publicAsset" | "deploy";
+  task?: "setup" | "upload" | "list" | "share" | "publicAsset" | "deploy";
   framework?: "next" | "express";
   auth?: "clerk" | "authjs" | "custom";
 };

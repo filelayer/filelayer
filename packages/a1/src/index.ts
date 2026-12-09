@@ -82,9 +82,13 @@ export function filelayer(options: FilelayerOptions) {
     links: core.links,
     jobs: core.jobs,
     handlers: { fetch, next, express },
-    /** What resolveActor returns for this request, for server code that then calls an operation. */
+    /**
+     * What resolveActor returns, for server code that then calls an operation. The request is passed
+     * to resolveActor as given: leave it out when resolveActor reads the session without it (Clerk's
+     * or Auth.js's auth() in a Next.js Server Component).
+     */
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the framework's own request
-    actor: async (request: any): Promise<ActorContext> => {
+    actor: async (request?: any): Promise<ActorContext> => {
       const actor = await options.resolveActor(request);
       if (!actor) throw new FilelayerError('unauthenticated');
       return actor;

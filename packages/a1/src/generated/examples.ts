@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 693a90a560671dd8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 06a8e0497f1c3fe5). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 
@@ -122,6 +122,48 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
         {
           "path": "public/upload.ts",
           "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  const uploaded = await files.upload(file);\n  console.log(\"uploaded\", uploaded.id);\n});\n"
+        }
+      ]
+    }
+  },
+  "list": {
+    "next": {
+      "clerk": [
+        {
+          "path": "app/files/page.tsx",
+          "code": "import { fl } from \"@/lib/filelayer\";\n\nexport default async function FilesPage() {\n  // resolveActor reads the session with auth(), so no Request is needed here.\n  const actor = await fl.actor();\n  const { files } = await fl.files.list({ actor });\n  return (\n    <ul>\n      {files.map((file) => <li key={file.id}>{file.name}</li>)}\n    </ul>\n  );\n}\n"
+        }
+      ],
+      "authjs": [
+        {
+          "path": "app/files/page.tsx",
+          "code": "import { fl } from \"@/lib/filelayer\";\n\nexport default async function FilesPage() {\n  // resolveActor reads the session with auth(), so no Request is needed here.\n  const actor = await fl.actor();\n  const { files } = await fl.files.list({ actor });\n  return (\n    <ul>\n      {files.map((file) => <li key={file.id}>{file.name}</li>)}\n    </ul>\n  );\n}\n"
+        }
+      ],
+      "custom": [
+        {
+          "path": "app/files/page.tsx",
+          "code": "import { headers } from \"next/headers\";\nimport { fl } from \"@/lib/filelayer\";\n\nexport default async function FilesPage() {\n  // resolveActor reads the session from the request: give it the incoming headers.\n  const actor = await fl.actor(new Request(\"http://localhost/\", { headers: await headers() }));\n  const { files } = await fl.files.list({ actor });\n  return (\n    <ul>\n      {files.map((file) => <li key={file.id}>{file.name}</li>)}\n    </ul>\n  );\n}\n"
+        }
+      ]
+    },
+    "express": {
+      "clerk": [
+        {
+          "path": "src/routes/files.ts",
+          "code": "import type { Request, Response } from \"express\";\nimport { fl } from \"../filelayer\";\n\nexport async function listFiles(req: Request, res: Response) {\n  const actor = await fl.actor(req);\n  const { files } = await fl.files.list({ actor });\n  res.json(files.map((file) => ({ id: file.id, name: file.name })));\n}\n"
+        }
+      ],
+      "authjs": [
+        {
+          "path": "src/routes/files.ts",
+          "code": "import type { Request, Response } from \"express\";\nimport { fl } from \"../filelayer\";\n\nexport async function listFiles(req: Request, res: Response) {\n  const actor = await fl.actor(req);\n  const { files } = await fl.files.list({ actor });\n  res.json(files.map((file) => ({ id: file.id, name: file.name })));\n}\n"
+        }
+      ],
+      "custom": [
+        {
+          "path": "src/routes/files.ts",
+          "code": "import type { Request, Response } from \"express\";\nimport { fl } from \"../filelayer\";\n\nexport async function listFiles(req: Request, res: Response) {\n  const actor = await fl.actor(req);\n  const { files } = await fl.files.list({ actor });\n  res.json(files.map((file) => ({ id: file.id, name: file.name })));\n}\n"
         }
       ]
     }

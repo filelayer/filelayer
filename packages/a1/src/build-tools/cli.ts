@@ -20,7 +20,7 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
                     sessions from --a-file and --b-file, or FILELAYER_A_HEADERS and
                     FILELAYER_B_HEADERS, so cookies stay out of the shell's history)
   explain_error     what an error code means and how to fix it
-  example           the code for a task (--task setup|upload|share|publicAsset|deploy)
+  example           the code for a task (--task setup|upload|list|share|publicAsset|deploy)
 
 Example:
   npx filelayer init --mode selfHosted --apply
@@ -106,7 +106,7 @@ export async function run(tool: string | undefined, input: Record<string, unknow
       const auth = String(input['auth'] ?? 'custom');
       const byFramework = (EXAMPLES as Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>>)[task]?.[framework];
       const files = byFramework?.[auth] ?? byFramework?.['*'];
-      if (!files) return { output: { error: { code: 'invalid_argument', message: `No example for ${task} with ${framework} and ${auth}.`, fix: 'task: setup, upload, share or publicAsset; framework: next or express; auth: clerk, authjs or custom.' } }, ok: false };
+      if (!files) return { output: { error: { code: 'invalid_argument', message: `No example for ${task} with ${framework} and ${auth}.`, fix: `task: ${Object.keys(EXAMPLES).join(', ')}; framework: next or express; auth: clerk, authjs or custom.` } }, ok: false };
       return { output: { files }, ok: true };
     }
   }

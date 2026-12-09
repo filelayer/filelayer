@@ -838,7 +838,7 @@ buildTools:
       type: object
       additionalProperties: false
       properties:
-        task:      {type: string, enum: [setup, upload, share, publicAsset, deploy], default: setup}
+        task:      {type: string, enum: [setup, upload, list, share, publicAsset, deploy], default: setup}
         framework: {type: string, enum: [next, express], laterThanA1: [hono, fastify], default: next}
         auth:      {type: string, enum: [clerk, authjs, custom], laterThanA1: [supabase, better-auth], default: custom}
     output: {type: object, required: [files], properties: {files: {type: array, items: {type: object, required: [path, code], properties: {path: {type: string}, code: {type: string}}}}}}
@@ -1072,6 +1072,57 @@ guides:
                 const uploaded = await files.upload(file);
                 console.log("uploaded", uploaded.id);
               });
+    list:
+      summary: >-
+        The workspace's files, read on the server: in a Server Component with Next.js, in a route with
+        Express. fl.actor() asks resolveActor who is asking; it throws unauthenticated without a session.
+      next:
+        clerk:
+          - &next_list_auth
+            path: app/files/page.tsx
+            code: |
+              import { fl } from "@/lib/filelayer";
+
+              export default async function FilesPage() {
+                // resolveActor reads the session with auth(), so no Request is needed here.
+                const actor = await fl.actor();
+                const { files } = await fl.files.list({ actor });
+                return (
+                  <ul>
+                    {files.map((file) => <li key={file.id}>{file.name}</li>)}
+                  </ul>
+                );
+              }
+        authjs:
+          - *next_list_auth
+        custom:
+          - path: app/files/page.tsx
+            code: |
+              import { headers } from "next/headers";
+              import { fl } from "@/lib/filelayer";
+
+              export default async function FilesPage() {
+                // resolveActor reads the session from the request: give it the incoming headers.
+                const actor = await fl.actor(new Request("http://localhost/", { headers: await headers() }));
+                const { files } = await fl.files.list({ actor });
+                return (
+                  <ul>
+                    {files.map((file) => <li key={file.id}>{file.name}</li>)}
+                  </ul>
+                );
+              }
+      express:
+        "*":
+          - path: src/routes/files.ts
+            code: |
+              import type { Request, Response } from "express";
+              import { fl } from "../filelayer";
+
+              export async function listFiles(req: Request, res: Response) {
+                const actor = await fl.actor(req);
+                const { files } = await fl.files.list({ actor });
+                res.json(files.map((file) => ({ id: file.id, name: file.name })));
+              }
     share:
       summary: A link that works without signing in for seven days and three downloads.
       next:
