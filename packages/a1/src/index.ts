@@ -1,8 +1,8 @@
 // filelayer(options): the one entry point. Self-hosted with database and storage; Managed with apiKey.
 import { randomBytes } from 'node:crypto';
 import type { ActorContext, Settings } from './generated/api.ts';
-import { Core } from './core.ts';
-export { migrate } from './core.ts';
+import { Core, type SigningSecret } from './core.ts';
+export { migrate, type SigningSecret } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { bodyKind, createFetchHandler, errorResponse, type ResolveActor } from './handler.ts';
 import { resolveSettings } from './settings.ts';
@@ -38,8 +38,12 @@ export interface FilelayerOptions {
   mount?: string;
   resolveActor: ResolveActor;
   settings?: Settings;
-  /** Signs the short-lived upload and download URLs of stores that cannot sign. Set it when more than one process serves the app. */
-  signingSecret?: string;
+  /**
+   * Signs the short-lived upload and download URLs of stores that cannot sign. Set it when more than
+   * one process serves the app. To rotate it without breaking URLs in flight: { current: "k2", keys:
+   * { k1: old, k2: new } }, then drop k1 once the longest URL signed with it has expired.
+   */
+  signingSecret?: SigningSecret;
   /** auto (default): tables created or updated on first use. deploy: run migrate(database) at deploy; a database at another version is refused. */
   migrations?: 'auto' | 'deploy';
 }

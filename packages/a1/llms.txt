@@ -42,4 +42,4 @@ Install: `npm i filelayer@next`, then `npx filelayer init`. Managed needs one en
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 06a8e0497f1c3fe5). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 7866a8a4ceeb7cab). Do not edit: change the spec and run npm run generate. -->

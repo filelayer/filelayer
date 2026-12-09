@@ -19,22 +19,31 @@ TLS.
 - **What it protects.** A URL the handler serves for one upload part
   (`k: "put"`) or one download (`k: "get"`) of one object, for one project,
   until it expires.
-- **Format.** `base64url(JSON claims) "." base64url(MAC)`, in the path
-  `<mount>/_get/<token>` or the upload URL. Claims: `k`, `key`, `t`, `n`,
-  `d` or `u`, `e` (expiry, ms), `p` (project), `r` (region, Managed only).
-- **Algorithm.** `MAC = HMAC-SHA256(projectKey, body)`, with
-  `projectKey = HMAC-SHA256(signingSecret, "filelayer-token\0" + projectId)`.
+- **Format.** `"f1." kid "." base64url(JSON claims) "." base64url(MAC)`, in
+  the path `<mount>/_get/<token>` or the upload URL. Claims: `k`, `key`,
+  `t`, `n`, `d` or `u`, `e` (expiry, ms), `p` (project), `r` (region,
+  Managed only).
+- **Algorithm.** Format `f1`: `MAC = HMAC-SHA256(projectKey, "f1." kid "." body)`,
+  with `projectKey = HMAC-SHA256(signingSecret[kid], "filelayer-token\0" + projectId)`.
   Verified in constant time over the MAC's text. A token for another project
   or region, or for an object outside its project's key prefix, is refused.
-- **Key.** `signingSecret` in the core's options, any length (32 random bytes
-  when not set, which is a new key per process). Held by whoever runs the
-  core: the customer when self-hosted.
+- **Key.** `signingSecret` in the core's options: a string (key id `0`), or
+  `{ current, keys }` with each key 16 characters or more under an id of 1 to
+  16 lower-case letters or digits. 32 random bytes when not set, which is a
+  new key per process. Held by whoever runs the core: the customer when
+  self-hosted.
 - **Lifetime.** `downloadUrlLifetime` (60 seconds by default) for downloads;
   at most 15 minutes for an upload part.
-- **Rotation today.** Change `signingSecret` on every instance. URLs issued
-  under the old secret stop working at once, so a rotation fails the uploads
-  and downloads in flight, for at most their lifetime.
-- **Algorithm or version identifier.** None in this format.
+- **Rotation.** Set `{ current: "k2", keys: { k1: old, k2: new } }` on every
+  instance: new URLs are signed with `k2`, and URLs signed with `k1` keep
+  working. Drop `k1` once the longest URL signed with it has expired. No
+  downtime.
+- **Algorithm or version identifier.** `f1` names the format and with it the
+  algorithm; `kid` names the key. A token in another format, or with a key id
+  the core does not hold, is refused like any bad token. Until
+  1.0.0-alpha.2, a token in the format of 1.0.0-alpha.0 (`body "." mac`,
+  without format or key id) is still accepted with the current key, so the
+  URLs in flight at an upgrade keep working.
 
 S3-compatible storage does not use this token: the core signs the request
 with AWS Signature Version 4 (`X-Amz-Algorithm=AWS4-HMAC-SHA256`), with the

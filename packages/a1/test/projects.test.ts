@@ -27,8 +27,8 @@ let a: P;
 let b: P;
 let selfHosted: P;
 
-function project(projectId?: string): P {
-  const core = new Core({ database: db, storage: new DiskStorage(dir), publicUrl: APP, signingSecret: 'shared', ...(projectId ? { projectId } : {}) });
+function project(projectId?: string, signingSecret: ConstructorParameters<typeof Core>[0]['signingSecret'] = 'shared'): P {
+  const core = new Core({ database: db, storage: new DiskStorage(dir), publicUrl: APP, signingSecret, ...(projectId ? { projectId } : {}) });
   const handle = createFetchHandler(core, (request) => {
     const user = request.headers.get('x-test-user');
     const workspace = request.headers.get('x-test-workspace');
@@ -149,14 +149,67 @@ test("a token signed with one project's key, its project changed, does not verif
   const d = await call(a, 'files.downloadUrl', { fileId: file.id });
   const url = new URL(d.json.url);
   const token = decodeURIComponent(url.pathname.split('/').find((seg) => seg.includes('.'))!);
-  const payload = JSON.parse(Buffer.from(token.split('.')[0]!, 'base64url').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(token.split('.')[2]!, 'base64url').toString('utf8'));
   const key = (project: string) => createHmac('sha256', 'shared').update(`filelayer-token\0${project}`).digest();
   const forge = (signWith: string, p = PROJECT_B) => {
-    const body = Buffer.from(JSON.stringify({ ...payload, p })).toString('base64url');
-    return `${body}.${createHmac('sha256', key(signWith)).update(body).digest('base64url')}`;
+    const signed = `f1.0.${Buffer.from(JSON.stringify({ ...payload, p })).toString('base64url')}`;
+    return `${signed}.${createHmac('sha256', key(signWith)).update(signed).digest('base64url')}`;
   };
   const at = (t: string) => new Request(d.json.url.replace(encodeURIComponent(token), encodeURIComponent(t)).replace(token, t));
   assert.equal((await b.fetch(at(forge(PROJECT_A)))).status, 404, "A's key cannot speak for B");
   assert.equal((await b.fetch(at(forge(PROJECT_B)))).status, 404, "even with B's key, an object outside B's prefix is not served");
   assert.equal((await a.fetch(at(forge(PROJECT_A, PROJECT_A)))).status, 200, 'the forgery has the right shape: re-signed for A, A serves it');
+});
+
+// D097: the core's tokens say which format and which key made them, so a key or an algorithm can
+// change without breaking the URLs in flight.
+
+/** The token in a download URL of this core, and a copy of the URL with another token in its place. */
+async function downloadToken(p: P, name: string): Promise<{ token: string; at: (t: string) => Request }> {
+  const file = await upload(p, name);
+  const d = await call(p, 'files.downloadUrl', { fileId: file.id });
+  const token = decodeURIComponent(new URL(d.json.url).pathname.split('/').find((seg) => seg.includes('.'))!);
+  return { token, at: (t) => new Request(d.json.url.replace(encodeURIComponent(token), encodeURIComponent(t)).replace(token, t)) };
+}
+
+test('D097: a core token is f1.<kid>.<body>.<mac>, and the MAC covers the format and the kid', async () => {
+  const p = project(PROJECT_A);
+  const { token, at } = await downloadToken(p, 'f1.txt');
+  const [format, kid, body, mac] = token.split('.');
+  assert.equal(format, 'f1');
+  assert.equal(kid, '0', 'a plain string secret is kid 0');
+  assert.equal((await p.fetch(at(token))).status, 200);
+  const key = createHmac('sha256', 'shared').update(`filelayer-token\0${PROJECT_A}`).digest();
+  assert.equal(mac, createHmac('sha256', key).update(`f1.0.${body}`).digest('base64url'));
+  for (const bad of [`f2.0.${body}.${mac}`, `f1.9.${body}.${mac}`, `f1.0.${body}.${mac}.x`, `${body}.${mac}`, `f1..${body}.${mac}`]) {
+    assert.equal((await p.fetch(at(bad))).status, 404, bad.slice(0, 12));
+  }
+});
+
+test('D097: a token in the format of 1.0.0-alpha.0 (body.mac) still verifies with the current key, so URLs in flight survive the upgrade', async () => {
+  const p = project(PROJECT_A);
+  const { token, at } = await downloadToken(p, 'legacy.txt');
+  const body = token.split('.')[2]!;
+  const key = createHmac('sha256', 'shared').update(`filelayer-token\0${PROJECT_A}`).digest();
+  assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', key).update(body).digest('base64url')}`))).status, 200);
+  const other = createHmac('sha256', 'another').update(`filelayer-token\0${PROJECT_A}`).digest();
+  assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', other).update(body).digest('base64url')}`))).status, 404);
+});
+
+test('D097: rotation without a cut: sign with the new key, accept both, then drop the old one', async () => {
+  const before = project(PROJECT_A, { current: 'k1', keys: { k1: 'old-secret-0123456789' } });
+  const { token, at } = await downloadToken(before, 'rotate.txt');
+  assert.match(token, /^f1\.k1\./);
+  const during = project(PROJECT_A, { current: 'k2', keys: { k1: 'old-secret-0123456789', k2: 'new-secret-0123456789' } });
+  assert.equal((await during.fetch(at(token))).status, 200, 'a URL signed with k1 still works');
+  const fresh = await downloadToken(during, 'rotate2.txt');
+  assert.match(fresh.token, /^f1\.k2\./, 'new URLs are signed with k2');
+  const after = project(PROJECT_A, { current: 'k2', keys: { k2: 'new-secret-0123456789' } });
+  assert.equal((await after.fetch(at(token))).status, 404, 'k1 dropped: its URLs stop');
+  assert.equal((await after.fetch(fresh.at(fresh.token))).status, 200);
+  for (const [secret, want] of [
+    [{ current: 'k3', keys: { k1: 'old-secret-0123456789' } }, /current must name one of/],
+    [{ current: 'K1', keys: { K1: 'old-secret-0123456789' } }, /key id "K1"/],
+    [{ current: 'k1', keys: { k1: 'short' } }, /16 characters or more/],
+  ] as const) assert.throws(() => project(PROJECT_A, secret as never), want);
 });

@@ -43,8 +43,12 @@ export interface CoreOptions {
   /** Where the handler is mounted. */
   mount?: string;
   settings?: Settings;
-  /** Signs the short-lived upload and download tokens. Default: random per process. */
-  signingSecret?: string;
+  /**
+   * Signs the short-lived upload and download tokens. A string, or { current, keys } to rotate
+   * without breaking the URLs in flight: sign with current, accept any key listed. Default: random
+   * per process.
+   */
+  signingSecret?: SigningSecret;
   /**
    * auto: create or update Filelayer's tables on first use (the default, for a single app server).
    * deploy: never touch the schema at run time; migrate() runs at deploy, and a database that is
@@ -124,7 +128,8 @@ export class Core {
   readonly projectId: string;
   readonly region: string | null;
   readonly migrations: 'auto' | 'deploy';
-  readonly #secret: Buffer;
+  readonly #secrets: Map<string, Buffer>;
+  readonly #kid: string;
   #ready: Promise<void> | null = null;
   #locationId: string | null = null;
 
@@ -158,7 +163,7 @@ export class Core {
     if (options.delivery && !this.region) throw new Error('filelayer: delivery through the content domain needs a region');
     this.#delivery = options.delivery ? checkDelivery(options.delivery) : null;
     this.migrations = options.migrations ?? 'auto';
-    this.#secret = options.signingSecret ? Buffer.from(options.signingSecret) : randomBytes(32);
+    ({ keys: this.#secrets, current: this.#kid } = signingKeys(options.signingSecret));
   }
 
   /**
@@ -1074,24 +1079,34 @@ export class Core {
     return this.projectId === SELF_HOSTED_PROJECT ? '' : `p/${this.projectId}/`;
   }
 
-  #tokenKeyCache: Buffer | undefined;
-  /** HMAC-SHA256(secret, "filelayer-token\0" + projectId): a key that signs for one project only. */
-  get #tokenKey(): Buffer {
-    return (this.#tokenKeyCache ??= createHmac('sha256', this.#secret).update(`filelayer-token\0${this.projectId}`).digest());
+  readonly #tokenKeys = new Map<string, Buffer>();
+  /** HMAC-SHA256(secret[kid], "filelayer-token\0" + projectId): a key that signs for one project only. */
+  #tokenKey(kid: string): Buffer | null {
+    const secret = this.#secrets.get(kid);
+    if (!secret) return null;
+    let key = this.#tokenKeys.get(kid);
+    if (!key) this.#tokenKeys.set(kid, key = createHmac('sha256', secret).update(`filelayer-token\0${this.projectId}`).digest());
+    return key;
   }
 
+  /** f1.<kid>.<body>.<mac>: format 1 is HMAC-SHA256 over "f1.<kid>.<body>" with the project's key for kid. */
   #sign(payload: Record<string, unknown>): string {
     // Bound to the project: with one bucket and a shared secret, a token signed for one project is refused by another.
     const body = Buffer.from(JSON.stringify({ ...payload, p: this.projectId, ...(this.region ? { r: this.region } : {}) })).toString('base64url');
-    const mac = createHmac('sha256', this.#tokenKey).update(body).digest('base64url');
-    return `${body}.${mac}`;
+    const signed = `${TOKEN_FORMAT}.${this.#kid}.${body}`;
+    return `${signed}.${createHmac('sha256', this.#tokenKey(this.#kid)!).update(signed).digest('base64url')}`;
   }
 
   #verify(token: string, kind: 'put' | 'get'): { key?: string; n?: number; t?: string; u?: string; d?: string; e: number } {
-    const [body, mac] = token.split('.');
-    if (!body || !mac) throw this.#notFound();
+    const parts = token.split('.');
+    // Format 1, or, until 1.0.0-alpha.2, the format of 1.0.0-alpha.0 (body.mac, the current key):
+    // a URL issued just before an upgrade keeps working for the minutes it lives.
+    const [signed, body, mac, macKey] = parts.length === 4 && parts[0] === TOKEN_FORMAT
+      ? [parts.slice(0, 3).join('.'), parts[2], parts[3], this.#tokenKey(parts[1]!)]
+      : parts.length === 2 ? [parts[0], parts[0], parts[1], this.#tokenKey(this.#kid)] : [];
+    if (!signed || !body || !mac || !macKey) throw this.#notFound();
     // Compared as text: base64url decoding ignores the last character's spare bits, so two spellings would pass.
-    const expected = Buffer.from(createHmac('sha256', this.#tokenKey).update(body).digest('base64url'));
+    const expected = Buffer.from(createHmac('sha256', macKey).update(signed).digest('base64url'));
     const given = Buffer.from(mac);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw this.#notFound();
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { k: string; e: number; p?: string; r?: string };
@@ -1101,6 +1116,26 @@ export class Core {
     if (typeof key === 'string' && !key.startsWith(this.#keyPrefix)) throw this.#notFound();
     return payload as never;
   }
+}
+
+/** The format of the core's own tokens. A new format gets a new name, and both are accepted while URLs of the old one may be in flight. */
+const TOKEN_FORMAT = 'f1';
+const KID = /^[a-z0-9]{1,16}$/;
+
+export type SigningSecret = string | { current: string; keys: Record<string, string> };
+
+/** The signing keys by kid, and the one that signs. A plain string is kid "0". */
+function signingKeys(secret: SigningSecret | undefined): { keys: Map<string, Buffer>; current: string } {
+  if (secret === undefined || secret === '') return { keys: new Map([['0', randomBytes(32)]]), current: '0' };
+  if (typeof secret === 'string') return { keys: new Map([['0', Buffer.from(secret)]]), current: '0' };
+  const keys = new Map<string, Buffer>();
+  for (const [kid, value] of Object.entries(secret.keys ?? {})) {
+    if (!KID.test(kid)) throw new Error(`filelayer: signingSecret key id ${JSON.stringify(kid)} must be 1 to 16 lower-case letters or digits`);
+    if (typeof value !== 'string' || value.length < 16) throw new Error(`filelayer: signingSecret key ${kid} must be a string of 16 characters or more`);
+    keys.set(kid, Buffer.from(value));
+  }
+  if (!keys.has(secret.current)) throw new Error('filelayer: signingSecret.current must name one of signingSecret.keys');
+  return { keys, current: secret.current };
 }
 
 interface UploadRow {

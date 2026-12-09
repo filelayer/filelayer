@@ -47,6 +47,11 @@ format; each entry says what to change.
   as `Name: value` lines, as DevTools copies them; its error names both
   forms. New guide `docs/PROVE-ISOLATION.md`: two sessions from the browser,
   or from Clerk's Backend API in a development instance.
+- The upload and download URLs the handler signs carry the format and the
+  key that made them: `f1.<kid>.<body>.<mac>`. `signingSecret` also takes
+  `{ current, keys }`, to rotate the key without breaking the URLs in
+  flight. A plain string works as before (key id `0`). Until 1.0.0-alpha.2,
+  URLs in the format of 1.0.0-alpha.0 are still accepted.
 - New error code `settings_not_registered` (409, Managed): the service holds
   no settings for the project. The SDK registers them and repeats the call
   once; if the service still has none, the call now fails with this code

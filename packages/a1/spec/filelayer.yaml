@@ -729,7 +729,21 @@ sdk:
         allowedOrigins: {type: array, items: {type: string, format: uri}, description: "Self-hosted. The origins whose pages may change things through the handler (a browser's request from any other is cross_site_request). The origin of publicUrl is always allowed; add the others the app is served from (www and without, a preview URL, localhost and 127.0.0.1). Each an https origin with no path, query or fragment; http only for localhost, 127.0.0.1 and [::1]. Also read from FILELAYER_ALLOWED_ORIGINS, comma-separated."}
         resolveActor: {description: "(request) => ActorContext | null, sync or async. The only place the app says who is asking."}
         settings:     {$ref: "#/settings"}
-        signingSecret: {type: string, description: "Self-hosted with disk storage. Signs the short-lived upload and download URLs the handler serves; set the same value on every instance. Default: random per process."}
+        signingSecret:
+          description: >-
+            Self-hosted with disk storage. Signs the short-lived upload and download URLs the handler
+            serves; set the same value on every instance. Default: random per process. To rotate it
+            without breaking the URLs in flight, give {current, keys}: URLs are signed with keys[current]
+            and accepted with any key listed; drop the old key once the longest URL signed with it has
+            expired.
+          oneOf:
+            - {type: string}
+            - type: object
+              additionalProperties: false
+              required: [current, keys]
+              properties:
+                current: {type: string, pattern: "^[a-z0-9]{1,16}$"}
+                keys: {type: object, propertyNames: {pattern: "^[a-z0-9]{1,16}$"}, additionalProperties: {type: string, minLength: 16}}
         migrations:   {type: string, enum: [auto, deploy], default: auto, description: "auto: Filelayer's tables are created or updated on first use (one app server). deploy: migrate(database) runs at deploy time and an instance refuses a database at another version (serverless, several instances)."}
     rule: "apiKey, or database and storage: giving both or neither is config_no_backend."
   handler:
