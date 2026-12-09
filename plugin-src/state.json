@@ -1,0 +1,6 @@
+{
+  "release": "0.37",
+  "claudeServer": false,
+  "skillSource": "packages/a1/skills/filelayer",
+  "skillName": "filelayer"
+}

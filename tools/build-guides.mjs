@@ -169,6 +169,13 @@ function rewriteHref(href, file = 'docs/guides/x.md') {
       const b = r.match(/^blog\/([a-z0-9-]+)\.md$/);
       if (b) return `/blog/${b[1]}${frag}`;
     }
+    // The two legal notices are one notice in two languages and link each
+    // other as siblings; on the website each link goes to the other page.
+    if (file.startsWith('legal/')) {
+      const r = resolved.join('/');
+      if (r === 'legal/LEGAL-NOTICE.md') return `/legal${frag}`;
+      if (r === 'legal/AVISO-LEGAL.md') return `/aviso-legal${frag}`;
+    }
     return `${GH_BLOB}${resolved.join('/')}${frag}`;
   }
 
@@ -507,7 +514,11 @@ const clip = (s, n) => {
   return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
 };
 
-function page({ url, source, title, lede, body, post = null, blogIndex = false }) {
+// A PAGE IN ANOTHER LANGUAGE (the Spanish legal notice, 4 Dec 2026) says so in
+// <html lang> and in the JSON-LD; the header and footer stay in English and
+// carry lang="en" themselves, so a screen reader switches voice correctly.
+function page({ url, source, title, lede, body, post = null, blogIndex = false, lang = 'en' }) {
+  const chromeLang = lang === 'en' ? '' : ' lang="en"';
   const desc = clip(lede ?? '', 185);
 
   // THE FOOTER CLAIM IS DERIVED FROM THE PAGE, NOT ASSERTED ABOUT IT.
@@ -543,7 +554,7 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false }
     headline: title,
     description: desc,
     url,
-    inLanguage: 'en',
+    inLanguage: lang,
     isPartOf: { '@type': 'WebSite', name: 'Filelayer', url: `${SITE}/` },
     about: {
       '@type': 'SoftwareSourceCode',
@@ -575,7 +586,7 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false }
   const authorNote = post ? `\n<aside class="author-note">\n<p>${post.authorNote}</p>\n</aside>` : '';
 
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -616,9 +627,9 @@ ${JSON.stringify(ld, null, 2)}
 </head>
 <body>
 
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main"${chromeLang}>Skip to content</a>
 
-<div class="wrap">
+<div class="wrap"${chromeLang}>
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
       <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
@@ -641,7 +652,7 @@ ${JSON.stringify(ld, null, 2)}
 ${post ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
 </article>
 
-<footer class="guide-foot">
+<footer class="guide-foot"${chromeLang}>
   <p>
     This page is generated from
     <a href="${GH_BLOB}${source}" rel="noopener"><code>${source}</code></a>
@@ -655,7 +666,10 @@ ${post ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
   </p>
   <p class="fine">
     Filelayer ${VERSION}, alpha. Apache-2.0, with a patent grant.
-    Copyright 2026 Technology Pro Bono S.L.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a>
   </p>
 </footer>
 </main>
@@ -726,19 +740,9 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
-  // ONE FEATURE, FIVE IMPLEMENTATIONS, measured by the same scripts: the
-  // numbers are the content of the launch (D050) and a reader should not need
-  // GitHub to read them. The source is benchmark/PAGE.md; benchmark/README.md
-  // is for whoever clones. The URL says what the page is, because
-  // .internal-language.json keeps comparison framing out of published text.
-  {
-    src: 'benchmark/PAGE.md',
-    out: 'one-feature-five-ways.html',
-    url: `${SITE}/one-feature-five-ways`,
-    slug: null,
-    isGuide: false,
-    isIndex: false,
-  },
+  // /one-feature-five-ways was retired on 5 Dec 2026 (D091): its figures
+  // measure the 0.37 library. web/_redirects sends the old URL to /guides/;
+  // benchmark/PAGE.md stays in the repository with the run that produced it.
   // THE TERMS OF THE PAID PLANS, linked from the pricing page, which cannot be
   // published without them.
   {
@@ -757,6 +761,25 @@ const sources = [
     slug: null,
     isGuide: false,
     isIndex: false,
+  },
+  // THE LEGAL NOTICE (article 10 LSSI-CE), in English and in Spanish, linked
+  // from every page's footer. The Spanish text prevails.
+  {
+    src: 'legal/LEGAL-NOTICE.md',
+    out: 'legal.html',
+    url: `${SITE}/legal`,
+    slug: null,
+    isGuide: false,
+    isIndex: false,
+  },
+  {
+    src: 'legal/AVISO-LEGAL.md',
+    out: 'aviso-legal.html',
+    url: `${SITE}/aviso-legal`,
+    slug: null,
+    isGuide: false,
+    isIndex: false,
+    lang: 'es',
   },
   {
     src: 'TRUST.md',
@@ -824,7 +847,7 @@ for (const s of sources) {
     title,
     lede,
     ids,
-    text: page({ url: s.url, source: s.src, title, lede, body: html }),
+    text: page({ url: s.url, source: s.src, title, lede, body: html, lang: s.lang }),
   });
 }
 
@@ -943,6 +966,9 @@ if (posts.length) {
       }
       if (/^(https?:|mailto:)/.test(href)) continue;
       if (['/', '/styles.css', '/quickstart', '/trust'].includes(href)) continue;
+      // A page this generator builds is served at its url (the legal notices
+      // link each other this way).
+      if (built.some((x) => new URL(x.url).pathname === href.split('#')[0])) continue;
       if (href === '/blog/' && posts.length) continue;
       if (href.startsWith('/guides')) {
         const slug = href.replace(/^\/guides\/?/, '').split('#')[0];

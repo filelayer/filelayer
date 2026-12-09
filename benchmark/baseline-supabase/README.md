@@ -50,6 +50,17 @@ brute-force surface; download-cap races; and audit-chain tampering.
    with a per-project storage key; the docs tell you to contact support. Test
    17 measures the residual exposure window; test 18 shows the only real
    mitigation (object path rotation) and its collateral cost.
+
+   > Correction, 2 December 2026, added after this report was written: Supabase's
+   > documentation now says more than "cannot be revoked". Individual signed URLs
+   > still cannot be revoked; to invalidate one, delete, move or rename the
+   > underlying object. To revoke all of them, rotate the project's URL signing
+   > key and then revoke the previous key; existing signed URLs then fail with
+   > `InvalidJWT`, though copies already served from the CDN can still be served
+   > until that cache is purged
+   > ([Serving assets](https://supabase.com/docs/guides/storage/serving/downloads),
+   > [URL signing keys](https://supabase.com/docs/guides/storage/security/signing-keys),
+   > both checked 1 December 2026). The docs no longer tell you to contact support.
 2. **RLS fails closed and that is a genuine, large advantage.** Every mistake
    made while building this surfaced as an error, never as a leak.
 3. **You cannot have both complete audit and RLS-as-enforcement.** Config A and

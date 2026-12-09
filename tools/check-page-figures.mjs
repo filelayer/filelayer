@@ -6,7 +6,7 @@
  *     node tools/check-page-figures.mjs --self-test
  *
  * `node benchmark/run.mjs` writes benchmark/RESULTS.md. benchmark/PAGE.md (the
- * page at filelayer.dev/one-feature-five-ways) and the README quote those
+ * page once served at /one-feature-five-ways, retired on 5 Dec 2026) and the README quote those
  * figures in prose, and prose is typed by hand. On 13 November 2026 a review
  * found the page saying 4.6 seconds while RESULTS said 5.3. So this reads the
  * figures out of RESULTS.md, builds the exact phrases the page and the README
@@ -180,31 +180,10 @@ function expectations(f) {
       'the revision rounds and their lines, from benchmark/revisions/README.md',
     ]);
   }
-  const readme = [
-    // The README introduces Supabase before raw S3, so both bullets name the
-    // platforms in that order (cold review, 23 November 2026).
-    [`${f.dsup.types} for Supabase and ${f.ds3.types} for raw S3, against Filelayer's ${f.dfl.types}`, 'decision kinds, named'],
-    [`About ${f.decMedian.types} times as many kinds`, 'the decisions average'],
-    [`about ${f.decMedian.sites} times as many places`, 'the places average'],
-    [`**${f.afl.defended} of ${f.shared}** for Filelayer`, 'Filelayer on the shared attacks'],
-    [`Raw S3 also defends ${f.as3.defended} of ${f.shared}; Supabase defends ${f.asup.defended}`, 'raw S3 and Supabase on the shared attacks'],
-    [`About ${f.prodMedian.x} times as many lines`, 'the production-wired ratio'],
-    [`${f.prodSup} lines of application and infrastructure code for Supabase and ${f.prodS3} for raw S3, against Filelayer's ${f.prodMedian.fl}`, 'the production-wired lines of each alternative, named'],
-    [`(raw S3 in ${rounds(f.rev['Raw S3'].rounds)}, Supabase in ${rounds(f.rev['Supabase'].rounds)})`, 'the revision rounds, from benchmark/revisions/README.md'],
-    [`${f.median.fl} lines, it is about ${f.median.x} times as many`, 'the example ratio'],
-  ];
-  // The homepage states the argument with the same figures (14 November 2026).
-  const home = [
-    [`<span class="v">about ${f.prodMedian.x} times as many</span>`, 'the production-wired ratio'],
-    [`<span class="v">about ${f.decMedian.types} times as many</span>`, 'the decisions ratio'],
-    [`took ${f.prodTotals} lines against Filelayer's ${f.prodMedian.fl}`, 'the production-wired lines of each alternative'],
-    [`${f.ds3.types} and ${f.dsup.types} kinds of security-sensitive decision against its ${f.dfl.types}`, 'decision kinds'],
-    // The lead states both ratios in one sentence (22 November 2026). The
-    // attack results moved to the method page, which states them per
-    // implementation in its table, so the homepage no longer repeats them.
-    [`the same feature took about ${f.prodMedian.x} times as much code and left about ${f.decMedian.types} times as many security-sensitive decisions`, 'the lead sentence'],
-  ];
-  return { 'benchmark/PAGE.md': page, 'README.md': readme, 'web/index.html': home };
+  // D091 (5 December 2026): the comparison measures the 0.37 library, so the
+  // README and the homepage state none of its figures until A1; absent() keeps
+  // them off. benchmark/PAGE.md, no longer published, keeps them with the run.
+  return { 'benchmark/PAGE.md': page, 'README.md': [], 'web/index.html': [] };
 }
 
 // Wording a run no longer supports. Supabase's 30-second window was a property
@@ -212,9 +191,28 @@ function expectations(f) {
 // the page nor the README may.
 function absent(f) {
   const always = [['Supabase, as built', 'the "as built" label, which the revised Supabase no longer carries']];
-  if (f.thirtySeconds) return { 'benchmark/PAGE.md': always, 'README.md': always, 'web/index.html': always };
-  const gone = [...always, ['30 seconds', "Supabase's 30-second window, which RESULTS.md no longer names"], ['30-second', "Supabase's 30-second window, which RESULTS.md no longer names"]];
-  return { 'benchmark/PAGE.md': gone, 'README.md': gone, 'web/index.html': gone };
+  // D085 and D091: no ratio, count or result of this comparison on the README
+  // or the homepage, and no claim that Filelayer saves code. They measure the
+  // 0.37 library; the README of 1.0 is generated without them.
+  const why = 'a figure of the comparison, which measures the 0.37 library (D091)';
+  const ratios = [
+    [`${f.prodMedian.x} times as many`, why],
+    [`${f.decMedian.types} times as many`, why],
+    [`${f.median.x} times as many`, why],
+    [`${f.prodMedian.x} times as much code`, why],
+    [`${f.prodTotals} lines`, why],
+    [`${f.prodS3} and ${f.prodSup}`, why],
+    [`${f.prodSup} and ${f.prodS3}`, why],
+    [`Filelayer's ${f.prodMedian.fl}`, why],
+    [`${f.ds3.types} and ${f.dsup.types} kinds`, why],
+    [`against its ${f.dfl.types}`, why],
+    [`${f.afl.defended} of ${f.shared}`, why],
+    ['built five ways', why],
+    ['how much code that takes', 'a claim that Filelayer saves code (D085)'],
+  ];
+  const thirty = f.thirtySeconds ? [] : [['30 seconds', "Supabase's 30-second window, which RESULTS.md no longer names"], ['30-second', "Supabase's 30-second window, which RESULTS.md no longer names"]];
+  const page = [...always, ...thirty];
+  return { 'benchmark/PAGE.md': page, 'README.md': [...page, ...ratios], 'web/index.html': [...page, ...ratios] };
 }
 
 /** How far the page's seconds may be from the run's, as a factor either way. */
@@ -296,6 +294,16 @@ if (process.argv.includes('--self-test')) {
       if (check(mutated, f).length === 0) { bad++; console.error(`  self-test FAILED: ${file}, ${what}: a changed figure passed`); }
     }
   }
+  // Every phrase absent() keeps off the README and the homepage, put back one
+  // at a time, must fail.
+  for (const [file, list] of Object.entries(absent(f))) {
+    if (file === 'benchmark/PAGE.md') continue;
+    for (const [phrase, what] of list) {
+      tried++;
+      const mutated = { ...texts, [file]: `${texts[file]}\n<p>${phrase}</p>\n` };
+      if (check(mutated, f).length === 0) { bad++; console.error(`  self-test FAILED: ${file}, ${what}: "${phrase}" passed`); }
+    }
+  }
   // The time: outside the range either way must fail; a different machine
   // inside it must pass.
   const run = Number(f.ttff);
@@ -326,4 +334,5 @@ if (problems.length) {
   process.exit(1);
 }
 const n = Object.values(expectations(f)).reduce((a, l) => a + l.length, 0);
-console.log(`check-page-figures: clean. ${n} figure phrase(s) on PAGE.md, the README and the homepage match benchmark/RESULTS.md (measured on ${f.version}).`);
+const kept = absent(f)['README.md'].length;
+console.log(`check-page-figures: clean. ${n} figure phrase(s) on PAGE.md match benchmark/RESULTS.md (measured on ${f.version}); none of ${kept} comparison phrase(s) on the README or the homepage.`);

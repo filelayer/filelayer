@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "filelayer",
+  "homepage": "https://filelayer.dev",
+  "items": [
+    {
+      "name": "filelayer-uploader",
+      "type": "registry:component",
+      "title": "Filelayer uploader",
+      "description": "A file input that uploads straight to storage through Filelayer's mounted handler, as the signed-in user, into their workspace. Private by default.",
+      "dependencies": ["@filelayer/core"],
+      "registryDependencies": ["button"],
+      "files": [
+        { "path": "registry/filelayer-uploader/filelayer-uploader.tsx", "type": "registry:component" }
+      ]
+    }
+  ]
+}

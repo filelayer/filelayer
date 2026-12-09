@@ -60,6 +60,11 @@ built the way their platforms document.
 
 ## Results
 
+**What these figures count.** The code of each alternative, written by an AI
+agent following that platform's own documentation, against the Filelayer
+version, which we wrote. They describe those builds. They are not a measure of
+how much code or time Filelayer saves a coding agent building an application.
+
 ### Security-sensitive decisions
 
 A decision here is a point where the developer can choose an option that leaks

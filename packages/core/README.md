@@ -57,38 +57,15 @@ Or try it with nothing to install: [a demo in the browser](https://stackblitz.co
 uploads a file, is refused from another organization, revokes a share link and
 shows the audit trail that recorded both refusals.
 
+<!-- proofs:start -->
+<!-- proofs:end -->
+
 **The file layer for SaaS applications.** A customer's security review asks who
 opened a file and who was refused. A link you sent has to stop working now.
 [Someone asks to be erased from your logs](https://github.com/filelayer/filelayer/blob/main/docs/guides/erasing-a-user-with-an-append-only-audit-log.md).
 Filelayer answers all three for the files your users upload: per-file
 permissions, links you can take back, and an audit trail of every allowed and
 denied access, on your own Postgres. → **[filelayer.dev](https://filelayer.dev)**
-
-**One file feature, built five ways and attacked the same way.** The same
-document workspace was built with Filelayer, Supabase Storage with row-level
-security, raw S3 presigned URLs, Convex and Vercel Blob, and every version that
-runs was attacked by one shared suite:
-
-- **About 3.1 times as many kinds of security-sensitive decision** in the two
-  alternatives that ran, places where a wrong choice leaks data and nothing
-  reports it: 25 for Supabase and 24 for raw S3, against Filelayer's 8, and
-  about 4.0 times as many places to get them right.
-- **21 of 21** for Filelayer on the 21 attacks every executed version can
-  express, after the executed alternatives were revised against the suite
-  (raw S3 in one round, Supabase in two rounds), with every diff published. Raw S3 also defends 21 of 21; Supabase
-  defends 21 of 21. The hand-written versions can be made safe; the difference
-  is how much code that takes.
-- **About 2.9 times as many lines** in the two alternatives that ran, wired as
-  in production: 569 lines of application and infrastructure code for Supabase
-  and 794 for raw S3, against Filelayer's 233, with its pool, bucket and
-  policies. Against our example as it ships, 157 lines, it is about 4.1 times
-  as many. Convex and
-  Vercel Blob were neither executed nor compiled, so they are left out of every
-  figure.
-
-The results, the method and where each alternative is better:
-**[filelayer.dev/one-feature-five-ways](https://filelayer.dev/one-feature-five-ways)**.
-Everything reruns from a clone with `node benchmark/run.mjs`.
 
 You tell Filelayer who the caller is. Filelayer decides what they may do with a
 file, serves the bytes with the right headers, and writes the audit event. For

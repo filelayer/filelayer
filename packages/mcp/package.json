@@ -1,0 +1,26 @@
+{
+  "name": "@filelayer/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The build-time MCP server for Filelayer: tools a coding agent calls while it integrates Filelayer into an application.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "filelayer-build-mcp": "src/server.mjs"
+  },
+  "files": [
+    "src/",
+    "build-tools.json",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.0"
+  },
+  "scripts": {
+    "prepack": "node scripts/copy-build-tools.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0"
+  }
+}

@@ -81,6 +81,8 @@
     "**/skills/*/evals/*.md",
     "**/skills/*/evals/*.json",
     "claude-plugin/README.md",
+    "plugin-src/README.md",
+    "packages/mcp/README.md",
     "packages/a1/README.md",
     "packages/a1/CRYPTO.md",
     "packages/a1/CHANGELOG.md",

@@ -28,6 +28,10 @@
  *      challenge script, a second beacon) fails, and so does a script of ours
  *      the deploy is missing. The privacy policy says the beacon is the only
  *      script that is not part of the page; this is what keeps that sentence true.
+ *   5. Every proof in web/proofs.json answers on the live site (D094): a page
+ *      of filelayer.dev answers 200 and carries its #anchor, a repository file
+ *      answers 200 on GitHub. A word is shown only with its proof; this is what
+ *      keeps "shown" meaning "provable on the day".
  *   4. Every served page names itself: its <link rel="canonical"> is exactly
  *      the URL the sitemap lists for it. A blog article or guide that points its
  *      canonical anywhere else asks search engines and agents to index a
@@ -83,6 +87,9 @@ export function compareScripts(local, served) {
   return { missing: left, foreign };
 }
 
+// The id a proof URL points at, on the page that answered it.
+export const anchorServed = (html, id) => new RegExp(`\\bid=["']${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`).test(html);
+
 if (process.argv.includes('--self-test')) {
   const page = '<html><head><script type="application/ld+json">{"a":1}</script></head><body>x</body></html>';
   const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js/vcd15cbe7772f49c399c6a5babf22c1241717689176015" integrity="sha512-abc" data-cf-beacon='{"rayId":"1","token":"t"}' crossorigin="anonymous"></script>`;
@@ -117,8 +124,17 @@ if (process.argv.includes('--self-test')) {
     const clean = canonicalOf(served) === u;
     if (clean !== ok) { bad++; console.error(`  self-test FAILED: canonical, ${name}, was ${clean ? 'accepted' : 'refused'}`); }
   }
+  const anchorCases = [
+    ['the anchor on the page', '<h2 id="security">S</h2>', 'security', true],
+    ['the anchor absent', '<h2 id="reliability">R</h2>', 'security', false],
+    ['the id as text only', '<p>id security</p>', 'security', false],
+    ['a longer id that starts the same', '<h2 id="security-model">S</h2>', 'security', false],
+  ];
+  for (const [name, html, id, ok] of anchorCases) {
+    if (anchorServed(html, id) !== ok) { bad++; console.error(`  self-test FAILED: anchor, ${name}, was ${ok ? 'refused' : 'accepted'}`); }
+  }
   if (bad) process.exit(1);
-  console.log(`check-live-pages --self-test: ${cases.length} script cases and ${canonCases.length} canonical cases; the beacon alone is accepted, every other script is refused, and only a page's own canonical passes.`);
+  console.log(`check-live-pages --self-test: ${cases.length} script cases, ${canonCases.length} canonical cases and ${anchorCases.length} anchor cases; the beacon alone is accepted, every other script is refused, only a page's own canonical passes, and a proof's anchor must be on its page.`);
   process.exit(0);
 }
 
@@ -176,9 +192,23 @@ for (const url of urls) {
   for (const el of missing) problems.push(`${url} is missing a script the tree has: ${el.slice(0, 160)}`);
 }
 
+// 5. Every proof of the words shown beside the category line (web/proofs.json).
+const proofs = JSON.parse(readFileSync(join(ROOT, 'web/proofs.json'), 'utf8'));
+let proofsChecked = 0;
+for (const w of proofs.words) {
+  for (const e of w.evidence ?? []) {
+    const [base, hash] = e.url.split('#');
+    const live = base.startsWith('/') ? `${BASE}${base}` : base.startsWith('https://filelayer.dev') ? base.replace('https://filelayer.dev', BASE) : base;
+    const r = await get(live);
+    proofsChecked++;
+    if (r.status !== 200) problems.push(`${w.word}: its proof ${e.url} answered ${r.status}${r.location ? ` (to ${r.location})` : ''}`);
+    else if (hash && !live.startsWith('https://github.com/') && !anchorServed(r.body, hash)) problems.push(`${w.word}: its proof ${e.url} answered without id="${hash}"`);
+  }
+}
+
 if (problems.length) {
   console.error(`check-live-pages: FAILED against ${BASE}\n`);
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log(`check-live-pages: clean. ${ghost} answered 404; ${checked} sitemap URL(s) answered 200, each with its own <title>, a canonical equal to its sitemap URL, and the tree's scripts plus at most the analytics beacon.`);
+console.log(`check-live-pages: clean. ${ghost} answered 404; ${checked} sitemap URL(s) answered 200, each with its own <title>, a canonical equal to its sitemap URL, and the tree's scripts plus at most the analytics beacon; ${proofsChecked} proof URL(s) answered with their anchors.`);
