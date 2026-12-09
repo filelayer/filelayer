@@ -225,3 +225,26 @@ test('A1-2: a string signingSecret needs 16 characters; an empty one is a config
   const random = project(PROJECT_A, undefined);
   assert.ok(random.core, 'left out: a random key per process, as before');
 });
+
+test('signingSecretFrom: SIGNING_KEYS and SIGNING_KID rotate without a cut, SIGNING_SECRET alone is kid 0, a mistake fails without showing a secret', async () => {
+  const { signingSecretFrom } = await import('../src/index.ts');
+  const k1 = 'first-secret-0123456789', k2 = 'second-secret-0123456789';
+  assert.equal(signingSecretFrom({}), undefined);
+  assert.equal(signingSecretFrom({ SIGNING_SECRET: k1 }), k1);
+  assert.deepEqual(signingSecretFrom({ SIGNING_KEYS: JSON.stringify({ k1, k2 }), SIGNING_KID: 'k2' }), { current: 'k2', keys: { k1, k2 } });
+  // A rotation done only with variables, as a deployment does it.
+  const before = project(PROJECT_A, signingSecretFrom({ SIGNING_KEYS: JSON.stringify({ k1 }), SIGNING_KID: 'k1' }));
+  const { token, at } = await downloadToken(before, 'env-rotate.txt');
+  const during = project(PROJECT_A, signingSecretFrom({ SIGNING_KEYS: JSON.stringify({ k1, k2 }), SIGNING_KID: 'k2' }));
+  assert.equal((await during.fetch(at(token))).status, 200);
+  for (const [env, want] of [
+    [{ SIGNING_KEYS: '{not json', SIGNING_KID: 'k1' }, /SIGNING_KEYS must be a JSON object/],
+    [{ SIGNING_KEYS: '["k1"]', SIGNING_KID: 'k1' }, /SIGNING_KEYS must be a JSON object/],
+    [{ SIGNING_KEYS: JSON.stringify({ k1 }) }, /SIGNING_KID must name/],
+    [{ SIGNING_KID: 'k1' }, /SIGNING_KID is set without SIGNING_KEYS/],
+    [{ SIGNING_KEYS: JSON.stringify({ k1 }), SIGNING_KID: 'k1', SIGNING_SECRET: k2 }, /not both/],
+  ] as const) {
+    assert.throws(() => signingSecretFrom(env), (e: unknown) => want.test((e as Error).message) && !(e as Error).message.includes('secret-0123456789'));
+  }
+  assert.throws(() => project(PROJECT_A, signingSecretFrom({ SIGNING_KEYS: JSON.stringify({ k1 }), SIGNING_KID: 'k9' })), /current must name one of/);
+});

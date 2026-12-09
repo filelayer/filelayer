@@ -100,8 +100,9 @@ export class ManagedCore {
   }
 
   // settings.register (spec): the settings and the app's public base, registered once at start,
-  // by content hash. The service keeps them per project (the last registration is in force) and may
-  // lower them to what the account allows. Other calls carry neither.
+  // by content hash. The service keeps them per project and hash and may lower them to what the
+  // account allows. Every other call names that hash in Filelayer-Settings-Hash (S1), so the
+  // settings in force are the ones of the code making the call.
   #registered: Promise<string> | null = null;
 
   #register(): Promise<string> {
@@ -153,7 +154,7 @@ export class ManagedCore {
       for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null) q.set(k, String(v));
       if ([...q].length) url += `?${q}`;
     }
-    const send = async () => (await this.#register(), this.#send(url, { method, headers, ...(body !== undefined ? { body } : {}) }));
+    const send = async () => this.#send(url, { method, headers: { ...headers, 'filelayer-settings-hash': await this.#register() }, ...(body !== undefined ? { body } : {}) });
     let response = await send();
     // The service has none for this project (a new project, or forgotten): register again, once.
     if (response.status === 409 && (await peekCode(response)) === ('settings_not_registered' satisfies ErrorCode)) {
@@ -244,9 +245,13 @@ function checkedParam(name: string, value: unknown): string {
 }
 
 /** sha256 over the public base and the settings, keys sorted, so the same code gives the same hash. */
+/**
+ * The settings' identifier, with its algorithm (D097): "sha256-" and the hex SHA-256 of
+ * {publicBase, settings} with sorted keys. In the registration's path and in Filelayer-Settings-Hash.
+ */
 export function settingsHash(publicBase: string, settings: Settings): string {
   const sorted = Object.fromEntries(Object.entries(settings).sort(([a], [b]) => (a < b ? -1 : 1)));
-  return createHash('sha256').update(JSON.stringify({ publicBase, settings: sorted })).digest('hex');
+  return `sha256-${createHash('sha256').update(JSON.stringify({ publicBase, settings: sorted })).digest('hex')}`;
 }
 
 async function peekCode(r: Response): Promise<string | undefined> {

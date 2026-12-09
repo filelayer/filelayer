@@ -5,12 +5,14 @@
 //
 //   Authorization: Bearer <key>                  the only place the key is read
 //   Filelayer-User, -Workspace, -Role            the actor (role "none" is null)
-//   PUT /v1/settings/{hash}                      settings.register: the settings in the body and
-//     with Filelayer-Public-Base                 publicUrl + mount of the app, kept per project
-//                                                (the last one is in force), lowered to the plan;
-//                                                the hash is sha256 of both. With none registered a
-//                                                call is a 409 settings_not_registered, and the SDK
-//                                                registers again. No settings header on calls.
+//   PUT /v1/settings/sha256-<hex>                settings.register: the settings in the body and
+//     with Filelayer-Public-Base                 publicUrl + mount of the app, kept per project and
+//                                                hash, lowered to the plan; the hash is sha256 of
+//                                                both (S1).
+//   Filelayer-Settings-Hash: sha256-<hex>        on every other call: the settings it runs with.
+//                                                Missing or malformed is a 400; a hash the project
+//                                                has not registered is a 409 settings_not_registered,
+//                                                and the SDK registers again.
 //   /v1 + the spec's routes and bodies           without the app's mount
 //
 // It runs the open core per project, as filelayer_app under row security (M1), on PGlite, with
@@ -69,6 +71,7 @@ export async function startManagedService(): Promise<ManagedService> {
 
   // What a plan allows: the test plan caps uploads at 1 GiB, whatever the code asks for.
   const PLAN_MAX_UPLOAD = 1024 ** 3;
+  // By project and settings hash (S1): two deployments of one project with different settings each get their own.
   const registered = new Map<string, { hash: string; publicBase: string; settings: Settings }>();
   const problem = (status: number, code: string, message: string) => new Response(JSON.stringify({ error: { code, message } }), { status, headers: { 'content-type': 'application/json' } });
 
@@ -83,17 +86,18 @@ export async function startManagedService(): Promise<ManagedService> {
     if (!project) return unauthenticated();
     if (!url.pathname.startsWith('/v1/')) return problem(404, 'not_found', 'Not an API route.');
     const path = url.pathname.slice(3);
-    const reg = /^\/settings\/([0-9a-f]{64})$/.exec(path);
+    const reg = /^\/settings\/(sha256-[0-9a-f]{64})$/.exec(path);
     if (reg && request.method === 'PUT') {
       const publicBase = request.headers.get('filelayer-public-base') ?? '';
       const settings = (await request.json()) as Settings;
       if (settingsHash(publicBase, settings) !== reg[1]) return problem(400, 'invalid_argument', 'The hash is not the hash of these settings.');
       const kept = { ...settings, maxUploadBytes: Math.min(settings.maxUploadBytes ?? PLAN_MAX_UPLOAD, PLAN_MAX_UPLOAD) };
-      // Kept per project; the last registration is the one in force.
-      registered.set(project.id, { hash: reg[1]!, publicBase, settings: kept });
+      registered.set(`${project.id} ${reg[1]!}`, { hash: reg[1]!, publicBase, settings: kept });
       return new Response(null, { status: 204 });
     }
-    const config = registered.get(project.id);
+    const named = request.headers.get('filelayer-settings-hash');
+    if (named === null || !/^sha256-[0-9a-f]{64}$/.test(named)) return problem(400, 'invalid_argument', 'Filelayer-Settings-Hash, the hash settings.register took, goes with every call.');
+    const config = registered.get(`${project.id} ${named}`);
     if (!config) return problem(409, 'settings_not_registered', 'Register the settings first (settings.register).');
     const cacheKey = `${project.id} ${config.hash}`;
     let handle = cores.get(cacheKey);

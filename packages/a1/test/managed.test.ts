@@ -201,7 +201,7 @@ test('the API reads the key only from Authorization, sets no cookie and answers 
   const hash = settingsHash(base, {});
   const reg = await fetch(`${api.url}/v1/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'filelayer-public-base': base }, body: '{}' });
   assert.equal(reg.status, 204);
-  const h = { 'filelayer-user': 'ana', 'filelayer-workspace': 'acme', 'filelayer-role': 'member' };
+  const h = { 'filelayer-user': 'ana', 'filelayer-workspace': 'acme', 'filelayer-role': 'member', 'filelayer-settings-hash': hash };
   assert.equal((await fetch(`${api.url}/v1/files`, { headers: { ...h, authorization: `Bearer ${key}` } })).status, 200);
   assert.equal((await fetch(`${api.url}/v1/files?key=${key}`, { headers: h })).status, 401);
   assert.equal((await fetch(`${api.url}/v1/files`, { headers: { ...h, cookie: `key=${key}` } })).status, 401);
@@ -221,9 +221,11 @@ test('settings are registered once per process, by hash; neither they nor the pu
   const before = api.seen.length;
   for (let i = 0; i < 3; i++) assert.equal((await call(fl, 'GET', '/files')).status, 200);
   const sent = api.seen.slice(before);
-  assert.deepEqual(sent.map((r) => `${r.method} ${r.path.replace(/[0-9a-f]{64}/, '<hash>')}`), ['PUT /v1/settings/<hash>', 'GET /v1/files', 'GET /v1/files', 'GET /v1/files']);
+  assert.deepEqual(sent.map((r) => `${r.method} ${r.path.replace(/sha256-[0-9a-f]{64}/, '<hash>')}`), ['PUT /v1/settings/<hash>', 'GET /v1/files', 'GET /v1/files', 'GET /v1/files']);
   assert.equal(sent[0]!.headers['filelayer-public-base'], `${APP}/api/filelayer`);
+  const registeredAs = sent[0]!.path.slice('/v1/settings/'.length);
   for (const r of sent.slice(1)) {
+    assert.equal(r.headers['filelayer-settings-hash'], registeredAs, 'every call names the hash it registered (S1)');
     assert.equal(r.headers['filelayer-public-base'], undefined);
     assert.equal(r.headers['filelayer-settings'], undefined);
   }
@@ -235,6 +237,24 @@ test('settings are registered once per process, by hash; neither they nor the pu
   const n = api.seen.length;
   assert.equal((await call(fl, 'GET', '/files')).status, 200);
   assert.deepEqual(api.seen.slice(n).map((r) => r.method), ['GET', 'PUT', 'GET']);
+});
+
+test('S1: settings are kept per project and hash, and every call names its hash: two deployments of one project with different settings keep their own', async () => {
+  const strict = app(api.keys.a, { settings: { linkSharing: 'owner', maxUploadBytes: 1024 } });
+  const loose = app(api.keys.a, { settings: { linkSharing: 'members', maxUploadBytes: 4096 } });
+  // Interleaved: each one's limit holds, whichever registered last.
+  assert.equal((await call(strict, 'GET', '/files')).status, 200);
+  assert.equal((await call(loose, 'GET', '/files')).status, 200);
+  assert.equal((await call(strict, 'POST', '/uploads', { body: { name: 'a.bin', size: 2048 } })).status, 413, 'strict keeps 1 KiB');
+  assert.equal((await call(loose, 'POST', '/uploads', { body: { name: 'a.bin', size: 2048 } })).status, 201, 'loose keeps 4 KiB');
+  // The header's own rules: missing or malformed is a 400; a hash nobody registered is a 409.
+  const h = { authorization: `Bearer ${api.keys.a}`, 'filelayer-user': 'ana', 'filelayer-workspace': 'acme', 'filelayer-role': 'member' };
+  assert.equal((await fetch(`${api.url}/v1/files`, { headers: h })).status, 400);
+  assert.equal((await fetch(`${api.url}/v1/files`, { headers: { ...h, 'filelayer-settings-hash': 'f'.repeat(64) } })).status, 400, 'without sha256-');
+  const unknown = await fetch(`${api.url}/v1/files`, { headers: { ...h, 'filelayer-settings-hash': `sha256-${'0'.repeat(64)}` } });
+  assert.equal(unknown.status, 409);
+  assert.equal(((await unknown.json()) as { error: { code: string } }).error.code, 'settings_not_registered');
+  assert.match(settingsHash(`${APP}/api/filelayer`, {}), /^sha256-[0-9a-f]{64}$/);
 });
 
 // A fake API for the checks the SDK makes on its own (M2-1, M2-2, M2-3).
@@ -254,8 +274,8 @@ test('settings_not_registered: the SDK registers again and repeats once; if the 
   const notRegistered = () => new Response(JSON.stringify({ error: { code: 'settings_not_registered', message: 'Register the settings first.' } }), { status: 409, headers: { 'content-type': 'application/json' } });
   const f = fakeApi(notRegistered);
   await assert.rejects(f.core.files.list({ actor: { user: 'ana', workspace: 'acme', role: 'member' } }), (e: unknown) =>
-    e instanceof FilelayerError && e.code === 'settings_not_registered' && e.status === 409 && e.retry === false && /PUT \/v1\/settings\/\{hash\}/.test(e.fix));
-  assert.deepEqual(f.calls.map((c) => c.split(' ')[0] + ' ' + new URL(c.split(' ')[1]!).pathname.replace(/[0-9a-f]{64}/, '<hash>')),
+    e instanceof FilelayerError && e.code === 'settings_not_registered' && e.status === 409 && e.retry === false && /PUT \/v1\/settings\/sha256-<hex>/.test(e.fix) && /Filelayer-Settings-Hash/.test(e.fix));
+  assert.deepEqual(f.calls.map((c) => c.split(' ')[0] + ' ' + new URL(c.split(' ')[1]!).pathname.replace(/sha256-[0-9a-f]{64}/, '<hash>')),
     ['PUT /v1/settings/<hash>', 'GET /v1/files', 'PUT /v1/settings/<hash>', 'GET /v1/files']);
 });
 

@@ -114,7 +114,8 @@ conventions:
 settings:
   what: >-
     Project settings, declared in code next to resolveActor and identical in both modes. In managed
-    mode the SDK registers them by content hash (settings.register) and names the hash on each call,
+    mode the SDK registers them by content hash (settings.register) and names the hash on each call
+    (Filelayer-Settings-Hash: sha256-<hex>),
     so the settings in force are always the ones in the deployed code.
   fields:
     defaultAccess:        {type: string, enum: [private, workspace], default: private, what: "Access of a new file when the upload does not say. Never public."}
@@ -261,7 +262,7 @@ errors:
   upload_size_mismatch:   {status: 409, retry: false,  meaning: "What arrived is not the size that was declared.", fix: "Abort and create the upload again with the real size."}
   upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted.", fix: "Completed: use the file. Aborted: create a new upload."}
   retention_hold:         {status: 409, retry: false,  meaning: "The file is under retention and cannot be trashed until `details.retainUntil`.", fix: "Wait, or lift the hold."}
-  settings_not_registered: {status: 409, retry: false, modes: [managed], meaning: "The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done.", fix: "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/{hash} first, then repeat the request."}
+  settings_not_registered: {status: 409, retry: false, modes: [managed], meaning: "The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done.", fix: "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/sha256-<hex> first, then repeat the request with that value in Filelayer-Settings-Hash."}
   upload_expired:         {status: 410, retry: false,  meaning: "The upload was not completed in time and its parts were removed.", fix: "Create a new upload."}
   upload_lost:            {status: 410, retry: false,  meaning: "Storage no longer holds this upload: it was removed outside Filelayer before it was completed.", fix: "Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads."}
   payload_too_large:      {status: 413, retry: false,  meaning: "The declared size is over maxUploadBytes. `details.limit` is the limit.", fix: "Raise maxUploadBytes in the settings, or send a smaller file."}
@@ -703,12 +704,12 @@ operations:
     allowed: "the API key"
     audit: settings.register
     input:
-      path: {required: [hash], properties: {hash: {type: string, pattern: "^[0-9a-f]{64}$"}}}
+      path: {required: [hash], properties: {hash: {type: string, pattern: "^sha256-[0-9a-f]{64}$", description: "sha256- and the hex SHA-256 of the JSON {publicBase, settings} with sorted keys. Every other call names it in Filelayer-Settings-Hash."}}}
       body: {$ref: "#/settings"}
     output: null
     errors: []
     examples:
-      - {name: register, request: {path: {hash: "0000000000000000000000000000000000000000000000000000000000000000"}, body: {defaultAccess: workspace, linkLifetimeMax: "7d"}}, response: {status: 204}}
+      - {name: register, request: {path: {hash: "sha256-0000000000000000000000000000000000000000000000000000000000000000"}, body: {defaultAccess: workspace, linkLifetimeMax: "7d"}}, response: {status: 204}}
 
 # The parts of the SDK that are not operations: how it is set up and mounted. The TypeScript types
 # of these come from here too, so no entry point exists that this file does not describe.

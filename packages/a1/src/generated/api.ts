@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 7b297dd9ba5da926). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 3cdeaa673b27cba4). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -107,7 +107,7 @@ export type Share = {
   active: boolean;
 };
 
-/** Project settings, declared in code next to resolveActor and identical in both modes. In managed mode the SDK registers them by content hash (settings.register) and names the hash on each call, so the settings in force are always the ones in the deployed code. */
+/** Project settings, declared in code next to resolveActor and identical in both modes. In managed mode the SDK registers them by content hash (settings.register) and names the hash on each call (Filelayer-Settings-Hash: sha256-<hex>), so the settings in force are always the ones in the deployed code. */
 export type Settings = {
   /** Access of a new file when the upload does not say. Never public. */
   defaultAccess?: "private" | "workspace";
@@ -272,7 +272,7 @@ export const ERRORS = {
     "status": 409,
     "retry": false,
     "meaning": "The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done.",
-    "fix": "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/{hash} first, then repeat the request."
+    "fix": "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/sha256-<hex> first, then repeat the request with that value in Filelayer-Settings-Hash."
   },
   "upload_expired": {
     "status": 410,
@@ -592,6 +592,7 @@ export type LinksContentResult = Response;
 /** Register the project settings declared in code. Called by the SDK, not by applications. */
 
 export type SettingsRegisterPath = {
+  /** sha256- and the hex SHA-256 of the JSON {publicBase, settings} with sorted keys. Every other call names it in Filelayer-Settings-Hash. */
   hash: string;
 };
 export type SettingsRegisterOptions = Record<string, unknown>;

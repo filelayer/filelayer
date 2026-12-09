@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import type { ActorContext, Settings } from './generated/api.ts';
 import { Core, type SigningSecret } from './core.ts';
-export { migrate, type SigningSecret } from './core.ts';
+export { migrate, signingSecretFrom, type SigningSecret } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { bodyKind, createFetchHandler, errorResponse, type ResolveActor } from './handler.ts';
 import { resolveSettings } from './settings.ts';
@@ -43,7 +43,7 @@ export interface FilelayerOptions {
    * one process serves the app. To rotate it without breaking URLs in flight: { current: "k2", keys:
    * { k1: old, k2: new } }, then drop k1 once the longest URL signed with it has expired.
    */
-  signingSecret?: SigningSecret;
+  signingSecret?: SigningSecret | undefined;
   /** auto (default): tables created or updated on first use. deploy: run migrate(database) at deploy; a database at another version is refused. */
   migrations?: 'auto' | 'deploy';
 }

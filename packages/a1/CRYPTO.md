@@ -37,7 +37,9 @@ TLS.
 - **Rotation.** Set `{ current: "k2", keys: { k1: old, k2: new } }` on every
   instance: new URLs are signed with `k2`, and URLs signed with `k1` keep
   working. Drop `k1` once the longest URL signed with it has expired. No
-  downtime.
+  downtime. From the environment, `signingSecretFrom(env)` reads
+  `SIGNING_KEYS` (a JSON object of key id to secret) with `SIGNING_KID`, or
+  `SIGNING_SECRET` alone as key id `0`.
 - **Algorithm or version identifier.** `f1` names the format and with it the
   algorithm; `kid` names the key. A token in another format, or with a key id
   the core does not hold, is refused like any bad token. Until
@@ -104,7 +106,10 @@ bucket's access key, held by the customer.
 - **What it protects.** Nothing secret. It names a set of settings by content
   so the service can tell which ones a project registered.
 - **Algorithm.** SHA-256 of the JSON of `{publicBase, settings}` with sorted
-  keys, as 64 hexadecimal characters in `PUT /v1/settings/{hash}`.
+  keys, written `sha256-` and 64 hexadecimal characters, in
+  `PUT /v1/settings/sha256-<hex>` and in the `Filelayer-Settings-Hash` header
+  of every other call. The service keeps the settings by project and hash.
+- **Algorithm or version identifier.** The `sha256-` prefix.
 
 ## 2. Values that are not cryptographic contracts
 

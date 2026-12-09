@@ -4,6 +4,18 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
+## 1.0.0-alpha.2 (unreleased)
+
+- Managed: every call names the settings it runs with in the
+  `Filelayer-Settings-Hash` header, and the registration path takes the same
+  value, `sha256-` and the hex SHA-256 of the settings and the public base.
+  The service keeps settings by project and hash, so two deployments of one
+  project with different settings each keep their own. `settingsHash()`
+  returns that value.
+- `signingSecretFrom(env)`: `signingSecret` from a deployment's environment.
+  `SIGNING_KEYS` (a JSON object of key id to secret) with `SIGNING_KID`
+  rotates without a cut; `SIGNING_SECRET` alone is one key, as before.
+
 ## 1.0.0-alpha.1 (unreleased)
 
 - `npx filelayer init` writes the self-hosted setup by default (your Postgres

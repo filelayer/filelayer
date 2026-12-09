@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 7b297dd9ba5da926). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 3cdeaa673b27cba4). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -974,7 +974,8 @@ export const SCHEMAS = {
         "properties": {
           "hash": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "pattern": "^sha256-[0-9a-f]{64}$",
+            "description": "sha256- and the hex SHA-256 of the JSON {publicBase, settings} with sorted keys. Every other call names it in Filelayer-Settings-Hash."
           }
         }
       },

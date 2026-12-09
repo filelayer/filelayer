@@ -4,14 +4,18 @@
 // about the database and the bucket. Delete this Worker when the trial ends.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Client } from 'pg';
-import { filelayer, r2, type ActorContext, type R2BucketLike, type Settings } from '../../src/index.ts';
+import { filelayer, r2, signingSecretFrom, type ActorContext, type R2BucketLike, type Settings } from '../../src/index.ts';
 
 export interface Env {
   BUCKET: R2BucketLike;
   HYPERDRIVE?: { connectionString: string };
   DATABASE_URL?: string;
   TRIAL_SECRET: string;
-  SIGNING_SECRET: string;
+  /** One key (kid 0), or leave it out and set SIGNING_KEYS and SIGNING_KID to rotate without a cut. */
+  SIGNING_SECRET?: string;
+  /** JSON object of key id to secret; SIGNING_KID names the one that signs. */
+  SIGNING_KEYS?: string;
+  SIGNING_KID?: string;
   PUBLIC_URL: string;
 }
 
@@ -49,7 +53,7 @@ function instance(env: Env, settings: string): ReturnType<typeof filelayer> {
       database,
       storage: r2(env.BUCKET),
       publicUrl: env.PUBLIC_URL,
-      signingSecret: env.SIGNING_SECRET,
+      signingSecret: signingSecretFrom(env),
       settings: JSON.parse(settings) as Settings,
       resolveActor: (request): ActorContext | null => {
         if (!trialAuth(request, env)) return null;

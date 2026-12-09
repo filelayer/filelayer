@@ -1124,6 +1124,26 @@ const KID = /^[a-z0-9]{1,16}$/;
 
 export type SigningSecret = string | { current: string; keys: Record<string, string> };
 
+/**
+ * signingSecret from the environment of a deployment. SIGNING_KEYS, a JSON object of kid to secret,
+ * with SIGNING_KID naming the one that signs, rotates without a cut (add a key, switch the kid,
+ * drop the old key once its URLs have expired). SIGNING_SECRET alone is one key, kid "0". Neither:
+ * undefined, a random key per process. A malformed value is an error that never shows a secret.
+ */
+export function signingSecretFrom(env: { SIGNING_KEYS?: string | undefined; SIGNING_KID?: string | undefined; SIGNING_SECRET?: string | undefined }): SigningSecret | undefined {
+  const { SIGNING_KEYS: keys, SIGNING_KID: kid, SIGNING_SECRET: single } = env;
+  if (keys !== undefined && keys !== '') {
+    if (single !== undefined && single !== '') throw new Error('filelayer: set SIGNING_KEYS with SIGNING_KID, or SIGNING_SECRET, not both');
+    let parsed: unknown;
+    try { parsed = JSON.parse(keys); } catch { throw new Error('filelayer: SIGNING_KEYS must be a JSON object of key id to secret'); }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('filelayer: SIGNING_KEYS must be a JSON object of key id to secret');
+    if (!kid) throw new Error('filelayer: SIGNING_KID must name the key in SIGNING_KEYS that signs');
+    return { current: kid, keys: parsed as Record<string, string> };
+  }
+  if (kid) throw new Error('filelayer: SIGNING_KID is set without SIGNING_KEYS');
+  return single === undefined ? undefined : single;
+}
+
 /** The signing keys by kid, and the one that signs. A plain string is kid "0". */
 function signingKeys(secret: SigningSecret | undefined): { keys: Map<string, Buffer>; current: string } {
   if (secret === undefined) return { keys: new Map([['0', randomBytes(32)]]), current: '0' };
