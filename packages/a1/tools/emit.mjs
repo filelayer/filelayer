@@ -5,7 +5,7 @@ import Ajv2020Module from 'ajv/dist/2020.js';
 import addFormatsModule from 'ajv-formats';
 import standaloneModule from 'ajv/dist/standalone/index.js';
 import { _ } from 'ajv';
-import { expandExamples, toJsonSchema, settingsSchema } from './spec.mjs';
+import { expandExamples, toJsonSchema, settingsSchema, installSpec } from './spec.mjs';
 
 const SOURCE = 'spec/filelayer.yaml';
 const note = (hash) => `Generated from ${SOURCE} (sha256 ${hash.slice(0, 16)}). Do not edit: change the spec and run npm run generate.`;
@@ -263,7 +263,7 @@ export function emitOpenApi(spec, hash) {
 
 /** The guide examples, expanded per task, framework and auth library, for init and the example tool. */
 export function emitExamples(spec, hash) {
-  return `// ${note(hash)}\n\nexport const PACKAGE = ${JSON.stringify(spec.info.package)};\n\nexport const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>> = ${JSON.stringify(expandExamples(spec), null, 2)};\n`;
+  return `// ${note(hash)}\n\nexport const PACKAGE = ${JSON.stringify(spec.info.package)};\n\n/** What to type after npm i: name@next while this version is a pre-release. */\nexport const INSTALL = ${JSON.stringify(installSpec(spec.info.package))};\n\nexport const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>> = ${JSON.stringify(expandExamples(spec), null, 2)};\n`;
 }
 
 export function emitMcpTools(spec, hash) {

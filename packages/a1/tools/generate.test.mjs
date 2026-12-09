@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { checkSpec, loadSpec, SPEC_PATH } from './spec.mjs';
+import { checkSpec, installSpec, loadSpec, SPEC_PATH } from './spec.mjs';
 import { compare, outputs, ROOT, run } from './generate.mjs';
 
 const text = readFileSync(SPEC_PATH, 'utf8');
@@ -23,6 +23,18 @@ test('the committed spec has no problems and the committed files match it', () =
 test('generation is deterministic', () => {
   const { spec, hash } = loadSpec(text);
   assert.deepEqual(outputs(spec, hash), outputs(spec, hash));
+});
+
+test('{{install}} is name@next for a pre-release and the bare name for a final version', () => {
+  assert.equal(installSpec('filelayer', '1.0.0-alpha.1'), 'filelayer@next');
+  assert.equal(installSpec('filelayer', '1.0.0-rc.0'), 'filelayer@next');
+  assert.equal(installSpec('filelayer', '1.0.0'), 'filelayer');
+  const pre = JSON.stringify(loadSpec(text, '1.0.0-alpha.1').spec);
+  const final = JSON.stringify(loadSpec(text, '1.0.0').spec);
+  assert.match(pre, /npm i filelayer@next/);
+  assert.doesNotMatch(pre, /npm i filelayer(?!@)/);
+  assert.doesNotMatch(final, /filelayer@next/);
+  assert.doesNotMatch(pre + final, /\{\{install\}\}/);
 });
 
 // Each mutation breaks the spec in one way; the check must name it.

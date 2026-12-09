@@ -57,7 +57,8 @@
     "llms-full.txt",
     "skills",
     "mcp",
-    "docs"
+    "docs",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "generate": "node tools/generate.mjs",

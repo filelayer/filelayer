@@ -283,6 +283,12 @@ jobs:
       - name: A1 surfaces match their spec; the generator, the core and its conformance battery pass
         run: npm run check:a1
 
+      # filelayer@1.0.0-alpha.0 shipped the README for people working on the package ("under
+      # construction", "Not published", 0.37 as the released library) and install lines without
+      # @next, which install the latest dist-tag. Read from npm pack, after a build.
+      - name: The filelayer tarball's README and install lines are for people who install it
+        run: npm run check:a1-package-docs
+
       - name: Every documented code sample runs
         run: npm run check:docs
 

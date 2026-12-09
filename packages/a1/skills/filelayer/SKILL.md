@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 2c207530825c8b1a). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 3af6ebd0d8395c04). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -16,7 +16,7 @@ Private user files per workspace: direct uploads, listing, downloads, share link
 Install the package and run init. Managed needs one variable, FILELAYER_API_KEY.
 
 ```sh
-npm i filelayer
+npm i filelayer@next
 npx filelayer init
 ```
 

@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, posix, relative } from 'node:path';
-import { EXAMPLES, PACKAGE } from '../generated/examples.ts';
+import { EXAMPLES, INSTALL, PACKAGE } from '../generated/examples.ts';
 
 export interface InitInput {
   mode?: 'managed' | 'selfHosted';
@@ -111,7 +111,7 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
         ...(framework === 'next' ? ['CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer <CRON_SECRET>.'] : []),
       ];
 
-  const install = mode === 'selfHosted' ? `npm i ${PACKAGE} pg` : `npm i ${PACKAGE}`;
+  const install = mode === 'selfHosted' ? `npm i ${INSTALL} pg` : `npm i ${INSTALL}`;
   next.unshift(...[
     ...(input.apply ? [] : ['Nothing was written. Run again with apply: true (npx filelayer init --apply) to write these files.']),
     `Install: ${install}`,

@@ -20,7 +20,7 @@ info:
     Private user files per workspace: direct uploads, listing, downloads, share links, public
     assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed
     (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
-  install: "Install: `npm i {{package}}`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY."
+  install: "Install: `npm i {{install}}`, then `npx filelayer init`. Managed needs one environment variable, FILELAYER_API_KEY."
   skillDescription: "Add user files to a SaaS app with {{package}}: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
   apiVersion: v1
   # The package name is not final. Every generated sample takes it from this one field.
@@ -851,7 +851,7 @@ guides:
         text: "Install the package and run init. Managed needs one variable, FILELAYER_API_KEY."
         code:
           sh: |
-            npm i {{package}}
+            npm i {{install}}
             npx filelayer init
       - title: Say who is asking
         text: "One function. Take the user and the workspace from your session, never from the request's parameters."
@@ -908,7 +908,7 @@ guides:
           - &next_install
             path: "(shell)"
             code: |
-              npm i {{package}}
+              npm i {{install}}
               npx filelayer init --apply
           - path: lib/filelayer.ts
             code: |
@@ -975,7 +975,7 @@ guides:
           - &express_install
             path: "(shell)"
             code: |
-              npm i {{package}}
+              npm i {{install}}
               npx filelayer init --apply
           - path: src/filelayer.ts
             code: |
