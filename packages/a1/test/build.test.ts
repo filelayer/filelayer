@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -311,7 +311,7 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
   const dir = project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', '@clerk/nextjs': '6.0.0' } }) });
   const dry = init({}, { cwd: dir });
   assert.equal(dry.applied, false);
-  assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['lib/filelayer.ts', 'create'], ['app/api/filelayer/[...path]/route.ts', 'create']]);
+  assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['lib/filelayer.ts', 'create'], ['app/api/filelayer/[...path]/route.ts', 'create'], ['.env.example', 'create']]);
   assert.equal(existsSync(join(dir, 'lib/filelayer.ts')), false, 'nothing written');
   assert.ok(dry.next[0]!.startsWith('Nothing was written'));
   assert.ok(dry.env[0]!.startsWith('FILELAYER_API_KEY'));
@@ -351,7 +351,7 @@ test('check calls the cron route with no secret and expects the route\'s own 401
 test('init self-hosted on Next.js writes the deploy-mode setup, the migrate script and the cron route; managed and Express do not', () => {
   const pkg = JSON.stringify({ dependencies: { next: '15.0.0' } });
   const self = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg }) });
-  assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.ts', 'app/api/cron/filelayer-jobs/route.ts']);
+  assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.ts', 'app/api/cron/filelayer-jobs/route.ts', '.env.example']);
   assert.match(self.files[0]!.diff ?? '', /\+  migrations: "deploy",/);
   assert.ok(self.env.some((e) => e.startsWith('CRON_SECRET')));
   assert.ok(self.next.some((l) => /vercel\.json/.test(l) && /filelayer-jobs/.test(l) && /"0 3 \* \* \*"/.test(l)), 'once a day by default');
@@ -367,7 +367,7 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   assert.ok(!managed.files.some((f) => /cron|migrate/.test(f.path)), 'managed runs both for you');
   assert.doesNotMatch(managed.files[0]!.diff ?? '', /migrations/);
   const express = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' }, devDependencies: { typescript: '5.9.0' } }) }) });
-  assert.deepEqual(express.files.map((f) => f.path), ['src/filelayer.ts']);
+  assert.deepEqual(express.files.map((f) => f.path), ['src/filelayer.ts', '.env.example']);
   assert.doesNotMatch(express.files[0]!.diff ?? '', /migrations/);
 });
 
@@ -389,7 +389,7 @@ test('init for Express writes the setup file and mounts the handler in the TypeS
   const app = 'import express from "express";\n\nexport const server = express();\nserver.use(express.json());\n';
   const dir = project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/app.ts': app });
   const dry = init({}, { cwd: dir });
-  assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['src/app.ts', 'modify']]);
+  assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['.env.example', 'create'], ['src/app.ts', 'modify']]);
   assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), app, 'nothing written without apply');
   init({ apply: true }, { cwd: dir });
   assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), 'import express from "express";\nimport { fl } from "./filelayer";\n\nexport const server = express();\nserver.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware\nserver.use(express.json());\n');
@@ -492,7 +492,7 @@ test('init on Express: edits a TypeScript entry with two lines, with the import 
   // TypeScript with NodeNext: ".js" on relative imports, the setup's own included.
   const nodenext = project({ 'package.json': pkg({ devDependencies: { typescript: '5.9.0' } }), 'tsconfig.json': '{ "compilerOptions": { "module": "NodeNext", "moduleResolution": "NodeNext" } }', 'src/index.ts': entry });
   const a = init({ mode: 'selfHosted', apply: true }, { cwd: nodenext });
-  assert.deepEqual(a.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['src/index.ts', 'modify']]);
+  assert.deepEqual(a.files.map((f) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['.env.example', 'create'], ['src/index.ts', 'modify']]);
   const edited = readFileSync(join(nodenext, 'src/index.ts'), 'utf8');
   assert.equal(edited, 'import express from "express";\nimport cors from "cors";\nimport { fl } from "./filelayer.js";\n\nconst app = express();\napp.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware\napp.use(express.json());\napp.listen(3000);\n');
   assert.match(readFileSync(join(nodenext, 'src/filelayer.ts'), 'utf8'), /from "\.\/session\.js"/);
@@ -509,7 +509,7 @@ test('init on Express: edits a TypeScript entry with two lines, with the import 
   // A JavaScript project: the setup as JavaScript, the .js entry printed, not edited.
   const js = project({ 'package.json': pkg(), 'src/index.js': entry });
   const c = init({ mode: 'selfHosted', apply: true }, { cwd: js });
-  assert.deepEqual(c.files.map((f) => f.path), ['src/filelayer.js']);
+  assert.deepEqual(c.files.map((f) => f.path), ['src/filelayer.js', '.env.example']);
   const setup = readFileSync(join(js, 'src/filelayer.js'), 'utf8');
   assert.doesNotMatch(setup, /: Request|import type|!,|!\)/, 'no TypeScript left');
   assert.match(setup, /from "\.\/session\.js"/);
@@ -645,4 +645,44 @@ test('check says when an auth middleware answers for the handler, with the chang
   const p = plain.findings.find((x) => x.id === 'handler_not_mounted');
   assert.ok(p, JSON.stringify(plain.findings));
   assert.match(p.message, /route\.ts exists, so the likely cause is a middleware in front of it/);
+});
+
+test('init lists the variables the setup reads in .env.example, with empty values, once (P1 W50)', () => {
+  const next = { 'package.json': JSON.stringify({ dependencies: { next: '15.5.0', '@clerk/nextjs': '7.0.0' } }) };
+  const fresh = project(next);
+  const dry = init({}, { cwd: fresh });
+  assert.deepEqual(dry.files.find((f) => f.path === '.env.example'), { path: '.env.example', action: 'create', diff: '+# Filelayer (npx filelayer init)\n+FILELAYER_API_KEY=' });
+  assert.equal(existsSync(join(fresh, '.env.example')), false, 'nothing written without apply');
+  init({ apply: true }, { cwd: fresh });
+  assert.equal(readFileSync(join(fresh, '.env.example'), 'utf8'), '# Filelayer (npx filelayer init)\nFILELAYER_API_KEY=\n');
+  assert.equal(init({ apply: true }, { cwd: fresh }).files.some((f) => f.path === '.env.example'), false, 'run again: already listed');
+
+  const theirs = project({ ...next, '.env.example': 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=\nCLERK_SECRET_KEY=' });
+  init({ apply: true }, { cwd: theirs });
+  assert.equal(readFileSync(join(theirs, '.env.example'), 'utf8'), 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=\nCLERK_SECRET_KEY=\n\n# Filelayer (npx filelayer init)\nFILELAYER_API_KEY=\n', 'appended after theirs, nothing of theirs changed');
+
+  const listed = project({ ...next, '.env.example': 'export FILELAYER_API_KEY=fl_test_example\n' });
+  assert.equal(init({ apply: true }, { cwd: listed }).files.some((f) => f.path === '.env.example'), false, 'listed already, even with export and a value');
+
+  const selfHosted = project({ ...next, '.env.example': 'DATABASE_URL=\n' });
+  const s = init({ mode: 'selfHosted' }, { cwd: selfHosted }).files.find((f) => f.path === '.env.example')!;
+  assert.equal(s.action, 'modify');
+  assert.deepEqual(s.diff!.split('\n').slice(1).map((l) => l.slice(1, -1)), ['S3_ENDPOINT', 'S3_BUCKET', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'FILELAYER_PUBLIC_URL', 'CRON_SECRET']);
+});
+
+test('every "npx filelayer <command>" the package tells people to run is a command the CLI has (P1 W50: keys create)', async () => {
+  const { TOOLS } = await import('../src/build-tools/cli.ts');
+  const root = join(import.meta.dirname, '..');
+  const texts: Record<string, string> = {
+    'spec/filelayer.yaml': readFileSync(join(root, 'spec/filelayer.yaml'), 'utf8'),
+    'README.md': readFileSync(join(root, 'README.md'), 'utf8'),
+  };
+  for (const dir of ['src', 'src/build-tools']) {
+    for (const f of readdirSync(join(root, dir)).filter((n) => n.endsWith('.ts'))) texts[`${dir}/${f}`] = readFileSync(join(root, dir, f), 'utf8');
+  }
+  const unknown: string[] = [];
+  for (const [path, text] of Object.entries(texts)) {
+    for (const m of text.matchAll(/npx filelayer ([a-z_-]+)/g)) if (!(TOOLS as readonly string[]).includes(m[1]!)) unknown.push(`${path}: npx filelayer ${m[1]}`);
+  }
+  assert.deepEqual(unknown, []);
 });

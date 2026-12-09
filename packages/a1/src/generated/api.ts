@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 3af6ebd0d8395c04). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 693a90a560671dd8). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -326,7 +326,7 @@ export const ERRORS = {
     "status": null,
     "retry": false,
     "meaning": "The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent.",
-    "fix": "Copy the whole key again from where it was created (npx filelayer keys create, or the .env that init wrote). It starts with fl_live_ or fl_test_ and is 46 characters long."
+    "fix": "Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long."
   },
   "config_api_url": {
     "status": null,

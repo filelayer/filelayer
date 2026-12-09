@@ -10,7 +10,7 @@ import { init, check, proveIsolation } from './index.ts';
 import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
 
-const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example'] as const;
+export const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example'] as const;
 
 export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON)
 

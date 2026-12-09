@@ -72,6 +72,20 @@ export function init(input: InitInput = {}, options: { cwd?: string } = {}): Ini
     planned.push({ path, content, action: 'create', diff: content.split('\n').map((l) => `+${l}`).join('\n'), write: true });
   }
 
+  // The variables the setup reads, in .env.example with empty values, so whoever deploys sees them.
+  // Only the ones it does not list yet; the file is created when there is none.
+  const names = mode === 'managed'
+    ? ['FILELAYER_API_KEY']
+    : ['DATABASE_URL', 'S3_ENDPOINT', 'S3_BUCKET', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'FILELAYER_PUBLIC_URL', ...(framework === 'next' ? ['CRON_SECRET'] : [])];
+  const envExample = join(cwd, '.env.example');
+  const listed = existsSync(envExample) ? readFileSync(envExample, 'utf8') : null;
+  const missing = names.filter((n) => !new RegExp(`^\\s*(?:export\\s+)?${n}\\s*=`, 'm').test(listed ?? ''));
+  if (missing.length) {
+    const lines = ['# Filelayer (npx filelayer init)', ...missing.map((n) => `${n}=`)];
+    const content = listed === null ? `${lines.join('\n')}\n` : `${listed}${listed === '' || listed.endsWith('\n') ? '' : '\n'}${listed.trim() ? '\n' : ''}${lines.join('\n')}\n`;
+    planned.push({ path: '.env.example', content, action: listed === null ? 'create' : 'modify', diff: lines.map((l) => `+${l}`).join('\n'), write: true });
+  }
+
   // Clerk's auth.protect() answers before any route: the handler's routes go with the public ones.
   // Edited only when the file has a list of public routes in front of protect(); otherwise the
   // change is printed.

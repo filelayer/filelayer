@@ -28,6 +28,12 @@ format; each entry says what to change.
   call and every call after it. A build such as `next build` no longer needs
   a valid `FILELAYER_API_KEY`. A missing `resolveActor` or a setting of the
   wrong type still fails at once.
+- The fix of `config_api_key` no longer names `npx filelayer keys create`,
+  which the CLI does not have.
+- `npx filelayer init --apply` lists the variables the setup reads in
+  `.env.example` (`FILELAYER_API_KEY` in Managed), with empty values,
+  creating the file if there is none and leaving the variables already
+  there as they are.
 - New error code `settings_not_registered` (409, Managed): the service holds
   no settings for the project. The SDK registers them and repeats the call
   once; if the service still has none, the call now fails with this code
