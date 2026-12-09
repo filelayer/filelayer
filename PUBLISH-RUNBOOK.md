@@ -800,10 +800,28 @@ shasum -a 256 filelayer-*.tgz
    The name of the downloaded file may carry the stage id; compare the hash,
    not the name.
 
-3. If the sha256 is the one in the run summary, and the version and dist-tag
-   in `npm stage list` are the ones the tag names, approve it on npmjs.com or
-   with `npm stage approve <stage-id>` (2FA). If anything differs, reject it
-   with `npm stage reject <stage-id>` and find out why before staging again.
+3. Before anyone approves, the person who runs the release integrates the
+   staged tarball cold. With the downloaded tarball, whose sha256 they have
+   just checked, at least three coding agents each get a clean app of their
+   own, no access to this repository, and a plain request to add user files
+   to it with this tarball. Each keeps a list of where it got stuck. A
+   version that worked in the repository can still fail here: 1.0.0-alpha.0
+   shipped the README written for people working on the package, and five
+   agents out of five read it first.
+
+   - If no agent hits anything that blocks the integration, the sha256 goes
+     to the maintainer who approves.
+   - If one does, the version is not approved: reject it, fix the cause, and
+     stage a new version, which goes through these steps again.
+   - What the agents cannot try without credentials (for example two real
+     Clerk sessions for `npx filelayer prove_isolation`) is written in
+     `packages/a1/CHANGELOG.md`, under that version, as a limit of it.
+
+4. If the sha256 is the one in the run summary, the version and dist-tag in
+   `npm stage list` are the ones the tag names, and step 3 passed, approve it
+   on npmjs.com or with `npm stage approve <stage-id>` (2FA). If anything
+   differs, reject it with `npm stage reject <stage-id>` and find out why
+   before staging again.
 
 ### After approving
 
