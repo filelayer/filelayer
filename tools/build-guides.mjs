@@ -124,17 +124,24 @@ export function a1Refs(spec) {
 const A1_INIT_DIR = join(A1_DIR, 'init');
 export const a1InitRefs = () => (existsSync(A1_INIT_DIR) ? readdirSync(A1_INIT_DIR).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')).sort() : []);
 
-function a1Init(key, file, line) {
-  if (!/^[a-z]+\.[a-z]+$/.test(key) || !a1InitRefs().includes(key)) {
+function a1Init(key, file, line, capture = null) {
+  if (!capture && (!/^[a-z]+\.[a-z]+$/.test(key) || !a1InitRefs().includes(key))) {
     throw new Unsupported(file, line, `{{init: ${key}}} names no capture in docs/a1-guides/init/ (${a1InitRefs().join(', ')})`, key);
   }
-  const { command, answer, written } = JSON.parse(readFileSync(join(A1_INIT_DIR, `${key}.json`), 'utf8'));
-  const parts = [fence('sh', command)];
+  const { command, answer, written } = capture ?? JSON.parse(readFileSync(join(A1_INIT_DIR, `${key}.json`), 'utf8'));
+  // Everything init printed is shown as code: its text is init's, not markdown, and it carries
+  // things like "Authorization: Bearer <CRON_SECRET>" that prose would read as HTML.
+  const block = (lang, code) => {
+    if (/^\s*(```|~~~)/m.test(code)) throw new Unsupported(file, line, `{{init: ${key}}}: init printed a code fence, which cannot be shown inside one`, key);
+    return fence(lang, code);
+  };
+  const parts = [block('sh', command)];
   for (const f of answer.files) {
-    parts.push(f.action === 'create' ? `\`${f.path}\`\n\n${fence(fenceLang(f.path), written[f.path])}` : `\`${f.path}\`, the lines added:\n\n${fence('diff', f.diff)}`);
+    if (!/^[\w./\[\]-]+$/.test(f.path)) throw new Unsupported(file, line, `{{init: ${key}}}: init named a file this page cannot label safely: ${f.path}`, key);
+    parts.push(f.action === 'create' ? `\`${f.path}\`\n\n${block(fenceLang(f.path), written[f.path])}` : `\`${f.path}\`, the lines added:\n\n${block('diff', f.diff)}`);
   }
-  parts.push(answer.env.map((e) => `- ${e}`).join('\n'));
-  parts.push(answer.next.map((n) => `- ${n.replace(/^\s+/, '')}`).join('\n'));
+  parts.push(block('text', answer.env.join('\n')));
+  parts.push(block('text', answer.next.map((n) => n.replace(/^\s+/, '')).join('\n')));
   return parts.join('\n\n');
 }
 
@@ -1059,8 +1066,35 @@ if (process.argv.includes('--a1-self-test')) {
       console.error(`  a1 self-test FAILED: ${line} was ${expanded ? 'expanded' : 'refused'}`);
     }
   }
+  // init's own text is never read as markup: a capture whose env and next steps
+  // carry <...>, *, [..](..) and backticks renders, and shows them as text.
+  {
+    const hostile = {
+      command: 'npx filelayer init --mode selfHosted --apply',
+      answer: {
+        files: [{ path: 'lib/x.ts', action: 'create' }],
+        env: ['CRON_SECRET: answers only to Authorization: Bearer <CRON_SECRET>.', '<script>alert(1)</script> *em* [a](/b) `c`'],
+        next: ['Call it with <b>Authorization</b>: Bearer <CRON_SECRET>.'],
+      },
+      written: { 'lib/x.ts': 'export const x = 1;\n' },
+    };
+    let html = null;
+    try {
+      html = render(`# T\n\n${a1Init('hostile', 'self-test.md', 1, hostile)}\n`, 'self-test.md').html;
+    } catch (e) {
+      console.error(`  a1 self-test FAILED: an init capture with <...> in its text broke the build: ${e.message}`);
+      failed++;
+    }
+    if (html !== null) {
+      const s = typeof html === 'string' ? html : JSON.stringify(html);
+      if (/<CRON_SECRET>|<script>|<b>/.test(s) || !s.includes('&lt;CRON_SECRET&gt;')) {
+        console.error('  a1 self-test FAILED: init text with <...> was not shown as text');
+        failed++;
+      }
+    }
+  }
   if (failed) process.exit(1);
-  console.log(`build-guides --a1-self-test: ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
+  console.log(`build-guides --a1-self-test: init's text with <...> renders as text; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
   process.exit(0);
 }
 
