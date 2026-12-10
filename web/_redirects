@@ -3,6 +3,5 @@
 /one-feature-five-ways /guides/ 301
 /one-feature-five-ways.html /guides/ 301
 # /guides/soc2-file-access-evidence: replaced by the guide to who accessed a file (D096, 8 Dec 2026).
-# Until that guide is published, the guides index; then its URL.
-/guides/soc2-file-access-evidence /guides/ 301
-/guides/soc2-file-access-evidence.html /guides/ 301
+/guides/soc2-file-access-evidence /guides/who-accessed-this-file 301
+/guides/soc2-file-access-evidence.html /guides/who-accessed-this-file 301
