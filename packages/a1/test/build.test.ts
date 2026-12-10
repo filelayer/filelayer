@@ -11,6 +11,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
 import { migrate } from '../src/core.ts';
+import { generateApiKey } from '../src/keys.ts';
+import { createLocalS3 } from './support/local-s3.mjs';
+
+/** A well-formed key: check only looks at its shape and checksum. */
+const KEY = generateApiKey('test');
 import { EXAMPLES } from '../src/generated/examples.ts';
 
 type ResolveActor = (request: Request) => ActorContext | null;
@@ -171,7 +176,7 @@ export const fl = filelayer({
 test('check passes a sound integration with the app running', async () => {
   const base = await serve(goodApp);
   const dir = project({ 'lib/filelayer.ts': goodSetup });
-  const out = await check({ baseUrl: base }, { cwd: dir, env: { FILELAYER_API_KEY: 'set' } });
+  const out = await check({ baseUrl: base }, { cwd: dir, env: { FILELAYER_API_KEY: KEY } });
   assert.ok(out.ok, JSON.stringify(out.findings));
   assert.deepEqual(out.findings, []);
 });
@@ -187,7 +192,7 @@ export const fl = filelayer({
   },
 });
 ` });
-  const out = await check({ baseUrl: base }, { cwd: dir, env: { FILELAYER_API_KEY: 'set' } });
+  const out = await check({ baseUrl: base }, { cwd: dir, env: { FILELAYER_API_KEY: KEY } });
   assert.equal(out.ok, false);
   const fromRequest = out.findings.find((f) => f.id === 'resolve_actor_from_request');
   assert.equal(fromRequest?.line, 5);
@@ -199,7 +204,7 @@ test('check: a role fallback is an error, a conditional ending in a role a warni
   const base = await serve(goodApp);
   const run = async (role: string, ts: boolean) => {
     const files = { 'lib/filelayer.ts': goodSetup.replace('role: session.role', role) };
-    return check({ baseUrl: base }, { cwd: ts ? withTypescript(files) : project(files), env: { FILELAYER_API_KEY: 'set' } });
+    return check({ baseUrl: base }, { cwd: ts ? withTypescript(files) : project(files), env: { FILELAYER_API_KEY: KEY } });
   };
   const fallbacks = ['role: (orgRole && ROLES[orgRole]) || "viewer"', 'role: session.role ?? "member"', "role: session.role || 'viewer'"];
   for (const ts of [false, true]) {
@@ -229,7 +234,7 @@ test('check: a role fallback is an error, a conditional ending in a role a warni
     const file = EXAMPLES['setup']![framework]!['clerk']!.find((f) => f.path.endsWith('filelayer.ts'))!;
     for (const ts of [false, true]) {
       const files = { [file.path]: file.code };
-      const out = await check({ baseUrl: base }, { cwd: ts ? withTypescript(files) : project(files), env: { FILELAYER_API_KEY: 'set' } });
+      const out = await check({ baseUrl: base }, { cwd: ts ? withTypescript(files) : project(files), env: { FILELAYER_API_KEY: KEY } });
       assert.ok(!out.findings.some((f) => f.id === 'resolve_actor_role'), `${framework}/clerk: ${JSON.stringify(out.findings)}`);
     }
   }
@@ -242,10 +247,10 @@ test('check finds a handler that is not mounted, an app that is not running, an 
   assert.ok(off.findings.some((f) => f.id === 'app_not_running'));
   assert.ok(off.findings.some((f) => f.id === 'api_key_missing'));
   const always = await serve(() => ({ user: 'x', workspace: 'w', role: 'member' }));
-  const loose = await check({ baseUrl: always }, { cwd: dir, env: { FILELAYER_API_KEY: 'set' } });
+  const loose = await check({ baseUrl: always }, { cwd: dir, env: { FILELAYER_API_KEY: KEY } });
   assert.ok(loose.findings.some((f) => f.id === 'resolve_actor_without_session'), JSON.stringify(loose.findings));
   const empty = project({ 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ mount: "/elsewhere",') });
-  const unmounted = await check({ baseUrl: notMounted }, { cwd: empty, env: { FILELAYER_API_KEY: 'set' } });
+  const unmounted = await check({ baseUrl: notMounted }, { cwd: empty, env: { FILELAYER_API_KEY: KEY } });
   assert.ok(unmounted.findings.some((f) => f.id === 'handler_not_mounted'), JSON.stringify(unmounted.findings));
   const none = await check({ baseUrl: notMounted }, { cwd: project({ 'README.md': 'x' }), env: {} });
   assert.ok(none.findings.some((f) => f.id === 'setup_missing'));
@@ -273,17 +278,17 @@ function withTypescript(files: Record<string, string>): string {
 
 test('check with the project\'s TypeScript follows the workspace from where it is read to where it is used', async () => {
   const base = await serve(goodApp);
-  const traced = await check({ baseUrl: base }, { cwd: withTypescript({ 'lib/filelayer.ts': twoLines }), env: { FILELAYER_API_KEY: 'set' } });
+  const traced = await check({ baseUrl: base }, { cwd: withTypescript({ 'lib/filelayer.ts': twoLines }), env: { FILELAYER_API_KEY: KEY } });
   assert.equal(traced.analysis, 'typescript');
   const f = traced.findings.find((x) => x.id === 'resolve_actor_from_request');
   assert.equal(f?.line, 7, JSON.stringify(traced.findings));
   assert.match(f!.message, /workspace: chosen/);
   // Without typescript the same file is read line by line, and the result says so.
-  const limited = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': twoLines }), env: { FILELAYER_API_KEY: 'set' } });
+  const limited = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': twoLines }), env: { FILELAYER_API_KEY: KEY } });
   assert.equal(limited.analysis, 'limited');
   assert.ok(!limited.findings.some((x) => x.id === 'resolve_actor_from_request'), 'the limit the analysis field declares');
   // A sound setup stays clean under the parser, including a session read from the cookie header.
-  const clean = await check({ baseUrl: base }, { cwd: withTypescript({ 'lib/filelayer.ts': goodSetup.replace('await getSession(request)', 'await getSession(request.headers.get("cookie"))') }), env: { FILELAYER_API_KEY: 'set' } });
+  const clean = await check({ baseUrl: base }, { cwd: withTypescript({ 'lib/filelayer.ts': goodSetup.replace('await getSession(request)', 'await getSession(request.headers.get("cookie"))') }), env: { FILELAYER_API_KEY: KEY } });
   assert.deepEqual([clean.analysis, clean.findings], ['typescript', []]);
 });
 
@@ -334,7 +339,7 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
 test('check calls the cron route with no secret and expects the route\'s own 401 (N21)', async () => {
   const cronFile = { 'app/api/cron/filelayer-jobs/route.ts': '// the route', 'lib/filelayer.ts': goodSetup };
   const at = (respond: () => Response) => serve(goodApp, {}, undefined, (r) => (r.url.startsWith('/api/cron/filelayer-jobs') ? respond() : null));
-  const run = async (respond: () => Response) => check({ baseUrl: await at(respond) }, { cwd: project(cronFile), env: { FILELAYER_API_KEY: 'set' } });
+  const run = async (respond: () => Response) => check({ baseUrl: await at(respond) }, { cwd: project(cronFile), env: { FILELAYER_API_KEY: KEY } });
   const ids = (out: Awaited<ReturnType<typeof check>>) => out.findings.filter((f) => f.id.startsWith('cron_')).map((f) => [f.id, f.severity, f.message]);
 
   assert.deepEqual(ids(await run(() => new Response(null, { status: 401, headers: { 'x-filelayer-cron': 'refused' } }))), [], 'the route\'s own refusal');
@@ -345,7 +350,7 @@ test('check calls the cron route with no secret and expects the route\'s own 401
   assert.deepEqual(ids(await run(() => new Response('Unauthorized', { status: 401 }))).map((x) => x[0]), ['cron_route_behind_middleware'], 'a 401 that is not the route\'s');
   assert.deepEqual(ids(await run(() => Response.json({ purged: 0, expired: 0, orphans: 0 }))).map((x) => x.slice(0, 2)), [['cron_route_open', 'error']]);
   // No cron route in the project: nothing is asked.
-  const none = await check({ baseUrl: await at(() => new Response(null, { status: 500 })) }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: 'set' } });
+  const none = await check({ baseUrl: await at(() => new Response(null, { status: 500 })) }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: KEY } });
   assert.deepEqual(ids(none), []);
 });
 
@@ -372,6 +377,7 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   // A migrate script of the app's own is left alone, and said so.
   const own = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' }, scripts: { migrate: 'prisma migrate deploy' } }) }) });
   assert.ok(!own.files.some((f) => f.path === 'package.json'));
+  assert.ok(own.next.some((l) => l.includes('as the build command: node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts && next build')), 'the build runs Filelayer\'s migration, not theirs');
   assert.ok(own.next.some((l) => /already has a "migrate" script/.test(l) && l.includes('node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts')));
   // JavaScript has no @types.
   const js = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/index.js': '' }) });
@@ -523,11 +529,54 @@ test('check reads the project\'s .env files, the process environment over them, 
   assert.match(down.findings.find((x) => x.id === 'database_unreachable')!.message, /ECONNREFUSED/);
 });
 
+test('check looks at the API key it can check offline: format and checksum, never its value in a message', async () => {
+  const base = await serve(goodApp);
+  const dir = project({ 'lib/filelayer.ts': goodSetup });
+  const cut = KEY.slice(0, -1);
+  const bad = await check({ baseUrl: base }, { cwd: dir, env: { FILELAYER_API_KEY: cut } });
+  const f = bad.findings.find((x) => x.id === 'api_key_invalid');
+  assert.equal(f?.severity, 'error');
+  assert.equal(bad.ok, false);
+  assert.ok(!JSON.stringify(bad).includes(cut));
+  assert.ok(!(await check({ baseUrl: base }, { cwd: dir, env: { FILELAYER_API_KEY: KEY } })).findings.some((x) => x.id === 'api_key_invalid'));
+  assert.ok(!(await check({ baseUrl: base }, { cwd: dir, env: { FILELAYER_API_KEY: 'fl2_abcdefgh12345678' } })).findings.some((x) => x.id === 'api_key_invalid'), 'a later format goes to the service');
+});
+
+test('check calls the bucket with the app\'s keys: wrong keys and a missing bucket are errors, never with a key in them', async () => {
+  const base = await serve(goodApp);
+  const fresh = new PGlite();
+  await migrate(fresh as never);
+  (globalThis as Record<string, unknown>)['__fl_check_db2'] = fresh;
+  const s3 = createLocalS3({ accessKeyId: 'AKCHECK', secretAccessKey: 'right-secret-value', bucket: 'files' });
+  await s3.listen(0);
+  // In front: the CORS preflight the bucket would answer, then everything else to the signing store.
+  const front = createServer((req, res) => {
+    if (req.method === 'OPTIONS') { res.writeHead(200, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT, GET, HEAD' }); res.end(); return; }
+    s3.server.emit('request', req, res);
+  });
+  await new Promise<void>((r) => front.listen(0, '127.0.0.1', () => r()));
+  servers.push(front, s3.server);
+  const endpoint = `http://127.0.0.1:${(front.address() as { port: number }).port}`;
+  const dir = project(withPg({ 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),') }, '__fl_check_db2'));
+  const env = { DATABASE_URL: 'postgres://h/db', S3_ENDPOINT: endpoint, S3_BUCKET: 'files', S3_ACCESS_KEY_ID: 'AKCHECK', S3_SECRET_ACCESS_KEY: 'right-secret-value', FILELAYER_PUBLIC_URL: base };
+  const good = await check({ baseUrl: base }, { cwd: dir, env });
+  assert.ok(!good.findings.some((x) => x.id.startsWith('bucket_')), JSON.stringify(good.findings));
+  assert.ok(s3.requestLog.some((r) => r.method === 'GET' && 'uploads' in r.query), 'a signed request reached the store');
+  const wrongSecret = await check({ baseUrl: base }, { cwd: dir, env: { ...env, S3_SECRET_ACCESS_KEY: 'wrong-secret-value' } });
+  const denied = wrongSecret.findings.find((x) => x.id === 'bucket_access_denied');
+  assert.equal(denied?.severity, 'error', JSON.stringify(wrongSecret.findings));
+  assert.match(denied!.message, /403 SignatureDoesNotMatch/);
+  assert.equal(wrongSecret.ok, false);
+  assert.ok(!JSON.stringify(wrongSecret).includes('secret-value') && !JSON.stringify(wrongSecret).includes('AKCHECK'));
+  const noBucket = await check({ baseUrl: base }, { cwd: dir, env: { ...env, S3_BUCKET: 'filez' } });
+  assert.match(noBucket.findings.find((x) => x.id === 'bucket_not_found')!.message, /404 NoSuchBucket/);
+});
+
 test('check without baseUrl tries PORT, and says which port it tried', async () => {
   const dir = project({ 'lib/filelayer.ts': goodSetup });
-  const withPort = await check({}, { cwd: dir, env: { FILELAYER_API_KEY: 'set', PORT: '1' } });
+  const withPort = await check({}, { cwd: dir, env: { FILELAYER_API_KEY: KEY, PORT: '1' } });
   assert.match(withPort.findings.find((x) => x.id === 'app_not_running')!.message, /http:\/\/localhost:1 \(port from PORT\)/);
-  const fromFile = await check({}, { cwd: project({ 'lib/filelayer.ts': goodSetup, '.env.local': 'PORT=2\n' }), env: { FILELAYER_API_KEY: 'set' } });
+  const fromFile = await check({}, { cwd: project({ 'lib/filelayer.ts': goodSetup, '.env.local': 'PORT=2\n' }), env: { FILELAYER_API_KEY: KEY } });
   assert.match(fromFile.findings.find((x) => x.id === 'app_not_running')!.message, /localhost:2 /);
   assert.match(withPort.findings.find((x) => x.id === 'app_not_running')!.fix!, /--baseUrl/);
 });
@@ -660,7 +709,7 @@ test('init on Express puts the mount after the session or auth middleware, and l
 
 test('check warns when the address the app answers on is not an allowed origin (N36)', async () => {
   const files = { 'lib/filelayer.ts': goodSetup };
-  const env = { FILELAYER_API_KEY: 'set' };
+  const env = { FILELAYER_API_KEY: KEY };
   const fine = await check({ baseUrl: await serve(goodApp) }, { cwd: project(files), env });
   assert.ok(!fine.findings.some((f) => f.id === 'origin_not_allowed'), 'publicUrl is the address: nothing to say');
   const elsewhere = await check({ baseUrl: await serve(goodApp, {}, undefined, undefined, { publicUrl: 'https://portal.example' }) }, { cwd: project(files), env: { ...env, FILELAYER_PUBLIC_URL: 'https://portal.example' } });
@@ -727,19 +776,19 @@ test('check says when an auth middleware answers for the handler, with the chang
   const dir = clerkApp(clerkTemplate);
   mkdirSync(join(dir, 'lib'), { recursive: true });
   writeFileSync(join(dir, 'lib/filelayer.ts'), goodSetup);
-  const clerk404 = await check({ baseUrl: await answering(404, { 'x-clerk-auth-status': 'signed-out', 'x-clerk-auth-reason': 'protect-rewrite' }) }, { cwd: dir, env: { FILELAYER_API_KEY: 'set' } });
+  const clerk404 = await check({ baseUrl: await answering(404, { 'x-clerk-auth-status': 'signed-out', 'x-clerk-auth-reason': 'protect-rewrite' }) }, { cwd: dir, env: { FILELAYER_API_KEY: KEY } });
   const f = clerk404.findings.find((x) => x.id === 'handler_behind_auth_middleware');
   assert.ok(f, JSON.stringify(clerk404.findings));
   assert.equal(f.file, 'src/middleware.ts');
   assert.match(f.message, /Clerk's auth\.protect\(\)/);
   assert.match(f.fix, /add "\/api\/filelayer\/\(\.\*\)" to isPublic/);
   assert.equal(clerk404.findings.some((x) => x.id === 'handler_not_mounted'), false);
-  const redirect = await check({ baseUrl: await answering(307, { location: '/sign-in?redirect_url=%2Fapi%2Ffilelayer%2Ffiles' }) }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: 'set' } });
+  const redirect = await check({ baseUrl: await answering(307, { location: '/sign-in?redirect_url=%2Fapi%2Ffilelayer%2Ffiles' }) }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: KEY } });
   const r = redirect.findings.find((x) => x.id === 'handler_behind_auth_middleware');
   assert.ok(r, JSON.stringify(redirect.findings));
   assert.match(r.fix, /Leave \/api\/filelayer and everything under it out of the auth middleware/);
   const routeButPlain404 = project({ 'lib/filelayer.ts': goodSetup, 'app/api/filelayer/[...path]/route.ts': 'export const { GET } = fl.handlers.next;\n' });
-  const plain = await check({ baseUrl: await answering(404, {}) }, { cwd: routeButPlain404, env: { FILELAYER_API_KEY: 'set' } });
+  const plain = await check({ baseUrl: await answering(404, {}) }, { cwd: routeButPlain404, env: { FILELAYER_API_KEY: KEY } });
   const p = plain.findings.find((x) => x.id === 'handler_not_mounted');
   assert.ok(p, JSON.stringify(plain.findings));
   assert.match(p.message, /route\.ts exists, so the likely cause is a middleware in front of it/);

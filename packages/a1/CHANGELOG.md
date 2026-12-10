@@ -23,6 +23,15 @@ format; each entry says what to change.
   missing or `pg` is not installed, it fails with `config_missing`, which
   lists what it could not check and why. Before, it answered `ok: true`
   with only warnings.
+- `check` calls the bucket with the app's own keys: a signed, read-only
+  request (the listing of open multipart uploads, which the app itself
+  makes). Wrong keys or region give `bucket_access_denied`, a missing bucket
+  `bucket_not_found`, with the store's status and code and never a key.
+  Before, only an anonymous CORS preflight was sent, which passed with a
+  wrong secret.
+- Managed: `check` reads `FILELAYER_API_KEY`'s format and checksum, offline,
+  and reports a key copied incompletely as `api_key_invalid`. A key of a
+  later format is left to the service.
 - `check` reads the project's `.env`, `.env.local` and
   `.env.development.local`, with the process environment over them, so it
   sees the settings `npm run dev` sees. No value is printed.
@@ -33,7 +42,9 @@ format; each entry says what to change.
   to its scripts, so locally the migration reads `DATABASE_URL` from
   `.env.local` and in a deploy from the environment (a `migrate` script of
   the app's own is left as it is, and said so). Node 22.18 or later runs
-  the `.mts` script. Before, with `src/app`, it wrote
+  the `.mts` script. When the app already has a `migrate` script, the
+  build command `init` prints runs Filelayer's migration by its full
+  command, not `npm run migrate`. Before, with `src/app`, it wrote
   `src/scripts/filelayer-migrate.ts` while its text said
   `scripts/filelayer-migrate.ts`. The `.mts` extension also ends Node's
   `MODULE_TYPELESS_PACKAGE_JSON` warning in a project without `"type"`.

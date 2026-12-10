@@ -78,6 +78,8 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   }
 
   // The migration as an npm script, so the deploy step and the docs name one command.
+  // What the deploy step runs: npm run migrate, unless that name is already the app's own script.
+  let migrateRun = 'npm run migrate';
   const migrateScript = planned.find((f) => /^scripts\/filelayer-migrate\.m[tj]s$/.test(f.path))?.path;
   if (migrateScript && existsSync(join(cwd, 'package.json'))) {
     const raw = readFileSync(join(cwd, 'package.json'), 'utf8');
@@ -90,6 +92,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
       const indent = /^\{\n(\s+)"/.exec(raw)?.[1] ?? '  ';
       planned.push({ path: 'package.json', content: `${JSON.stringify(pkgJson, null, indent)}\n`, action: 'modify', diff: `+    "migrate": "${command}"`, write: true });
     } else if (current !== command) {
+      migrateRun = command;
       next.push(`package.json already has a "migrate" script, left as it is. Filelayer's migration is ${command}; run it in the deploy step.`);
     }
   }
@@ -171,7 +174,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     ...(auth === 'authjs' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),
     ...(auth === 'clerk' ? ['The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: "owner" } when there is no orgId.'] : []),
     ...(mode === 'selfHosted' && framework === 'next' ? [
-      'Deploy: run npm run migrate (node scripts/filelayer-migrate.mts) before the app starts (on Vercel, as the build command: npm run migrate && next build). The setup file has migrations: "deploy", so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).',
+      `Deploy: run ${migrateRun === 'npm run migrate' ? 'npm run migrate (node scripts/filelayer-migrate.mts)' : migrateRun} before the app starts (on Vercel, as the build command: ${migrateRun} && next build). The setup file has migrations: "deploy", so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).`,
       'Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 3 * * *" }] }, once a day; more often if your Vercel plan allows. Elsewhere, call that route on a schedule with Authorization: Bearer <CRON_SECRET>.',
       ...(auth === 'clerk' || auth === 'authjs' ? [`Keep /api/cron/filelayer-jobs out of the ${auth === 'clerk' ? 'Clerk' : 'Auth.js'} middleware (its matcher), so the scheduler reaches the route and the route checks the secret itself.`] : []),
     ] : []),

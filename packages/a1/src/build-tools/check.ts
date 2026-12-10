@@ -10,6 +10,8 @@ import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { ERRORS } from '../generated/api.ts';
 import { SCHEMA_VERSION } from '../schema.ts';
+import { apiKeyFormat } from '../keys.ts';
+import { S3Storage } from '../storage-s3.ts';
 import { readAuthMiddleware, type MiddlewareReading } from './middleware.ts';
 
 export interface CheckInput {
@@ -105,6 +107,8 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
   const unchecked: string[] = [];
   if (setup && !selfHosted) {
     if (missing(['FILELAYER_API_KEY']).length) findings.push({ id: 'api_key_missing', severity: 'error', message: 'FILELAYER_API_KEY is not set in this environment.', fix: 'Set FILELAYER_API_KEY to the project\'s key (fl_live_... or fl_test_...).' });
+    // Its shape and checksum, offline: a key copied with a character missing fails here, not on the first call.
+    else if (!apiKeyFormat(env['FILELAYER_API_KEY']!.trim())) findings.push({ id: 'api_key_invalid', severity: 'error', message: 'FILELAYER_API_KEY is not a Filelayer key: its format or its checksum is wrong (it was probably copied incompletely).', fix: 'Copy the key again, whole, from where it was created (it starts fl_live_ or fl_test_).' });
   }
   if (selfHosted) {
     if (missing(['DATABASE_URL']).length) unchecked.push('the database (DATABASE_URL is not set)');
@@ -128,7 +132,10 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     if (unset.length === 0) {
       if (!URL.canParse(env['S3_ENDPOINT']!) || !/^https?:$/.test(new URL(env['S3_ENDPOINT']!).protocol)) {
         findings.push({ id: 's3_endpoint_invalid', severity: 'error', message: 'S3_ENDPOINT is not an http(s) URL.', fix: 'Set S3_ENDPOINT to the bucket service\'s endpoint, such as https://<account>.r2.cloudflarestorage.com, with no path.' });
-      } else findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
+      } else {
+        findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
+        if (!findings.some((f) => f.id === 'bucket_unreachable')) findings.push(...(await bucketAccess(env)));
+      }
     }
   }
 
@@ -329,6 +336,26 @@ async function bucketCors(endpoint: string, bucket: string, origin: string): Pro
     return [];
   } catch {
     return [{ id: 'bucket_unreachable', severity: 'error', message: 'The S3 endpoint did not answer.', fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
+  }
+}
+
+/**
+ * The bucket with the app's own keys: a signed, read-only call the app itself makes (listing the
+ * multipart uploads left open), so wrong keys, a wrong region or a missing bucket show here and not
+ * on the first upload. The answer's status and S3 code are reported; never a key.
+ */
+async function bucketAccess(env: Record<string, string | undefined>): Promise<Finding[]> {
+  const store = new S3Storage({ endpoint: env['S3_ENDPOINT']!, bucket: env['S3_BUCKET']!, region: env['S3_REGION'] || 'auto', accessKeyId: env['S3_ACCESS_KEY_ID']!, secretAccessKey: env['S3_SECRET_ACCESS_KEY']! });
+  try {
+    await store.listOpenUploads('filelayer-check/');
+    return [];
+  } catch (e) {
+    const m = /failed with (\d{3})\s*(\S*)/.exec(String((e as Error).message));
+    if (!m) return [{ id: 'bucket_unreachable', severity: 'error', message: 'The S3 endpoint did not answer a signed request.', fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
+    const [, status, code] = m;
+    if (status === '404') return [{ id: 'bucket_not_found', severity: 'error', message: `The bucket in S3_BUCKET does not exist at S3_ENDPOINT (404${code ? ` ${code}` : ''}).`, fix: 'Check S3_BUCKET and S3_ENDPOINT: the bucket\'s name, and the account or region it lives in.' }];
+    if (status === '403' || status === '400' || status === '301') return [{ id: 'bucket_access_denied', severity: 'error', message: `The bucket refused a signed request with these keys (${status}${code ? ` ${code}` : ''}). Uploads and downloads would fail the same way.`, fix: 'Check S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY (copied whole, from the same key pair), S3_REGION, and that the key may read and write this bucket.' }];
+    return [{ id: 'bucket_error', severity: 'error', message: `The bucket answered a signed request with ${status}${code ? ` ${code}` : ''}.`, fix: 'Check the bucket service\'s status, then run check again.' }];
   }
 }
 
