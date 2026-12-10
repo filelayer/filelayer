@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/public-files-avatars.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Public files and avatars · Filelayer</title>
+<meta name="description" content="Let users upload an avatar or a workspace logo and show it to anyone, with the same API and ownership rules as private files.">
+
+<link rel="canonical" href="https://filelayer.dev/guides/public-files-avatars">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/guides/public-files-avatars">
+<meta property="og:title" content="Public files and avatars">
+<meta property="og:description" content="Let users upload an avatar or a workspace logo and show it to anyone, with the same API and ownership rules as private files.">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Public files and avatars">
+<meta name="twitter:description" content="Let users upload an avatar or a workspace logo and show it to anyone, with the same API and ownership rules as private files.">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Public files and avatars",
+  "description": "Let users upload an avatar or a workspace logo and show it to anyone, with the same API and ownership rules as private files.",
+  "url": "https://filelayer.dev/guides/public-files-avatars",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.1"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Public files and avatars</h1>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<p>Avatars, workspace logos and product images are meant to be seen by anyone. This page shows how to make a file public, and when a different tool is the better choice.</p>
+<h2 id="when-to-use-something-else">When to use something else</h2>
+<p>If public images are all you need, with no private files and no permissions, a public bucket behind a CDN or an upload service is simpler and faster to serve. See &quot;Where another option wins&quot; below.</p>
+<p>Use Filelayer for public files when your app already keeps private files with it. The logo belongs to the workspace, and only its uploader and the workspace's admins and owners can change who sees it, in the same model as every other file.</p>
+<h2 id="1-allow-public-files-and-upload-with-public-access">1. Allow public files, and upload with public access</h2>
+<p>Public files are off by default. Turn them on with <code>allowPublic: true</code> in the settings of your <code>filelayer({ ... })</code> call, then upload with <code>access: &quot;public&quot;</code>:</p>
+<pre><code class="lang-ts">// In the filelayer({ ... }) call:
+settings: { allowPublic: true }</code></pre>
+<p><code>lib/avatar.ts</code></p>
+<pre><code class="lang-ts">import { createClient } from &quot;filelayer/client&quot;;
+
+const files = createClient();
+
+// Returns the URL to store as the user's avatar.
+export async function uploadAvatar(image: File): Promise&lt;string&gt; {
+  const uploaded = await files.upload(image, { access: &quot;public&quot; });
+  return uploaded.publicUrl!;
+}</code></pre>
+<p>Without the setting, a public upload is refused with <code>403 public_access_disabled</code>.</p>
+<p>The file gets a stable URL that does not expire (<code>publicUrl</code>). Store it as the avatar and put it straight in an <code>&lt;img&gt;</code> tag.</p>
+<h2 id="2-change-it-later">2. Change it later</h2>
+<pre><code class="lang-http">PUT /files/file_01jdz3v8k7t5a0q2f8x9z3e4dh/access
+content-type: application/json
+
+{
+  &quot;access&quot;: &quot;public&quot;
+}</code></pre>
+<pre><code class="lang-http">HTTP 200
+content-type: application/json
+
+{
+  &quot;id&quot;: &quot;file_01jdz3v8k7t5a0q2f8x9z3e4dh&quot;,
+  &quot;name&quot;: &quot;logo.png&quot;,
+  &quot;size&quot;: 12044,
+  &quot;contentType&quot;: &quot;image/png&quot;,
+  &quot;state&quot;: &quot;ready&quot;,
+  &quot;access&quot;: &quot;public&quot;,
+  &quot;workspace&quot;: &quot;org_acme&quot;,
+  &quot;uploadedBy&quot;: &quot;user_ana&quot;,
+  &quot;version&quot;: 1,
+  &quot;metadata&quot;: {},
+  &quot;publicUrl&quot;: &quot;https://cdn.example/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png&quot;,
+  &quot;createdAt&quot;: &quot;2026-12-03T10:00:00Z&quot;,
+  &quot;updatedAt&quot;: &quot;2026-12-03T10:02:00Z&quot;
+}</code></pre>
+<p>Making a file public, or private again, is recorded in the audit trail (<code>file.access</code>). Taking it back stops serving it on the next request. Each download of a public file is not recorded.</p>
+<h2 id="how-public-files-are-served">How public files are served</h2>
+<p>The public URL is <code>/p/{fileId}/{name}</code> under your handler's mount. Only the id decides which file; the name is there for people and caches.</p>
+<ul><li><strong>With S3, R2 or B2</strong>, the handler answers with a redirect to a signed URL of your bucket, which carries the content type and disposition in its signature.</li>
+<li><strong>With disk storage</strong>, the handler streams the bytes itself, with <code>nosniff</code> and a sandbox policy.</li>
+<li>Images (PNG, JPEG, GIF, WebP, AVIF), video, audio, PDF and plain text are served inline. Every other type is served as a download.</li>
+<li>A file that does not exist, is not public or is in the trash answers the same 404.</li></ul>
+<p>All of this is <code>public.content</code> in the specification (see Sources).</p>
+<p><strong>We recommend serving the bucket from its own domain.</strong> When files come from the bucket, give it a registrable domain of its own, not a subdomain of your app's, so a file can never run with your app's cookies or origin.</p>
+<h2 id="where-another-option-wins">Where another option wins</h2>
+<ul><li><strong>For public images alone, all three common alternatives are as good or better.</strong><ul><li><strong>A public S3 or R2 bucket behind a CDN.</strong> On S3, new buckets don't allow public access by default (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html" rel="noopener">Blocking public access</a>), so you write a bucket policy that opens one prefix, not the whole bucket.</li><li><strong>UploadThing</strong>: files are reachable by their URL by default (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>), with nothing to run.</li><li><strong>Supabase Storage</strong> has public buckets, and image transformations to resize them on the Pro plan and above (<a href="https://supabase.com/docs/guides/storage/serving/image-transformations" rel="noopener">Image transformations</a>).</li></ul></li>
+<li><strong>Self-hosted Filelayer has no CDN of its own.</strong> Every public URL goes through your app first, even when it ends in a redirect. Put a CDN in front if the images are hot.</li>
+<li><strong>Resizing and thumbnails are not part of this release.</strong></li></ul>
+<h2 id="sources">Sources</h2>
+<ul><li>Filelayer 1.0.0-alpha.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/spec/filelayer.yaml</li>
+<li>AWS, Blocking public access to your Amazon S3 storage: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html (read 10 Dec 2026)</li>
+<li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)</li>
+<li>Supabase, Image transformations: https://supabase.com/docs/guides/storage/serving/image-transformations (updated 26 Nov 2026)</li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/public-files-avatars.md" rel="noopener"><code>docs/a1-guides/public-files-avatars.md</code></a>
+    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.1 and is not edited by hand. Every file is type-checked against that version from npm on every commit. Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.1, alpha. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>

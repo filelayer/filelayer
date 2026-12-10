@@ -65,7 +65,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
@@ -1098,21 +1098,48 @@ if (process.argv.includes('--a1-self-test')) {
   process.exit(0);
 }
 
+// AN A1 PAGE MAY OPEN WITH FRONT MATTER: path, title and description, all
+// three, nothing else. path is where it is served (/guides/<slug> or
+// /integrations/<slug>), title must be the page's h1, and description is its
+// meta description. Without front matter a page is /guides/<file name>, or its
+// route in A1_ROUTES.
+export function a1Body(raw, file) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(raw);
+  if (!m) return { body: raw, fm: null };
+  const fm = {};
+  for (const line of m[1].split('\n')) {
+    const kv = /^(\w+):\s*(.+)$/.exec(line);
+    if (!kv) throw new Unsupported(file, 1, 'a front matter line is not `key: value`', line);
+    if (!['path', 'title', 'description'].includes(kv[1])) throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads (path, title, description)`, kv[1]);
+    fm[kv[1]] = kv[2].trim();
+  }
+  for (const k of ['path', 'title', 'description']) if (!fm[k]) throw new Unsupported(file, 1, `front matter needs ${k}`, '---');
+  if (!/^\/(guides|integrations)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug> or /integrations/<slug>', fm.path);
+  const body = raw.slice(m[0].length).replace(/^\n+/, '');
+  const h1 = /^# (.*)$/m.exec(body)?.[1];
+  if (h1 !== fm.title) throw new Unsupported(file, 1, `title is not the page's h1 (${h1 ?? 'none'})`, fm.title);
+  return { body, fm };
+}
+
 const a1Sources = A1 && existsSync(A1_DIR)
   ? readdirSync(A1_DIR)
       .filter((f) => f.endsWith('.md') && f !== 'README.md')
       .sort()
       .map((f) => {
-        const slug = f.replace(/\.md$/, '');
-        const route = A1_ROUTES[f];
+        const src = `docs/a1-guides/${f}`;
+        const { fm } = a1Body(readFileSync(join(ROOT, src), 'utf8'), src);
+        const route = fm?.path ?? A1_ROUTES[f];
+        const guide = fm ? fm.path.startsWith('/guides/') : !route;
+        const slug = fm ? fm.path.split('/').pop() : f.replace(/\.md$/, '');
         return {
-          src: `docs/a1-guides/${f}`,
+          src,
           out: route ? `${route.slice(1)}.html` : `guides/${slug}.html`,
           url: `${SITE}${route ?? `/guides/${slug}`}`,
-          slug: route ? null : slug,
-          isGuide: !route,
+          slug: guide ? slug : null,
+          isGuide: guide,
           isIndex: false,
           a1: true,
+          description: fm?.description ?? null,
         };
       })
   : [];
@@ -1126,7 +1153,7 @@ for (const s of a1Sources) {
 // section for the 1.0.0-alpha pages, from their own titles.
 function a1IndexSection() {
   if (!a1Sources.length) return '';
-  const titleOf = (s) => /^# (.*)$/m.exec(a1Expand(readFileSync(join(ROOT, s.src), 'utf8'), s.src))?.[1] ?? s.src;
+  const titleOf = (s) => /^# (.*)$/m.exec(a1Body(readFileSync(join(ROOT, s.src), 'utf8'), s.src).body)?.[1] ?? s.src;
   const guides = a1Sources.filter((s) => s.isGuide).map((s) => `- [${titleOf(s)}](${s.slug}.md)`);
   const others = a1Sources.filter((s) => !s.isGuide).map((s) => `- [${titleOf(s)}](${new URL(s.url).pathname})`);
   return [
@@ -1145,7 +1172,7 @@ const indexMd = (raw, s) => (s.isIndex ? raw.replace(/\n*$/, '\n') + a1IndexSect
 const built = [];
 for (const s of [...sources, ...a1Sources]) {
   const raw = readFileSync(join(ROOT, s.src), 'utf8');
-  const md = s.a1 ? a1Expand(raw, s.src) : indexMd(raw, s);
+  const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
   const { html, title, lede, ids } = render(md, s.src);
   built.push({
     ...s,
@@ -1156,7 +1183,7 @@ for (const s of [...sources, ...a1Sources]) {
       url: s.url,
       source: s.src,
       title,
-      lede,
+      lede: s.description ?? lede,
       body: html,
       lang: s.lang,
       // Only a page that puts in examples from the specification says its code comes from there.
@@ -1228,7 +1255,7 @@ if (posts.length) {
     const f = b.src;
     const raw = readFileSync(join(ROOT, f), 'utf8');
     // An A1 page is checked against its markdown with the examples put in.
-    const md = b.isPost ? frontMatter(raw, f).body : b.a1 ? a1Expand(raw, f) : indexMd(raw, b);
+    const md = b.isPost ? frontMatter(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b);
     const body = b.text.slice(b.text.indexOf('<article'), b.text.indexOf('</article>'));
 
     // Fenced blocks come in pairs, so the opening count is half the fences.
@@ -1399,8 +1426,38 @@ const verbatim = [
   { from: join('packages', 'core', 'usage-report.null-notes.json'), path: join('web', 'usage-report.null-notes.json') },
 ];
 
+// THE A1 PAGES IN llms.txt, between <!-- a1-pages:start --> and
+// <!-- a1-pages:end -->, generated from the pages themselves: the site serves
+// llms.txt at its root, and an agent reading it finds the 1.0.0-alpha pages
+// there, told apart from the 0.37 library the rest of the file describes.
+// packages/core/llms.txt is the same file (check:copies).
+function a1LlmsSection() {
+  if (!a1Sources.length) return '';
+  const items = built
+    .filter((b) => b.a1 && b.description)
+    .map((b) => `- [${b.title}](${b.url}): ${b.description}`);
+  const others = built.filter((b) => b.a1 && !b.description).map((b) => `- [${b.title}](${b.url})`);
+  return [
+    `## Pages for the next version: ${A1.spec.info.package} ${A1.version}`,
+    '',
+    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` 0.37, which the rest of this file describes. It runs on your own Postgres and bucket; Filelayer Managed is not open yet. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
+    '',
+    ...items,
+    ...others,
+    '',
+  ].join('\n');
+}
+const withA1Section = (path) => {
+  const text = readFileSync(join(ROOT, path), 'utf8');
+  const m = /<!-- a1-pages:start -->\n[\s\S]*?<!-- a1-pages:end -->/.exec(text);
+  if (!m) throw new Unsupported(path, 1, 'has no <!-- a1-pages:start --> ... <!-- a1-pages:end --> markers for the generated A1 section', '');
+  const section = a1LlmsSection();
+  return text.replace(m[0], `<!-- a1-pages:start -->\n${section}<!-- a1-pages:end -->`);
+};
+
 const artifacts = [
   ...built.map((b) => ({ path: join('web', b.out), text: b.text })),
+  ...(A1 ? ['llms.txt', 'packages/core/llms.txt'].map((p) => ({ path: p, text: withA1Section(p) })) : []),
   { path: join('web', 'sitemap.xml'), text: sitemap },
   ...verbatim.map((v) => ({ path: v.path, text: readFileSync(join(ROOT, v.from), 'utf8') })),
 ];
@@ -1437,7 +1494,10 @@ if (CHECK) {
 } else {
   mkdirSync(OUT, { recursive: true });
   if (posts.length) mkdirSync(join(ROOT, 'web', 'blog'), { recursive: true });
-  for (const a of artifacts) writeFileSync(join(ROOT, a.path), a.text);
+  for (const a of artifacts) {
+    mkdirSync(dirname(join(ROOT, a.path)), { recursive: true });
+    writeFileSync(join(ROOT, a.path), a.text);
+  }
   console.log(
     // `built.length + 1` until the sitemap stopped being "the guides plus the
     // root". It now lists every tracked page under web/, so the only honest
