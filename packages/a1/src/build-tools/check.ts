@@ -351,12 +351,20 @@ async function bucketAccess(env: Record<string, string | undefined>): Promise<Fi
     return [];
   } catch (e) {
     const m = /failed with (\d{3})\s*(\S*)/.exec(String((e as Error).message));
+    // The store never follows a redirect (the signature covers this request only), so a 301 from
+    // the bucket arrives as fetch's refusal to redirect, not as a status.
+    if (!m && /redirect/i.test(String((e as { cause?: Error }).cause?.message ?? ''))) return wrongRegion('301');
     if (!m) return [{ id: 'bucket_unreachable', severity: 'error', message: 'The S3 endpoint did not answer a signed request.', fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
     const [, status, code] = m;
     if (status === '404') return [{ id: 'bucket_not_found', severity: 'error', message: `The bucket in S3_BUCKET does not exist at S3_ENDPOINT (404${code ? ` ${code}` : ''}).`, fix: 'Check S3_BUCKET and S3_ENDPOINT: the bucket\'s name, and the account or region it lives in.' }];
-    if (status === '403' || status === '400' || status === '301') return [{ id: 'bucket_access_denied', severity: 'error', message: `The bucket refused a signed request with these keys (${status}${code ? ` ${code}` : ''}). Uploads and downloads would fail the same way.`, fix: 'Check S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY (copied whole, from the same key pair), S3_REGION, and that the key may read and write this bucket.' }];
+    if (status === '301') return wrongRegion(`301${code ? ` ${code}` : ''}`);
+    if (status === '401' || status === '403' || status === '400') return [{ id: 'bucket_access_denied', severity: 'error', message: `The bucket refused a signed request with these keys (${status}${code ? ` ${code}` : ''}). Uploads and downloads would fail the same way.`, fix: 'Check S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY (copied whole, from the same key pair), S3_REGION, and that the key may read and write this bucket.' }];
     return [{ id: 'bucket_error', severity: 'error', message: `The bucket answered a signed request with ${status}${code ? ` ${code}` : ''}.`, fix: 'Check the bucket service\'s status, then run check again.' }];
   }
+}
+
+function wrongRegion(answer: string): Finding[] {
+  return [{ id: 'bucket_wrong_region', severity: 'error', message: `The bucket answered that it lives elsewhere (${answer}): the endpoint or the region is not the bucket's.`, fix: 'Set S3_ENDPOINT to the endpoint of the bucket\'s region (for AWS, https://s3.<region>.amazonaws.com) and S3_REGION to that region.' }];
 }
 
 /** http:// on a host other than this machine (N41). A value that is not a URL is left to config_public_url. */

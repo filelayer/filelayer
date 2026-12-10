@@ -26,7 +26,10 @@ format; each entry says what to change.
 - `check` calls the bucket with the app's own keys: a signed, read-only
   request (the listing of open multipart uploads, which the app itself
   makes). Wrong keys or region give `bucket_access_denied`, a missing bucket
-  `bucket_not_found`, with the store's status and code and never a key.
+  `bucket_not_found`, and a redirect (the endpoint or region is not the
+  bucket's) `bucket_wrong_region`, with the store's status and code and
+  never a key. A 401, which some S3-compatible services answer to a bad
+  signature, is `bucket_access_denied` too.
   Before, only an anonymous CORS preflight was sent, which passed with a
   wrong secret.
 - Managed: `check` reads `FILELAYER_API_KEY`'s format and checksum, offline,

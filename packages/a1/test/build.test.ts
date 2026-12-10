@@ -12,6 +12,7 @@ import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
 import { migrate } from '../src/core.ts';
 import { generateApiKey } from '../src/keys.ts';
+import { S3Storage } from '../src/storage-s3.ts';
 import { createLocalS3 } from './support/local-s3.mjs';
 
 /** A well-formed key: check only looks at its shape and checksum. */
@@ -570,6 +571,23 @@ test('check calls the bucket with the app\'s keys: wrong keys and a missing buck
   assert.ok(!JSON.stringify(wrongSecret).includes('secret-value') && !JSON.stringify(wrongSecret).includes('AKCHECK'));
   const noBucket = await check({ baseUrl: base }, { cwd: dir, env: { ...env, S3_BUCKET: 'filez' } });
   assert.match(noBucket.findings.find((x) => x.id === 'bucket_not_found')!.message, /404 NoSuchBucket/);
+  // A redirect is the endpoint or the region, not the keys; a 401 is the keys.
+  s3.injectFault({ key: '', method: 'GET', status: 301, code: 'PermanentRedirect' });
+  const moved = await check({ baseUrl: base }, { cwd: dir, env });
+  assert.match(moved.findings.find((x) => x.id === 'bucket_wrong_region')?.fix ?? JSON.stringify(moved.findings), /S3_ENDPOINT.*S3_REGION/);
+  assert.ok(!moved.findings.some((x) => x.id === 'bucket_access_denied'));
+  s3.clearFaults();
+  s3.injectFault({ key: '', method: 'GET', status: 401, code: 'Unauthorized' });
+  assert.match((await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_access_denied')!.message, /401 Unauthorized/);
+  s3.clearFaults();
+});
+
+test('a refused S3 call says "failed with <status> <code>": the text check reads the answer from', async () => {
+  const s3 = createLocalS3({ accessKeyId: 'AKTEXT', secretAccessKey: 'text-secret', bucket: 'files' });
+  await s3.listen(0);
+  servers.push(s3.server);
+  const store = new S3Storage({ endpoint: s3.endpoint(), bucket: 'files', region: 'auto', accessKeyId: 'AKTEXT', secretAccessKey: 'other-secret' });
+  await assert.rejects(store.listOpenUploads('x/'), (e: Error) => /failed with 403 SignatureDoesNotMatch$/.test(e.message));
 });
 
 test('check without baseUrl tries PORT, and says which port it tried', async () => {
