@@ -34,6 +34,11 @@ format; each entry says what to change.
   `scripts/filelayer-migrate.ts`. The `.mts` extension also ends Node's
   `MODULE_TYPELESS_PACKAGE_JSON` warning in a project without `"type"`.
   The build command it prints is `npm run migrate && next build`.
+- `npx filelayer init` prints a short summary: the files it writes or would
+  write, the environment variables and the next steps. Its JSON, with every
+  file in full, is about 40 KB and was cut off in a terminal or an agent's
+  tool output; it is printed with `--json`. The other commands, and the
+  `init` tool of the MCP server, still answer JSON.
 - `init` in a TypeScript project prints `npm i -D @types/pg` with the
   self-hosted install line.
 - `check` without `baseUrl` tries `PORT` (3000 when it is not set), and

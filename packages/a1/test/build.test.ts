@@ -409,6 +409,23 @@ test('init for Express writes the setup file and mounts the handler in the TypeS
   assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), 'import express from "express";\nimport { fl } from "./filelayer";\n\nexport const server = express();\nserver.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware\nserver.use(express.json());\n');
 });
 
+test('the init command prints a short summary, and everything with --json', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const cli = join(import.meta.dirname, '..', 'src', 'cli.ts');
+  const dir = project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', '@clerk/nextjs': '6.0.0' } }) });
+  const text = execFileSync(process.execPath, [cli, 'init', '--mode', 'selfHosted'], { cwd: dir, encoding: 'utf8' });
+  assert.ok(text.length < 6000, `${text.length} characters`);
+  assert.match(text, /^filelayer init: would write \(nothing written yet\)\n  create  lib\/filelayer\.ts\n/);
+  assert.match(text, /  modify  package\.json/);
+  assert.match(text, /\n  1\. Nothing was written\./);
+  assert.match(text, /npx filelayer init --json \(add --apply to write them\)\n$/);
+  assert.doesNotMatch(text, /^\+/m, 'no file contents');
+  const full = JSON.parse(execFileSync(process.execPath, [cli, 'init', '--mode', 'selfHosted', '--json'], { cwd: dir, encoding: 'utf8' })) as { files: Array<{ path: string; diff: string }> };
+  assert.match(full.files.find((f) => f.path === 'lib/filelayer.ts')!.diff, /database: new Pool/);
+  // Other tools still print JSON.
+  assert.equal(JSON.parse(execFileSync(process.execPath, [cli, 'explain_error', 'not_found'], { encoding: 'utf8' })).code, 'not_found');
+});
+
 test('init refuses a folder with neither Next.js nor Express, saying what to pass', () => {
   assert.throws(() => init({}, { cwd: project({ 'package.json': '{}' }) }), /pass framework/);
 });

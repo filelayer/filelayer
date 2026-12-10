@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // npx filelayer <tool> [--name value ...]: the build tools from the command line. See build-tools/cli.ts.
-import { parseArgs, run, USAGE } from './build-tools/cli.ts';
+import { parseArgs, render, run, USAGE } from './build-tools/cli.ts';
 
 const argv = process.argv.slice(2);
 if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') {
@@ -8,9 +8,11 @@ if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h' || argv[0] ===
   process.exitCode = argv.length === 0 ? 1 : 0;
 } else {
   const { tool, input } = parseArgs(argv);
+  const json = input['json'] === true;
+  delete input['json'];
   run(tool, input).then(
     ({ output, ok }) => {
-      process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+      process.stdout.write(render(tool, output, json));
       process.exitCode = ok ? 0 : 1;
     },
     (e: unknown) => {

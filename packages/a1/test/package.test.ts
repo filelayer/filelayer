@@ -73,7 +73,7 @@ test('package: the client entry loads nothing of Node', { skip }, () => {
 test('package: the bin runs init, check and explain_error', { skip }, () => {
   const bin = join(app, 'node_modules', manifest.name, manifest.bin['filelayer']!);
   assert.ok(existsSync(bin));
-  const init = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--managed'], { cwd: app, encoding: 'utf8' }));
+  const init = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--managed', '--json'], { cwd: app, encoding: 'utf8' }));
   assert.equal(init.applied, false);
   assert.deepEqual(init.files.map((f: { path: string }) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', '.env.example']);
   const explained = JSON.parse(execFileSync(process.execPath, [bin, 'explain_error', 'not_found'], { cwd: app, encoding: 'utf8' }));
@@ -118,7 +118,7 @@ test('package: init edits an Express app in TypeScript, and the app it leaves st
   writeFileSync(join(dir, 'node_modules', 'pg', 'index.js'), 'export class Pool { async query() { throw new Error("no database in this test"); } }\n');
 
   const bin = join(pkg, manifest.bin['filelayer']!);
-  const out = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--mode', 'selfHosted', '--apply'], { cwd: dir, encoding: 'utf8' }));
+  const out = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--mode', 'selfHosted', '--apply', '--json'], { cwd: dir, encoding: 'utf8' }));
   assert.deepEqual(out.files.map((f: { path: string; action: string }) => [f.path, f.action]), [['src/filelayer.ts', 'create'], ['.env.example', 'create'], ['src/index.ts', 'modify']]);
 
   const { spawn } = await import('node:child_process');
@@ -174,7 +174,7 @@ test('package: init on an Express app with Clerk mounts after clerkMiddleware, a
   symlinkSync(pkg, join(dir, 'node_modules', 'filelayer'), 'dir');
 
   const bin = join(pkg, manifest.bin['filelayer']!);
-  const out = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--mode', 'selfHosted', '--apply'], { cwd: dir, encoding: 'utf8' }));
+  const out = JSON.parse(execFileSync(process.execPath, [bin, 'init', '--mode', 'selfHosted', '--apply', '--json'], { cwd: dir, encoding: 'utf8' }));
   assert.deepEqual(out.files.map((f: { path: string }) => f.path), ['src/filelayer.ts', '.env.example', 'src/index.ts']);
   const entry = readFileSync(join(dir, 'src', 'index.ts'), 'utf8').split('\n');
   assert.equal(entry.findIndex((l) => l.includes('fl.handlers.express')), entry.findIndex((l) => l.includes('clerkMiddleware()')) + 1);

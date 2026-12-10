@@ -12,7 +12,7 @@ import { EXAMPLES } from '../generated/examples.ts';
 
 export const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example'] as const;
 
-export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON)
+export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON; init a summary, --json for all of it)
 
   init              write the setup files for this app (Next.js or Express); --apply to write them
   check             review the setup and probe the running app (--baseUrl http://localhost:3000)
@@ -44,6 +44,29 @@ export function headerLines(raw: string): Record<string, string> | null {
     headers[name] = headers[name] === undefined ? m[2]! : `${headers[name]}${name === 'cookie' ? '; ' : ', '}${m[2]!}`;
   }
   return headers;
+}
+
+/**
+ * What the CLI prints. JSON for every tool, but init: its JSON carries every file in full (tens of
+ * kilobytes, cut off by a terminal or an agent's tool output), so it prints a summary unless asked
+ * for --json.
+ */
+export function render(tool: string | undefined, output: unknown, json: boolean): string {
+  const out = output as { applied?: boolean; files?: Array<{ path: string; action: string }>; env?: string[]; next?: string[] };
+  if (json || tool !== 'init' || !Array.isArray(out.files) || !Array.isArray(out.next)) return `${JSON.stringify(output, null, 2)}\n`;
+  const lines = [
+    `filelayer init: ${out.applied ? 'wrote' : out.files.length ? 'would write (nothing written yet)' : 'nothing to write'}`,
+    ...out.files.map((f) => `  ${f.action === 'create' ? 'create' : 'modify'}  ${f.path}`),
+    '',
+    'Environment variables:',
+    ...(out.env ?? []).map((e) => `  ${e}`),
+    '',
+    'Next:',
+    ...out.next.map((n, i) => `  ${i + 1}. ${n}`),
+    '',
+    'The files in full, with their diffs: npx filelayer init --json' + (out.applied ? '' : ' (add --apply to write them)'),
+  ];
+  return `${lines.join('\n')}\n`;
 }
 
 /** --name value pairs; a flag with no value is true; a value that starts with { or [ is JSON. */
