@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
+import { migrate } from '../src/core.ts';
 import { EXAMPLES } from '../src/generated/examples.ts';
 
 type ResolveActor = (request: Request) => ActorContext | null;
@@ -423,7 +424,7 @@ test('the CLI takes prove_isolation\'s sessions from a file or the environment, 
   }
 });
 
-test('check names the bucket settings that are missing: an error when some are, a warning when all are (N25)', async () => {
+test('check names the bucket settings that are missing: an error when some are, config_missing when none are (N25)', async () => {
   const base = await serve(goodApp);
   const selfHosted = { 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),') };
   const some = await check({ baseUrl: base }, { cwd: project(selfHosted), env: { DATABASE_URL: 'x', S3_ENDPOINT: 'https://s3.test', S3_BUCKET: 'b' } });
@@ -431,7 +432,66 @@ test('check names the bucket settings that are missing: an error when some are, 
   assert.equal(f?.severity, 'error');
   assert.match(f!.message, /^S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY are not set/);
   const none = await check({ baseUrl: base }, { cwd: project(selfHosted), env: { DATABASE_URL: 'x' } });
-  assert.equal(none.findings.find((x) => x.id === 's3_settings_missing')?.severity, 'warning');
+  assert.equal(none.ok, false);
+  assert.match(none.findings.find((x) => x.id === 'config_missing')!.message, /the bucket \(S3_ENDPOINT, S3_BUCKET/);
+});
+
+/** A project whose own `pg` is a stand-in that runs its queries on the given PGlite. */
+function withPg(files: Record<string, string>, key: string): Record<string, string> {
+  return {
+    ...files,
+    'package.json': '{"name":"app"}',
+    'node_modules/pg/package.json': '{"name":"pg","main":"index.js"}',
+    'node_modules/pg/index.js': `exports.Client = class { constructor(c) { this.url = c.connectionString; } async connect() { if (this.url === 'postgres://down') throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); } query(sql) { return globalThis[${JSON.stringify(key)}].query(sql); } async end() {} };`,
+  };
+}
+
+test('check is never green without checking the database and the bucket: config_missing names what it could not check', async () => {
+  const base = await serve(goodApp);
+  const selfHosted = { 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),') };
+  const out = await check({ baseUrl: base }, { cwd: project(selfHosted), env: {} });
+  assert.equal(out.ok, false);
+  const f = out.findings.find((x) => x.id === 'config_missing');
+  assert.equal(f?.severity, 'error');
+  assert.match(f!.message, /the database \(DATABASE_URL is not set\)/);
+  assert.match(f!.message, /the bucket/);
+  assert.match(f!.fix!, /\.env\.local/);
+  // DATABASE_URL set but no pg in the project: still not a pass.
+  const noPg = await check({ baseUrl: base }, { cwd: project({ ...selfHosted, 'package.json': '{"name":"app"}' }), env: { DATABASE_URL: 'postgres://u:secret-pw@h/db' } });
+  assert.match(noPg.findings.find((x) => x.id === 'config_missing')!.message, /pg is not installed/);
+  assert.ok(!JSON.stringify(noPg).includes('secret-pw'));
+});
+
+test('check reads the project\'s .env files, the process environment over them, and checks the database for real', async () => {
+  const base = await serve(goodApp);
+  const fresh = new PGlite();
+  (globalThis as Record<string, unknown>)['__fl_check_db'] = fresh;
+  const files = withPg({ 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),') }, '__fl_check_db');
+  // Settings only in the files, the password in the one that wins; a bucket with a bad endpoint so the bucket is looked at.
+  const dir = project({ ...files, '.env': 'DATABASE_URL=postgres://down\nS3_BUCKET=b\n', '.env.local': 'DATABASE_URL="postgres://u:secret-pw@h/db"\nS3_ENDPOINT=not a url\n', '.env.development.local': 'export S3_ACCESS_KEY_ID=k\nS3_SECRET_ACCESS_KEY=s # local\n' });
+  const empty = await check({ baseUrl: base }, { cwd: dir, env: {} });
+  assert.ok(!empty.findings.some((x) => x.id === 'config_missing'), JSON.stringify(empty.findings));
+  assert.ok(empty.findings.some((x) => x.id === 's3_endpoint_invalid'), 'the bucket settings came from the files');
+  assert.equal(empty.findings.find((x) => x.id === 'schema_missing')?.severity, 'error', JSON.stringify(empty.findings));
+  assert.equal(empty.ok, false);
+  assert.ok(!JSON.stringify(empty).includes('secret-pw'));
+  await migrate(fresh as never);
+  const migrated = await check({ baseUrl: base }, { cwd: dir, env: {} });
+  assert.ok(!migrated.findings.some((x) => /^schema_|^database_/.test(x.id)), JSON.stringify(migrated.findings));
+  await fresh.exec('UPDATE filelayer.schema_version SET version = 1');
+  assert.match((await check({ baseUrl: base }, { cwd: dir, env: {} })).findings.find((x) => x.id === 'schema_behind')!.message, /at 1; this version needs/);
+  // The process environment wins over the files.
+  const down = await check({ baseUrl: base }, { cwd: dir, env: { DATABASE_URL: 'postgres://down' } });
+  assert.match(down.findings.find((x) => x.id === 'database_unreachable')!.message, /ECONNREFUSED/);
+});
+
+test('check without baseUrl tries PORT, and says which port it tried', async () => {
+  const dir = project({ 'lib/filelayer.ts': goodSetup });
+  const withPort = await check({}, { cwd: dir, env: { FILELAYER_API_KEY: 'set', PORT: '1' } });
+  assert.match(withPort.findings.find((x) => x.id === 'app_not_running')!.message, /http:\/\/localhost:1 \(port from PORT\)/);
+  const fromFile = await check({}, { cwd: project({ 'lib/filelayer.ts': goodSetup, '.env.local': 'PORT=2\n' }), env: { FILELAYER_API_KEY: 'set' } });
+  assert.match(fromFile.findings.find((x) => x.id === 'app_not_running')!.message, /localhost:2 /);
+  assert.match(withPort.findings.find((x) => x.id === 'app_not_running')!.fix!, /--baseUrl/);
 });
 
 test('check warns when publicUrl is plain http outside this machine (N41)', async () => {

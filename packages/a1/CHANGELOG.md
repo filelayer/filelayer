@@ -15,6 +15,18 @@ format; each entry says what to change.
   adds the column; `migrate()` upgrades a schema 4 database.
 - Managed: the app's database role can add audit rows but not change or
   remove them.
+- `check` no longer passes when it could not look. Self-hosted, it connects
+  to `DATABASE_URL` with the app's own `pg` and reads the schema version
+  (`database_unreachable`, `schema_missing`, `schema_behind`), and it
+  probes the bucket. When either cannot be checked, because a setting is
+  missing or `pg` is not installed, it fails with `config_missing`, which
+  lists what it could not check and why. Before, it answered `ok: true`
+  with only warnings.
+- `check` reads the project's `.env`, `.env.local` and
+  `.env.development.local`, with the process environment over them, so it
+  sees the settings `npm run dev` sees. No value is printed.
+- `check` without `baseUrl` tries `PORT` (3000 when it is not set), and
+  `app_not_running` says which port it tried and how to name another.
 - Managed: every call names the settings it runs with in the
   `Filelayer-Settings-Hash` header, and the registration path takes the same
   value, `sha256-` and the hex SHA-256 of the settings and the public base.

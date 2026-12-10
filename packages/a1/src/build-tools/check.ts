@@ -1,12 +1,15 @@
 // check: verify an integration and say exactly what to fix. It reads the setup file the way a
 // reviewer would (where resolveActor gets the user, the workspace and the role) and asks the
-// running app's handler, without a session, whether it answers as it should. From the environment
-// it uses the values of S3_ENDPOINT and S3_BUCKET, to send the bucket a CORS preflight; the keys
-// and DATABASE_URL only by whether they are set. No value is printed, and no secret is read.
+// running app's handler, without a session, whether it answers as it should. The environment is
+// the process's, over the project's .env, .env.local and .env.development.local (as Next.js loads
+// them). Self-hosted, it connects to DATABASE_URL with the app's own pg and reads the schema's
+// version, and sends the bucket a CORS preflight. What it cannot check is an error, never a pass.
+// No value is printed.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { ERRORS } from '../generated/api.ts';
+import { SCHEMA_VERSION } from '../schema.ts';
 import { readAuthMiddleware, type MiddlewareReading } from './middleware.ts';
 
 export interface CheckInput {
@@ -44,8 +47,8 @@ const BROWSER_SOURCES = /(searchParams|\.query\b|\.params\b|\.body\b|\.json\(\)|
 
 export async function check(input: CheckInput = {}, options: { cwd?: string; env?: Record<string, string | undefined> } = {}): Promise<CheckOutput> {
   const cwd = options.cwd ?? process.cwd();
-  const env = options.env ?? process.env;
-  const baseUrl = (input.baseUrl ?? 'http://localhost:3000').replace(/\/+$/, '');
+  const env = { ...dotEnv(cwd), ...(options.env ?? process.env) };
+  const baseUrl = (input.baseUrl ?? `http://localhost:${/^\d{1,5}$/.test(env['PORT'] ?? '') ? env['PORT'] : '3000'}`).replace(/\/+$/, '');
   const findings: Finding[] = [];
 
   // 1. The setup file and its resolveActor.
@@ -96,14 +99,20 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     }
   }
 
-  // 2. The backend's settings, by presence only.
+  // 2. The backend. Self-hosted: the database and the bucket, each checked for real, or an error
+  // that says what could not be checked. A check that could not look is never a pass.
   const missing = (names: string[]) => names.filter((n) => !env[n]);
+  const unchecked: string[] = [];
   if (setup && !selfHosted) {
     if (missing(['FILELAYER_API_KEY']).length) findings.push({ id: 'api_key_missing', severity: 'error', message: 'FILELAYER_API_KEY is not set in this environment.', fix: 'Set FILELAYER_API_KEY to the project\'s key (fl_live_... or fl_test_...).' });
   }
   if (selfHosted) {
-    const gone = missing(['DATABASE_URL']);
-    if (gone.length) findings.push({ id: 'database_url_missing', severity: 'warning', message: 'DATABASE_URL is not set in this environment (it may be set only where the app runs).', fix: 'Set DATABASE_URL to the app\'s Postgres.' });
+    if (missing(['DATABASE_URL']).length) unchecked.push('the database (DATABASE_URL is not set)');
+    else {
+      const db = await database(cwd, env['DATABASE_URL']!);
+      if (typeof db === 'string') unchecked.push(db);
+      else findings.push(...db);
+    }
     const pub = env['FILELAYER_PUBLIC_URL'];
     if (pub && isPlainHttpElsewhere(pub)) findings.push({ id: 'public_url_not_https', severity: 'warning', message: `FILELAYER_PUBLIC_URL is ${new URL(pub).origin}: plain http outside this machine. Share links and upload URLs built from it can be read or changed on the way.`, fix: 'Use the https URL people reach the app at. Plain http is fine only for localhost, 127.0.0.1 and [::1].' });
     if (missing(['FILELAYER_PUBLIC_URL']).length) findings.push({ id: 'public_url_missing', severity: 'warning', message: 'FILELAYER_PUBLIC_URL is not set in this environment (it may be set only where the app runs). Without it, uploads through the handler, share links and public files fail with config_public_url.', fix: 'Set FILELAYER_PUBLIC_URL to the URL people reach the app at.' });
@@ -114,7 +123,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     if (unset.length && unset.length < s3.length) {
       findings.push({ id: 's3_settings_missing', severity: 'error', message: `${unset.join(', ')} ${unset.length === 1 ? 'is' : 'are'} not set in this environment; every file request would fail.`, fix: 'Set the bucket settings where the app runs, and where it builds if the build loads the setup file.' });
     } else if (unset.length === s3.length) {
-      findings.push({ id: 's3_settings_missing', severity: 'warning', message: 'No bucket settings (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY) in this environment (they may be set only where the app runs).', fix: 'Set them where the app runs; without them every file request fails.' });
+      unchecked.push('the bucket (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are not set)');
     }
     if (unset.length === 0) {
       if (!URL.canParse(env['S3_ENDPOINT']!) || !/^https?:$/.test(new URL(env['S3_ENDPOINT']!).protocol)) {
@@ -123,12 +132,16 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     }
   }
 
+  if (unchecked.length) {
+    findings.push({ id: 'config_missing', severity: 'error', message: `Could not check ${unchecked.join(', nor ')}: this is not a pass.`, fix: 'Run check where the app\'s settings are: export them, or keep them in .env, .env.local or .env.development.local in the project.' });
+  }
+
   // 3. The running handler, without a session.
   let answer: Response | null = null;
   try {
     answer = await fetch(`${baseUrl}${mount}/files`, { headers: { 'x-workspace-id': 'filelayer-check' }, redirect: 'manual' });
   } catch {
-    findings.push({ id: 'app_not_running', severity: 'error', message: `Nothing answers at ${baseUrl}.`, fix: 'Start the app, or pass baseUrl (npx filelayer check --baseUrl http://localhost:PORT).' });
+    findings.push({ id: 'app_not_running', severity: 'error', message: `Nothing answers at ${baseUrl}${input.baseUrl ? '' : ` (port ${env['PORT'] ? 'from PORT' : '3000, the default'})`}.`, fix: 'Start the app, or say where it runs: npx filelayer check --baseUrl http://localhost:<port>.' });
   }
   if (answer) {
     const mw = readAuthMiddleware(cwd, [`${mount}/(.*)`]);
@@ -345,4 +358,55 @@ function authAnswered(answer: Response, mw: MiddlewareReading | null): boolean {
   const location = answer.headers.get('location');
   if (answer.status >= 300 && answer.status < 400 && location && /sign-?in|login|auth/i.test(location)) return true;
   return Boolean(mw && mw.state !== 'open' && [401, 403, 404].includes(answer.status));
+}
+
+/**
+ * The project's .env files as Next.js loads them in development: .env, then .env.local, then
+ * .env.development.local, each over the one before. Plain KEY=value lines; quotes are taken off.
+ */
+export function dotEnv(cwd: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of ['.env', '.env.local', '.env.development.local']) {
+    const path = join(cwd, name);
+    if (!existsSync(path)) continue;
+    for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+      const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+      if (!m) continue;
+      let value = m[2]!;
+      const quoted = /^(["'])(.*)\1$/.exec(value);
+      value = quoted ? quoted[2]! : value.replace(/\s+#.*$/, '');
+      out[m[1]!] = value;
+    }
+  }
+  return out;
+}
+
+/**
+ * The app's database, through the app's own pg: reachable, and its schema at this version. A
+ * string when it could not be checked. The URL is never in a message.
+ */
+async function database(cwd: string, url: string): Promise<Finding[] | string> {
+  let pg: { Client: new (config: { connectionString: string; connectionTimeoutMillis?: number; statement_timeout?: number }) => { connect(): Promise<void>; query<R>(sql: string): Promise<{ rows: R[] }>; end(): Promise<void> } };
+  try {
+    pg = createRequire(join(cwd, 'package.json'))('pg');
+  } catch {
+    return 'the database (pg is not installed in this project: npm i pg)';
+  }
+  const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 5000, statement_timeout: 5000 });
+  try {
+    await client.connect();
+  } catch (e) {
+    return [{ id: 'database_unreachable', severity: 'error', message: `The database at DATABASE_URL did not accept a connection (${(e as { code?: string }).code ?? 'no answer'}).`, fix: 'Check DATABASE_URL and that the database is running and reachable from here.' }];
+  }
+  try {
+    const there = await client.query<{ ok: boolean }>(`SELECT to_regclass('filelayer.schema_version') IS NOT NULL AS ok`);
+    const version = there.rows[0]?.ok ? (await client.query<{ version: number | null }>('SELECT max(version) AS version FROM filelayer.schema_version')).rows[0]?.version ?? null : null;
+    if (version === null) return [{ id: 'schema_missing', severity: 'error', message: 'The database has no Filelayer schema yet.', fix: 'Run the migration (npm run migrate, or migrate(database) in the deploy step) before starting the app.' }];
+    if (version < SCHEMA_VERSION) return [{ id: 'schema_behind', severity: 'error', message: `The database's Filelayer schema is at ${version}; this version needs ${SCHEMA_VERSION}.`, fix: 'Run the migration again (npm run migrate) with this version installed.' }];
+    return [];
+  } catch (e) {
+    return [{ id: 'database_unreachable', severity: 'error', message: `The database answered with an error (${(e as { code?: string }).code ?? 'unknown'}).`, fix: 'Check that DATABASE_URL\'s role can read the filelayer schema.' }];
+  } finally {
+    await client.end().catch(() => {});
+  }
 }

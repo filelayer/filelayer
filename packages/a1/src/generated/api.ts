@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 54ee655a6d2ef0f4). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 4776bf00d2884a4e). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -896,10 +896,10 @@ export type InitResult = {
   next: Array<string>;
 };
 
-/** Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key in managed; the database schema, the bucket and its CORS in self-hosted). */
+/** Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key in managed; the database schema, the bucket and its CORS in self-hosted). It reads the process environment over the project's .env, .env.local and .env.development.local. ok is false whenever something could not be checked, and config_missing then lists what and why. */
 
 export type CheckInput = {
-  /** Where the app is running. Default http://localhost:3000. */
+  /** Where the app is running. Default http://localhost:<PORT>, or port 3000 when PORT is not set. */
   baseUrl?: string;
 };
 export type CheckResult = {
