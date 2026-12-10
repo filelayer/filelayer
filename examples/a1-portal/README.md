@@ -17,7 +17,7 @@ unchanged. The rest is the app around them.
 | `app/api/filelayer/[...path]/route.ts` | The handler, mounted at `/api/filelayer`. |
 | `app/files.tsx` | The browser side: `createClient()` from `filelayer/client`. Bytes go from the browser to the bucket on signed URLs. |
 | `middleware.ts` | Clerk on every page and API route except the cleanup route. |
-| `scripts/filelayer-migrate.ts` | Creates or updates Filelayer's tables. Runs in the build, before `next build`. |
+| `scripts/filelayer-migrate.mts` | Creates or updates Filelayer's tables (`npm run migrate`). Runs in the build, before `next build`. |
 | `app/api/cron/filelayer-jobs/route.ts` | Removes trashed files and expired uploads. Called once a day by the schedule in `vercel.json`, with `Authorization: Bearer <CRON_SECRET>`. |
 
 ## Run it
@@ -27,7 +27,7 @@ unchanged. The rest is the app around them.
 2. Copy `.env.example` to `.env.local` and fill it in: the Clerk keys, `DATABASE_URL`, the bucket,
    `FILELAYER_PUBLIC_URL` and `CRON_SECRET`. The bucket's CORS must allow `PUT` and `GET` from the
    app's origin.
-3. `npm install`, then `node scripts/filelayer-migrate.ts` once, then `npm run dev`.
+3. `npm install`, then `npm run migrate` once, then `npm run dev`.
 4. With the app running, `npx filelayer check` reviews the setup, and `npx filelayer
    prove_isolation` shows that a member of one organization cannot reach another's file.
 

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/filelayer-migrate.ts && next build",
+    "build": "npm run migrate && next build",
+    "migrate": "node scripts/filelayer-migrate.mts",
     "start": "next start",
     "typecheck": "tsc --noEmit"
   },

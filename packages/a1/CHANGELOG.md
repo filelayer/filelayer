@@ -25,6 +25,17 @@ format; each entry says what to change.
 - `check` reads the project's `.env`, `.env.local` and
   `.env.development.local`, with the process environment over them, so it
   sees the settings `npm run dev` sees. No value is printed.
+- `init` (self-hosted, Next.js) writes the migration as
+  `scripts/filelayer-migrate.mts` at the project's root, also when the app
+  is under `src/`, and adds `"migrate": "node scripts/filelayer-migrate.mts"`
+  to package.json's scripts (a `migrate` script of the app's own is left as
+  it is, and said so). Before, with `src/app`, it wrote
+  `src/scripts/filelayer-migrate.ts` while its text said
+  `scripts/filelayer-migrate.ts`. The `.mts` extension also ends Node's
+  `MODULE_TYPELESS_PACKAGE_JSON` warning in a project without `"type"`.
+  The build command it prints is `npm run migrate && next build`.
+- `init` in a TypeScript project prints `npm i -D @types/pg` with the
+  self-hosted install line.
 - `check` without `baseUrl` tries `PORT` (3000 when it is not set), and
   `app_not_running` says which port it tried and how to name another.
 - Managed: every call names the settings it runs with in the

@@ -16,7 +16,7 @@ test('template: its Filelayer files are what init writes for Next.js with Clerk,
   const dir = mkdtempSync(join(tmpdir(), 'fl-template-'));
   writeFileSync(join(dir, 'package.json'), read('package.json'));
   const out = init({ mode: 'selfHosted', apply: true }, { cwd: dir });
-  assert.deepEqual(out.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.ts', 'app/api/cron/filelayer-jobs/route.ts', '.env.example']);
+  assert.deepEqual(out.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.mts', 'app/api/cron/filelayer-jobs/route.ts', '.env.example']);
   for (const f of out.files.filter((x) => x.path !== '.env.example')) assert.equal(read(f.path), readFileSync(join(dir, f.path), 'utf8'), `${f.path} differs from init's output: run init again and copy it`);
   // The template's .env.example has the app's own variables too: it must list every one init lists.
   const listed = (text: string) => [...text.matchAll(/^([A-Z_]+)=/gm)].map((m) => m[1]);
@@ -42,7 +42,8 @@ test('template: the schedule and the build are the ones init prints', () => {
   assert.deepEqual(vercel.crons, [{ path: '/api/cron/filelayer-jobs', schedule: '0 3 * * *' }]);
   assert.ok(printed.includes('"path": "/api/cron/filelayer-jobs"') && printed.includes('"schedule": "0 3 * * *"'), printed);
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; dependencies: Record<string, string> };
-  assert.equal(pkg.scripts['build'], 'node scripts/filelayer-migrate.ts && next build');
+  assert.equal(pkg.scripts['build'], 'npm run migrate && next build');
+  assert.equal(pkg.scripts['migrate'], 'node scripts/filelayer-migrate.mts', 'the command init adds');
   assert.ok(printed.includes(pkg.scripts['build']!));
   assert.match(read('app/files.tsx'), /from "filelayer\/client"/);
   assert.ok(pkg.dependencies['filelayer'], 'the package by the name init imports');

@@ -70,8 +70,9 @@ const file = await createClient().upload(input.files[0], { access: "workspace" }
 ## Your database and your bucket
 
 - **Postgres:** Filelayer keeps its tables in the schema `filelayer` of the
-  database the app already uses. `scripts/filelayer-migrate.ts` creates and
-  upgrades them in the deploy step, never on a request.
+  database the app already uses. `npm run migrate`
+  (`scripts/filelayer-migrate.mts`) creates and upgrades them in the deploy
+  step, never on a request.
 - **Bucket:** any S3-compatible store. The browser uploads to it directly, so
   its CORS must allow PUT and GET from the app's origin; `npx filelayer
   check` tells you when it does not.

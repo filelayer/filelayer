@@ -1197,9 +1197,10 @@ guides:
               // In the filelayer({ ... }) call: migrate in the deploy step, never on a request.
               migrations: "deploy"
           - &deploy_migrate
-            path: scripts/filelayer-migrate.ts
+            path: scripts/filelayer-migrate.mts
             code: |
-              // Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts
+              // Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).
+              // .mts: Node runs it as a module, with no warning, whatever package.json's "type" is.
               import { migrate } from "{{package}}";
               import { Pool } from "pg";
 

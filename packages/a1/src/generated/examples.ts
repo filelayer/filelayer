@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 4776bf00d2884a4e). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 d4f89891879dbb31). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 
@@ -284,8 +284,8 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
           "code": "// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.\nmigrations: \"deploy\"\n"
         },
         {
-          "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+          "path": "scripts/filelayer-migrate.mts",
+          "code": "// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).\n// .mts: Node runs it as a module, with no warning, whatever package.json's \"type\" is.\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "app/api/cron/filelayer-jobs/route.ts",
@@ -302,8 +302,8 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
           "code": "// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.\nmigrations: \"deploy\"\n"
         },
         {
-          "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+          "path": "scripts/filelayer-migrate.mts",
+          "code": "// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).\n// .mts: Node runs it as a module, with no warning, whatever package.json's \"type\" is.\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "app/api/cron/filelayer-jobs/route.ts",
@@ -320,8 +320,8 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
           "code": "// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.\nmigrations: \"deploy\"\n"
         },
         {
-          "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+          "path": "scripts/filelayer-migrate.mts",
+          "code": "// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).\n// .mts: Node runs it as a module, with no warning, whatever package.json's \"type\" is.\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "app/api/cron/filelayer-jobs/route.ts",
@@ -340,8 +340,8 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
           "code": "// Only with several instances. In the filelayer({ ... }) call:\nmigrations: \"deploy\"\n"
         },
         {
-          "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+          "path": "scripts/filelayer-migrate.mts",
+          "code": "// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).\n// .mts: Node runs it as a module, with no warning, whatever package.json's \"type\" is.\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "scripts/filelayer-jobs.ts",
@@ -354,8 +354,8 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
           "code": "// Only with several instances. In the filelayer({ ... }) call:\nmigrations: \"deploy\"\n"
         },
         {
-          "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+          "path": "scripts/filelayer-migrate.mts",
+          "code": "// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).\n// .mts: Node runs it as a module, with no warning, whatever package.json's \"type\" is.\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "scripts/filelayer-jobs.ts",
@@ -368,8 +368,8 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
           "code": "// Only with several instances. In the filelayer({ ... }) call:\nmigrations: \"deploy\"\n"
         },
         {
-          "path": "scripts/filelayer-migrate.ts",
-          "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+          "path": "scripts/filelayer-migrate.mts",
+          "code": "// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).\n// .mts: Node runs it as a module, with no warning, whatever package.json's \"type\" is.\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
         },
         {
           "path": "scripts/filelayer-jobs.ts",

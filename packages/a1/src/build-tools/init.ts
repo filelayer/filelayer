@@ -55,12 +55,13 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   const ext = framework === 'express' ? importExtension(cwd, typescript) : '';
   for (const file of [...example, ...deploy]) {
     if (file.path.startsWith('(')) continue;
-    let path = srcDir + file.path;
+    // scripts/ stays at the project's root, where package.json's scripts run it from.
+    let path = file.path.startsWith('scripts/') ? file.path : srcDir + file.path;
     let content = file.path.endsWith('filelayer.ts') && mode === 'selfHosted' ? selfHosted(file.code, framework === 'next') : file.code;
     if (framework === 'express') {
       content = withExtension(content, ext);
-      if (!typescript && path.endsWith('.ts')) {
-        path = path.replace(/\.ts$/, '.js');
+      if (!typescript && /\.m?ts$/.test(path)) {
+        path = path.replace(/\.(m?)ts$/, '.$1js');
         content = toJavaScript(content);
       }
     }
@@ -74,6 +75,22 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
       continue;
     }
     planned.push({ path, content, action: 'create', diff: content.split('\n').map((l) => `+${l}`).join('\n'), write: true });
+  }
+
+  // The migration as an npm script, so the deploy step and the docs name one command.
+  const migrateScript = planned.find((f) => /^scripts\/filelayer-migrate\.m[tj]s$/.test(f.path))?.path;
+  if (migrateScript && existsSync(join(cwd, 'package.json'))) {
+    const raw = readFileSync(join(cwd, 'package.json'), 'utf8');
+    const pkgJson = JSON.parse(raw) as { scripts?: Record<string, string> };
+    const command = `node ${migrateScript}`;
+    const current = pkgJson.scripts?.['migrate'];
+    if (current === undefined) {
+      pkgJson.scripts = { ...pkgJson.scripts, migrate: command };
+      const indent = /^\{\n(\s+)"/.exec(raw)?.[1] ?? '  ';
+      planned.push({ path: 'package.json', content: `${JSON.stringify(pkgJson, null, indent)}\n`, action: 'modify', diff: `+    "migrate": "${command}"`, write: true });
+    } else if (current !== command) {
+      next.push(`package.json already has a "migrate" script, left as it is. Filelayer's migration is ${command}; run it in the deploy step.`);
+    }
   }
 
   // The variables the setup reads, in .env.example with empty values, so whoever deploys sees them.
@@ -144,7 +161,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
         ...(framework === 'next' ? ['CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer <CRON_SECRET>.'] : []),
       ];
 
-  const install = mode === 'selfHosted' ? `npm i ${INSTALL} pg` : `npm i ${INSTALL}`;
+  const install = mode === 'selfHosted' ? `npm i ${INSTALL} pg${typescript ? ' && npm i -D @types/pg' : ''}` : `npm i ${INSTALL}`;
   next.unshift(...[
     ...(input.apply ? [] : ['Nothing was written. Run again with apply: true (npx filelayer init --apply) to write these files.']),
     `Install: ${install}`,
@@ -153,7 +170,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     ...(auth === 'authjs' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),
     ...(auth === 'clerk' ? ['The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: "owner" } when there is no orgId.'] : []),
     ...(mode === 'selfHosted' && framework === 'next' ? [
-      'Deploy: run node scripts/filelayer-migrate.ts before the app starts (on Vercel, as the build command: node scripts/filelayer-migrate.ts && next build). The setup file has migrations: "deploy", so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).',
+      'Deploy: run npm run migrate (node scripts/filelayer-migrate.mts) before the app starts (on Vercel, as the build command: npm run migrate && next build). The setup file has migrations: "deploy", so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).',
       'Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 3 * * *" }] }, once a day; more often if your Vercel plan allows. Elsewhere, call that route on a schedule with Authorization: Bearer <CRON_SECRET>.',
       ...(auth === 'clerk' || auth === 'authjs' ? [`Keep /api/cron/filelayer-jobs out of the ${auth === 'clerk' ? 'Clerk' : 'Auth.js'} middleware (its matcher), so the scheduler reaches the route and the route checks the secret itself.`] : []),
     ] : []),
@@ -178,7 +195,7 @@ function selfHosted(code: string, deployMigrations: boolean): string {
       '    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,',
       '  }),',
       '  publicUrl: process.env.FILELAYER_PUBLIC_URL,',
-      ...(deployMigrations ? ['  // Migrated in the deploy step (scripts/filelayer-migrate.ts), never on a request.', '  migrations: "deploy",'] : []),
+      ...(deployMigrations ? ['  // Migrated in the deploy step (npm run migrate), never on a request.', '  migrations: "deploy",'] : []),
       '',
     ].join('\n'));
 }

@@ -16,7 +16,7 @@ export const fl = filelayer({
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
   }),
   publicUrl: process.env.FILELAYER_PUBLIC_URL,
-  // Migrated in the deploy step (scripts/filelayer-migrate.ts), never on a request.
+  // Migrated in the deploy step (npm run migrate), never on a request.
   migrations: "deploy",
   resolveActor: async () => {
     const { userId, orgId, orgRole } = await auth();

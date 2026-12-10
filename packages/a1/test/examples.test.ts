@@ -109,7 +109,7 @@ test('deploy/next: the cron route answers only to the secret, passes nothing to 
 });
 
 test('deploy: the migrate script migrates production and unset builds, not a Vercel preview unless told', async () => {
-  const file = EXAMPLES['deploy']!['next']!['custom']!.find((f) => f.path === 'scripts/filelayer-migrate.ts')!;
+  const file = EXAMPLES['deploy']!['next']!['custom']!.find((f) => f.path === 'scripts/filelayer-migrate.mts')!;
   const code = file.code
     .replace(/import \{ migrate \} from "[^"]+";/, 'const migrate = async (_db: unknown) => { (globalThis as any).__migrated += 1; };')
     .replace('import { Pool } from "pg";', 'class Pool { constructor(_o: unknown) {} async end() {} }');

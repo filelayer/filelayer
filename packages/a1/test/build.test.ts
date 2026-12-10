@@ -352,7 +352,9 @@ test('check calls the cron route with no secret and expects the route\'s own 401
 test('init self-hosted on Next.js writes the deploy-mode setup, the migrate script and the cron route; managed and Express do not', () => {
   const pkg = JSON.stringify({ dependencies: { next: '15.0.0' } });
   const self = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg }) });
-  assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.ts', 'app/api/cron/filelayer-jobs/route.ts', '.env.example']);
+  assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.mts', 'app/api/cron/filelayer-jobs/route.ts', 'package.json', '.env.example']);
+  assert.equal(self.files.find((f) => f.path === 'package.json')!.diff, '+    "migrate": "node scripts/filelayer-migrate.mts"');
+  assert.ok(self.next.some((l) => l === 'Install: npm i filelayer@next pg && npm i -D @types/pg'), self.next[0]);
   assert.match(self.files[0]!.diff ?? '', /\+  migrations: "deploy",/);
   assert.ok(self.env.some((e) => e.startsWith('CRON_SECRET')));
   assert.ok(self.next.some((l) => /vercel\.json/.test(l) && /filelayer-jobs/.test(l) && /"0 3 \* \* \*"/.test(l)), 'once a day by default');
@@ -360,9 +362,20 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   assert.ok(!self.next.some((l) => /middleware/.test(l)), 'no auth middleware named for custom auth');
   const clerk = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', '@clerk/nextjs': '6.0.0' } }) }) });
   assert.ok(clerk.next.some((l) => /out of the Clerk middleware/.test(l) && /\/api\/cron\/filelayer-jobs/.test(l)));
-  assert.ok(self.next.some((l) => /node scripts\/filelayer-migrate\.ts/.test(l)));
-  const withSrc = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg, 'src/app/page.tsx': '' }) });
+  assert.ok(self.next.some((l) => /npm run migrate \(node scripts\/filelayer-migrate\.mts\)/.test(l) && /npm run migrate && next build/.test(l)));
+  // With src/app, the app's files go under src/ and the script stays at the root, where the text says it is.
+  const srcDir = project({ 'package.json': pkg, 'src/app/page.tsx': '' });
+  const withSrc = init({ mode: 'selfHosted', apply: true }, { cwd: srcDir });
   assert.ok(withSrc.files.some((f) => f.path === 'src/app/api/cron/filelayer-jobs/route.ts'));
+  assert.ok(withSrc.files.some((f) => f.path === 'scripts/filelayer-migrate.mts') && !withSrc.files.some((f) => f.path.startsWith('src/scripts/')), JSON.stringify(withSrc.files.map((f) => f.path)));
+  assert.deepEqual(JSON.parse(readFileSync(join(srcDir, 'package.json'), 'utf8')), { dependencies: { next: '15.0.0' }, scripts: { migrate: 'node scripts/filelayer-migrate.mts' } });
+  // A migrate script of the app's own is left alone, and said so.
+  const own = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' }, scripts: { migrate: 'prisma migrate deploy' } }) }) });
+  assert.ok(!own.files.some((f) => f.path === 'package.json'));
+  assert.ok(own.next.some((l) => /already has a "migrate" script/.test(l) && l.includes('node scripts/filelayer-migrate.mts')));
+  // JavaScript has no @types.
+  const js = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/index.js': '' }) });
+  assert.ok(js.next.includes('Install: npm i filelayer@next pg'), js.next.join('\n'));
 
   const managed = init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg }) });
   assert.ok(!managed.files.some((f) => /cron|migrate/.test(f.path)), 'managed runs both for you');
@@ -383,7 +396,7 @@ test('init self-hosted adds database, storage and publicUrl, and never overwrite
   assert.match(setup.diff!, /role: session\.role/);
   assert.ok(out.env.some((e) => e.startsWith('DATABASE_URL')));
   assert.ok(out.next.some((n) => n.includes('already exists')));
-  assert.ok(out.next.some((n) => n.includes('scripts/filelayer-migrate.ts')) && out.next.some((n) => n.includes('CRON_SECRET')), 'the deploy-mode steps');
+  assert.ok(out.next.some((n) => n.includes('scripts/filelayer-migrate.mts')) && out.next.some((n) => n.includes('CRON_SECRET')), 'the deploy-mode steps');
 });
 
 test('init for Express writes the setup file and mounts the handler in the TypeScript file that calls express()', () => {
@@ -779,10 +792,10 @@ test('init is self-hosted by default while Managed is not open; managed with --m
   const pkg = JSON.stringify({ dependencies: { next: '15.5.0', '@clerk/nextjs': '7.0.0' } });
   const setup = (out: ReturnType<typeof init>) => out.files.find((f) => f.path === 'lib/filelayer.ts')!;
   const none = init({}, { cwd: project({ 'package.json': pkg }), env: {} });
-  assert.ok(none.files.some((f) => f.path === 'scripts/filelayer-migrate.ts'), 'the self-hosted files');
+  assert.ok(none.files.some((f) => f.path === 'scripts/filelayer-migrate.mts'), 'the self-hosted files');
   assert.ok(none.env.some((e) => e.startsWith('DATABASE_URL')) && !none.env.some((e) => e.startsWith('FILELAYER_API_KEY')), JSON.stringify(none.env));
   assert.equal(setup(none).action, 'create');
-  const managed = (out: ReturnType<typeof init>) => out.env.some((e) => e.startsWith('FILELAYER_API_KEY')) && !out.files.some((f) => f.path === 'scripts/filelayer-migrate.ts');
+  const managed = (out: ReturnType<typeof init>) => out.env.some((e) => e.startsWith('FILELAYER_API_KEY')) && !out.files.some((f) => f.path === 'scripts/filelayer-migrate.mts');
   assert.ok(managed(init({ managed: true }, { cwd: project({ 'package.json': pkg }), env: {} })), '--managed');
   assert.ok(managed(init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg }), env: {} })), 'mode managed');
   assert.ok(managed(init({}, { cwd: project({ 'package.json': pkg }), env: { FILELAYER_API_KEY: 'fl_test_x' } })), 'a key in the environment');
