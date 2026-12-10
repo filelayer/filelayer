@@ -61,6 +61,23 @@ format; each entry says what to change.
   self-hosted install line.
 - `check` without `baseUrl` tries `PORT` (3000 when it is not set), and
   `app_not_running` says which port it tried and how to name another.
+- The `setup` example (the `example` tool, llms-full.txt, the MCP build
+  server) is now the self-hosted setup, exactly what `init` writes: `pg`
+  on the install line, a Postgres pool and an `s3()` bucket in the setup
+  file. It was the Managed setup, which cannot run until Managed opens.
+  That one is the new `setupManaged` task. The quickstart's setup code is
+  self-hosted too.
+- REFERENCE.md and SKILL.md show the server call of each operation with its
+  example's values, the form that was guessed wrong: path parameters first,
+  then one object with `actor` and the fields, as in
+  `fl.uploads.create({ actor, name, size, contentType })` and
+  `fl.uploads.complete(uploadId, { actor })`. A test runs every one of them.
+- `uploads.create` says where its answer carries the signed requests:
+  `put` (one PUT) or `parts` (multipart).
+- A storage section lists the options of `s3()`, with an example:
+  `pathStyle` (default `true`; not `forcePathStyle`), `region` (`"auto"`
+  for R2), `prefix`, `sessionToken`, `provider`. The `storage` option no
+  longer names a `b2()` adapter, which does not exist: B2 is `s3()`.
 - Managed: every call names the settings it runs with in the
   `Filelayer-Settings-Hash` header, and the registration path takes the same
   value, `sha256-` and the hex SHA-256 of the settings and the public base.

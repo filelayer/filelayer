@@ -19,7 +19,7 @@ const stub = globalThis as unknown as { __clerk: Clerk };
 
 /** The example's setup file, with filelayer() returning its options and Clerk answering the stub. */
 async function exampleResolveActor(framework: 'next' | 'express'): Promise<(request: unknown) => Promise<ActorContext | null> | ActorContext | null> {
-  const file = EXAMPLES['setup']![framework]!['clerk']!.find((f) => f.path.endsWith('filelayer.ts'))!;
+  const file = EXAMPLES['setupManaged']![framework]!['clerk']!.find((f) => f.path.endsWith('filelayer.ts'))!;
   const code = file.code
     .replace('import { filelayer } from "filelayer";', 'const filelayer = (options: unknown) => options;')
     .replace('import { auth } from "@clerk/nextjs/server";', 'const auth = async () => (globalThis as any).__clerk;')

@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 30c999cad8231981). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -14,7 +14,7 @@ paths:
   /uploads:
     post:
       operationId: uploads.create
-      summary: Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+      summary: "Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes."
       description: The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.
       tags:
         - uploads

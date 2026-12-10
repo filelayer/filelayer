@@ -416,6 +416,25 @@ test('init for Express writes the setup file and mounts the handler in the TypeS
   assert.equal(readFileSync(join(dir, 'src/app.ts'), 'utf8'), 'import express from "express";\nimport { fl } from "./filelayer";\n\nexport const server = express();\nserver.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware\nserver.use(express.json());\n');
 });
 
+test('the setup example is the self-hosted setup init writes, and the docs show it with pg; Managed is setupManaged', () => {
+  for (const framework of ['next', 'express'] as const) {
+    for (const auth of ['clerk', 'authjs', 'custom'] as const) {
+      const deps = { [framework]: '15.0.0', ...(auth === 'clerk' ? { [framework === 'next' ? '@clerk/nextjs' : '@clerk/express']: '6.0.0' } : auth === 'authjs' ? { [framework === 'next' ? 'next-auth' : '@auth/express']: '5.0.0' } : {}) };
+      const out = init({ mode: 'selfHosted', framework, auth }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: deps }), 'tsconfig.json': '{}' }) });
+      const example = EXAMPLES['setup']![framework]![auth]!.find((f) => f.path.endsWith('filelayer.ts'))!;
+      const written = out.files.find((f) => f.path.endsWith('filelayer.ts'))!;
+      assert.equal(written.diff!.split('\n').map((l) => l.slice(1)).join('\n'), example.code, `${framework}/${auth}`);
+      assert.match(example.code, /database: new Pool/);
+      assert.match(EXAMPLES['setup']![framework]![auth]!.find((f) => f.path === '(shell)')!.code, /^npm i filelayer@next pg\n/);
+      assert.doesNotMatch(EXAMPLES['setupManaged']![framework]![auth]!.find((f) => f.path.endsWith('filelayer.ts'))!.code, /database:/);
+    }
+  }
+  const llms = readFileSync(join(import.meta.dirname, '..', 'llms-full.txt'), 'utf8');
+  const nextClerk = llms.slice(llms.indexOf('### setup\n'), llms.indexOf('#### next, authjs'));
+  assert.match(nextClerk, /npm i filelayer@next pg/);
+  assert.match(nextClerk, /storage: s3\(/);
+});
+
 test('the init command prints a short summary, and everything with --json', async () => {
   const { execFileSync } = await import('node:child_process');
   const cli = join(import.meta.dirname, '..', 'src', 'cli.ts');

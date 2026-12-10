@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 30c999cad8231981). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -382,7 +382,7 @@ export type OperationName =
   | "links.content"
   | "settings.register";
 
-/** Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes. */
+/** Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. */
 
 export type UploadsCreatePath = Record<string, unknown>;
 export type UploadsCreateOptions = {
@@ -959,10 +959,10 @@ export type ExplainErrorResult = {
   retry?: boolean;
 };
 
-/** The working code for one task (setup is the whole quickstart) for a given framework and auth library. Generated from guides.examples. */
+/** The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed, not open yet) for a given framework and auth library. Generated from guides.examples. */
 
 export type ExampleInput = {
-  task?: "setup" | "upload" | "list" | "share" | "publicAsset" | "deploy";
+  task?: "setup" | "setupManaged" | "upload" | "list" | "share" | "publicAsset" | "deploy";
   framework?: "next" | "express";
   auth?: "clerk" | "authjs" | "custom";
 };

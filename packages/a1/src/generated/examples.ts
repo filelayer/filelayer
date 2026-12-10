@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 30c999cad8231981). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 
@@ -7,6 +7,84 @@ export const INSTALL = "filelayer@next";
 
 export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>> = {
   "setup": {
+    "next": {
+      "clerk": [
+        {
+          "path": "(shell)",
+          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+        },
+        {
+          "path": "lib/filelayer.ts",
+          "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+        },
+        {
+          "path": "app/api/filelayer/[...path]/route.ts",
+          "code": "import { fl } from \"@/lib/filelayer\";\n\nexport const { GET, POST, PUT, DELETE } = fl.handlers.next;\n"
+        }
+      ],
+      "authjs": [
+        {
+          "path": "(shell)",
+          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+        },
+        {
+          "path": "lib/filelayer.ts",
+          "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@/auth\";\nimport { currentWorkspace } from \"@/lib/workspaces\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const session = await auth();\n    const userId = session?.user?.id;\n    if (!userId) return null;\n    // Your app's own record of the workspace this user is working in, and their role in it.\n    // If the workspace comes from the request (URL, cookie, header), check the user is a\n    // member and take the role from that membership.\n    const workspace = await currentWorkspace(userId);\n    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };\n  },\n});\n"
+        },
+        {
+          "path": "app/api/filelayer/[...path]/route.ts",
+          "code": "import { fl } from \"@/lib/filelayer\";\n\nexport const { GET, POST, PUT, DELETE } = fl.handlers.next;\n"
+        }
+      ],
+      "custom": [
+        {
+          "path": "(shell)",
+          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+        },
+        {
+          "path": "lib/filelayer.ts",
+          "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getSession } from \"@/lib/session\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async (request: Request) => {\n    const session = await getSession(request);\n    // The session's workspace and the user's role in it. If the workspace comes from the\n    // request (URL, cookie, header), check the user is a member and take the role from\n    // that membership.\n    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };\n  },\n});\n"
+        },
+        {
+          "path": "app/api/filelayer/[...path]/route.ts",
+          "code": "import { fl } from \"@/lib/filelayer\";\n\nexport const { GET, POST, PUT, DELETE } = fl.handlers.next;\n"
+        }
+      ]
+    },
+    "express": {
+      "clerk": [
+        {
+          "path": "(shell)",
+          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+        },
+        {
+          "path": "src/filelayer.ts",
+          "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+        }
+      ],
+      "authjs": [
+        {
+          "path": "(shell)",
+          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+        },
+        {
+          "path": "src/filelayer.ts",
+          "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getSession } from \"@auth/express\";\nimport type { Request } from \"express\";\nimport { authConfig } from \"./auth\";\nimport { currentWorkspace } from \"./workspaces\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: async (req: Request) => {\n    const session = await getSession(req, authConfig);\n    const userId = session?.user?.id;\n    if (!userId) return null;\n    // Your app's own record of the workspace this user is working in, and their role in it.\n    // If the workspace comes from the request (URL, cookie, header), check the user is a\n    // member and take the role from that membership.\n    const workspace = await currentWorkspace(userId);\n    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };\n  },\n});\n"
+        }
+      ],
+      "custom": [
+        {
+          "path": "(shell)",
+          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+        },
+        {
+          "path": "src/filelayer.ts",
+          "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport type { Request } from \"express\";\nimport { getSession } from \"./session\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: async (req: Request) => {\n    const session = await getSession(req);\n    // The session's workspace and the user's role in it. If the workspace comes from the\n    // request (URL, cookie, header), check the user is a member and take the role from\n    // that membership.\n    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };\n  },\n});\n"
+        }
+      ]
+    }
+  },
+  "setupManaged": {
     "next": {
       "clerk": [
         {

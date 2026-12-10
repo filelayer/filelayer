@@ -39,7 +39,8 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     : deps['next-auth'] || deps['@auth/express'] || deps['@auth/core'] ? 'authjs'
     : 'custom';
 
-  const example = EXAMPLES['setup']?.[framework]?.[auth];
+  // The spec's setup is the self-hosted one, exactly as written here; setupManaged is the same on Managed.
+  const example = EXAMPLES[mode === 'managed' ? 'setupManaged' : 'setup']?.[framework]?.[auth];
   if (!example) throw new Error(`init: no setup example for ${framework} with ${auth}.`);
   const srcDir = framework === 'next' && existsSync(join(cwd, 'src', 'app')) ? 'src/' : '';
 
@@ -57,7 +58,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     if (file.path.startsWith('(')) continue;
     // scripts/ stays at the project's root, where package.json's scripts run it from.
     let path = file.path.startsWith('scripts/') ? file.path : srcDir + file.path;
-    let content = file.path.endsWith('filelayer.ts') && mode === 'selfHosted' ? selfHosted(file.code, framework === 'next') : file.code;
+    let content = file.code;
     if (framework === 'express') {
       content = withExtension(content, ext);
       if (!typescript && /\.m?ts$/.test(path)) {
@@ -182,26 +183,6 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     'Start the app and run npx filelayer check.',
   ]);
   return { applied, files: planned.map(({ path, action, diff }) => ({ path, action, diff })), env, next };
-}
-
-/** The managed setup file, turned into the self-hosted one: the same resolveActor, plus database and storage. */
-function selfHosted(code: string, deployMigrations: boolean): string {
-  return code
-    .replace(`import { filelayer } from "${PACKAGE}";`, `import { filelayer, s3 } from "${PACKAGE}";\nimport { Pool } from "pg";`)
-    .replace('export const fl = filelayer({\n', [
-      'export const fl = filelayer({',
-      '  database: new Pool({ connectionString: process.env.DATABASE_URL }),',
-      '  storage: s3({',
-      '    endpoint: process.env.S3_ENDPOINT!,',
-      '    bucket: process.env.S3_BUCKET!,',
-      '    region: process.env.S3_REGION ?? "auto",',
-      '    accessKeyId: process.env.S3_ACCESS_KEY_ID!,',
-      '    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,',
-      '  }),',
-      '  publicUrl: process.env.FILELAYER_PUBLIC_URL,',
-      ...(deployMigrations ? ['  // Migrated in the deploy step (npm run migrate), never on a request.', '  migrations: "deploy",'] : []),
-      '',
-    ].join('\n'));
 }
 
 function readPackage(cwd: string): { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } | null {

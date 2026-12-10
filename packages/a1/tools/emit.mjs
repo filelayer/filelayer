@@ -323,7 +323,34 @@ function rules(spec) {
 }
 
 function opLine(name, op) {
-  return `- \`${name}\` (\`${op.http.method} ${op.http.path}\`): ${op.summary}`;
+  const call = serverCall(op);
+  return `- \`${name}\` (\`${op.http.method} ${op.http.path}\`): ${op.summary}${call ? ` Server: \`${call}\`` : ''}`;
+}
+
+/** A value as it is written in code: keys bare where they can be, strings quoted. */
+function js(v) {
+  if (Array.isArray(v)) return `[${v.map(js).join(', ')}]`;
+  if (v && typeof v === 'object') return `{ ${Object.entries(v).map(([k, x]) => `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)}: ${js(x)}`).join(', ')} }`;
+  return JSON.stringify(v);
+}
+
+/**
+ * The server SDK call for an operation, with its first example's values: path parameters first, in
+ * order, then one object with the actor and the body and query fields. The form agents otherwise
+ * guess; test/reference.test.ts runs every one of these against a real instance.
+ */
+export function serverCall(op) {
+  if (!op.sdk?.server || op.actor !== 'required') return null;
+  const req = op.examples[0].request ?? {};
+  const positional = (op.input?.path?.required ?? []).map((p) => js(req.path?.[p]));
+  const fields = Object.entries({ ...(req.query ?? {}), ...(req.body ?? {}) }).map(([k, v]) => `${k}: ${js(v)}`);
+  return `await ${op.sdk.server}(${[...positional, `{ ${['actor', ...fields].join(', ')} }`].join(', ')})`;
+}
+
+function storageSection(spec, level = '##') {
+  const st = spec.sdk.storage;
+  const rows = Object.entries(st.s3.properties).map(([k, f]) => `| \`${k}\` | ${st.s3.required.includes(k) ? 'yes' : `no${f.default !== undefined ? `, default \`${JSON.stringify(f.default)}\`` : ''}`} | ${f.description ?? ''} |`);
+  return [`${level} Storage (self-hosted)`, '', st.summary, '', '```ts', String(st.example).replace(/\n$/, ''), '```', '', 's3() options:', '', '| Option | Required | What it is |', '|---|---|---|', ...rows].join('\n');
 }
 
 export function emitLlmsTxt(spec, hash) {
@@ -358,8 +385,10 @@ function opSection(name, op) {
   if (op.details) parts.push('', String(op.details).trim());
   parts.push('', `- HTTP: \`${op.http.method} ${op.http.path}\``);
   if (op.sdk?.server) parts.push(`- Server: \`${op.sdk.server}\``);
+  const call = serverCall(op);
   if (op.sdk?.client) parts.push(`- Browser: \`${op.sdk.client}\``);
   parts.push(`- Who: ${op.allowed}`, `- Audit event: ${op.audit ? `\`${op.audit}\`` : 'none'}`, `- Errors: ${op.errors.length ? op.errors.map((e) => `\`${e}\``).join(', ') : 'only the common ones'}`);
+  if (call) parts.push('', `Server call, with the example's values:`, '', '```ts', call, '```');
   parts.push('', `Example, ${ex.name}:`, '', '```json', JSON.stringify({ request: ex.request, response: ex.response }, null, 2), '```');
   return parts.join('\n');
 }
@@ -373,6 +402,7 @@ export function emitReference(spec, hash) {
     `Roles: ${spec.conventions.roles.order.join(', ')}. ${String(spec.conventions.roles.visible).trim()}`, '',
     String(spec.conventions.roles.public).trim(), '',
     '## Refusals', '', `- ${spec.conventions.refusals.notFound}`, `- ${spec.conventions.refusals.forbidden}`, `- ${spec.conventions.refusals.unauthenticated}`, '',
+    storageSection(spec), '',
     '## Operations', '', ...publicOps(spec).map(([n, op]) => opSection(n, op) + '\n'),
     '## Settings', '', settingsTable(spec), '',
     '## Errors', '', errorsTable(spec), '',
@@ -400,6 +430,7 @@ export function emitSkill(spec, hash) {
     quickstart(spec), '',
     '## Rules', '', rules(spec), '',
     '## Operations', '', ...publicOps(spec).map(([n, op]) => opLine(n, op)), '',
+    storageSection(spec), '',
     '## When something fails', '',
     spec.guides.errors, '',
     errorsTable(spec), '',

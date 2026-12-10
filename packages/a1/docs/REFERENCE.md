@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 30c999cad8231981). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -18,11 +18,42 @@ Roles: viewer, member, admin, owner. A file is visible to its uploader, and to e
 - 403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner.
 - 401 unauthenticated when there is no valid API key (managed) or resolveActor returned nothing (mounted handler).
 
+## Storage (self-hosted)
+
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+
+```ts
+import { s3 } from "filelayer";
+
+const storage = s3({
+  endpoint: process.env.S3_ENDPOINT!,          // no path
+  bucket: process.env.S3_BUCKET!,
+  region: process.env.S3_REGION ?? "auto",     // "auto" for R2
+  accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  pathStyle: true,                             // the default; false for <bucket>.host
+});
+```
+
+s3() options:
+
+| Option | Required | What it is |
+|---|---|---|
+| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com. |
+| `bucket` | yes |  |
+| `region` | yes | auto for R2; the bucket's region elsewhere. |
+| `accessKeyId` | yes |  |
+| `secretAccessKey` | yes |  |
+| `sessionToken` | no | For temporary credentials. |
+| `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
+| `provider` | no | What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3. |
+| `prefix` | no | Put every object under this prefix, for a bucket shared with other uses. |
+
 ## Operations
 
 ### `uploads.create`
 
-Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes.
 
 The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.
 
@@ -32,6 +63,12 @@ The size and content type are signed into each request, so storage refuses anyth
 - Who: member, admin, owner
 - Audit event: `upload.create`
 - Errors: `forbidden`, `public_access_disabled`, `payload_too_large`, `unsupported_media_type`, `plan_limit_reached`, `idempotency_key_reused`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.create({ actor, name: "contract.pdf", size: 48213, contentType: "application/pdf" })
+```
 
 Example, a small file:
 
@@ -78,6 +115,12 @@ The state of an upload and, for a multipart upload, which parts storage already 
 - Audit event: none
 - Errors: `not_found`, `upload_lost`
 
+Server call, with the example's values:
+
+```ts
+await fl.uploads.get("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
+
 Example, three of five parts arrived:
 
 ```json
@@ -117,6 +160,12 @@ Signed requests for parts of a multipart upload. Call it for the parts still mis
 - Who: the user who created the upload
 - Audit event: none
 - Errors: `not_found`, `upload_closed`, `upload_expired`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.signParts("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor, partNumbers: [3] })
+```
 
 Example, sign part 3:
 
@@ -166,6 +215,12 @@ The client sends nothing about the parts: they are read from storage, never from
 - Audit event: `upload.complete`
 - Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`, `upload_lost`
 
+Server call, with the example's values:
+
+```ts
+await fl.uploads.complete("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
+
 Example, done:
 
 ```json
@@ -206,6 +261,12 @@ Give up an upload. The parts already sent are removed and the file never appears
 - Audit event: `upload.abort`
 - Errors: `not_found`, `upload_closed`
 
+Server call, with the example's values:
+
+```ts
+await fl.uploads.abort("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
+
 Example, abort:
 
 ```json
@@ -231,6 +292,12 @@ The files of the actor's workspace that the actor may read, newest first. The pe
 - Who: any member
 - Audit event: `file.list`
 - Errors: `bad_cursor`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.list({ actor, limit: 2 })
+```
 
 Example, first page:
 
@@ -277,6 +344,12 @@ One file's metadata.
 - Audit event: `file.get`
 - Errors: `not_found`
 
+Server call, with the example's values:
+
+```ts
+await fl.files.get("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, get:
 
 ```json
@@ -318,6 +391,12 @@ The access decision is taken and recorded when the URL is issued. The URL works 
 - Who: whoever may read the file
 - Audit event: `file.download`
 - Errors: `not_found`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.downloadUrl("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
 
 Example, a download URL:
 
@@ -377,6 +456,12 @@ Links of a trashed file are revoked for good and a public file stops being serve
 - Audit event: `file.trash`
 - Errors: `not_found`, `forbidden`, `retention_hold`
 
+Server call, with the example's values:
+
+```ts
+await fl.files.delete("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, trash:
 
 ```json
@@ -402,6 +487,12 @@ Bring a file back from the trash, as it was, until its purgeAfter time.
 - Who: the uploader; admins and owners for files they can see
 - Audit event: `file.restore`
 - Errors: `not_found`, `forbidden`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.restore("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
 
 Example, restore:
 
@@ -442,6 +533,12 @@ Change who may read a file. Making it public needs allowPublic and returns its p
 - Who: the uploader; admins and owners for files they can see
 - Audit event: `file.access`
 - Errors: `not_found`, `forbidden`, `public_access_disabled`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.setAccess("file_01jdz3v8k7t5a0q2f8x9z3e4dh", { actor, access: "public" })
+```
 
 Example, make a logo public:
 
@@ -516,6 +613,12 @@ The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. 
 - Audit event: `share.create`
 - Errors: `not_found`, `forbidden`, `idempotency_key_reused`
 
+Server call, with the example's values:
+
+```ts
+await fl.shares.link("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor, expiresIn: "7d", maxDownloads: 3 })
+```
+
 Example, three downloads within a week:
 
 ```json
@@ -559,6 +662,12 @@ The shares of a file, without their secrets.
 - Audit event: `share.list`
 - Errors: `not_found`, `forbidden`
 
+Server call, with the example's values:
+
+```ts
+await fl.shares.list("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, none yet:
 
 ```json
@@ -587,6 +696,12 @@ Revoke a share. A link stops working on the very next request.
 - Who: whoever created the share; the file's uploader; admins and owners for files they can see
 - Audit event: `share.revoke`
 - Errors: `not_found`, `forbidden`
+
+Server call, with the example's values:
+
+```ts
+await fl.shares.revoke("shr_01jdz3v8k6s4z9p1e7w8y2d3cg", { actor })
+```
 
 Example, revoke:
 
