@@ -970,6 +970,20 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
+  // THE FILELAYER MANAGED LEGAL PAGES, written by tools/managed-legal.mjs from
+  // the reviewed texts (legal/managed/manifest.json lists them). None until
+  // their fills are approved.
+  ...(existsSync(join(ROOT, 'legal/managed/manifest.json'))
+    ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({
+        src: `legal/managed/${p.slug}.md`,
+        out: `managed/${p.slug}.html`,
+        url: `${SITE}/managed/${p.slug}`,
+        slug: null,
+        isGuide: false,
+        isIndex: false,
+        ...(p.lang === 'en' ? {} : { lang: p.lang }),
+      }))
+    : []),
 ];
 
 // THE BLOG (D070, 21 Nov 2026): filelayer.dev/blog is the original home of the
