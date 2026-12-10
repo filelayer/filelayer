@@ -1,0 +1,47 @@
+{
+  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.1 on npm. Do not edit: run node tools/a1-init.mjs --write.",
+  "version": "1.0.0-alpha.1",
+  "command": "npx filelayer init --mode selfHosted --apply",
+  "fixture": {
+    "package.json": "{\n  \"name\": \"app\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"dependencies\": {\n    \"express\": \"^5\",\n    \"typescript\": \"^5\",\n    \"@auth/express\": \"^0\"\n  }\n}\n",
+    "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"strict\": true,\n    \"module\": \"nodenext\",\n    \"moduleResolution\": \"nodenext\",\n    \"outDir\": \"dist\"\n  }\n}\n",
+    "src/index.ts": "import express from \"express\";\nimport { ExpressAuth } from \"@auth/express\";\nimport GitHub from \"@auth/express/providers/github\";\n\nconst app = express();\napp.set(\"trust proxy\", true);\napp.use(\"/auth/*\", ExpressAuth({ providers: [GitHub] }));\n\napp.listen(3000);\n"
+  },
+  "answer": {
+    "applied": true,
+    "files": [
+      {
+        "path": "src/filelayer.ts",
+        "action": "create",
+        "diff": "+import { filelayer, s3 } from \"filelayer\";\n+import { Pool } from \"pg\";\n+import { getSession } from \"@auth/express\";\n+import type { Request } from \"express\";\n+import { authConfig } from \"./auth.js\";\n+import { currentWorkspace } from \"./workspaces.js\";\n+\n+export const fl = filelayer({\n+  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n+  storage: s3({\n+    endpoint: process.env.S3_ENDPOINT!,\n+    bucket: process.env.S3_BUCKET!,\n+    region: process.env.S3_REGION ?? \"auto\",\n+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n+  }),\n+  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n+  resolveActor: async (req: Request) => {\n+    const session = await getSession(req, authConfig);\n+    const userId = session?.user?.id;\n+    if (!userId) return null;\n+    // Your app's own record of the workspace this user is working in, and their role in it.\n+    // If the workspace comes from the request (URL, cookie, header), check the user is a\n+    // member and take the role from that membership.\n+    const workspace = await currentWorkspace(userId);\n+    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };\n+  },\n+});\n+"
+      },
+      {
+        "path": ".env.example",
+        "action": "create",
+        "diff": "+# Filelayer (npx filelayer init)\n+DATABASE_URL=\n+S3_ENDPOINT=\n+S3_BUCKET=\n+S3_REGION=\n+S3_ACCESS_KEY_ID=\n+S3_SECRET_ACCESS_KEY=\n+FILELAYER_PUBLIC_URL="
+      },
+      {
+        "path": "src/index.ts",
+        "action": "modify",
+        "diff": "+import { fl } from \"./filelayer.js\";\n+app.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware"
+      }
+    ],
+    "env": [
+      "DATABASE_URL: the Postgres the app already uses. Filelayer keeps its tables in the schema \"filelayer\".",
+      "S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3, R2 or B2). Its CORS must allow PUT and GET from the app's origin.",
+      "FILELAYER_PUBLIC_URL: the URL people reach the app at."
+    ],
+    "next": [
+      "Install: npm i filelayer@next pg",
+      "Set the environment variables listed in env.",
+      "In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.",
+      "On one long-running server the defaults migrate and clean up by themselves. With several instances: set migrations: \"deploy\", run migrate(database) in the deploy step, and call fl.jobs.run() on a schedule (npx filelayer example --task deploy --framework express).",
+      "Start the app and run npx filelayer check."
+    ]
+  },
+  "written": {
+    ".env.example": "# Filelayer (npx filelayer init)\nDATABASE_URL=\nS3_ENDPOINT=\nS3_BUCKET=\nS3_REGION=\nS3_ACCESS_KEY_ID=\nS3_SECRET_ACCESS_KEY=\nFILELAYER_PUBLIC_URL=\n",
+    "src/filelayer.ts": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getSession } from \"@auth/express\";\nimport type { Request } from \"express\";\nimport { authConfig } from \"./auth.js\";\nimport { currentWorkspace } from \"./workspaces.js\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: async (req: Request) => {\n    const session = await getSession(req, authConfig);\n    const userId = session?.user?.id;\n    if (!userId) return null;\n    // Your app's own record of the workspace this user is working in, and their role in it.\n    // If the workspace comes from the request (URL, cookie, header), check the user is a\n    // member and take the role from that membership.\n    const workspace = await currentWorkspace(userId);\n    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };\n  },\n});\n",
+    "src/index.ts": "import express from \"express\";\nimport { ExpressAuth } from \"@auth/express\";\nimport GitHub from \"@auth/express/providers/github\";\nimport { fl } from \"./filelayer.js\";\n\nconst app = express();\napp.use(fl.options.mount, fl.handlers.express); // Filelayer, after the session middleware\napp.set(\"trust proxy\", true);\napp.use(\"/auth/*\", ExpressAuth({ providers: [GitHub] }));\n\napp.listen(3000);\n"
+  }
+}

@@ -18,12 +18,16 @@
  * Fragments whose path is in parentheses ("(settings)", "(vercel.json)") and
  * shell blocks are not files and are not compiled.
  *
+ * The self-hosted setup the pages show is what `init --apply` of the same
+ * version wrote into a fixture app (docs/a1-guides/init/, tools/a1-init.mjs);
+ * those files are compiled too, one set per capture.
+ *
  * --self-test breaks an example on purpose (a call the package does not have,
  * an option of the wrong type, an import that does not exist) and checks that
  * each one fails.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +62,20 @@ export function exampleSets(spec) {
     }
   }
   return [...sets.values()];
+}
+
+/**
+ * The files `init --apply` of the published package wrote into each fixture
+ * app (docs/a1-guides/init/, kept by tools/a1-init.mjs): the self-hosted
+ * setup the pages show. Each capture is one set.
+ */
+export function initSets(dir = join(ROOT, 'docs/a1-guides/init')) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => {
+    const { written } = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+    const files = Object.entries(written).filter(([path]) => /\.tsx?$/.test(path)).map(([path, code]) => ({ path, code }));
+    return { name: `init.${f.replace(/\.json$/, '')}`, files };
+  });
 }
 
 const importsOf = (code) => [...code.matchAll(/(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,]+\s+from\s+)?["']([^"']+)["']/g)].map((m) => m[1]);
@@ -96,7 +114,8 @@ function writeSet(dir, set) {
         third.set(spec, names);
         continue;
       }
-      const exists = ['', '.ts', '.tsx', '/index.ts'].some((ext) => files.has(`${rel}${ext}`));
+      const bare = rel.replace(/\.js$/, '');
+      const exists = ['', '.ts', '.tsx', '/index.ts'].some((ext) => files.has(`${rel}${ext}`) || files.has(`${bare}${ext}`));
       if (!exists) {
         const names = local.get(rel) ?? new Set();
         for (const n of namedOf(code, spec)) names.add(n);
@@ -168,7 +187,7 @@ try {
   execFileSync('npm', ['install', '--silent', '--no-audit', '--no-fund', `${PKG}@${VERSION}`, 'typescript@5.9', '@types/node@22', '@types/react@19'], { cwd: root, stdio: 'pipe' });
   const installed = JSON.parse(readFileSync(join(root, 'node_modules', PKG, 'package.json'), 'utf8')).version;
   if (installed !== VERSION) throw new Error(`npm installed ${PKG}@${installed}, not ${VERSION}`);
-  const sets = exampleSets(A1.spec);
+  const sets = [...exampleSets(A1.spec), ...initSets()];
 
   if (process.argv.includes('--self-test')) {
     const base = sets.find((s) => s.files.some((f) => f.code.includes(`from "${PKG}"`)));
@@ -201,7 +220,7 @@ try {
     for (const f of failures) console.error(`  - ${f.name}\n${f.out.replace(/^/gm, '      ')}`);
     process.exit(1);
   }
-  console.log(`a1-examples-typecheck: clean. ${sets.length} distinct example set(s) from the specification compile, strictly, against ${PKG}@${VERSION} installed from npm.`);
+  console.log(`a1-examples-typecheck: clean. ${sets.length} distinct example set(s) from the specification and from init's captures compile, strictly, against ${PKG}@${VERSION} installed from npm.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

@@ -91,6 +91,7 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json')
 //     {{example: conventions.<name>}}   {{example: settings.<field>}}   {{example: buildTools.<tool>}}
 //     {{readme: <section>}}     a section of the package's README, verbatim
 //     {{vendor: <file>}}        a document the package ships, verbatim
+//     {{init: <framework>.<auth>}}   the self-hosted setup init of that version writes
 //
 // `node tools/build-guides.mjs --refs` lists every reference the specification
 // allows today. A {{ anywhere else on a line is refused: an example is a block,
@@ -114,6 +115,27 @@ export function a1Refs(spec) {
   for (const f of Object.keys(spec.settings.fields)) refs.push(`settings.${f}`);
   for (const b of Object.keys(spec.buildTools)) refs.push(`buildTools.${b}`);
   return refs;
+}
+
+// {{init: <framework>.<auth>}}: the self-hosted setup as the published init
+// wrote it into a fixture app (docs/a1-guides/init/, kept and checked against
+// npm by tools/a1-init.mjs): the command, each file it created (whole) or
+// changed (the lines it added), the variables and the next steps it printed.
+const A1_INIT_DIR = join(A1_DIR, 'init');
+export const a1InitRefs = () => (existsSync(A1_INIT_DIR) ? readdirSync(A1_INIT_DIR).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')).sort() : []);
+
+function a1Init(key, file, line) {
+  if (!/^[a-z]+\.[a-z]+$/.test(key) || !a1InitRefs().includes(key)) {
+    throw new Unsupported(file, line, `{{init: ${key}}} names no capture in docs/a1-guides/init/ (${a1InitRefs().join(', ')})`, key);
+  }
+  const { command, answer, written } = JSON.parse(readFileSync(join(A1_INIT_DIR, `${key}.json`), 'utf8'));
+  const parts = [fence('sh', command)];
+  for (const f of answer.files) {
+    parts.push(f.action === 'create' ? `\`${f.path}\`\n\n${fence(fenceLang(f.path), written[f.path])}` : `\`${f.path}\`, the lines added:\n\n${fence('diff', f.diff)}`);
+  }
+  parts.push(answer.env.map((e) => `- ${e}`).join('\n'));
+  parts.push(answer.next.map((n) => `- ${n.replace(/^\s+/, '')}`).join('\n'));
+  return parts.join('\n\n');
 }
 
 const fenceLang = (path) => (/\.(ts|tsx|mts|cts)$/.test(path) ? 'ts' : /\.(js|mjs|cjs|jsx)$/.test(path) ? 'js' : /\.json$/.test(path) ? 'json' : /\.(sh|env)$|^\.env/.test(path) ? 'sh' : 'text');
@@ -191,14 +213,15 @@ export function a1Expand(md, file, spec = A1?.spec) {
   return md
     .split('\n')
     .map((l, i) => {
-      const m = /^\{\{(example|readme|vendor): ([^}]+)\}\}\s*$/.exec(l);
+      const m = /^\{\{(example|readme|vendor|init): ([^}]+)\}\}\s*$/.exec(l);
       if (m) {
         if (!spec) throw new Unsupported(file, i + 1, `${A1_SPEC_FILE} is missing`, l);
         const arg = m[2].trim();
+        if (m[1] === 'init') return a1Init(arg, file, i + 1);
         return m[1] === 'example' ? a1Example(spec, arg, file, i + 1) : m[1] === 'readme' ? a1Readme(arg, file, i + 1) : a1Vendor(arg, file, i + 1);
       }
       if (/\{\{/.test(l)) {
-        throw new Unsupported(file, i + 1, 'a {{...}} that is not a whole line {{example: <ref>}}, {{readme: <section>}} or {{vendor: <file>}}; an example is a block, so it stands on its own line', l);
+        throw new Unsupported(file, i + 1, 'a {{...}} that is not a whole line {{example: <ref>}}, {{readme: <section>}}, {{vendor: <file>}} or {{init: <framework>.<auth>}}; an example is a block, so it stands on its own line', l);
       }
       return l;
     })
@@ -210,7 +233,7 @@ if (process.argv.includes('--refs')) {
     console.error(`build-guides --refs: ${A1_SPEC_FILE} is missing`);
     process.exit(1);
   }
-  console.log(a1Refs(A1.spec).join('\n'));
+  console.log([...a1Refs(A1.spec), ...a1InitRefs().map((k) => `init: ${k}`)].join('\n'));
   process.exit(0);
 }
 
@@ -678,7 +701,10 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
   // of the version it names, not from a sample this repository runs.
   const samples = software
     ? software.examples
-      ? ` The code on this page is generated from the specification of ${software.name}@${software.version}, is not edited by hand, and is type-checked against that version from npm on every commit.`
+      ? ` The code on this page is generated from the specification of ${software.name}@${software.version} and is not edited by hand.` +
+        (software.code ? ` Every file is type-checked against that version from npm on every commit.` : '') +
+        (software.http ? ` Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.` : '') +
+        (software.redirect ? ` A redirect to a signed URL is checked as the bytes the handler streams instead, because the store in that run does not sign.` : '')
       : ''
     : /<code class="lang-ts">/.test(body)
       ? ' The TypeScript on this page is executed by CI on every commit; a sample that' +
@@ -1000,6 +1026,7 @@ if (process.argv.includes('--a1-self-test')) {
     'settings.allowPublic',
     'buildTools.prove_isolation',
   ].map((r) => [`{{example: ${r}}}`, true]);
+  ok.push(['{{init: next.clerk}}', true], ['{{init: express.custom}}', true]);
   const bad = [
     ['{{example: guides.examples.setup.hono.clerk}}', false],
     ['{{example: guides.examples.nosuchtask.next.clerk}}', false],
@@ -1014,6 +1041,9 @@ if (process.argv.includes('--a1-self-test')) {
     ['{{readme: No Such Section}}', false],
     ['{{vendor: ../README.md}}', false],
     ['{{vendor: NOPE.md}}', false],
+    ['{{init: hono.clerk}}', false],
+    ['{{init: next.clerk --apply}}', false],
+    ['{{init: ../spec/filelayer}}', false],
   ];
   let failed = 0;
   for (const [line, good] of [...ok, ...bad]) {
@@ -1096,7 +1126,20 @@ for (const s of [...sources, ...a1Sources]) {
       body: html,
       lang: s.lang,
       // Only a page that puts in examples from the specification says its code comes from there.
-      software: s.a1 ? { name: A1.spec.info.package, version: A1.version, examples: /^\{\{example: /m.test(raw) } : null,
+      software: s.a1
+        ? {
+            name: A1.spec.info.package,
+            version: A1.version,
+            examples: /^\{\{(example|init): /m.test(raw),
+            code: /^\{\{(example: guides\.examples\.|init: )/m.test(raw),
+            http: /^\{\{example: operations\./m.test(raw),
+            // An example answered with a redirect to a signed URL: the run's disk store does not sign.
+            redirect: [...raw.matchAll(/^\{\{example: operations\.([\w.]+)#(.+?)\}\}\s*$/gm)].some(([, op, name]) => {
+              const st = A1.spec.operations[op]?.examples?.find((e) => e.name === name)?.response?.status;
+              return st >= 300 && st < 400;
+            }),
+          }
+        : null,
     }),
   });
 }

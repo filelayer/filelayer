@@ -1,0 +1,63 @@
+{
+  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.1 on npm. Do not edit: run node tools/a1-init.mjs --write.",
+  "version": "1.0.0-alpha.1",
+  "command": "npx filelayer init --mode selfHosted --apply",
+  "fixture": {
+    "package.json": "{\n  \"name\": \"app\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"dependencies\": {\n    \"next\": \"^15\",\n    \"react\": \"^19\",\n    \"react-dom\": \"^19\",\n    \"@clerk/nextjs\": \"^6\"\n  }\n}\n",
+    "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"strict\": true,\n    \"module\": \"esnext\",\n    \"moduleResolution\": \"bundler\",\n    \"jsx\": \"preserve\",\n    \"paths\": {\n      \"@/*\": [\n        \"./*\"\n      ]\n    }\n  }\n}\n",
+    "app/page.tsx": "export default function Page() {\n  return <main>App</main>;\n}\n",
+    "middleware.ts": "import { clerkMiddleware } from \"@clerk/nextjs/server\";\n\nexport default clerkMiddleware();\n\nexport const config = {\n  matcher: [\"/((?!_next|[^?]*\\\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)\", \"/(api|trpc)(.*)\"],\n};\n"
+  },
+  "answer": {
+    "applied": true,
+    "files": [
+      {
+        "path": "lib/filelayer.ts",
+        "action": "create",
+        "diff": "+import { filelayer, s3 } from \"filelayer\";\n+import { Pool } from \"pg\";\n+import { auth } from \"@clerk/nextjs/server\";\n+\n+// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n+// no access (role null: not a member); add it here to give it one.\n+const ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n+\n+export const fl = filelayer({\n+  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n+  storage: s3({\n+    endpoint: process.env.S3_ENDPOINT!,\n+    bucket: process.env.S3_BUCKET!,\n+    region: process.env.S3_REGION ?? \"auto\",\n+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n+  }),\n+  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n+  // Migrated in the deploy step (scripts/filelayer-migrate.ts), never on a request.\n+  migrations: \"deploy\",\n+  resolveActor: async () => {\n+    const { userId, orgId, orgRole } = await auth();\n+    if (!userId || !orgId) return null;\n+    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n+  },\n+});\n+"
+      },
+      {
+        "path": "app/api/filelayer/[...path]/route.ts",
+        "action": "create",
+        "diff": "+import { fl } from \"@/lib/filelayer\";\n+\n+export const { GET, POST, PUT, DELETE } = fl.handlers.next;\n+"
+      },
+      {
+        "path": "scripts/filelayer-migrate.ts",
+        "action": "create",
+        "diff": "+// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\n+import { migrate } from \"filelayer\";\n+import { Pool } from \"pg\";\n+\n+// A Vercel preview build shares the production database unless you give previews\n+// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n+// once DATABASE_URL points at a database of the previews' own.\n+const env = process.env.VERCEL_ENV;\n+if (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n+  console.log(`filelayer: not migrating a ${env} build`);\n+} else {\n+  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n+  await migrate(database);\n+  await database.end();\n+}\n+"
+      },
+      {
+        "path": "app/api/cron/filelayer-jobs/route.ts",
+        "action": "create",
+        "diff": "+import { createHash, timingSafeEqual } from \"node:crypto\";\n+import { fl } from \"@/lib/filelayer\";\n+\n+// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n+// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n+// Nothing from the request reaches jobs.run, and the answer is the counts alone.\n+export async function GET(request: Request) {\n+  const secret = process.env.CRON_SECRET;\n+  // Compared as hashes of equal length, in constant time.\n+  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n+  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n+  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n+    // The header tells npx filelayer check this 401 is the route's, not a middleware's.\n+    return new Response(null, { status: 401, headers: { \"x-filelayer-cron\": \"refused\" } });\n+  }\n+  const { purged, expired, orphans } = await fl.jobs.run();\n+  return Response.json({ purged, expired, orphans });\n+}\n+"
+      },
+      {
+        "path": ".env.example",
+        "action": "create",
+        "diff": "+# Filelayer (npx filelayer init)\n+DATABASE_URL=\n+S3_ENDPOINT=\n+S3_BUCKET=\n+S3_REGION=\n+S3_ACCESS_KEY_ID=\n+S3_SECRET_ACCESS_KEY=\n+FILELAYER_PUBLIC_URL=\n+CRON_SECRET="
+      }
+    ],
+    "env": [
+      "DATABASE_URL: the Postgres the app already uses. Filelayer keeps its tables in the schema \"filelayer\".",
+      "S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3, R2 or B2). Its CORS must allow PUT and GET from the app's origin.",
+      "FILELAYER_PUBLIC_URL: the URL people reach the app at.",
+      "CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer <CRON_SECRET>."
+    ],
+    "next": [
+      "Install: npm i filelayer@next pg",
+      "Set the environment variables listed in env.",
+      "The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: \"owner\" } when there is no orgId.",
+      "Deploy: run node scripts/filelayer-migrate.ts before the app starts (on Vercel, as the build command: node scripts/filelayer-migrate.ts && next build). The setup file has migrations: \"deploy\", so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).",
+      "Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { \"crons\": [{ \"path\": \"/api/cron/filelayer-jobs\", \"schedule\": \"0 3 * * *\" }] }, once a day; more often if your Vercel plan allows. Elsewhere, call that route on a schedule with Authorization: Bearer <CRON_SECRET>.",
+      "Keep /api/cron/filelayer-jobs out of the Clerk middleware (its matcher), so the scheduler reaches the route and the route checks the secret itself.",
+      "Start the app and run npx filelayer check."
+    ]
+  },
+  "written": {
+    ".env.example": "# Filelayer (npx filelayer init)\nDATABASE_URL=\nS3_ENDPOINT=\nS3_BUCKET=\nS3_REGION=\nS3_ACCESS_KEY_ID=\nS3_SECRET_ACCESS_KEY=\nFILELAYER_PUBLIC_URL=\nCRON_SECRET=\n",
+    "app/api/cron/filelayer-jobs/route.ts": "import { createHash, timingSafeEqual } from \"node:crypto\";\nimport { fl } from \"@/lib/filelayer\";\n\n// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.\n// Outside the handler's mount, with no resolveActor: the secret is the only way in.\n// Nothing from the request reaches jobs.run, and the answer is the counts alone.\nexport async function GET(request: Request) {\n  const secret = process.env.CRON_SECRET;\n  // Compared as hashes of equal length, in constant time.\n  const digest = (value: string) => createHash(\"sha256\").update(value).digest();\n  const given = digest(request.headers.get(\"authorization\") ?? \"\");\n  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {\n    // The header tells npx filelayer check this 401 is the route's, not a middleware's.\n    return new Response(null, { status: 401, headers: { \"x-filelayer-cron\": \"refused\" } });\n  }\n  const { purged, expired, orphans } = await fl.jobs.run();\n  return Response.json({ purged, expired, orphans });\n}\n",
+    "app/api/filelayer/[...path]/route.ts": "import { fl } from \"@/lib/filelayer\";\n\nexport const { GET, POST, PUT, DELETE } = fl.handlers.next;\n",
+    "lib/filelayer.ts": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (scripts/filelayer-migrate.ts), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n",
+    "scripts/filelayer-migrate.ts": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+  }
+}
