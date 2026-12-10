@@ -82,7 +82,8 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   if (migrateScript && existsSync(join(cwd, 'package.json'))) {
     const raw = readFileSync(join(cwd, 'package.json'), 'utf8');
     const pkgJson = JSON.parse(raw) as { scripts?: Record<string, string> };
-    const command = `node ${migrateScript}`;
+    // .env.local when it is there (where npm run dev reads DATABASE_URL); the deploy's own environment otherwise.
+    const command = `node --env-file-if-exists=.env.local ${migrateScript}`;
     const current = pkgJson.scripts?.['migrate'];
     if (current === undefined) {
       pkgJson.scripts = { ...pkgJson.scripts, migrate: command };
@@ -165,7 +166,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   next.unshift(...[
     ...(input.apply ? [] : ['Nothing was written. Run again with apply: true (npx filelayer init --apply) to write these files.']),
     `Install: ${install}`,
-    `Set the environment variables listed in env.`,
+    `Set the environment variables listed above.`,
     ...(auth === 'custom' ? ['In the setup file, replace getSession with your app\'s own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.'] : []),
     ...(auth === 'authjs' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),
     ...(auth === 'clerk' ? ['The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: "owner" } when there is no orgId.'] : []),

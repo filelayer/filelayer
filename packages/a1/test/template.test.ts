@@ -43,7 +43,7 @@ test('template: the schedule and the build are the ones init prints', () => {
   assert.ok(printed.includes('"path": "/api/cron/filelayer-jobs"') && printed.includes('"schedule": "0 3 * * *"'), printed);
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; dependencies: Record<string, string> };
   assert.equal(pkg.scripts['build'], 'npm run migrate && next build');
-  assert.equal(pkg.scripts['migrate'], 'node scripts/filelayer-migrate.mts', 'the command init adds');
+  assert.equal(pkg.scripts['migrate'], 'node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts', 'the command init adds');
   assert.ok(printed.includes(pkg.scripts['build']!));
   assert.match(read('app/files.tsx'), /from "filelayer\/client"/);
   assert.ok(pkg.dependencies['filelayer'], 'the package by the name init imports');

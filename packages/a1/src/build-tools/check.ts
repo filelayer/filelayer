@@ -402,6 +402,7 @@ async function database(cwd: string, url: string): Promise<Finding[] | string> {
     const there = await client.query<{ ok: boolean }>(`SELECT to_regclass('filelayer.schema_version') IS NOT NULL AS ok`);
     const version = there.rows[0]?.ok ? (await client.query<{ version: number | null }>('SELECT max(version) AS version FROM filelayer.schema_version')).rows[0]?.version ?? null : null;
     if (version === null) return [{ id: 'schema_missing', severity: 'error', message: 'The database has no Filelayer schema yet.', fix: 'Run the migration (npm run migrate, or migrate(database) in the deploy step) before starting the app.' }];
+    if (version > SCHEMA_VERSION) return [{ id: 'schema_ahead', severity: 'error', message: `The database's Filelayer schema is at ${version}; this version knows up to ${SCHEMA_VERSION}. A newer version of filelayer migrated it.`, fix: 'Install the version that migrated this database (or a newer one); an older one may misread its tables.' }];
     if (version < SCHEMA_VERSION) return [{ id: 'schema_behind', severity: 'error', message: `The database's Filelayer schema is at ${version}; this version needs ${SCHEMA_VERSION}.`, fix: 'Run the migration again (npm run migrate) with this version installed.' }];
     return [];
   } catch (e) {

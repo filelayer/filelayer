@@ -27,7 +27,8 @@ unchanged. The rest is the app around them.
 2. Copy `.env.example` to `.env.local` and fill it in: the Clerk keys, `DATABASE_URL`, the bucket,
    `FILELAYER_PUBLIC_URL` and `CRON_SECRET`. The bucket's CORS must allow `PUT` and `GET` from the
    app's origin.
-3. `npm install`, then `npm run migrate` once, then `npm run dev`.
+3. `npm install`, then `npm run migrate` once (it reads `DATABASE_URL` from `.env.local`), then
+   `npm run dev`.
 4. With the app running, `npx filelayer check` reviews the setup, and `npx filelayer
    prove_isolation` shows that a member of one organization cannot reach another's file.
 

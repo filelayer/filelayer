@@ -13,11 +13,12 @@ format; each entry says what to change.
 - Every audit row carries the id of the request it came from (the
   `x-request-id` of the answer); a call from server code has none. Schema 5
   adds the column; `migrate()` upgrades a schema 4 database.
-- Managed: the app's database role can add audit rows but not change or
-  remove them.
+- Managed only: the app's database role can add audit rows but not change
+  or remove them. Self-hosted grants are unchanged.
 - `check` no longer passes when it could not look. Self-hosted, it connects
   to `DATABASE_URL` with the app's own `pg` and reads the schema version
-  (`database_unreachable`, `schema_missing`, `schema_behind`), and it
+  (`database_unreachable`, `schema_missing`, `schema_behind`, and
+  `schema_ahead` for a database a newer version migrated), and it
   probes the bucket. When either cannot be checked, because a setting is
   missing or `pg` is not installed, it fails with `config_missing`, which
   lists what it could not check and why. Before, it answered `ok: true`
@@ -27,9 +28,12 @@ format; each entry says what to change.
   sees the settings `npm run dev` sees. No value is printed.
 - `init` (self-hosted, Next.js) writes the migration as
   `scripts/filelayer-migrate.mts` at the project's root, also when the app
-  is under `src/`, and adds `"migrate": "node scripts/filelayer-migrate.mts"`
-  to package.json's scripts (a `migrate` script of the app's own is left as
-  it is, and said so). Before, with `src/app`, it wrote
+  is under `src/`. It also modifies package.json: it adds
+  `"migrate": "node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts"`
+  to its scripts, so locally the migration reads `DATABASE_URL` from
+  `.env.local` and in a deploy from the environment (a `migrate` script of
+  the app's own is left as it is, and said so). Node 22.18 or later runs
+  the `.mts` script. Before, with `src/app`, it wrote
   `src/scripts/filelayer-migrate.ts` while its text said
   `scripts/filelayer-migrate.ts`. The `.mts` extension also ends Node's
   `MODULE_TYPELESS_PACKAGE_JSON` warning in a project without `"type"`.

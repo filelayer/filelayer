@@ -353,7 +353,7 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   const pkg = JSON.stringify({ dependencies: { next: '15.0.0' } });
   const self = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg }) });
   assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.mts', 'app/api/cron/filelayer-jobs/route.ts', 'package.json', '.env.example']);
-  assert.equal(self.files.find((f) => f.path === 'package.json')!.diff, '+    "migrate": "node scripts/filelayer-migrate.mts"');
+  assert.equal(self.files.find((f) => f.path === 'package.json')!.diff, '+    "migrate": "node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts"');
   assert.ok(self.next.some((l) => l === 'Install: npm i filelayer@next pg && npm i -D @types/pg'), self.next[0]);
   assert.match(self.files[0]!.diff ?? '', /\+  migrations: "deploy",/);
   assert.ok(self.env.some((e) => e.startsWith('CRON_SECRET')));
@@ -368,11 +368,11 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   const withSrc = init({ mode: 'selfHosted', apply: true }, { cwd: srcDir });
   assert.ok(withSrc.files.some((f) => f.path === 'src/app/api/cron/filelayer-jobs/route.ts'));
   assert.ok(withSrc.files.some((f) => f.path === 'scripts/filelayer-migrate.mts') && !withSrc.files.some((f) => f.path.startsWith('src/scripts/')), JSON.stringify(withSrc.files.map((f) => f.path)));
-  assert.deepEqual(JSON.parse(readFileSync(join(srcDir, 'package.json'), 'utf8')), { dependencies: { next: '15.0.0' }, scripts: { migrate: 'node scripts/filelayer-migrate.mts' } });
+  assert.deepEqual(JSON.parse(readFileSync(join(srcDir, 'package.json'), 'utf8')), { dependencies: { next: '15.0.0' }, scripts: { migrate: 'node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts' } });
   // A migrate script of the app's own is left alone, and said so.
   const own = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' }, scripts: { migrate: 'prisma migrate deploy' } }) }) });
   assert.ok(!own.files.some((f) => f.path === 'package.json'));
-  assert.ok(own.next.some((l) => /already has a "migrate" script/.test(l) && l.includes('node scripts/filelayer-migrate.mts')));
+  assert.ok(own.next.some((l) => /already has a "migrate" script/.test(l) && l.includes('node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts')));
   // JavaScript has no @types.
   const js = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/index.js': '' }) });
   assert.ok(js.next.includes('Install: npm i filelayer@next pg'), js.next.join('\n'));
@@ -420,6 +420,8 @@ test('the init command prints a short summary, and everything with --json', asyn
   assert.match(text, /\n  1\. Nothing was written\./);
   assert.match(text, /npx filelayer init --json \(add --apply to write them\)\n$/);
   assert.doesNotMatch(text, /^\+/m, 'no file contents');
+  assert.match(text, /Set the environment variables listed above\./);
+  assert.doesNotMatch(text, /listed in env/);
   const full = JSON.parse(execFileSync(process.execPath, [cli, 'init', '--mode', 'selfHosted', '--json'], { cwd: dir, encoding: 'utf8' })) as { files: Array<{ path: string; diff: string }> };
   assert.match(full.files.find((f) => f.path === 'lib/filelayer.ts')!.diff, /database: new Pool/);
   // Other tools still print JSON.
@@ -508,6 +510,12 @@ test('check reads the project\'s .env files, the process environment over them, 
   await migrate(fresh as never);
   const migrated = await check({ baseUrl: base }, { cwd: dir, env: {} });
   assert.ok(!migrated.findings.some((x) => /^schema_|^database_/.test(x.id)), JSON.stringify(migrated.findings));
+  // A database migrated by a newer version is not this version's either: it cannot pass.
+  await fresh.exec('INSERT INTO filelayer.schema_version (version) VALUES (999)');
+  const ahead = (await check({ baseUrl: base }, { cwd: dir, env: {} })).findings.find((x) => x.id === 'schema_ahead');
+  assert.equal(ahead?.severity, 'error');
+  assert.match(ahead!.message, /at 999; this version knows up to/);
+  await fresh.exec('DELETE FROM filelayer.schema_version WHERE version = 999');
   await fresh.exec('UPDATE filelayer.schema_version SET version = 1');
   assert.match((await check({ baseUrl: base }, { cwd: dir, env: {} })).findings.find((x) => x.id === 'schema_behind')!.message, /at 1; this version needs/);
   // The process environment wins over the files.

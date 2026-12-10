@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "npm run migrate && next build",
-    "migrate": "node scripts/filelayer-migrate.mts",
+    "migrate": "node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts",
     "start": "next start",
     "typecheck": "tsc --noEmit"
   },
