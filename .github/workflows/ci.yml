@@ -288,6 +288,13 @@ jobs:
       - name: Every A1 code example compiles against the published package
         run: npm run check:a1-examples
 
+      # D099: the HTTP request and answer of every A1 operation example, sent
+      # to filelayer@1.0.0-alpha.1 from npm mounted self-hosted (PGlite, disk),
+      # each on the state the example assumes. The 302 redirects need a store
+      # that signs; on disk the handler streams the bytes, which are checked.
+      - name: Every A1 HTTP example answers as its page shows, against the published package
+        run: npm run check:a1-operations
+
       - name: Every documented code sample runs
         run: npm run check:docs
 
