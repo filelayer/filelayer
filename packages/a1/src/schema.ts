@@ -7,7 +7,7 @@ export interface Queryable {
   query<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[] }>;
 }
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** The tables whose rows belong to one project: every one carries project_id (project itself, its id). */
 export const PROJECT_TABLES = ['project', 'workspace', 'actor', 'membership', 'storage_location', 'collection', 'file', 'file_version', 'upload_session', 'grant', 'audit_event', 'job'] as const;
@@ -220,6 +220,8 @@ CREATE TABLE IF NOT EXISTS filelayer.audit_event (
   format smallint NOT NULL DEFAULT 2
 );
 CREATE INDEX IF NOT EXISTS audit_workspace ON filelayer.audit_event (workspace_id, id);
+-- Schema 5: the request each row came from, to match it with the app's logs.
+ALTER TABLE filelayer.audit_event ADD COLUMN IF NOT EXISTS request_id text;
 
 CREATE TABLE IF NOT EXISTS filelayer.job (
   id uuid PRIMARY KEY,
@@ -255,6 +257,8 @@ export function managedGrantsSql(appRole: string, maintenanceRole: string): stri
     `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA filelayer TO ${appRole}`,
     // schema_version has no project and no policy: the app may read it (ready() checks it), never write it (N43).
     `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON filelayer.schema_version FROM ${appRole}`,
+    // The audit trail is append-only for the app: a fault in the core, or anyone with this role, can add rows, never change or remove them.
+    `REVOKE UPDATE, DELETE, TRUNCATE ON filelayer.audit_event FROM ${appRole}`,
     `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA filelayer TO ${appRole}`,
     `GRANT SELECT (id) ON filelayer.project TO ${maintenanceRole}`,
     `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'filelayer' AND tablename = 'project' AND policyname = 'filelayer_maintenance') THEN CREATE POLICY filelayer_maintenance ON filelayer.project FOR SELECT TO ${maintenanceRole} USING (true); END IF; END $$`,

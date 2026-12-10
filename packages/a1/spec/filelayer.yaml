@@ -103,8 +103,11 @@ conventions:
   audit:
     rule: >-
       Exactly one event per call that reaches an access decision, allowed or refused, named by the
-      operation's `audit` field, with the acting user, the workspace and the file. Internal checks
-      are never events. A1 writes the trail; reading it is a later slice.
+      operation's `audit` field, with the acting user, the workspace, the file and the request's id
+      (x-request-id). A refusal is kept even though the call fails: in Managed it is written after the
+      request's transaction ends, in one of its own. The app's database role can add events, never
+      change or remove them. Internal checks are never events. A1 writes the trail; reading it is a
+      later slice.
   sdkCalls: "A path parameter is a positional argument; everything else is one options object that also carries `actor`: fl.shares.link(fileId, { actor, expiresIn })."
   input: "Unknown fields are invalid_argument. Strings are checked (length, no control characters) before anything is stored or written to the bucket."
   output: "New fields and new enum values may appear within v1. Clients ignore what they do not know."

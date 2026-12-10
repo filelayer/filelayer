@@ -6,6 +6,15 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.2 (unreleased)
 
+- Managed: a refused call now stays in the audit trail. The refusal ended
+  the request with an error, and the request's transaction rolled back with
+  its audit row; the row is now written after that transaction, in one of
+  its own. Self-hosted already kept it.
+- Every audit row carries the id of the request it came from (the
+  `x-request-id` of the answer); a call from server code has none. Schema 5
+  adds the column; `migrate()` upgrades a schema 4 database.
+- Managed: the app's database role can add audit rows but not change or
+  remove them.
 - Managed: every call names the settings it runs with in the
   `Filelayer-Settings-Hash` header, and the registration path takes the same
   value, `sha256-` and the hex SHA-256 of the settings and the public base.

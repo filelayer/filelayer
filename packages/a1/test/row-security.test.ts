@@ -246,3 +246,43 @@ test("ready() commits on its own: a first request that fails does not undo it", 
     await uploadThrough(fresh, 'after-a-failed-first.txt');
   });
 });
+
+// Audit in Managed (B, 10 Dec): a refusal ends the request with an error and its transaction rolls
+// back; the refusal's row must still be there, once, with the request's id.
+const deny = async (q: Queryable, projectId: string) => (await q.query<{ action: string; reason: string; request_id: string | null; actor_id: string | null }>(
+  `SELECT action, reason, request_id, actor_id FROM filelayer.audit_event WHERE project_id = $1 AND decision = 'deny' ORDER BY id`, [projectId])).rows;
+
+test('Managed keeps every refusal in the audit, once, with its request id, even from an actor its own request created', async () => {
+  await as('filelayer_app', async () => {
+    const c = new Core({ database: projectScoped(db, B, { strict: true }), storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's-signing-secret', migrations: 'deploy' });
+    // A viewer never seen before: their workspace and actor are created in the request that is refused.
+    const handle = createFetchHandler(c, () => ({ user: 'vic-new', workspace: 'never-seen', role: 'viewer' }));
+    const answer = await handle(new Request(`${APP}/api/filelayer/uploads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'x.txt', size: 3, contentType: 'text/plain' }) }));
+    assert.equal(answer.status, 403);
+    const id = answer.headers.get('x-request-id');
+    assert.ok(id);
+    const scoped = projectScoped(db, B);
+    const rows = await scoped.run(() => deny(scoped, B));
+    assert.equal(rows.length, 1, JSON.stringify(rows));
+    assert.deepEqual({ action: rows[0]!.action, reason: rows[0]!.reason, request_id: rows[0]!.request_id }, { action: 'upload.create', reason: 'role_too_low', request_id: id });
+    assert.ok(rows[0]!.actor_id, 'the actor, created again after the rollback');
+    // A second refusal, and an allowed call in between: still one row per refusal.
+    const member = createFetchHandler(c, () => ({ user: 'vic-new', workspace: 'never-seen', role: 'member' }));
+    assert.equal((await member(new Request(`${APP}/api/filelayer/files`))).status, 200);
+    assert.equal((await handle(new Request(`${APP}/api/filelayer/uploads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'y.txt', size: 3, contentType: 'text/plain' }) }))).status, 403);
+    assert.equal((await scoped.run(() => deny(scoped, B))).length, 2);
+  });
+});
+
+test('the audit trail is append-only for the app role: no UPDATE, DELETE or TRUNCATE', async () => {
+  await as('filelayer_app', async () => {
+    const scoped = projectScoped(db, B);
+    await scoped.run(async () => {
+      await scoped.query(`INSERT INTO filelayer.audit_event (project_id, action, decision) VALUES ($1, 'probe', 'allow')`, [B]);
+    });
+    for (const sql of ['UPDATE filelayer.audit_event SET reason = $2 WHERE project_id = $1', 'DELETE FROM filelayer.audit_event WHERE project_id = $1']) {
+      await assert.rejects(scoped.run(() => scoped.query(sql, sql.startsWith('UPDATE') ? [B, 'rewritten'] : [B])), /permission denied/, sql.split(' ')[0]);
+    }
+    await assert.rejects(scoped.run(() => scoped.query('TRUNCATE filelayer.audit_event')), /permission denied/);
+  });
+});

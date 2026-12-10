@@ -2,6 +2,7 @@
 // The rules it implements are the spec's (conventions.roles, conventions.refusals); the names,
 // inputs and outputs are generated from it. Nothing here decides who is a member: the app says so
 // on every call, through the actor.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { ROUTES, type ActorContext, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
 import { FilelayerError } from './errors.ts';
@@ -204,9 +205,36 @@ export class Core {
   }
 
   /** The schema, the project and the default storage location, once. */
-  /** Runs fn as one request: with a project-scoped database, one transaction with the project set. */
-  inRequest<T>(fn: () => Promise<T>): Promise<T> {
-    return this.#scoped ? this.#scoped.run(fn) : fn();
+  /**
+   * Runs fn as one request, with its id on every audit row. With a project-scoped database: one
+   * transaction with the project set, and its refusals recorded after it, committed or not.
+   */
+  async inRequest<T>(fn: () => Promise<T>, requestId?: string): Promise<T> {
+    if (!this.#scoped) return requestContext.run({ requestId: requestId ?? null, denials: null }, fn);
+    const scoped = this.#scoped;
+    const context: RequestContext = { requestId: requestId ?? null, denials: [] };
+    try {
+      return await requestContext.run(context, () => scoped.run(fn));
+    } finally {
+      if (context.denials!.length) await this.#recordDenials(context);
+    }
+  }
+
+  /** The refusals of a request that ended, each once, in a transaction of their own with the project set. */
+  async #recordDenials(context: RequestContext): Promise<void> {
+    const denials = context.denials!.splice(0);
+    try {
+      await requestContext.run({ requestId: context.requestId, denials: null }, () => this.#scoped!.run(async () => {
+        for (const d of denials) {
+          // The request may have created the workspace or the actor, and rolled back: resolve them again.
+          const p = await this.principal(d.actor);
+          await this.audit(p, d.action, 'deny', { reason: d.reason, fileId: d.fileId, grantId: d.grantId, uploadId: d.uploadId, at: d.at });
+        }
+      }));
+    } catch (e) {
+      // The request's own answer stands; the lost rows are said, never swallowed.
+      console.error(`[filelayer] could not record ${denials.length} refusal(s) of request ${context.requestId ?? '(no id)'}: ${(e as Error).message}`);
+    }
   }
 
   /** What the handler awaits before a request's transaction: ready() with a project-scoped database, nothing otherwise. */
@@ -293,17 +321,23 @@ export class Core {
     return { projectId: this.projectId, workspaceId, actorId, user: a.user, workspace: a.workspace, role };
   }
 
-  async audit(p: Principal | null, action: string, decision: 'allow' | 'deny', ids: { workspaceId?: string | null; fileId?: string | null; grantId?: string | null; uploadId?: string | null; reason?: string | null } = {}): Promise<void> {
+  async audit(p: Principal | null, action: string, decision: 'allow' | 'deny', ids: { workspaceId?: string | null; fileId?: string | null; grantId?: string | null; uploadId?: string | null; reason?: string | null; at?: Date } = {}): Promise<void> {
     await this.db.query(
-      `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, grant_id, upload_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, grant_id, upload_id, request_id, occurred_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::timestamptz, clock_timestamp()))`,
       [this.projectId, ids.workspaceId ?? p?.workspaceId ?? null, p?.actorId ?? null, action, decision, ids.reason ?? null,
-        ids.fileId ?? null, ids.grantId ?? null, ids.uploadId ?? null]);
+        ids.fileId ?? null, ids.grantId ?? null, ids.uploadId ?? null, requestContext.getStore()?.requestId ?? null, ids.at ?? null]);
   }
 
   /** Records a refusal and throws it. A refusal outside the asker's workspace is recorded in the asker's own. */
   async #deny(p: Principal, action: string, error: FilelayerError, ids: { fileId?: string | null; grantId?: string | null; uploadId?: string | null } = {}): Promise<never> {
     const reason = (error.details['reason'] as string | undefined) ?? error.code;
+    const pending = requestContext.getStore()?.denials;
+    if (pending) {
+      // Managed: written once the request's transaction has ended (inRequest).
+      pending.push({ actor: { user: p.user, workspace: p.workspace, role: p.role }, action, reason, fileId: ids.fileId ?? null, grantId: ids.grantId ?? null, uploadId: ids.uploadId ?? null, at: new Date() });
+      throw error;
+    }
     await this.audit(p, action, 'deny', { ...ids, reason });
     throw error;
   }
@@ -1117,6 +1151,18 @@ export class Core {
     return payload as never;
   }
 }
+
+/**
+ * What a request carries through the core: its id, for every audit row, and, with a project-scoped
+ * database (Managed), the refusals still to record. A refusal ends the request with an error, and
+ * the request's transaction rolls back with it; its audit row is written afterwards, in a
+ * transaction of its own, so it is kept whatever happens to the request.
+ */
+interface RequestContext {
+  requestId: string | null;
+  denials: Array<{ actor: ActorContext; action: string; reason: string; fileId: string | null; grantId: string | null; uploadId: string | null; at: Date }> | null;
+}
+const requestContext = new AsyncLocalStorage<RequestContext>();
 
 /** The format of the core's own tokens. A new format gets a new name, and both are accepted while URLs of the old one may be in flight. */
 const TOKEN_FORMAT = 'f1';

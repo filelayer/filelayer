@@ -248,3 +248,15 @@ test('signingSecretFrom: SIGNING_KEYS and SIGNING_KID rotate without a cut, SIGN
   }
   assert.throws(() => project(PROJECT_A, signingSecretFrom({ SIGNING_KEYS: JSON.stringify({ k1 }), SIGNING_KID: 'k9' })), /current must name one of/);
 });
+
+test('self-hosted keeps a refusal at once, with the request id the answer carries; a call from server code has none', async () => {
+  const p = project(PROJECT_A);
+  const viewer = createFetchHandler(p.core, () => ({ user: 'vic', workspace: 'acme-audit', role: 'viewer' }));
+  const answer = await viewer(new Request(`${APP}/api/filelayer/uploads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'v.txt', size: 3, contentType: 'text/plain' }) }));
+  assert.equal(answer.status, 403);
+  const rows = (await db.query<{ reason: string; request_id: string | null }>(`SELECT reason, request_id FROM filelayer.audit_event WHERE project_id = $1 AND decision = 'deny' AND action = 'upload.create' ORDER BY id DESC LIMIT 1`, [PROJECT_A])).rows;
+  assert.deepEqual(rows[0], { reason: 'role_too_low', request_id: answer.headers.get('x-request-id') });
+  await assert.rejects(p.core.uploads.create({ actor: { user: 'vic', workspace: 'acme-audit', role: 'viewer' }, name: 'w.txt', size: 3, contentType: 'text/plain' }));
+  const direct = (await db.query<{ request_id: string | null }>(`SELECT request_id FROM filelayer.audit_event WHERE project_id = $1 AND decision = 'deny' ORDER BY id DESC LIMIT 1`, [PROJECT_A])).rows[0]!;
+  assert.equal(direct.request_id, null);
+});
