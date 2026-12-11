@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -581,7 +581,7 @@
           },
           {
             "path": "lib/filelayer.ts",
-            "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+            "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means\n// viewer or owner (owner allows the same as admin on files); map a custom role to give one,\n// as \"org:viewer\": \"viewer\". A Clerk role not in ROLES gets no access (role null).\nconst ROLES: Record<string, \"viewer\" | \"member\" | \"admin\" | \"owner\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
           },
           {
             "path": "app/api/filelayer/[...path]/route.ts",
@@ -625,7 +625,7 @@
           },
           {
             "path": "src/filelayer.ts",
-            "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+            "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means\n// viewer or owner (owner allows the same as admin on files); map a custom role to give one,\n// as \"org:viewer\": \"viewer\". A Clerk role not in ROLES gets no access (role null).\nconst ROLES: Record<string, \"viewer\" | \"member\" | \"admin\" | \"owner\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
           }
         ],
         "authjs": [
@@ -659,7 +659,7 @@
           },
           {
             "path": "lib/filelayer.ts",
-            "code": "import { filelayer } from \"filelayer\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+            "code": "import { filelayer } from \"filelayer\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means\n// viewer or owner (owner allows the same as admin on files); map a custom role to give one,\n// as \"org:viewer\": \"viewer\". A Clerk role not in ROLES gets no access (role null).\nconst ROLES: Record<string, \"viewer\" | \"member\" | \"admin\" | \"owner\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
           },
           {
             "path": "app/api/filelayer/[...path]/route.ts",
@@ -703,7 +703,7 @@
           },
           {
             "path": "src/filelayer.ts",
-            "code": "import { filelayer } from \"filelayer\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+            "code": "import { filelayer } from \"filelayer\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means\n// viewer or owner (owner allows the same as admin on files); map a custom role to give one,\n// as \"org:viewer\": \"viewer\". A Clerk role not in ROLES gets no access (role null).\nconst ROLES: Record<string, \"viewer\" | \"member\" | \"admin\" | \"owner\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
           }
         ],
         "authjs": [
@@ -733,19 +733,19 @@
         "clerk": [
           {
             "path": "components/upload-button.tsx",
-            "code": "\"use client\";\nimport { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\nexport function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {\n  return (\n    <input\n      type=\"file\"\n      onChange={async (event) => {\n        const file = event.target.files?.[0];\n        if (!file) return;\n        const uploaded = await files.upload(file);\n        onUploaded?.(uploaded.id);\n      }}\n    />\n  );\n}\n"
+            "code": "\"use client\";\nimport { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\nexport function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {\n  return (\n    <input\n      type=\"file\"\n      onChange={async (event) => {\n        const file = event.target.files?.[0];\n        if (!file) return;\n        // \"workspace\": every member of the workspace sees it. Without access, a file is\n        // \"private\" (the defaultAccess setting): only its uploader sees it.\n        const uploaded = await files.upload(file, { access: \"workspace\" });\n        onUploaded?.(uploaded.id);\n      }}\n    />\n  );\n}\n"
           }
         ],
         "authjs": [
           {
             "path": "components/upload-button.tsx",
-            "code": "\"use client\";\nimport { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\nexport function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {\n  return (\n    <input\n      type=\"file\"\n      onChange={async (event) => {\n        const file = event.target.files?.[0];\n        if (!file) return;\n        const uploaded = await files.upload(file);\n        onUploaded?.(uploaded.id);\n      }}\n    />\n  );\n}\n"
+            "code": "\"use client\";\nimport { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\nexport function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {\n  return (\n    <input\n      type=\"file\"\n      onChange={async (event) => {\n        const file = event.target.files?.[0];\n        if (!file) return;\n        // \"workspace\": every member of the workspace sees it. Without access, a file is\n        // \"private\" (the defaultAccess setting): only its uploader sees it.\n        const uploaded = await files.upload(file, { access: \"workspace\" });\n        onUploaded?.(uploaded.id);\n      }}\n    />\n  );\n}\n"
           }
         ],
         "custom": [
           {
             "path": "components/upload-button.tsx",
-            "code": "\"use client\";\nimport { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\nexport function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {\n  return (\n    <input\n      type=\"file\"\n      onChange={async (event) => {\n        const file = event.target.files?.[0];\n        if (!file) return;\n        const uploaded = await files.upload(file);\n        onUploaded?.(uploaded.id);\n      }}\n    />\n  );\n}\n"
+            "code": "\"use client\";\nimport { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\nexport function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {\n  return (\n    <input\n      type=\"file\"\n      onChange={async (event) => {\n        const file = event.target.files?.[0];\n        if (!file) return;\n        // \"workspace\": every member of the workspace sees it. Without access, a file is\n        // \"private\" (the defaultAccess setting): only its uploader sees it.\n        const uploaded = await files.upload(file, { access: \"workspace\" });\n        onUploaded?.(uploaded.id);\n      }}\n    />\n  );\n}\n"
           }
         ]
       },
@@ -753,19 +753,19 @@
         "clerk": [
           {
             "path": "public/upload.ts",
-            "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  const uploaded = await files.upload(file);\n  console.log(\"uploaded\", uploaded.id);\n});\n"
+            "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  // \"workspace\": every member of the workspace sees it. Without access, a file is\n  // \"private\" (the defaultAccess setting): only its uploader sees it.\n  const uploaded = await files.upload(file, { access: \"workspace\" });\n  console.log(\"uploaded\", uploaded.id);\n});\n"
           }
         ],
         "authjs": [
           {
             "path": "public/upload.ts",
-            "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  const uploaded = await files.upload(file);\n  console.log(\"uploaded\", uploaded.id);\n});\n"
+            "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  // \"workspace\": every member of the workspace sees it. Without access, a file is\n  // \"private\" (the defaultAccess setting): only its uploader sees it.\n  const uploaded = await files.upload(file, { access: \"workspace\" });\n  console.log(\"uploaded\", uploaded.id);\n});\n"
           }
         ],
         "custom": [
           {
             "path": "public/upload.ts",
-            "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  const uploaded = await files.upload(file);\n  console.log(\"uploaded\", uploaded.id);\n});\n"
+            "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  // \"workspace\": every member of the workspace sees it. Without access, a file is\n  // \"private\" (the defaultAccess setting): only its uploader sees it.\n  const uploaded = await files.upload(file, { access: \"workspace\" });\n  console.log(\"uploaded\", uploaded.id);\n});\n"
           }
         ]
       }

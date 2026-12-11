@@ -2,9 +2,10 @@ import { filelayer, s3 } from "filelayer";
 import { Pool } from "pg";
 import { auth } from "@clerk/nextjs/server";
 
-// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
-// no access (role null: not a member); add it here to give it one.
-const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+// viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+// as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
 
 export const fl = filelayer({
   database: new Pool({ connectionString: process.env.DATABASE_URL }),

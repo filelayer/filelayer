@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -11,6 +11,17 @@ Who is asking, as the application knows them. Every operation except links.conte
 Roles: viewer, member, admin, owner. A file is visible to its uploader, and to every member of its workspace when its access is "workspace" or "public". Admins and owners do not see other people's private files unless the project sets adminPrivateAccess to "read". Nobody sees a file of another workspace through the API: there is no setting for that. A public file's bytes are served to anyone at its publicUrl; its metadata, shares and actions stay inside its workspace.
 
 "public" is an explicit choice per file, allowed only when the project sets allowPublic to true; otherwise asking for it is 403 public_access_disabled. The uploader, admins and owners may make a file public or take it back. Never a default: defaultAccess cannot be public.
+
+| Role | read | upload | trash | share | manageShares |
+|---|---|---|---|---|---|
+| viewer | visible | no | no | no | no |
+| member | visible | yes | own | own; visible when linkSharing is members | own |
+| admin | visible | yes | visible | visible | visible |
+| owner | visible | yes | visible | visible | visible |
+
+"own" is the files the actor uploaded; "visible" the files the actor can read. admin and owner allow the same on files. owner is there for apps whose own roles have one.
+
+Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup init writes maps Clerk's two default organization roles, org:admin and org:member, to admin and member. It generates no viewer and no owner, because no default Clerk role means either: map a custom Clerk role to them ("org:viewer": "viewer"). A Clerk role that is not in the map gets role null, no access. The Auth.js and custom setups return the role your own records hold, any of the four.
 
 ## Refusals
 

@@ -7,6 +7,7 @@
 //   npx filelayer example --task upload --framework next --auth clerk
 import { readFileSync } from 'node:fs';
 import { init, check, proveIsolation } from './index.ts';
+import { DRY_RUN, DRY_RUN_CLI } from './init.ts';
 import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
 
@@ -62,7 +63,7 @@ export function render(tool: string | undefined, output: unknown, json: boolean)
     ...(out.env ?? []).map((e) => `  ${e}`),
     '',
     'Next:',
-    ...out.next.map((n, i) => `  ${i + 1}. ${n}`),
+    ...out.next.map((n, i) => `  ${i + 1}. ${n === DRY_RUN ? DRY_RUN_CLI : n}`),
     '',
     'The files in full, with their diffs: npx filelayer init --json' + (out.applied ? '' : ' (add --apply to write them)'),
   ];

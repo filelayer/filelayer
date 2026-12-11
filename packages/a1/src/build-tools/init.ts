@@ -17,6 +17,10 @@ export interface InitInput {
   apply?: boolean;
 }
 
+/** The dry run's next step. The CLI prints its own form of it (see render in cli.ts). */
+export const DRY_RUN = 'Nothing was written. Run again with apply: true (npx filelayer init --apply) to write these files.';
+export const DRY_RUN_CLI = 'Nothing was written. Run npx filelayer init --apply to write these files.';
+
 export interface InitOutput {
   applied: boolean;
   files: Array<{ path: string; action: 'create' | 'modify'; diff?: string }>;
@@ -166,10 +170,17 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
         ...(framework === 'next' ? ['CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer <CRON_SECRET>.'] : []),
       ];
 
-  const install = mode === 'selfHosted' ? `npm i ${INSTALL} pg${typescript ? ' && npm i -D @types/pg' : ''}` : `npm i ${INSTALL}`;
+  // Only what the project does not have yet: filelayer itself is often installed already, since
+  // npx filelayer init runs from it. The setup file imports pg, so it comes before --apply.
+  const has = (name: string) => Object.hasOwn(deps, name);
+  const toInstall = [...(has('filelayer') ? [] : [INSTALL]), ...(mode === 'selfHosted' && !has('pg') ? ['pg'] : [])];
+  const devDeps = mode === 'selfHosted' && typescript && !has('@types/pg') ? ['@types/pg'] : [];
+  const install = [toInstall.length ? `npm i ${toInstall.join(' ')}` : '', devDeps.length ? `npm i -D ${devDeps.join(' ')}` : ''].filter(Boolean).join(' && ');
+  const importsPg = mode === 'selfHosted' && toInstall.includes('pg');
   next.unshift(...[
-    ...(input.apply ? [] : ['Nothing was written. Run again with apply: true (npx filelayer init --apply) to write these files.']),
-    `Install: ${install}`,
+    ...(install && !input.apply ? [`Install first: ${install}${importsPg ? '. The setup file imports pg, so install it before --apply writes it.' : ''}`] : []),
+    ...(input.apply ? [] : [DRY_RUN]),
+    ...(install && input.apply ? [`Install: ${install}${importsPg ? '. The setup file just written imports pg: the app does not build without it.' : ''}`] : []),
     `Set the environment variables listed above.`,
     ...(auth === 'custom' ? ['In the setup file, replace getSession with your app\'s own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.'] : []),
     ...(auth === 'authjs' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),

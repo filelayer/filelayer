@@ -347,6 +347,19 @@ export function serverCall(op) {
   return `await ${op.sdk.server}(${[...positional, `{ ${['actor', ...fields].join(', ')} }`].join(', ')})`;
 }
 
+/** What each role may do on files, from conventions.roles.table. */
+function rolesTable(spec) {
+  const t = spec.conventions.roles.table;
+  const cols = ['read', 'upload', 'trash', 'share', 'manageShares'];
+  return ['| Role | ' + cols.join(' | ') + ' |', '|---|' + cols.map(() => '---|').join(''), ...spec.conventions.roles.order.map((r) => `| ${r} | ${cols.map((c) => t[r][c]).join(' | ')} |`), '', '"own" is the files the actor uploaded; "visible" the files the actor can read. ' + spec.conventions.roles.sameOnFiles].join('\n');
+}
+
+/** Which roles the setups init writes generate, and why. */
+function rolesMapping(spec) {
+  const m = spec.conventions.roles.mapping;
+  return `Roles from Clerk: ${Object.entries(m.clerk).map(([k, v]) => `\`${k}\` is ${v}`).join(', ')}. ${String(m.why).trim()}`;
+}
+
 function storageSection(spec, level = '##') {
   const st = spec.sdk.storage;
   const rows = Object.entries(st.s3.properties).map(([k, f]) => `| \`${k}\` | ${st.s3.required.includes(k) ? 'yes' : `no${f.default !== undefined ? `, default \`${JSON.stringify(f.default)}\`` : ''}`} | ${f.description ?? ''} |`);
@@ -401,6 +414,8 @@ export function emitReference(spec, hash) {
     '## Who is asking', '', String(spec.conventions.actor.what).trim(), '',
     `Roles: ${spec.conventions.roles.order.join(', ')}. ${String(spec.conventions.roles.visible).trim()}`, '',
     String(spec.conventions.roles.public).trim(), '',
+    rolesTable(spec), '',
+    rolesMapping(spec), '',
     '## Refusals', '', `- ${spec.conventions.refusals.notFound}`, `- ${spec.conventions.refusals.forbidden}`, `- ${spec.conventions.refusals.unauthenticated}`, '',
     storageSection(spec), '',
     '## Operations', '', ...publicOps(spec).map(([n, op]) => opSection(n, op) + '\n'),
@@ -429,6 +444,7 @@ export function emitSkill(spec, hash) {
     `# ${i.name}`, '', String(i.summary).trim(), '',
     quickstart(spec), '',
     '## Rules', '', rules(spec), '',
+    '## Roles', '', rolesTable(spec), '', rolesMapping(spec), '',
     '## Operations', '', ...publicOps(spec).map(([n, op]) => opLine(n, op)), '',
     storageSection(spec), '',
     '## When something fails', '',

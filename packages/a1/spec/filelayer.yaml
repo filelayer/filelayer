@@ -78,6 +78,15 @@ conventions:
       member: {read: visible, upload: "yes", trash: own,     share: "own; visible when linkSharing is members", manageShares: own}
       admin:  {read: visible, upload: "yes", trash: visible, share: visible, manageShares: visible}
       owner:  {read: visible, upload: "yes", trash: visible, share: visible, manageShares: visible}
+    sameOnFiles: "admin and owner allow the same on files. owner is there for apps whose own roles have one."
+    mapping:
+      clerk: {"org:admin": admin, "org:member": member}
+      why: >-
+        The Clerk setup init writes maps Clerk's two default organization roles, org:admin and
+        org:member, to admin and member. It generates no viewer and no owner, because no default
+        Clerk role means either: map a custom Clerk role to them ("org:viewer": "viewer"). A Clerk
+        role that is not in the map gets role null, no access. The Auth.js and custom setups return
+        the role your own records hold, any of the four.
     visible: >-
       A file is visible to its uploader, and to every member of its workspace when its access is
       "workspace" or "public". Admins and owners do not see other people's private files unless the project
@@ -926,13 +935,13 @@ guides:
               settings: { maxUploadBytes: 100 * 1024 * 1024, linkLifetimeMax: "7d" },
             });
       - title: Use it
-        text: "The browser uploads straight to storage. The server lists, shares and trashes."
+        text: "The browser uploads straight to storage. A new file is private, seen only by its uploader, unless it is uploaded with access \"workspace\" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes."
         code:
           ts: |
             // browser
             import { createClient } from "{{package}}/client";
             const files = createClient();
-            const file = await files.upload(input.files[0], { access: "workspace" });
+            const file = await files.upload(input.files[0], { access: "workspace" }); // without access: private
 
             // server
             const actor = await fl.actor(request);
@@ -974,9 +983,10 @@ guides:
               import { Pool } from "pg";
               import { auth } from "@clerk/nextjs/server";
 
-              // Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
-              // no access (role null: not a member); add it here to give it one.
-              const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+              // Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+              // viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+              // as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+              const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
 
               export const fl = filelayer({
                 database: new Pool({ connectionString: process.env.DATABASE_URL }),
@@ -1079,9 +1089,10 @@ guides:
               import { getAuth } from "@clerk/express";
               import type { Request } from "express";
 
-              // Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
-              // no access (role null: not a member); add it here to give it one.
-              const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+              // Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+              // viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+              // as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+              const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
 
               export const fl = filelayer({
                 database: new Pool({ connectionString: process.env.DATABASE_URL }),
@@ -1172,9 +1183,10 @@ guides:
               import { filelayer } from "{{package}}";
               import { auth } from "@clerk/nextjs/server";
 
-              // Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
-              // no access (role null: not a member); add it here to give it one.
-              const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+              // Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+              // viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+              // as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+              const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
 
               export const fl = filelayer({
                 resolveActor: async () => {
@@ -1240,9 +1252,10 @@ guides:
               import { getAuth } from "@clerk/express";
               import type { Request } from "express";
 
-              // Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
-              // no access (role null: not a member); add it here to give it one.
-              const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+              // Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+              // viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+              // as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+              const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
 
               export const fl = filelayer({
                 resolveActor: (req: Request) => {
@@ -1308,7 +1321,9 @@ guides:
                     onChange={async (event) => {
                       const file = event.target.files?.[0];
                       if (!file) return;
-                      const uploaded = await files.upload(file);
+                      // "workspace": every member of the workspace sees it. Without access, a file is
+                      // "private" (the defaultAccess setting): only its uploader sees it.
+                      const uploaded = await files.upload(file, { access: "workspace" });
                       onUploaded?.(uploaded.id);
                     }}
                   />
@@ -1326,7 +1341,9 @@ guides:
               input.addEventListener("change", async () => {
                 const file = input.files?.[0];
                 if (!file) return;
-                const uploaded = await files.upload(file);
+                // "workspace": every member of the workspace sees it. Without access, a file is
+                // "private" (the defaultAccess setting): only its uploader sees it.
+                const uploaded = await files.upload(file, { access: "workspace" });
                 console.log("uploaded", uploaded.id);
               });
     list:

@@ -320,7 +320,7 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
   assert.equal(dry.applied, false);
   assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['lib/filelayer.ts', 'create'], ['app/api/filelayer/[...path]/route.ts', 'create'], ['.env.example', 'create']]);
   assert.equal(existsSync(join(dir, 'lib/filelayer.ts')), false, 'nothing written');
-  assert.ok(dry.next[0]!.startsWith('Nothing was written'));
+  assert.ok(dry.next.some((l) => l.startsWith('Nothing was written. Run again with apply: true')), dry.next.slice(0, 2).join('\n'));
   assert.ok(dry.env[0]!.startsWith('FILELAYER_API_KEY'));
   assert.ok(dry.next.some((l) => /Clerk Organizations/.test(l) && /401/.test(l) && /personal workspace/.test(l)), 'what happens without Clerk Organizations');
   const authjs = init({ mode: 'managed' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', 'next-auth': '5.0.0' } }) }) });
@@ -360,7 +360,9 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   const self = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': pkg }) });
   assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.mts', 'app/api/cron/filelayer-jobs/route.ts', 'package.json', '.env.example']);
   assert.equal(self.files.find((f) => f.path === 'package.json')!.diff, '+    "migrate": "node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts"');
-  assert.ok(self.next.some((l) => l === 'Install: npm i filelayer@next pg && npm i -D @types/pg'), self.next[0]);
+  // A dry run says to install first: the files it would write import pg.
+  assert.equal(self.next[0], 'Install first: npm i filelayer@next pg && npm i -D @types/pg. The setup file imports pg, so install it before --apply writes it.');
+  assert.ok(self.next.indexOf(self.next[0]!) < self.next.findIndex((l) => l.startsWith('Nothing was written')));
   assert.match(self.files[0]!.diff ?? '', /\+  migrations: "deploy",/);
   assert.ok(self.env.some((e) => e.startsWith('CRON_SECRET')));
   assert.ok(self.next.some((l) => /vercel\.json/.test(l) && /filelayer-jobs/.test(l) && /"0 3 \* \* \*"/.test(l)), 'once a day by default');
@@ -382,7 +384,7 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   assert.ok(own.next.some((l) => /already has a "migrate" script/.test(l) && l.includes('node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts')));
   // JavaScript has no @types.
   const js = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/index.js': '' }) });
-  assert.ok(js.next.includes('Install: npm i filelayer@next pg'), js.next.join('\n'));
+  assert.ok(js.next[0]!.startsWith('Install first: npm i filelayer@next pg.'), js.next.join('\n'));
 
   const managed = init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg }) });
   assert.ok(!managed.files.some((f) => /cron|migrate/.test(f.path)), 'managed runs both for you');
@@ -435,15 +437,54 @@ test('the setup example is the self-hosted setup init writes, and the docs show 
   assert.match(nextClerk, /storage: s3\(/);
 });
 
+test('init names only what is not installed yet, before --apply when the files import pg', () => {
+  const all = { next: '15.0.0', filelayer: '1.0.0-alpha.2', pg: '8.13.0' };
+  const done = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: all, devDependencies: { '@types/pg': '8.11.0' } }) }) });
+  assert.ok(!done.next.some((l) => /^Install/.test(l)), 'everything is installed: no install step');
+  const noTypes = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: all }) }) });
+  assert.equal(noTypes.next[0], 'Install first: npm i -D @types/pg');
+  const applied = init({ mode: 'selfHosted', apply: true }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', filelayer: '1.0.0-alpha.2' } }) }) });
+  assert.equal(applied.next[0], 'Install: npm i pg && npm i -D @types/pg. The setup file just written imports pg: the app does not build without it.');
+  assert.ok(!applied.next.some((l) => l.startsWith('Nothing was written')));
+  const managed = init({ mode: 'managed' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', filelayer: '1.0.0-alpha.2' } }) }) });
+  assert.ok(!managed.next.some((l) => /^Install/.test(l)), 'Managed needs nothing more');
+});
+
+test('the docs and the Clerk setups agree on roles: the map, which roles it generates and why, and the upload\'s access', () => {
+  const ref = readFileSync(join(import.meta.dirname, '..', 'docs', 'REFERENCE.md'), 'utf8');
+  for (const task of ['setup', 'setupManaged'] as const) {
+    for (const fw of ['next', 'express'] as const) {
+      const code = EXAMPLES[task]![fw]!['clerk']!.find((f) => f.path.endsWith('filelayer.ts'))!.code;
+      const map = /const ROLES: Record<string, ([^>]+)> = (\{[^}]*\})/.exec(code)!;
+      assert.equal(map[1], '"viewer" | "member" | "admin" | "owner"', 'a custom role can be mapped to any of the four');
+      const roles = Object.fromEntries([...map[2]!.matchAll(/"([^"]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]));
+      assert.deepEqual(roles, { 'org:admin': 'admin', 'org:member': 'member' });
+      assert.match(code, /viewer or owner/);
+      for (const [clerk, role] of Object.entries(roles)) assert.ok(ref.includes(`\`${clerk}\` is ${role}`), `REFERENCE names ${clerk} as ${role}`);
+    }
+  }
+  assert.match(ref, /generates no viewer and no owner/);
+  assert.match(ref, /\| viewer \| visible \| no \|/);
+  for (const fw of ['next', 'express'] as const) {
+    const upload = Object.values(EXAMPLES['upload']![fw]!)[0]![0]!.code;
+    assert.match(upload, /files\.upload\(file, \{ access: "workspace" \}\)/);
+    assert.match(upload, /"private" \(the defaultAccess setting\)/);
+  }
+  const llms = readFileSync(join(import.meta.dirname, '..', 'llms-full.txt'), 'utf8');
+  assert.match(llms, /A new file is private, seen only by its uploader, unless it is uploaded with access "workspace"/);
+});
+
 test('the init command prints a short summary, and everything with --json', async () => {
   const { execFileSync } = await import('node:child_process');
   const cli = join(import.meta.dirname, '..', 'src', 'cli.ts');
-  const dir = project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', '@clerk/nextjs': '6.0.0' } }) });
+  const dir = project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', '@clerk/nextjs': '6.0.0', filelayer: '1.0.0-alpha.2' } }) });
   const text = execFileSync(process.execPath, [cli, 'init', '--mode', 'selfHosted'], { cwd: dir, encoding: 'utf8' });
   assert.ok(text.length < 6000, `${text.length} characters`);
   assert.match(text, /^filelayer init: would write \(nothing written yet\)\n  create  lib\/filelayer\.ts\n/);
   assert.match(text, /  modify  package\.json/);
-  assert.match(text, /\n  1\. Nothing was written\./);
+  assert.match(text, /\n  1\. Install first: npm i pg && npm i -D @types\/pg\. /, 'filelayer is in package.json already: only pg');
+  assert.match(text, /\n  2\. Nothing was written\. Run npx filelayer init --apply to write these files\.\n/);
+  assert.doesNotMatch(text, /apply: true/);
   assert.match(text, /npx filelayer init --json \(add --apply to write them\)\n$/);
   assert.doesNotMatch(text, /^\+/m, 'no file contents');
   assert.match(text, /Set the environment variables listed above\./);

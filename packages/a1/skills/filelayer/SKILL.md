@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -50,13 +50,13 @@ export const fl = filelayer({
 
 ### 3. Use it
 
-The browser uploads straight to storage. The server lists, shares and trashes.
+The browser uploads straight to storage. A new file is private, seen only by its uploader, unless it is uploaded with access "workspace" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes.
 
 ```ts
 // browser
 import { createClient } from "filelayer/client";
 const files = createClient();
-const file = await files.upload(input.files[0], { access: "workspace" });
+const file = await files.upload(input.files[0], { access: "workspace" }); // without access: private
 
 // server
 const actor = await fl.actor(request);
@@ -76,6 +76,19 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
 - Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.
 - Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would.
+
+## Roles
+
+| Role | read | upload | trash | share | manageShares |
+|---|---|---|---|---|---|
+| viewer | visible | no | no | no | no |
+| member | visible | yes | own | own; visible when linkSharing is members | own |
+| admin | visible | yes | visible | visible | visible |
+| owner | visible | yes | visible | visible | visible |
+
+"own" is the files the actor uploaded; "visible" the files the actor can read. admin and owner allow the same on files. owner is there for apps whose own roles have one.
+
+Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup init writes maps Clerk's two default organization roles, org:admin and org:member, to admin and member. It generates no viewer and no owner, because no default Clerk role means either: map a custom Clerk role to them ("org:viewer": "viewer"). A Clerk role that is not in the map gets role null, no access. The Auth.js and custom setups return the role your own records hold, any of the four.
 
 ## Operations
 

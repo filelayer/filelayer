@@ -4,6 +4,24 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
+## 1.0.0-alpha.3 (unreleased)
+
+- `init` names only what the project does not have yet. With `filelayer`
+  already in package.json (it is, when `npx filelayer init` runs from it),
+  the self-hosted step is `npm i pg && npm i -D @types/pg`; with everything
+  installed there is no install step. A dry run says it first, "Install
+  first", because the setup file it writes imports `pg`.
+- The dry run of `npx filelayer init` ends with "Run npx filelayer init
+  --apply". The `init` tool of the MCP server still says `apply: true`.
+- The upload examples upload with `access: "workspace"` and say why: without
+  it a file is `"private"` (the `defaultAccess` setting), seen only by its
+  uploader. The quickstart says the same.
+- Roles: REFERENCE.md and SKILL.md show what each role may do on files, that
+  admin and owner allow the same there, and which roles the Clerk setup
+  generates: `org:admin` is admin and `org:member` is member, and no default
+  Clerk role is viewer or owner, so a custom role is mapped to give one. The
+  map in the Clerk setups is typed with all four roles and says so.
+
 ## 1.0.0-alpha.2 (11 December 2026)
 
 Limits of this version: integrated cold by three coding agents from the
