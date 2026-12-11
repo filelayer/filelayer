@@ -6,6 +6,10 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.2 (11 December 2026)
 
+Limits of this version: integrated cold by three coding agents from the
+staged tarball, without credentials, so this was not tried.
+- `npx filelayer prove_isolation` with two real Clerk sessions.
+
 - Upload and download URLs in the format of 1.0.0-alpha.0 (two parts, no
   key id) are refused, as announced in 1.0.0-alpha.1. Those URLs live
   minutes; one issued by alpha.0 before an upgrade straight to alpha.2
