@@ -186,12 +186,13 @@ test('D097: a core token is f1.<kid>.<body>.<mac>, and the MAC covers the format
   }
 });
 
-test('D097: a token in the format of 1.0.0-alpha.0 (body.mac) still verifies with the current key, so URLs in flight survive the upgrade', async () => {
+test('D097: from 1.0.0-alpha.2, a token in the format of 1.0.0-alpha.0 (body.mac) is refused, even signed with the current key', async () => {
   const p = project(PROJECT_A);
   const { token, at } = await downloadToken(p, 'legacy.txt');
   const body = token.split('.')[2]!;
   const key = createHmac('sha256', 'shared-signing-secret').update(`filelayer-token\0${PROJECT_A}`).digest();
-  assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', key).update(body).digest('base64url')}`))).status, 200);
+  assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', key).update(body).digest('base64url')}`))).status, 404);
+  assert.equal((await p.fetch(at(token))).status, 200, 'format 1 still works');
   const other = createHmac('sha256', 'another').update(`filelayer-token\0${PROJECT_A}`).digest();
   assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', other).update(body).digest('base64url')}`))).status, 404);
 });

@@ -1133,11 +1133,10 @@ export class Core {
 
   #verify(token: string, kind: 'put' | 'get'): { key?: string; n?: number; t?: string; u?: string; d?: string; e: number } {
     const parts = token.split('.');
-    // Format 1, or, until 1.0.0-alpha.2, the format of 1.0.0-alpha.0 (body.mac, the current key):
-    // a URL issued just before an upgrade keeps working for the minutes it lives.
+    // Format 1 only. The format of 1.0.0-alpha.0 (body.mac) was accepted through 1.0.0-alpha.1.
     const [signed, body, mac, macKey] = parts.length === 4 && parts[0] === TOKEN_FORMAT
       ? [parts.slice(0, 3).join('.'), parts[2], parts[3], this.#tokenKey(parts[1]!)]
-      : parts.length === 2 ? [parts[0], parts[0], parts[1], this.#tokenKey(this.#kid)] : [];
+      : [];
     if (!signed || !body || !mac || !macKey) throw this.#notFound();
     // Compared as text: base64url decoding ignores the last character's spare bits, so two spellings would pass.
     const expected = Buffer.from(createHmac('sha256', macKey).update(signed).digest('base64url'));

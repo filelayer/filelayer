@@ -6,6 +6,10 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.2 (unreleased)
 
+- Upload and download URLs in the format of 1.0.0-alpha.0 (two parts, no
+  key id) are refused, as announced in 1.0.0-alpha.1. Those URLs live
+  minutes; one issued by alpha.0 before an upgrade straight to alpha.2
+  answers 404 and is signed again by the next request.
 - Managed: a refused call now stays in the audit trail. The refusal ended
   the request with an error, and the request's transaction rolled back with
   its audit row; the row is now written after that transaction, in one of
