@@ -4,7 +4,7 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
-## 1.0.0-alpha.2 (unreleased)
+## 1.0.0-alpha.2 (11 December 2026)
 
 - Upload and download URLs in the format of 1.0.0-alpha.0 (two parts, no
   key id) are refused, as announced in 1.0.0-alpha.1. Those URLs live
