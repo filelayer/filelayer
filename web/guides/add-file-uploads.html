@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/add-file-uploads.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Add file uploads to a Next.js app · Filelayer</title>
+<meta name="description" content="Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.">
+
+<link rel="canonical" href="https://filelayer.dev/guides/add-file-uploads">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/guides/add-file-uploads">
+<meta property="og:title" content="Add file uploads to a Next.js app">
+<meta property="og:description" content="Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Add file uploads to a Next.js app">
+<meta name="twitter:description" content="Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Add file uploads to a Next.js app",
+  "description": "Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.",
+  "url": "https://filelayer.dev/guides/add-file-uploads",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.1"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Add file uploads to a Next.js app</h1>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed (one API key, nothing to run) is not open yet.</p></blockquote>
+<p>This guide adds file uploads to a Next.js App Router app that already has sign-in (Clerk or Auth.js). When you finish:</p>
+<ul><li>the browser uploads straight to your bucket, and your server never handles the bytes;</li>
+<li>every file belongs to a user and a workspace;</li>
+<li>a file is private to the person who uploaded it unless you open it to the workspace;</li>
+<li>users can list, download and delete what they are allowed to.</li></ul>
+<h2 id="is-this-the-right-guide-for-you">Is this the right guide for you?</h2>
+<div class="table-scroll"><table>
+<thead><tr><th>Your case</th><th>What fits better</th></tr></thead>
+<tbody><tr><td>Public images only (avatars, logos, product photos), no permissions</td><td>A public bucket or an upload service. See <a href="/guides/public-files-avatars">Public files and avatars</a></td></tr>
+<tr><td>Your app already runs on Supabase</td><td>Supabase Storage keeps files next to your database and auth</td></tr>
+<tr><td>Customer documents that must stay inside each customer's workspace</td><td>This guide</td></tr></tbody>
+</table></div>
+<h2 id="what-you-need">What you need</h2>
+<ul><li>A Postgres database. Filelayer keeps its tables there, in a schema of their own called <code>filelayer</code>.</li>
+<li>An S3-compatible bucket (AWS S3, Cloudflare R2 or Backblaze B2) with its credentials on your server.</li>
+<li>Node.js and a Next.js App Router app with sign-in.</li></ul>
+<h2 id="1-install-and-run-init">1. Install and run init</h2>
+<pre><code class="lang-sh">npx filelayer init --mode selfHosted --apply</code></pre>
+<p><code>lib/filelayer.ts</code></p>
+<pre><code class="lang-ts">import { filelayer, s3 } from &quot;filelayer&quot;;
+import { Pool } from &quot;pg&quot;;
+import { auth } from &quot;@clerk/nextjs/server&quot;;
+
+// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
+// no access (role null: not a member); add it here to give it one.
+const ROLES: Record&lt;string, &quot;member&quot; | &quot;admin&quot;&gt; = { &quot;org:admin&quot;: &quot;admin&quot;, &quot;org:member&quot;: &quot;member&quot; };
+
+export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? &quot;auto&quot;,
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  // Migrated in the deploy step (scripts/filelayer-migrate.ts), never on a request.
+  migrations: &quot;deploy&quot;,
+  resolveActor: async () =&gt; {
+    const { userId, orgId, orgRole } = await auth();
+    if (!userId || !orgId) return null;
+    return { user: userId, workspace: orgId, role: orgRole &amp;&amp; Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };
+  },
+});</code></pre>
+<p><code>app/api/filelayer/[...path]/route.ts</code></p>
+<pre><code class="lang-ts">import { fl } from &quot;@/lib/filelayer&quot;;
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;</code></pre>
+<p><code>scripts/filelayer-migrate.ts</code></p>
+<pre><code class="lang-ts">// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts
+import { migrate } from &quot;filelayer&quot;;
+import { Pool } from &quot;pg&quot;;
+
+// A Vercel preview build shares the production database unless you give previews
+// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1
+// once DATABASE_URL points at a database of the previews' own.
+const env = process.env.VERCEL_ENV;
+if (env &amp;&amp; env !== &quot;production&quot; &amp;&amp; process.env.FILELAYER_MIGRATE_PREVIEW !== &quot;1&quot;) {
+  console.log(`filelayer: not migrating a ${env} build`);
+} else {
+  const database = new Pool({ connectionString: process.env.DATABASE_URL });
+  await migrate(database);
+  await database.end();
+}</code></pre>
+<p><code>app/api/cron/filelayer-jobs/route.ts</code></p>
+<pre><code class="lang-ts">import { createHash, timingSafeEqual } from &quot;node:crypto&quot;;
+import { fl } from &quot;@/lib/filelayer&quot;;
+
+// Called on a schedule (vercel.json crons) with Authorization: Bearer &lt;CRON_SECRET&gt;.
+// Outside the handler's mount, with no resolveActor: the secret is the only way in.
+// Nothing from the request reaches jobs.run, and the answer is the counts alone.
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  // Compared as hashes of equal length, in constant time.
+  const digest = (value: string) =&gt; createHash(&quot;sha256&quot;).update(value).digest();
+  const given = digest(request.headers.get(&quot;authorization&quot;) ?? &quot;&quot;);
+  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {
+    // The header tells npx filelayer check this 401 is the route's, not a middleware's.
+    return new Response(null, { status: 401, headers: { &quot;x-filelayer-cron&quot;: &quot;refused&quot; } });
+  }
+  const { purged, expired, orphans } = await fl.jobs.run();
+  return Response.json({ purged, expired, orphans });
+}</code></pre>
+<p><code>.env.example</code></p>
+<pre><code class="lang-sh"># Filelayer (npx filelayer init)
+DATABASE_URL=
+S3_ENDPOINT=
+S3_BUCKET=
+S3_REGION=
+S3_ACCESS_KEY_ID=
+S3_SECRET_ACCESS_KEY=
+FILELAYER_PUBLIC_URL=
+CRON_SECRET=</code></pre>
+<pre><code class="lang-text">DATABASE_URL: the Postgres the app already uses. Filelayer keeps its tables in the schema &quot;filelayer&quot;.
+S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3, R2 or B2). Its CORS must allow PUT and GET from the app's origin.
+FILELAYER_PUBLIC_URL: the URL people reach the app at.
+CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer &lt;CRON_SECRET&gt;.</code></pre>
+<pre><code class="lang-text">Install: npm i filelayer@next pg
+Set the environment variables listed in env.
+The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: &quot;owner&quot; } when there is no orgId.
+Deploy: run node scripts/filelayer-migrate.ts before the app starts (on Vercel, as the build command: node scripts/filelayer-migrate.ts &amp;&amp; next build). The setup file has migrations: &quot;deploy&quot;, so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).
+Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { &quot;crons&quot;: [{ &quot;path&quot;: &quot;/api/cron/filelayer-jobs&quot;, &quot;schedule&quot;: &quot;0 3 * * *&quot; }] }, once a day; more often if your Vercel plan allows. Elsewhere, call that route on a schedule with Authorization: Bearer &lt;CRON_SECRET&gt;.
+Keep /api/cron/filelayer-jobs out of the Clerk middleware (its matcher), so the scheduler reaches the route and the route checks the secret itself.
+Start the app and run npx filelayer check.</code></pre>
+<p><code>npx filelayer init --apply</code> (shown above: the real output with alpha.1) detects Next.js and your auth library and writes the Filelayer setup file and the route that mounts the handler, and prints the environment variables to fill in. Run it without <code>--apply</code> first to see what it would write.</p>
+<h2 id="2-tell-it-who-is-asking">2. Tell it who is asking</h2>
+<p>Your app already knows who is signed in. Filelayer asks your app on every request for three things: the user, the workspace and the role. It keeps no member list of its own.</p>
+<p>The function that does it is <code>resolveActor</code>, in the <code>lib/filelayer.ts</code> that init wrote above. With Auth.js, init writes this one instead:</p>
+<pre><code class="lang-sh">npx filelayer init --mode selfHosted --apply</code></pre>
+<p><code>lib/filelayer.ts</code></p>
+<pre><code class="lang-ts">import { filelayer, s3 } from &quot;filelayer&quot;;
+import { Pool } from &quot;pg&quot;;
+import { auth } from &quot;@/auth&quot;;
+import { currentWorkspace } from &quot;@/lib/workspaces&quot;;
+
+export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? &quot;auto&quot;,
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  // Migrated in the deploy step (scripts/filelayer-migrate.ts), never on a request.
+  migrations: &quot;deploy&quot;,
+  resolveActor: async () =&gt; {
+    const session = await auth();
+    const userId = session?.user?.id;
+    if (!userId) return null;
+    // Your app's own record of the workspace this user is working in, and their role in it.
+    // If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
+    const workspace = await currentWorkspace(userId);
+    return workspace &amp;&amp; { user: userId, workspace: workspace.id, role: workspace.role };
+  },
+});</code></pre>
+<p><code>app/api/filelayer/[...path]/route.ts</code></p>
+<pre><code class="lang-ts">import { fl } from &quot;@/lib/filelayer&quot;;
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;</code></pre>
+<p><code>scripts/filelayer-migrate.ts</code></p>
+<pre><code class="lang-ts">// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts
+import { migrate } from &quot;filelayer&quot;;
+import { Pool } from &quot;pg&quot;;
+
+// A Vercel preview build shares the production database unless you give previews
+// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1
+// once DATABASE_URL points at a database of the previews' own.
+const env = process.env.VERCEL_ENV;
+if (env &amp;&amp; env !== &quot;production&quot; &amp;&amp; process.env.FILELAYER_MIGRATE_PREVIEW !== &quot;1&quot;) {
+  console.log(`filelayer: not migrating a ${env} build`);
+} else {
+  const database = new Pool({ connectionString: process.env.DATABASE_URL });
+  await migrate(database);
+  await database.end();
+}</code></pre>
+<p><code>app/api/cron/filelayer-jobs/route.ts</code></p>
+<pre><code class="lang-ts">import { createHash, timingSafeEqual } from &quot;node:crypto&quot;;
+import { fl } from &quot;@/lib/filelayer&quot;;
+
+// Called on a schedule (vercel.json crons) with Authorization: Bearer &lt;CRON_SECRET&gt;.
+// Outside the handler's mount, with no resolveActor: the secret is the only way in.
+// Nothing from the request reaches jobs.run, and the answer is the counts alone.
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  // Compared as hashes of equal length, in constant time.
+  const digest = (value: string) =&gt; createHash(&quot;sha256&quot;).update(value).digest();
+  const given = digest(request.headers.get(&quot;authorization&quot;) ?? &quot;&quot;);
+  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {
+    // The header tells npx filelayer check this 401 is the route's, not a middleware's.
+    return new Response(null, { status: 401, headers: { &quot;x-filelayer-cron&quot;: &quot;refused&quot; } });
+  }
+  const { purged, expired, orphans } = await fl.jobs.run();
+  return Response.json({ purged, expired, orphans });
+}</code></pre>
+<p><code>.env.example</code></p>
+<pre><code class="lang-sh"># Filelayer (npx filelayer init)
+DATABASE_URL=
+S3_ENDPOINT=
+S3_BUCKET=
+S3_REGION=
+S3_ACCESS_KEY_ID=
+S3_SECRET_ACCESS_KEY=
+FILELAYER_PUBLIC_URL=
+CRON_SECRET=</code></pre>
+<pre><code class="lang-text">DATABASE_URL: the Postgres the app already uses. Filelayer keeps its tables in the schema &quot;filelayer&quot;.
+S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3, R2 or B2). Its CORS must allow PUT and GET from the app's origin.
+FILELAYER_PUBLIC_URL: the URL people reach the app at.
+CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer &lt;CRON_SECRET&gt;.</code></pre>
+<pre><code class="lang-text">Install: npm i filelayer@next pg
+Set the environment variables listed in env.
+In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.
+Deploy: run node scripts/filelayer-migrate.ts before the app starts (on Vercel, as the build command: node scripts/filelayer-migrate.ts &amp;&amp; next build). The setup file has migrations: &quot;deploy&quot;, so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).
+Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { &quot;crons&quot;: [{ &quot;path&quot;: &quot;/api/cron/filelayer-jobs&quot;, &quot;schedule&quot;: &quot;0 3 * * *&quot; }] }, once a day; more often if your Vercel plan allows. Elsewhere, call that route on a schedule with Authorization: Bearer &lt;CRON_SECRET&gt;.
+Keep /api/cron/filelayer-jobs out of the Auth.js middleware (its matcher), so the scheduler reaches the route and the route checks the secret itself.
+Start the app and run npx filelayer check.</code></pre>
+<p>A signed-in user who is not a member of the workspace has <code>role: null</code>. They get a 404, and the attempt is recorded.</p>
+<h2 id="3-mount-the-route">3. Mount the route</h2>
+<p><code>init</code> already wrote <code>app/api/filelayer/[...path]/route.ts</code>, which mounts the handler (step 1).</p>
+<p>With Clerk, if your middleware uses <code>auth.protect()</code>, <code>init</code> also opens <code>/api/filelayer/(.*)</code> in it so the handler can answer. The handler still asks your <code>resolveActor</code> on every request.</p>
+<h2 id="4-upload-from-the-browser">4. Upload from the browser</h2>
+<p><code>components/upload-button.tsx</code></p>
+<pre><code class="lang-ts">&quot;use client&quot;;
+import { createClient } from &quot;filelayer/client&quot;;
+
+const files = createClient();
+
+export function UploadButton({ onUploaded }: { onUploaded?: (id: string) =&gt; void }) {
+  return (
+    &lt;input
+      type=&quot;file&quot;
+      onChange={async (event) =&gt; {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const uploaded = await files.upload(file);
+        onUploaded?.(uploaded.id);
+      }}
+    /&gt;
+  );
+}</code></pre>
+<p>Files are private to the uploader by default. To let the whole workspace see a file, upload it with <code>access: &quot;workspace&quot;</code>. Files larger than 16 MiB (the <code>multipartThresholdBytes</code> setting) go up as multipart uploads; an interrupted one can be resumed for 24 hours with the client's <code>files.resume</code>.</p>
+<p>Your bucket needs a CORS rule that lets your app's origin send the upload. <code>npx filelayer check</code> tells you if it is missing.</p>
+<h2 id="5-list-download-and-delete">5. List, download and delete</h2>
+<pre><code class="lang-http">GET /files?limit=2</code></pre>
+<pre><code class="lang-http">HTTP 200
+content-type: application/json
+
+{
+  &quot;files&quot;: [
+    {
+      &quot;id&quot;: &quot;file_01jdz3v8k5r3y8n0d6v7x1c2bf&quot;,
+      &quot;name&quot;: &quot;contract.pdf&quot;,
+      &quot;size&quot;: 48213,
+      &quot;contentType&quot;: &quot;application/pdf&quot;,
+      &quot;state&quot;: &quot;ready&quot;,
+      &quot;access&quot;: &quot;private&quot;,
+      &quot;workspace&quot;: &quot;org_acme&quot;,
+      &quot;uploadedBy&quot;: &quot;user_ana&quot;,
+      &quot;version&quot;: 1,
+      &quot;metadata&quot;: {},
+      &quot;createdAt&quot;: &quot;2026-12-03T10:00:00Z&quot;,
+      &quot;updatedAt&quot;: &quot;2026-12-03T10:00:04Z&quot;
+    }
+  ],
+  &quot;nextCursor&quot;: null
+}</code></pre>
+<pre><code class="lang-http">POST /files/file_01jdz3v8k5r3y8n0d6v7x1c2bf/download-url
+content-type: application/json
+
+{}</code></pre>
+<pre><code class="lang-http">HTTP 200
+content-type: application/json
+
+{
+  &quot;url&quot;: &quot;https://storage.example/p/o/k?X-Amz-Signature=...&quot;,
+  &quot;expiresAt&quot;: &quot;2026-12-03T10:01:00Z&quot;
+}</code></pre>
+<pre><code class="lang-http">DELETE /files/file_01jdz3v8k5r3y8n0d6v7x1c2bf</code></pre>
+<pre><code class="lang-http">HTTP 204</code></pre>
+<p>A download URL lives 60 seconds by default (<code>downloadUrlLifetime</code>). Deleting moves a file to the trash for 30 days (<code>trashRetention</code>); <code>files.restore</code> brings it back.</p>
+<h2 id="6-check-it-then-check-that-one-workspace-cannot-see-another">6. Check it, then check that one workspace cannot see another</h2>
+<p>Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key in managed; the database schema, the bucket and its CORS in self-hosted).</p>
+<p>Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it.</p>
+<p>The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored.</p>
+<p><code>check</code> reads your setup and says what to fix. <code>prove_isolation</code> uses two real sessions, user A in workspace A and user B in workspace B, and as B tries to list, get, download, trash and share A's file. It checks these cases in your running app and nothing more; it is not a security audit. Run it before you ship, and again after you change how you resolve the user. How to get the two sessions from a browser: <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/docs/PROVE-ISOLATION.md" rel="noopener">Prove isolation</a>.</p>
+<h2 id="deploying-on-vercel-or-several-instances">Deploying on Vercel or several instances</h2>
+<p>On one long-running server, the defaults create the tables on first use and run the cleanup by themselves. On serverless (Next.js on Vercel), migrate in the deploy step and run the cleanup on a schedule:</p>
+<pre><code class="lang-ts">// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.
+migrations: &quot;deploy&quot;</code></pre>
+<p><code>scripts/filelayer-migrate.ts</code></p>
+<pre><code class="lang-ts">// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts
+import { migrate } from &quot;filelayer&quot;;
+import { Pool } from &quot;pg&quot;;
+
+// A Vercel preview build shares the production database unless you give previews
+// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1
+// once DATABASE_URL points at a database of the previews' own.
+const env = process.env.VERCEL_ENV;
+if (env &amp;&amp; env !== &quot;production&quot; &amp;&amp; process.env.FILELAYER_MIGRATE_PREVIEW !== &quot;1&quot;) {
+  console.log(`filelayer: not migrating a ${env} build`);
+} else {
+  const database = new Pool({ connectionString: process.env.DATABASE_URL });
+  await migrate(database);
+  await database.end();
+}</code></pre>
+<p><code>app/api/cron/filelayer-jobs/route.ts</code></p>
+<pre><code class="lang-ts">import { createHash, timingSafeEqual } from &quot;node:crypto&quot;;
+import { fl } from &quot;@/lib/filelayer&quot;;
+
+// Called on a schedule (vercel.json crons) with Authorization: Bearer &lt;CRON_SECRET&gt;.
+// Outside the handler's mount, with no resolveActor: the secret is the only way in.
+// Nothing from the request reaches jobs.run, and the answer is the counts alone.
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  // Compared as hashes of equal length, in constant time.
+  const digest = (value: string) =&gt; createHash(&quot;sha256&quot;).update(value).digest();
+  const given = digest(request.headers.get(&quot;authorization&quot;) ?? &quot;&quot;);
+  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {
+    // The header tells npx filelayer check this 401 is the route's, not a middleware's.
+    return new Response(null, { status: 401, headers: { &quot;x-filelayer-cron&quot;: &quot;refused&quot; } });
+  }
+  const { purged, expired, orphans } = await fl.jobs.run();
+  return Response.json({ purged, expired, orphans });
+}</code></pre>
+<pre><code class="lang-ts">// vercel.json: once a day at 03:00 UTC. Run it more often if your Vercel plan allows;
+// set CRON_SECRET in the project's environment variables for the Bearer token.
+// { &quot;crons&quot;: [{ &quot;path&quot;: &quot;/api/cron/filelayer-jobs&quot;, &quot;schedule&quot;: &quot;0 3 * * *&quot; }] }</code></pre>
+<h2 id="what-this-release-does-not-do-yet">What this release does not do yet</h2>
+<ul><li><strong>Managed.</strong> One API key and nothing to run is not open yet. The API is the same in both modes.</li>
+<li><strong>Sharing with specific people</strong> (their own identity, revocation and a record of what each person opened) is next. Today you share with links that expire, can be limited in downloads and can be revoked. See <a href="/guides/expiring-and-revocable-file-links">Expiring and revocable file links</a>.</li>
+<li><strong>No thumbnails, virus scanning or text extraction.</strong></li>
+<li><strong>The audit log is written but cannot be read</strong> through the API yet.</li></ul>
+<h2 id="where-another-option-wins">Where another option wins</h2>
+<ul><li><strong>Your own S3 or R2 bucket and your own code.</strong><ul><li>Better if you want no extra dependency or a language other than TypeScript.</li><li>What you take on: the bucket, CORS, the permission table and a check on every route that touches files.</li></ul></li>
+<li><strong>UploadThing.</strong><ul><li>A hosted upload service with nothing to run. Files are public by URL by default; private files need a short-lived signed URL and are on paid plans (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>).</li><li>Which member of which workspace may get that URL is your app's code.</li></ul></li>
+<li><strong>Supabase Storage.</strong><ul><li>If you are already on Supabase, you get auth, database and files in one place, and image transformations on the Pro plan and above (<a href="https://supabase.com/docs/guides/storage/serving/image-transformations" rel="noopener">Image transformations</a>).</li><li>What you take on: you write the access policies in SQL.</li></ul></li>
+<li><strong>Anything managed, today.</strong> This release runs in your app on your infrastructure. If you want nothing to run, UploadThing and Supabase Storage are managed now.</li></ul>
+<h2 id="sources">Sources</h2>
+<ul><li>Filelayer 1.0.0-alpha.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/spec/filelayer.yaml</li>
+<li>Prove isolation: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/docs/PROVE-ISOLATION.md</li>
+<li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)</li>
+<li>Supabase, Image transformations: https://supabase.com/docs/guides/storage/serving/image-transformations (updated 26 Nov 2026)</li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/add-file-uploads.md" rel="noopener"><code>docs/a1-guides/add-file-uploads.md</code></a>
+    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.1 and is not edited by hand. Every file is type-checked against that version from npm on every commit. Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.1, alpha. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>

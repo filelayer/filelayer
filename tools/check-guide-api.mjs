@@ -159,10 +159,20 @@ const pages = execFileSync('git', ['ls-files', '-z', 'web'], { cwd: ROOT, encodi
   .split('\0')
   .filter((f) => f.endsWith('.html'));
 const stamped = [];
+// A page stamped for another package (the A1 pages say "alternateName":
+// "filelayer") is not about this one: its code is type-checked against that
+// package from npm by tools/a1-examples-typecheck.mjs.
+const otherPackage = [];
 for (const p of pages) {
   const html = readFileSync(join(ROOT, p), 'utf8');
   const m = html.match(/"softwareVersion"\s*:\s*"([^"]+)"/);
-  if (m) stamped.push({ page: p, version: m[1], html });
+  const pkg = html.match(/"alternateName"\s*:\s*"([^"]+)"/)?.[1];
+  if (m && pkg === 'filelayer') otherPackage.push(p);
+  else if (m && pkg && pkg !== PKG_NAME) {
+    console.error(`check-guide-api: FAILED\n\n  - ${p}: stamped for ${pkg}, which is neither ${PKG_NAME} nor the A1 package filelayer.`);
+    process.exit(1);
+  }
+  else if (m) stamped.push({ page: p, version: m[1], html });
 }
 if (stamped.length === 0) {
   console.error('check-guide-api: FAILED\n\n  - no tracked web page carries a softwareVersion, so nothing was checked.');
@@ -226,7 +236,7 @@ if (problems.length > 0) {
 }
 const checkedPub = stamped.length - notes.length;
 console.log(
-  `check-guide-api: clean. ${checkedPub} page(s) checked against their published version on npm.` +
+  `check-guide-api: clean. ${checkedPub} page(s) checked against their published version on npm; ${otherPackage.length} A1 page(s) stamped for filelayer are type-checked by check:a1-examples instead.` +
     (notes.length
       ? `\n  UNPUBLISHED: ${notes.length} page(s) stamped ${localVersion}, which npm does not have yet; ` +
         'checked against this checkout\'s build only, NOT against a published dist. Re-run after publishing.'

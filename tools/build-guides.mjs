@@ -65,7 +65,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
@@ -75,6 +75,174 @@ const SITE = 'https://filelayer.dev';
 const CHECK = process.argv.includes('--check');
 
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8')).version;
+
+// ---- THE A1 GUIDES (D099) ---------------------------------------------------
+//
+// Pages for filelayer@1.0.0-alpha.1 live in docs/a1-guides/ and are served
+// beside the 0.37 guides, under /guides/ and in the same index. Their code is
+// not written in the page: a line `{{example: <ref>}}` is replaced by what the
+// specification of that version says, from docs/a1-guides/spec/filelayer.json
+// (pinned to the published package by tools/a1-spec.mjs). So a page cannot
+// show an example the API does not have, and a reference that names nothing
+// fails the build.
+//
+//     {{example: guides.examples.<task>.<framework>.<auth>}}   code, file by file
+//     {{example: operations.<operation>#<example name>}}        request and response
+//     {{example: conventions.<name>}}   {{example: settings.<field>}}   {{example: buildTools.<tool>}}
+//     {{readme: <section>}}     a section of the package's README, verbatim
+//     {{vendor: <file>}}        a document the package ships, verbatim
+//     {{init: <framework>.<auth>}}   the self-hosted setup init of that version writes
+//
+// `node tools/build-guides.mjs --refs` lists every reference the specification
+// allows today. A {{ anywhere else on a line is refused: an example is a block,
+// so it stands on its own line.
+const A1_DIR = join(ROOT, 'docs', 'a1-guides');
+const A1_SPEC_FILE = 'docs/a1-guides/spec/filelayer.json';
+const A1 = existsSync(join(ROOT, A1_SPEC_FILE)) ? JSON.parse(readFileSync(join(ROOT, A1_SPEC_FILE), 'utf8')) : null;
+// Pages of the A1 set that are not guides, and where they are served.
+const A1_ROUTES = { 'stability.md': '/stability', 'prove-isolation.md': '/prove-isolation' };
+
+export function a1Refs(spec) {
+  const refs = [];
+  for (const [task, v] of Object.entries(spec.guides.examples)) {
+    for (const [fw, byAuth] of Object.entries(v)) {
+      if (fw === 'summary') continue;
+      for (const auth of Object.keys(byAuth)) refs.push(`guides.examples.${task}.${fw}.${auth}`);
+    }
+  }
+  for (const [op, o] of Object.entries(spec.operations)) for (const e of o.examples ?? []) refs.push(`operations.${op}#${e.name}`);
+  for (const c of Object.keys(spec.conventions)) refs.push(`conventions.${c}`);
+  for (const f of Object.keys(spec.settings.fields)) refs.push(`settings.${f}`);
+  for (const b of Object.keys(spec.buildTools)) refs.push(`buildTools.${b}`);
+  return refs;
+}
+
+// {{init: <framework>.<auth>}}: the self-hosted setup as the published init
+// wrote it into a fixture app (docs/a1-guides/init/, kept and checked against
+// npm by tools/a1-init.mjs): the command, each file it created (whole) or
+// changed (the lines it added), the variables and the next steps it printed.
+const A1_INIT_DIR = join(A1_DIR, 'init');
+export const a1InitRefs = () => (existsSync(A1_INIT_DIR) ? readdirSync(A1_INIT_DIR).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')).sort() : []);
+
+function a1Init(key, file, line, capture = null) {
+  if (!capture && (!/^[a-z]+\.[a-z]+$/.test(key) || !a1InitRefs().includes(key))) {
+    throw new Unsupported(file, line, `{{init: ${key}}} names no capture in docs/a1-guides/init/ (${a1InitRefs().join(', ')})`, key);
+  }
+  const { command, answer, written } = capture ?? JSON.parse(readFileSync(join(A1_INIT_DIR, `${key}.json`), 'utf8'));
+  // Everything init printed is shown as code: its text is init's, not markdown, and it carries
+  // things like "Authorization: Bearer <CRON_SECRET>" that prose would read as HTML.
+  const block = (lang, code) => {
+    if (/^\s*(```|~~~)/m.test(code)) throw new Unsupported(file, line, `{{init: ${key}}}: init printed a code fence, which cannot be shown inside one`, key);
+    return fence(lang, code);
+  };
+  const parts = [block('sh', command)];
+  for (const f of answer.files) {
+    if (!/^[\w./\[\]-]+$/.test(f.path)) throw new Unsupported(file, line, `{{init: ${key}}}: init named a file this page cannot label safely: ${f.path}`, key);
+    parts.push(f.action === 'create' ? `\`${f.path}\`\n\n${block(fenceLang(f.path), written[f.path])}` : `\`${f.path}\`, the lines added:\n\n${block('diff', f.diff)}`);
+  }
+  parts.push(block('text', answer.env.join('\n')));
+  parts.push(block('text', answer.next.map((n) => n.replace(/^\s+/, '')).join('\n')));
+  return parts.join('\n\n');
+}
+
+const fenceLang = (path) => (/\.(ts|tsx|mts|cts)$/.test(path) ? 'ts' : /\.(js|mjs|cjs|jsx)$/.test(path) ? 'js' : /\.json$/.test(path) ? 'json' : /\.(sh|env)$|^\.env/.test(path) ? 'sh' : 'text');
+const fence = (lang, code) => `\`\`\`${lang}\n${code.replace(/\n+$/, '')}\n\`\`\``;
+
+function a1Example(spec, ref, file, line) {
+  const no = () => new Unsupported(file, line, `{{example: ${ref}}} names nothing in the specification of filelayer@${A1.version}; node tools/build-guides.mjs --refs lists what does`, ref);
+  let m = /^guides\.examples\.([\w-]+)\.([\w-]+)\.([\w*-]+)$/.exec(ref);
+  if (m) {
+    const files = spec.guides.examples[m[1]]?.[m[2]]?.[m[3]];
+    if (!Array.isArray(files) || !files.length) throw no();
+    // "(shell)" is commands; another path in parentheses is a fragment, not a
+    // file ("(settings)", "(vercel.json)"), shown without a file name.
+    return files
+      .map((f) => (f.path === '(shell)' ? fence('sh', f.code) : f.path.startsWith('(') ? fence('ts', f.code) : `\`${f.path}\`\n\n${fence(fenceLang(f.path), f.code)}`))
+      .join('\n\n');
+  }
+  m = /^operations\.([\w.]+)#(.+)$/.exec(ref);
+  if (m) {
+    const op = spec.operations[m[1]];
+    const ex = op?.examples?.find((e) => e.name === m[2]);
+    if (!op || !ex || !op.http) throw no();
+    const req = ex.request ?? {};
+    let path = op.http.path.replace(/\{(\w+)\}/g, (_, k) => req.path?.[k] ?? `{${k}}`);
+    const q = Object.entries(req.query ?? {});
+    if (q.length) path += `?${q.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&')}`;
+    const request = `${op.http.method} ${path}${req.body !== undefined ? `\ncontent-type: application/json\n\n${JSON.stringify(req.body, null, 2)}` : ''}`;
+    const res = ex.response ?? {};
+    const response = `HTTP ${res.status}${res.body !== undefined ? `\ncontent-type: application/json\n\n${JSON.stringify(res.body, null, 2)}` : ''}`;
+    return `${fence('http', request)}\n\n${fence('http', response)}`;
+  }
+  m = /^conventions\.([\w-]+)$/.exec(ref);
+  if (m) {
+    const c = spec.conventions[m[1]];
+    const text = typeof c === 'string' ? c : c?.rule ?? c?.what;
+    if (typeof text !== 'string') throw no();
+    return text.trim();
+  }
+  m = /^settings\.([\w-]+)$/.exec(ref);
+  if (m) {
+    const s = spec.settings.fields[m[1]];
+    if (!s) throw no();
+    const type = typeof s.type === 'string' ? s.type : s.enum ? s.enum.join(' | ') : 'see the reference';
+    const def = s.default !== undefined ? `, default \`${JSON.stringify(s.default)}\`` : '';
+    return `\`${m[1]}\` (${type}${def}): ${s.what ?? ''}`.trim();
+  }
+  m = /^buildTools\.([\w-]+)$/.exec(ref);
+  if (m) {
+    const b = spec.buildTools[m[1]];
+    if (!b) throw no();
+    const parts = [b.summary, b.details].filter((x) => typeof x === 'string').map((x) => x.trim());
+    if (b.import?.module && b.import?.export) parts.push(fence('ts', `import { ${b.import.export} } from "${b.import.module}";`));
+    return parts.join('\n\n');
+  }
+  throw no();
+}
+
+function a1Readme(section, file, line) {
+  const readme = readFileSync(join(A1_DIR, 'vendor', 'README.md'), 'utf8');
+  const lines = readme.split('\n');
+  const start = lines.findIndex((l) => l === `## ${section}`);
+  if (start < 0) throw new Unsupported(file, line, `the package README has no section "## ${section}"`, section);
+  let end = lines.findIndex((l, i) => i > start && /^## /.test(l));
+  if (end < 0) end = lines.length;
+  return lines.slice(start + 1, end).join('\n').trim();
+}
+
+function a1Vendor(name, file, line) {
+  const path = join(A1_DIR, 'vendor', name);
+  if (!/^[\w.-]+$/.test(name) || !existsSync(path)) throw new Unsupported(file, line, `docs/a1-guides/vendor/${name} does not exist`, name);
+  return readFileSync(path, 'utf8').trim();
+}
+
+export function a1Expand(md, file, spec = A1?.spec) {
+  return md
+    .split('\n')
+    .map((l, i) => {
+      const m = /^\{\{(example|readme|vendor|init): ([^}]+)\}\}\s*$/.exec(l);
+      if (m) {
+        if (!spec) throw new Unsupported(file, i + 1, `${A1_SPEC_FILE} is missing`, l);
+        const arg = m[2].trim();
+        if (m[1] === 'init') return a1Init(arg, file, i + 1);
+        return m[1] === 'example' ? a1Example(spec, arg, file, i + 1) : m[1] === 'readme' ? a1Readme(arg, file, i + 1) : a1Vendor(arg, file, i + 1);
+      }
+      if (/\{\{/.test(l)) {
+        throw new Unsupported(file, i + 1, 'a {{...}} that is not a whole line {{example: <ref>}}, {{readme: <section>}}, {{vendor: <file>}} or {{init: <framework>.<auth>}}; an example is a block, so it stands on its own line', l);
+      }
+      return l;
+    })
+    .join('\n');
+}
+
+if (process.argv.includes('--refs')) {
+  if (!A1) {
+    console.error(`build-guides --refs: ${A1_SPEC_FILE} is missing`);
+    process.exit(1);
+  }
+  console.log([...a1Refs(A1.spec), ...a1InitRefs().map((k) => `init: ${k}`)].join('\n'));
+  process.exit(0);
+}
 
 /** Thrown with a location, because a renderer that refuses must say where. */
 class Unsupported extends Error {
@@ -121,6 +289,10 @@ function rewriteHref(href, file = 'docs/guides/x.md') {
   // answer that is not a 404; the alternative was rewriting the markdown so it
   // reads worse in the repository, where most of its readers still are.
   const guide = file.startsWith('docs/guides/');
+
+  // A page of this site by its path (/stability). Left as it is; the check of
+  // emitted links below refuses one that is not a page this generator builds.
+  if (/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?(?:#[\w-]+)?$/.test(href)) return href;
 
   // Absolute, or a pure fragment: the author meant it, leave it.
   if (/^(https?:|mailto:|#)/.test(href)) {
@@ -517,7 +689,7 @@ const clip = (s, n) => {
 // A PAGE IN ANOTHER LANGUAGE (the Spanish legal notice, 4 Dec 2026) says so in
 // <html lang> and in the JSON-LD; the header and footer stay in English and
 // carry lang="en" themselves, so a screen reader switches voice correctly.
-function page({ url, source, title, lede, body, post = null, blogIndex = false, lang = 'en' }) {
+function page({ url, source, title, lede, body, post = null, blogIndex = false, lang = 'en', software = null }) {
   const chromeLang = lang === 'en' ? '' : ' lang="en"';
   const desc = clip(lede ?? '', 185);
 
@@ -532,10 +704,19 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
   //
   // `lang-ts` is exactly what `check:docs` extracts and runs, so this is the
   // same question the gate asks rather than a second opinion about it.
-  const samples = /<code class="lang-ts">/.test(body)
-    ? ' The TypeScript on this page is executed by CI on every commit; a sample that' +
-      ' stops working fails the build.'
-    : '';
+  // An A1 page says what is true of its code: it comes from the specification
+  // of the version it names, not from a sample this repository runs.
+  const samples = software
+    ? software.examples
+      ? ` The code on this page is generated from the specification of ${software.name}@${software.version} and is not edited by hand.` +
+        (software.code ? ` Every file is type-checked against that version from npm on every commit.` : '') +
+        (software.http ? ` Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.` : '') +
+        (software.redirect ? ` A redirect to a signed URL is checked as the bytes the handler streams instead, because the store in that run does not sign.` : '')
+      : ''
+    : /<code class="lang-ts">/.test(body)
+      ? ' The TypeScript on this page is executed by CI on every commit; a sample that' +
+        ' stops working fails the build.'
+      : '';
 
   // THE BRAND SUFFIX IS THE PART THAT GIVES WAY. Search results truncate a
   // title around 70 characters, and these titles are questions: the question is
@@ -559,9 +740,9 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
     about: {
       '@type': 'SoftwareSourceCode',
       name: 'Filelayer',
-      alternateName: '@filelayer/core',
+      alternateName: software ? software.name : '@filelayer/core',
       codeRepository: 'https://github.com/filelayer/filelayer',
-      softwareVersion: VERSION,
+      softwareVersion: software ? software.version : VERSION,
     },
     author: { '@type': 'Organization', name: 'Technology Pro Bono S.L.' },
     license: 'https://www.apache.org/licenses/LICENSE-2.0',
@@ -665,7 +846,7 @@ ${post ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    Filelayer ${VERSION}, alpha. Apache-2.0, with a patent grant.
+    ${software ? `${software.name} ${software.version}` : `Filelayer ${VERSION}`}, alpha. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -838,16 +1019,189 @@ function frontMatter(md, file) {
   return { fields, body };
 }
 
+// --a1-self-test: every kind of reference expands, and every way of naming
+// nothing is refused, each case on its own.
+if (process.argv.includes('--a1-self-test')) {
+  if (!A1) {
+    console.error(`build-guides --a1-self-test: ${A1_SPEC_FILE} is missing`);
+    process.exit(1);
+  }
+  const ok = [
+    'guides.examples.setup.next.clerk',
+    `operations.files.list#${A1.spec.operations['files.list'].examples[0].name}`,
+    'conventions.audit',
+    'settings.allowPublic',
+    'buildTools.prove_isolation',
+  ].map((r) => [`{{example: ${r}}}`, true]);
+  ok.push(['{{init: next.clerk}}', true], ['{{init: express.custom}}', true]);
+  const bad = [
+    ['{{example: guides.examples.setup.hono.clerk}}', false],
+    ['{{example: guides.examples.nosuchtask.next.clerk}}', false],
+    ['{{example: operations.files.list#no such example}}', false],
+    ['{{example: operations.files.nosuch#first page}}', false],
+    ['{{example: conventions.nosuch}}', false],
+    ['{{example: settings.audit}}', false],
+    ['{{example: buildTools.nosuch}}', false],
+    ['{{example: guides.resolveActor.clerk}}', false],
+    ['With Auth.js, use {{example: guides.examples.setup.next.authjs}}.', false],
+    ['{{example guides.examples.setup.next.clerk}}', false],
+    ['{{readme: No Such Section}}', false],
+    ['{{vendor: ../README.md}}', false],
+    ['{{vendor: NOPE.md}}', false],
+    ['{{init: hono.clerk}}', false],
+    ['{{init: next.clerk --apply}}', false],
+    ['{{init: ../spec/filelayer}}', false],
+  ];
+  let failed = 0;
+  for (const [line, good] of [...ok, ...bad]) {
+    let out = null;
+    try {
+      out = a1Expand(`# T\n\n${line}\n`, 'self-test.md');
+    } catch {
+      out = null;
+    }
+    const expanded = out !== null && !/\{\{/.test(out) && out.length > `# T\n\n`.length + 10;
+    if (expanded !== good) {
+      failed++;
+      console.error(`  a1 self-test FAILED: ${line} was ${expanded ? 'expanded' : 'refused'}`);
+    }
+  }
+  // init's own text is never read as markup: a capture whose env and next steps
+  // carry <...>, *, [..](..) and backticks renders, and shows them as text.
+  {
+    const hostile = {
+      command: 'npx filelayer init --mode selfHosted --apply',
+      answer: {
+        files: [{ path: 'lib/x.ts', action: 'create' }],
+        env: ['CRON_SECRET: answers only to Authorization: Bearer <CRON_SECRET>.', '<script>alert(1)</script> *em* [a](/b) `c`'],
+        next: ['Call it with <b>Authorization</b>: Bearer <CRON_SECRET>.'],
+      },
+      written: { 'lib/x.ts': 'export const x = 1;\n' },
+    };
+    let html = null;
+    try {
+      html = render(`# T\n\n${a1Init('hostile', 'self-test.md', 1, hostile)}\n`, 'self-test.md').html;
+    } catch (e) {
+      console.error(`  a1 self-test FAILED: an init capture with <...> in its text broke the build: ${e.message}`);
+      failed++;
+    }
+    if (html !== null) {
+      const s = typeof html === 'string' ? html : JSON.stringify(html);
+      if (/<CRON_SECRET>|<script>|<b>/.test(s) || !s.includes('&lt;CRON_SECRET&gt;')) {
+        console.error('  a1 self-test FAILED: init text with <...> was not shown as text');
+        failed++;
+      }
+    }
+  }
+  if (failed) process.exit(1);
+  console.log(`build-guides --a1-self-test: init's text with <...> renders as text; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
+  process.exit(0);
+}
+
+// AN A1 PAGE MAY OPEN WITH FRONT MATTER: path, title and description, all
+// three, nothing else. path is where it is served (/guides/<slug> or
+// /integrations/<slug>), title must be the page's h1, and description is its
+// meta description. Without front matter a page is /guides/<file name>, or its
+// route in A1_ROUTES.
+export function a1Body(raw, file) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(raw);
+  if (!m) return { body: raw, fm: null };
+  const fm = {};
+  for (const line of m[1].split('\n')) {
+    const kv = /^(\w+):\s*(.+)$/.exec(line);
+    if (!kv) throw new Unsupported(file, 1, 'a front matter line is not `key: value`', line);
+    if (!['path', 'title', 'description'].includes(kv[1])) throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads (path, title, description)`, kv[1]);
+    fm[kv[1]] = kv[2].trim();
+  }
+  for (const k of ['path', 'title', 'description']) if (!fm[k]) throw new Unsupported(file, 1, `front matter needs ${k}`, '---');
+  if (!/^\/(guides|integrations)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug> or /integrations/<slug>', fm.path);
+  const body = raw.slice(m[0].length).replace(/^\n+/, '');
+  const h1 = /^# (.*)$/m.exec(body)?.[1];
+  if (h1 !== fm.title) throw new Unsupported(file, 1, `title is not the page's h1 (${h1 ?? 'none'})`, fm.title);
+  return { body, fm };
+}
+
+const a1Sources = A1 && existsSync(A1_DIR)
+  ? readdirSync(A1_DIR)
+      .filter((f) => f.endsWith('.md') && f !== 'README.md')
+      .sort()
+      .map((f) => {
+        const src = `docs/a1-guides/${f}`;
+        const { fm } = a1Body(readFileSync(join(ROOT, src), 'utf8'), src);
+        const route = fm?.path ?? A1_ROUTES[f];
+        const guide = fm ? fm.path.startsWith('/guides/') : !route;
+        const slug = fm ? fm.path.split('/').pop() : f.replace(/\.md$/, '');
+        return {
+          src,
+          out: route ? `${route.slice(1)}.html` : `guides/${slug}.html`,
+          url: `${SITE}${route ?? `/guides/${slug}`}`,
+          slug: guide ? slug : null,
+          isGuide: guide,
+          isIndex: false,
+          a1: true,
+          description: fm?.description ?? null,
+        };
+      })
+  : [];
+for (const s of a1Sources) {
+  const clash = sources.find((x) => x.out === s.out);
+  if (clash) throw new Unsupported(s.src, 1, `would be served at the same address as ${clash.src}`, s.out);
+}
+
+// THE GUIDES INDEX LISTS BOTH SETS. Its source, docs/guides/README.md, ships in
+// @filelayer/core and stays about 0.37; the site's index adds a generated
+// section for the 1.0.0-alpha pages, from their own titles.
+function a1IndexSection() {
+  if (!a1Sources.length) return '';
+  const titleOf = (s) => /^# (.*)$/m.exec(a1Body(readFileSync(join(ROOT, s.src), 'utf8'), s.src).body)?.[1] ?? s.src;
+  const guides = a1Sources.filter((s) => s.isGuide).map((s) => `- [${titleOf(s)}](${s.slug}.md)`);
+  const others = a1Sources.filter((s) => !s.isGuide).map((s) => `- [${titleOf(s)}](${new URL(s.url).pathname})`);
+  return [
+    '',
+    `## The ${A1.version} API`,
+    '',
+    `These pages are for \`${A1.spec.info.package}@${A1.version}\`, installed with \`npm i ${A1.spec.info.package}@next\`, which you run on your own Postgres and bucket. Managed is not open yet.`,
+    '',
+    ...guides,
+    ...others,
+    '',
+  ].join('\n');
+}
+const indexMd = (raw, s) => (s.isIndex ? raw.replace(/\n*$/, '\n') + a1IndexSection() : raw);
+
 const built = [];
-for (const s of sources) {
-  const md = readFileSync(join(ROOT, s.src), 'utf8');
+for (const s of [...sources, ...a1Sources]) {
+  const raw = readFileSync(join(ROOT, s.src), 'utf8');
+  const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
   const { html, title, lede, ids } = render(md, s.src);
   built.push({
     ...s,
     title,
     lede,
     ids,
-    text: page({ url: s.url, source: s.src, title, lede, body: html, lang: s.lang }),
+    text: page({
+      url: s.url,
+      source: s.src,
+      title,
+      lede: s.description ?? lede,
+      body: html,
+      lang: s.lang,
+      // Only a page that puts in examples from the specification says its code comes from there.
+      software: s.a1
+        ? {
+            name: A1.spec.info.package,
+            version: A1.version,
+            examples: /^\{\{(example|init): /m.test(raw),
+            code: /^\{\{(example: guides\.examples\.|init: )/m.test(raw),
+            http: /^\{\{example: operations\./m.test(raw),
+            // An example answered with a redirect to a signed URL: the run's disk store does not sign.
+            redirect: [...raw.matchAll(/^\{\{example: operations\.([\w.]+)#(.+?)\}\}\s*$/gm)].some(([, op, name]) => {
+              const st = A1.spec.operations[op]?.examples?.find((e) => e.name === name)?.response?.status;
+              return st >= 300 && st < 400;
+            }),
+          }
+        : null,
+    }),
   });
 }
 
@@ -900,7 +1254,8 @@ if (posts.length) {
     if (b.isBlogIndex) continue; // generated from the posts, which are checked themselves
     const f = b.src;
     const raw = readFileSync(join(ROOT, f), 'utf8');
-    const md = b.isPost ? frontMatter(raw, f).body : raw;
+    // An A1 page is checked against its markdown with the examples put in.
+    const md = b.isPost ? frontMatter(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b);
     const body = b.text.slice(b.text.indexOf('<article'), b.text.indexOf('</article>'));
 
     // Fenced blocks come in pairs, so the opening count is half the fences.
@@ -1071,8 +1426,38 @@ const verbatim = [
   { from: join('packages', 'core', 'usage-report.null-notes.json'), path: join('web', 'usage-report.null-notes.json') },
 ];
 
+// THE A1 PAGES IN llms.txt, between <!-- a1-pages:start --> and
+// <!-- a1-pages:end -->, generated from the pages themselves: the site serves
+// llms.txt at its root, and an agent reading it finds the 1.0.0-alpha pages
+// there, told apart from the 0.37 library the rest of the file describes.
+// packages/core/llms.txt is the same file (check:copies).
+function a1LlmsSection() {
+  if (!a1Sources.length) return '';
+  const items = built
+    .filter((b) => b.a1 && b.description)
+    .map((b) => `- [${b.title}](${b.url}): ${b.description}`);
+  const others = built.filter((b) => b.a1 && !b.description).map((b) => `- [${b.title}](${b.url})`);
+  return [
+    `## Pages for the next version: ${A1.spec.info.package} ${A1.version}`,
+    '',
+    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` 0.37, which the rest of this file describes. It runs on your own Postgres and bucket; Filelayer Managed is not open yet. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
+    '',
+    ...items,
+    ...others,
+    '',
+  ].join('\n');
+}
+const withA1Section = (path) => {
+  const text = readFileSync(join(ROOT, path), 'utf8');
+  const m = /<!-- a1-pages:start -->\n[\s\S]*?<!-- a1-pages:end -->/.exec(text);
+  if (!m) throw new Unsupported(path, 1, 'has no <!-- a1-pages:start --> ... <!-- a1-pages:end --> markers for the generated A1 section', '');
+  const section = a1LlmsSection();
+  return text.replace(m[0], `<!-- a1-pages:start -->\n${section}<!-- a1-pages:end -->`);
+};
+
 const artifacts = [
   ...built.map((b) => ({ path: join('web', b.out), text: b.text })),
+  ...(A1 ? ['llms.txt', 'packages/core/llms.txt'].map((p) => ({ path: p, text: withA1Section(p) })) : []),
   { path: join('web', 'sitemap.xml'), text: sitemap },
   ...verbatim.map((v) => ({ path: v.path, text: readFileSync(join(ROOT, v.from), 'utf8') })),
 ];
@@ -1109,7 +1494,10 @@ if (CHECK) {
 } else {
   mkdirSync(OUT, { recursive: true });
   if (posts.length) mkdirSync(join(ROOT, 'web', 'blog'), { recursive: true });
-  for (const a of artifacts) writeFileSync(join(ROOT, a.path), a.text);
+  for (const a of artifacts) {
+    mkdirSync(dirname(join(ROOT, a.path)), { recursive: true });
+    writeFileSync(join(ROOT, a.path), a.text);
+  }
   console.log(
     // `built.length + 1` until the sitemap stopped being "the guides plus the
     // root". It now lists every tracked page under web/, so the only honest

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/private-files-per-workspace.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Private files per customer workspace · Filelayer</title>
+<meta name="description" content="Keep each customer's files inside their workspace. Private to the uploader by default, opened to the workspace on purpose, with every refused attempt recorded.">
+
+<link rel="canonical" href="https://filelayer.dev/guides/private-files-per-workspace">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/guides/private-files-per-workspace">
+<meta property="og:title" content="Private files per customer workspace">
+<meta property="og:description" content="Keep each customer's files inside their workspace. Private to the uploader by default, opened to the workspace on purpose, with every refused attempt recorded.">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Private files per customer workspace">
+<meta name="twitter:description" content="Keep each customer's files inside their workspace. Private to the uploader by default, opened to the workspace on purpose, with every refused attempt recorded.">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Private files per customer workspace",
+  "description": "Keep each customer's files inside their workspace. Private to the uploader by default, opened to the workspace on purpose, with every refused attempt recorded.",
+  "url": "https://filelayer.dev/guides/private-files-per-workspace",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.1"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Private files per customer workspace</h1>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<p>In a B2B SaaS app, each customer has a workspace, and a file uploaded in one workspace must never be readable, listable or downloadable from another. This page explains how Filelayer decides who sees a file, and how to check it in your own app.</p>
+<h2 id="the-model-in-five-rules">The model in five rules</h2>
+<ol><li><strong>Your app says who is asking.</strong> On every request it returns the user, the workspace and the role (<code>viewer</code>, <code>member</code>, <code>admin</code> or <code>owner</code>) from your own session and membership records. Filelayer keeps no member list of its own, so there are never two membership systems to keep in step.</li>
+<li><strong>Private means private to the uploader.</strong> A new file is visible only to the person who uploaded it, unless they upload it with <code>access: &quot;workspace&quot;</code>, which opens it to the workspace's members.</li>
+<li><strong>Admins do not see other people's private files</strong> unless your settings say so (<code>adminPrivateAccess: &quot;read&quot;</code>). No setting opens a file to another workspace.</li>
+<li><strong>Not found and not allowed are different answers.</strong> A file the caller cannot see returns 404, the same answer as a file that does not exist. A file the caller can see but whose role does not allow the action returns 403.</li>
+<li><strong>Refusals are recorded with who tried.</strong> A signed-in user with no role in the workspace (<code>role: null</code>) gets a 404, and the attempt is written to the audit trail of the workspace they acted in, never to the file owner's workspace.</li></ol>
+<div class="table-scroll"><table>
+<thead><tr><th>Role</th><th>Read</th><th>Upload</th><th>Move to trash</th><th>Share by link</th><th>Manage links</th></tr></thead>
+<tbody><tr><td><code>viewer</code></td><td>visible files</td><td>no</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td><code>member</code></td><td>visible files</td><td>yes</td><td>own files</td><td>own files (any visible file when <code>linkSharing</code> is <code>members</code>)</td><td>own links</td></tr>
+<tr><td><code>admin</code></td><td>visible files</td><td>yes</td><td>visible files</td><td>visible files</td><td>visible files</td></tr>
+<tr><td><code>owner</code></td><td>visible files</td><td>yes</td><td>visible files</td><td>visible files</td><td>visible files</td></tr></tbody>
+</table></div>
+<p>A file is visible to its uploader, and to every member of its workspace when its access is <code>workspace</code> or <code>public</code>.</p>
+<h2 id="set-it-up">Set it up</h2>
+<p>If you have not added uploads yet, start with <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>. The one decision this page adds is the <code>access</code> of each upload:</p>
+<pre><code class="lang-http">POST /uploads
+content-type: application/json
+
+{
+  &quot;name&quot;: &quot;contract.pdf&quot;,
+  &quot;size&quot;: 48213,
+  &quot;contentType&quot;: &quot;application/pdf&quot;
+}</code></pre>
+<pre><code class="lang-http">HTTP 201
+content-type: application/json
+
+{
+  &quot;id&quot;: &quot;upl_01jdz3v8k4q2x7m9c5t6w0b1ae&quot;,
+  &quot;fileId&quot;: &quot;file_01jdz3v8k5r3y8n0d6v7x1c2bf&quot;,
+  &quot;state&quot;: &quot;open&quot;,
+  &quot;strategy&quot;: &quot;single&quot;,
+  &quot;size&quot;: 48213,
+  &quot;expiresAt&quot;: &quot;2026-12-03T11:00:00Z&quot;,
+  &quot;put&quot;: {
+    &quot;method&quot;: &quot;PUT&quot;,
+    &quot;url&quot;: &quot;https://storage.example/p/o/k?X-Amz-Signature=...&quot;,
+    &quot;headers&quot;: {
+      &quot;content-type&quot;: &quot;application/pdf&quot;,
+      &quot;content-length&quot;: &quot;48213&quot;
+    },
+    &quot;expiresAt&quot;: &quot;2026-12-03T10:15:00Z&quot;
+  }
+}</code></pre>
+<div class="table-scroll"><table>
+<thead><tr><th>Upload with</th><th>Who can see the file</th></tr></thead>
+<tbody><tr><td>default (<code>private</code>)</td><td>The uploader, and admins only if <code>adminPrivateAccess</code> is <code>read</code></td></tr>
+<tr><td><code>access: &quot;workspace&quot;</code></td><td>Every member of the workspace</td></tr>
+<tr><td><code>access: &quot;public&quot;</code></td><td>Anyone with the URL, only if <code>allowPublic</code> is on. See <a href="/guides/public-files-avatars">Public files and avatars</a></td></tr></tbody>
+</table></div>
+<p>The one rule that keeps workspaces apart lives in your <code>resolveActor</code>: take the workspace from the session, never from the URL, the body or a header. If your URLs do name the workspace, check the user is a member and take the role from that membership. Return <code>role: null</code> when they are not.</p>
+<h2 id="check-it-in-your-app">Check it in your app</h2>
+<p>Reading the code is not enough. Changing one line in how you resolve the user can open a hole. Run the two-session check:</p>
+<p>Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it.</p>
+<p>The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored.</p>
+<p>You give it two real sessions, user A in workspace A and user B in workspace B. It uploads as A, then as B and with no session tries to list, get, download, trash, share, restore and change the access of A's file. It also checks that a revoked link stops on the next request, and that a workspace named in the request is ignored. Each check comes back with the request and the answer that prove it. It checks these cases in your running app and nothing more; it is not a security audit.</p>
+<h2 id="what-this-release-does-not-do-yet">What this release does not do yet</h2>
+<ul><li><strong>Sharing a file with a specific person outside the workspace</strong> is next. Today, use a link that expires (<a href="/guides/expiring-and-revocable-file-links">guide</a>) or give that person the role <code>viewer</code> in a workspace made for them.</li>
+<li><strong>Collections with inherited permissions</strong> come in a later release.</li>
+<li><strong>The audit trail is written but cannot be read</strong> through the API yet.</li>
+<li><strong>Managed</strong> is not open yet.</li></ul>
+<h2 id="where-another-option-wins">Where another option wins</h2>
+<ul><li><strong>Your own S3 or R2 bucket, a table and a check on each route.</strong><ul><li>Done carefully, this is correct.</li><li>The cost is that the check lives in every route that touches files, and a new route can forget it.</li></ul></li>
+<li><strong>Supabase Storage with row level security.</strong><ul><li>The policy lives in the database: without a policy, uploads are refused, so a new route cannot forget it (<a href="https://supabase.com/docs/guides/storage/security/access-control" rel="noopener">Storage access control</a>).</li><li>The cost: the tenant model is written as path conventions and SQL policies that you maintain, and a policy that covers a whole bucket, such as <code>using (bucket_id = 'avatars')</code>, lets any client list every file in it.</li></ul></li>
+<li><strong>UploadThing.</strong><ul><li>Private files with short-lived signed URLs on paid plans, with nothing to run (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>).</li><li>Which member of which organization sees which file is decided in your app.</li></ul></li></ul>
+<h2 id="sources">Sources</h2>
+<ul><li>Filelayer 1.0.0-alpha.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/spec/filelayer.yaml</li>
+<li>Filelayer 1.0.0-alpha.1, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/src/core.ts</li>
+<li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)</li>
+<li>Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026)</li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/private-files-per-workspace.md" rel="noopener"><code>docs/a1-guides/private-files-per-workspace.md</code></a>
+    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.1 and is not edited by hand. Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.1, alpha. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>

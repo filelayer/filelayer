@@ -289,6 +289,33 @@ jobs:
       - name: The filelayer tarball's README and install lines are for people who install it
         run: npm run check:a1-package-docs
 
+      # The A1 guides are generated from the specification filelayer@1.0.0-alpha.1
+      # was built from, pinned in docs/a1-guides/spec by the hash the published
+      # package names. This also downloads that version from npm and checks that
+      # it ships the same examples and the documents the site serves verbatim.
+      - name: The A1 guides' specification is the one filelayer@1.0.0-alpha.1 was built from
+        run: npm run check:a1-spec
+
+      # D099: the self-hosted setup the A1 pages show is what
+      # npx filelayer init --mode selfHosted --apply of filelayer@1.0.0-alpha.1
+      # from npm writes into a fixture app per framework and auth library.
+      - name: The A1 self-hosted setup is what the published init writes
+        run: npm run check:a1-init
+
+      # Every code example of the A1 guides, from that specification, compiles
+      # strictly against filelayer@1.0.0-alpha.1 installed from npm. Third-party
+      # libraries and the reader's own modules are typed any; Filelayer is not.
+      # So do the files init wrote in the captures above.
+      - name: Every A1 code example compiles against the published package
+        run: npm run check:a1-examples
+
+      # D099: the HTTP request and answer of every A1 operation example, sent
+      # to filelayer@1.0.0-alpha.1 from npm mounted self-hosted (PGlite, disk),
+      # each on the state the example assumes. The 302 redirects need a store
+      # that signs; on disk the handler streams the bytes, which are checked.
+      - name: Every A1 HTTP example answers as its page shows, against the published package
+        run: npm run check:a1-operations
+
       - name: Every documented code sample runs
         run: npm run check:docs
 

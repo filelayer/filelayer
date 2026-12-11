@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/who-accessed-this-file.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Who accessed this file? · Filelayer</title>
+<meta name="description" content="Every access decision on a file is recorded with who asked, including refusals.">
+
+<link rel="canonical" href="https://filelayer.dev/guides/who-accessed-this-file">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/guides/who-accessed-this-file">
+<meta property="og:title" content="Who accessed this file?">
+<meta property="og:description" content="Every access decision on a file is recorded with who asked, including refusals.">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Who accessed this file?">
+<meta name="twitter:description" content="Every access decision on a file is recorded with who asked, including refusals.">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Who accessed this file?",
+  "description": "Every access decision on a file is recorded with who asked, including refusals.",
+  "url": "https://filelayer.dev/guides/who-accessed-this-file",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.1"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Who accessed this file?</h1>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<p>A customer asks who opened one of their documents, or whether someone outside their workspace tried to. This page shows what Filelayer records for each file, and what it doesn't.</p>
+<h2 id="what-is-recorded">What is recorded</h2>
+<p>Each call that reaches an access decision writes exactly one audit event, allowed or refused, named after the operation, with the acting user, the workspace and the file.</p>
+<div class="table-scroll"><table>
+<thead><tr><th>Event</th><th>When</th></tr></thead>
+<tbody><tr><td><code>file.get</code>, <code>file.list</code></td><td>Someone reads the file's details, or lists files</td></tr>
+<tr><td><code>file.download</code></td><td>Someone signed in downloads it, or gets a download URL</td></tr>
+<tr><td><code>share.create</code>, <code>share.list</code>, <code>share.revoke</code></td><td>A share link is created, listed or revoked</td></tr>
+<tr><td><code>link.download</code></td><td>Someone downloads through a share link. The link carries no session, so the event has the link and not a person</td></tr>
+<tr><td><code>file.access</code></td><td>A file is made public, or private again</td></tr>
+<tr><td><code>file.trash</code>, <code>file.restore</code></td><td>A file is deleted to the trash, or brought back</td></tr>
+<tr><td><code>upload.create</code>, <code>upload.complete</code>, <code>upload.abort</code></td><td>An upload is started, finished or abandoned</td></tr></tbody>
+</table></div>
+<p><strong>Refusals:</strong></p>
+<ul><li>A signed-in user who is not a member of the workspace (<code>role: null</code>) gets a 404, and the attempt is recorded with that user.</li>
+<li>A refusal across workspaces is recorded in the workspace the caller acted in, never in the file owner's. One customer can't fill another customer's trail.</li></ul>
+<h2 id="what-is-not-recorded">What is not recorded</h2>
+<ul><li>Each download of a <strong>public</strong> file. Making a file public is recorded; downloads of it are not.</li>
+<li>Internal checks that are not a decision about a person and a file.</li>
+<li>Access that bypasses Filelayer: a direct query to the database, or a read straight from the bucket. Keep the bucket private and its credentials on the server.</li>
+<li>Who is behind a share link. If you need to know which person opened a document, give them their own identity. See <a href="/guides/expiring-and-revocable-file-links">Expiring and revocable file links</a> for how to do that today.</li>
+<li>A download URL already issued keeps working for its lifetime (60 seconds by default), even if the file is trashed or its link revoked after that. The <code>file.download</code> event is written when the URL is issued, not each time it is used.</li></ul>
+<h2 id="reading-the-trail">Reading the trail</h2>
+<p><strong>In this release, the audit trail is written but there is no operation to read it.</strong></p>
+<p>Self-hosted, the events are rows in your own Postgres, in the <code>filelayer</code> schema (<a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/src/schema.ts" rel="noopener">schema at alpha.1</a>). Their table layout is not part of the API and can change before 1.0.</p>
+<h2 id="where-another-option-wins">Where another option wins</h2>
+<ul><li><strong>S3 server access logs</strong><ul><li>Win: they exist today, need nothing in your app, and record requests to the bucket.</li><li>Lose: records are delivered on a best-effort basis, most within a few hours, and a record might not be delivered at all (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html" rel="noopener">Amazon S3 server access logging</a>). They record the request to the bucket; which user of your app made it, and why your app allowed it, is not in them.</li></ul></li>
+<li><strong>Anything you need to read today.</strong> If a customer needs the answer this month, the option above gives you something to query now. This release writes the trail but cannot show it yet.</li></ul>
+<h2 id="sources">Sources</h2>
+<ul><li>Filelayer 1.0.0-alpha.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/spec/filelayer.yaml</li>
+<li>Filelayer 1.0.0-alpha.1, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/src/core.ts</li>
+<li>AWS, Amazon S3 server access logging: https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html (read 10 Dec 2026)</li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/who-accessed-this-file.md" rel="noopener"><code>docs/a1-guides/who-accessed-this-file.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.1, alpha. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>
