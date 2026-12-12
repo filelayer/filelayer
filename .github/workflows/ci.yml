@@ -267,13 +267,27 @@ jobs:
         run: npm run check:openapi
 
       # 1.0, slice A1, while it is built in packages/a1: every generated surface matches the one
-      # spec, and the generator's checks are each seen failing on a spec broken on purpose.
+      # spec, and the generator's checks are each seen failing on a spec broken on purpose. The
+      # self-hosted core typechecks and passes the conformance battery: every example of the spec,
+      # run through the mounted handler, plus isolation, roles, links, uploads and the trash.
       - name: Install packages/a1
         working-directory: packages/a1
         run: npm ci
 
-      - name: A1 surfaces match their spec, and the generator is tested
+      # What an app installs with A1 carries no known advisory rated high or critical. Dev
+      # dependencies are left out: they never reach an app.
+      - name: A1's runtime dependencies have no high or critical advisory
+        working-directory: packages/a1
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: A1 surfaces match their spec; the generator, the core and its conformance battery pass
         run: npm run check:a1
+
+      # filelayer@1.0.0-alpha.0 shipped the README for people working on the package ("under
+      # construction", "Not published", 0.37 as the released library) and install lines without
+      # @next, which install the latest dist-tag. Read from npm pack, after a build.
+      - name: The filelayer tarball's README and install lines are for people who install it
+        run: npm run check:a1-package-docs
 
       # The A1 guides are generated from the specification filelayer@1.0.0-alpha.1
       # was built from, pinned in docs/a1-guides/spec by the hash the published
@@ -1239,6 +1253,45 @@ jobs:
           echo "live S3/R2 suite: $passed assertion group(s) ran against a real bucket"
           echo "Live S3/R2 suite ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Install packages/a1
+        if: steps.creds.outputs.have == 'true'
+        working-directory: packages/a1
+        run: npm ci
+
+      # 1.0, slice A1: the conformance battery of the A1 core on the same live bucket. Uploads go
+      # straight to the store with signed URLs (a single PUT and resumed multipart), downloads are
+      # redirects to signed URLs, and the store's own list of parts decides what completed. Under a
+      # prefix of its own, which the run aborts and deletes at the end. A run that asserted
+      # nothing fails here, as above.
+      - name: A1 battery against live S3/R2
+        if: steps.creds.outputs.have == 'true'
+        working-directory: packages/a1
+        env:
+          FILELAYER_A1_STORAGE: live
+          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_S3_ENDPOINT }}
+          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_S3_BUCKET }}
+          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_S3_REGION }}
+          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_S3_ACCESS_KEY_ID }}
+          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_S3_SECRET_ACCESS_KEY }}
+          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_S3_SESSION_TOKEN }}
+          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_S3_PATH_STYLE }}
+          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_S3_PREFIX }}
+        run: |
+          set -o pipefail
+          node --test "test/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/a1-live.log"
+          passed=$(awk 'NF >= 2 && $(NF-1) == "pass" && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$RUNNER_TEMP/a1-live.log")
+          if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
+            echo "::error title=A1 live battery asserted nothing::no 'pass <n>' tally in the runner output."
+            exit 1
+          fi
+          clean=$(grep -o "\[a1-live\] left under this run's prefix: 0 object(s), 0 open upload(s)" "$RUNNER_TEMP/a1-live.log" || true)
+          if [ -z "$clean" ]; then
+            echo "::error title=A1 live battery left something in the bucket::no clean-bucket line in the runner output."
+            exit 1
+          fi
+          echo "A1 battery ran: **$passed** test(s) passed against a real bucket; it left 0 objects and 0 open uploads." >> "$GITHUB_STEP_SUMMARY"
+          grep -o "\[a1-live\] swept.*" "$RUNNER_TEMP/a1-live.log" >> "$GITHUB_STEP_SUMMARY" || true
+
   # ---------------------------------------------------------------------------
   # THE SAME ADAPTER, AGAINST AWS S3 ITSELF.
   #
@@ -1385,3 +1438,28 @@ jobs:
           fi
           echo "live AWS S3 suite: $passed assertion group(s) ran against a real bucket"
           echo "Live AWS S3 suite ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
+
+  a1-template:
+    name: the A1 template, installed, typechecked and built
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          cache: npm
+          cache-dependency-path: |
+            packages/a1/package-lock.json
+            examples/a1-portal/package-lock.json
+
+      - name: Install packages/a1
+        working-directory: packages/a1
+        run: npm ci
+
+      # examples/a1-portal is a Next.js app with Clerk that installs packages/a1. This builds the
+      # package, installs the template from its lockfile, typechecks it and runs next build with the
+      # Clerk keys and the public URL alone: the build must not need the bucket or the database.
+      # Running the app needs real Clerk keys, so it is not run here.
+      - name: Build the package, install the template, typecheck it and run next build
+        run: npm run example:a1-portal

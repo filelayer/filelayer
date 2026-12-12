@@ -1,35 +1,45 @@
 ---
 name: filelayer
-description: "Add user files to a SaaS app with @filelayer/core: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
+description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 ed2c067093c3b212). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
-Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
+Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Managed (one API key, nothing to provision) is not open yet.
 
 ## Private files per workspace in three steps
 
 ### 1. Set up
 
-Install the package and run init. Managed needs one variable, FILELAYER_API_KEY.
+Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. Managed is not open yet.
 
 ```sh
-npm i @filelayer/core
+npm i filelayer@next pg
 npx filelayer init
 ```
 
 ### 2. Say who is asking
 
-One function. Take the user and the workspace from your session, never from the request's parameters.
+Your Postgres, your bucket, and one function: take the user and the workspace from your session, never from the request's parameters.
 
 ```ts
-// filelayer.ts
-import { filelayer } from "@filelayer/core";
+// filelayer.ts (init writes it for your framework and auth library)
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
 import { getSession } from "./auth";
 
 export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
   resolveActor: async (request) => {
     const session = await getSession(request);
     return session && { user: session.userId, workspace: session.orgId, role: session.role };
@@ -40,13 +50,13 @@ export const fl = filelayer({
 
 ### 3. Use it
 
-The browser uploads straight to storage. The server lists, shares and trashes.
+The browser uploads straight to storage. A new file is private, seen only by its uploader, unless it is uploaded with access "workspace" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes.
 
 ```ts
 // browser
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 const files = createClient();
-const file = await files.upload(input.files[0], { access: "workspace" });
+const file = await files.upload(input.files[0], { access: "workspace" }); // without access: private
 
 // server
 const actor = await fl.actor(request);
@@ -59,31 +69,79 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 
 - Mount the handler that init wrote. Do not write upload, download or share routes of your own.
 - resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close.
+- resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.
 - Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
 - Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
+- This version shares a file by link, with its workspace or publicly. Sharing with specific people is not in this version; do not build it around the API with your own lists.
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
 - Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.
 - Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would.
 
+## Roles
+
+| Role | read | upload | trash | share | manageShares |
+|---|---|---|---|---|---|
+| viewer | visible | no | no | no | no |
+| member | visible | yes | own | own; visible when linkSharing is members | own |
+| admin | visible | yes | visible | visible | visible |
+| owner | visible | yes | visible | visible | visible |
+
+"own" is the files the actor uploaded; "visible" the files the actor can read. admin and owner allow the same on files. owner is there for apps whose own roles have one.
+
+Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup init writes maps Clerk's two default organization roles, org:admin and org:member, to admin and member. It generates no viewer and no owner, because no default Clerk role means either: map a custom Clerk role to them ("org:viewer": "viewer"). A Clerk role that is not in the map gets role null, no access. The Auth.js and custom setups return the role your own records hold, any of the four.
+
 ## Operations
 
-- `uploads.create` (`POST /uploads`): Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
-- `uploads.get` (`GET /uploads/{uploadId}`): The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes.
-- `uploads.signParts` (`POST /uploads/{uploadId}/parts`): Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again.
-- `uploads.complete` (`POST /uploads/{uploadId}/complete`): Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable.
-- `uploads.abort` (`DELETE /uploads/{uploadId}`): Give up an upload. The parts already sent are removed and the file never appears.
-- `files.list` (`GET /files`): The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
-- `files.get` (`GET /files/{fileId}`): One file's metadata.
-- `files.downloadUrl` (`POST /files/{fileId}/download-url`): A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
+- `uploads.create` (`POST /uploads`): Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. Server: `await fl.uploads.create({ actor, name: "contract.pdf", size: 48213, contentType: "application/pdf" })`
+- `uploads.get` (`GET /uploads/{uploadId}`): The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes. Server: `await fl.uploads.get("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
+- `uploads.signParts` (`POST /uploads/{uploadId}/parts`): Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again. Server: `await fl.uploads.signParts("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor, partNumbers: [3] })`
+- `uploads.complete` (`POST /uploads/{uploadId}/complete`): Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable. Server: `await fl.uploads.complete("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
+- `uploads.abort` (`DELETE /uploads/{uploadId}`): Give up an upload. The parts already sent are removed and the file never appears. Server: `await fl.uploads.abort("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
+- `files.list` (`GET /files`): The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards. Server: `await fl.files.list({ actor, limit: 2 })`
+- `files.get` (`GET /files/{fileId}`): One file's metadata. Server: `await fl.files.get("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
+- `files.downloadUrl` (`POST /files/{fileId}/download-url`): A short-lived URL that downloads the file. For server code that hands a link to a signed-in user. Server: `await fl.files.downloadUrl("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.content` (`GET /files/{fileId}/content`): The file's bytes, for a browser that is signed in to the app. Answers a redirect to a signed URL, or the bytes themselves when delivery is proxy. Range requests work in both.
-- `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention.
-- `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time.
-- `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
-- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
-- `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
-- `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets.
-- `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request.
+- `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention. Server: `await fl.files.delete("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
+- `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time. Server: `await fl.files.restore("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
+- `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. Server: `await fl.files.setAccess("file_01jdz3v8k7t5a0q2f8x9z3e4dh", { actor, access: "public" })`
+- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
+- `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit. Server: `await fl.shares.link("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor, expiresIn: "7d", maxDownloads: 3 })`
+- `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets. Server: `await fl.shares.list("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
+- `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request. Server: `await fl.shares.revoke("shr_01jdz3v8k6s4z9p1e7w8y2d3cg", { actor })`
 - `links.content` (`GET /l/{secret}`): What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
+- `audit.list` (`GET /audit`): The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids. Server: `await fl.audit.list({ actor, fileId: "file_01jdz3v8k5r3y8n0d6v7x1c2bf", decision: "deny", limit: 1 })`
+- `audit.export` (`GET /audit/export`): The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk.
+
+## Storage (self-hosted)
+
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+
+```ts
+import { s3 } from "filelayer";
+
+const storage = s3({
+  endpoint: process.env.S3_ENDPOINT!,          // no path
+  bucket: process.env.S3_BUCKET!,
+  region: process.env.S3_REGION ?? "auto",     // "auto" for R2
+  accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  pathStyle: true,                             // the default; false for <bucket>.host
+});
+```
+
+s3() options:
+
+| Option | Required | What it is |
+|---|---|---|
+| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com. |
+| `bucket` | yes |  |
+| `region` | yes | auto for R2; the bucket's region elsewhere. |
+| `accessKeyId` | yes |  |
+| `secretAccessKey` | yes |  |
+| `sessionToken` | no | For temporary credentials. |
+| `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
+| `provider` | no | What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3. |
+| `prefix` | no | Put every object under this prefix, for a bucket shared with other uses. |
 
 ## When something fails
 
@@ -96,6 +154,8 @@ Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx file
 | `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
 | `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
 | `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
+| `cross_site_request` | 403 | no | A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. | If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected. |
+| `config_allowed_origins` | at startup | no | An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL. | List origins only, such as https://www.example.com or http://localhost:3000. |
 | `forbidden` | 403 | no | The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. | Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. |
 | `not_found` | 404 | no | It does not exist, or this actor may not see it. The two are not told apart. | Check the id and the actor's workspace. A file of another workspace always answers this. |
 | `idempotency_key_reused` | 409 | no | This Idempotency-Key was already used with different input. | Use a new key for a new request. |
@@ -103,13 +163,18 @@ Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx file
 | `upload_size_mismatch` | 409 | no | What arrived is not the size that was declared. | Abort and create the upload again with the real size. |
 | `upload_closed` | 409 | no | The upload is already completed or aborted. | Completed: use the file. Aborted: create a new upload. |
 | `retention_hold` | 409 | no | The file is under retention and cannot be trashed until `details.retainUntil`. | Wait, or lift the hold. |
+| `settings_not_registered` | 409 | no | The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done. | The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/sha256-<hex> first, then repeat the request with that value in Filelayer-Settings-Hash. |
 | `upload_expired` | 410 | no | The upload was not completed in time and its parts were removed. | Create a new upload. |
+| `upload_lost` | 410 | no | Storage no longer holds this upload: it was removed outside Filelayer before it was completed. | Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads. |
 | `payload_too_large` | 413 | no | The declared size is over maxUploadBytes. `details.limit` is the limit. | Raise maxUploadBytes in the settings, or send a smaller file. |
 | `unsupported_media_type` | 415 | no | The declared content type is not in allowedContentTypes. | Add the type to allowedContentTypes, or declare a type that is allowed. |
 | `range_not_satisfiable` | 416 | no | The Range header asks for bytes the file does not have. | Ask for a range inside the file's size. |
 | `rate_limited` | 429 | yes | Too many requests. Retry-After says when. | Wait for Retry-After and repeat the same request. |
 | `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
 | `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
-| `config_no_backend` | at startup | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `config_api_key` | on each call | no | The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent. | Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long. |
+| `config_api_url` | on each call | no | apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it. | Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]. |
+| `config_no_backend` | on each call | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `actor_role_missing` | 500 | no | resolveActor answered an actor without role. | Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value. |
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
-| `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |
+| `config_public_url` | at startup | no | Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL. | Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request. |

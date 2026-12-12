@@ -970,7 +970,8 @@ function sweepVersions(entries) {
   // an instrument that reads a form the artifact does not use -- and the reason
   // it was caught in a minute rather than a month is that this was checked
   // against the two known-bad lines instead of against a green run.
-  const SHAPE = /\bv?0\.\d+\.\d+\b/g;
+  // Not after a digit and a dot: the end of an IPv4 address (127.0.0.1) is not a version.
+  const SHAPE = /(?<!\d\.)\bv?0\.\d+\.\d+\b/g;
   for (const { file, text } of entries) {
     // MIGRATIONS.md is excluded, and the reason is structural rather than a
     // convenience: every version in it is the `introduced_in` of a numbered
@@ -1209,6 +1210,13 @@ const SWEEP_CONTROLS = [
     file: 'fixture.md',
     text: 'The library supports `^0.3.11` and `^0.5.8`, and CI runs the suite on both lines.',
     why: "PGlite's supported range, written without naming PGlite on the same line.",
+  },
+  {
+    hits: false,
+    file: 'fixture.md',
+    text: 'www and without, or localhost and 127.0.0.1, or http://10.0.0.5:3000.',
+    why: 'an IPv4 address: its last three numbers look like 0.x.y but follow a digit and a dot. '
+      + 'On 7 December 2026 the a1-portal README failed CI on "127.0.0.1".',
   },
   {
     hits: false,

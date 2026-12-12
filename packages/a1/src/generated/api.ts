@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 ed2c067093c3b212). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -20,11 +20,14 @@ export type Duration = number | string;
 
 export type Timestamp = string;
 
+/** An RFC 3339 time, such as 2026-12-14T09:00:00Z. */
+export type TimestampInput = string;
+
 export type ActorContext = {
   user: AppId;
   workspace: AppId;
-  /** Omitted means member. Null means "signed in, asking about this workspace, and not a member of it". */
-  role?: Role | null;
+  /** Required: the user's role in this workspace, from the app's own records. Null means "signed in, asking about this workspace, and not a member of it". There is no default: an actor without role is refused with actor_role_missing, from the SDK and from the handler alike. */
+  role: Role | null;
 };
 
 /** A label, not a path. Two files may share a name. */
@@ -86,7 +89,7 @@ export type Upload = {
   partCount?: number;
   /** Multipart only. The part numbers the storage already holds, as the storage reports them. */
   received?: Array<number>;
-  /** Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest. */
+  /** Multipart, in the answer to uploads.create only. Signed requests for the first parts; ask uploads.signParts for the rest. */
   parts?: Array<SignedPart>;
 };
 
@@ -107,7 +110,57 @@ export type Share = {
   active: boolean;
 };
 
-/** Project settings, declared in code next to resolveActor and identical in both modes. In managed mode the SDK registers them by content hash (settings.register) and names the hash on each call, so the settings in force are always the ones in the deployed code. */
+/** The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output). */
+export type AuditAction = "upload.create" | "upload.complete" | "upload.abort" | "upload.expire" | "file.list" | "file.get" | "file.download" | "file.trash" | "file.restore" | "file.access" | "file.purge" | "share.create" | "share.list" | "share.revoke" | "link.download" | "audit.list" | "audit.export" | "audit.retention" | "settings.register";
+
+/** An event as audit.list shows it, to a reader in one workspace. */
+export type AuditEvent = {
+  /** Opaque, and different from the event's id in audit.export: it says nothing about other workspaces' events. */
+  id: string;
+  at: Timestamp;
+  action: AuditAction;
+  decision: "allow" | "deny";
+  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...). allow: null, or for file.access the access it set (access:workspace). */
+  reason: string | null;
+  /** The app's user id. null for a link or public download, which no signed-in user makes. */
+  actor: AppId | null;
+  /** The reader's workspace: audit.list shows no other. */
+  workspace: AppId;
+  /** null when the file is not this workspace's, or private is true. */
+  fileId: FileId | null;
+  /** null when the share is not on a file of this workspace, or private is true. */
+  shareId: ShareId | null;
+  /** null when the upload is not this workspace's, or private is true. */
+  uploadId: UploadId | null;
+  /** True when the event is about another member's private file the reader may not read now (adminPrivateAccess none), judged by the file's current access, or about a file purged since. Then fileId, shareId and uploadId are null. */
+  private: boolean;
+  /** True for an attempt on this workspace's file by someone of another workspace: actor is null, and nothing of where it came from is shown. The asker got the same not_found as for a file that does not exist; their own workspace's trail has the attempt, without this file's id. Accepted limits: writing this row makes the answer some microseconds slower than for a file that does not exist, so someone who already holds a file id (ids are not guessable) could time it to learn that it exists elsewhere; and each attempt adds one event here, so a known id can fill this trail. Both attempts stay in both trails. */
+  external: boolean;
+  /** The request's x-request-id, to find it in the app's logs. */
+  requestId: string | null;
+};
+
+/** An event as audit.export ships it: every workspace, every id. */
+export type AuditExportEvent = {
+  /** aud_ and a number that grows with every event of the project. after takes it. */
+  id: string;
+  at: Timestamp;
+  action: AuditAction;
+  decision: "allow" | "deny";
+  /** As in AuditEvent. For audit.retention, the old and new values (from:null to:90d). */
+  reason: string | null;
+  actor: AppId | null;
+  /** null for events of no workspace: audit.export, audit.retention, settings.register. */
+  workspace: AppId | null;
+  fileId: FileId | null;
+  shareId: ShareId | null;
+  uploadId: UploadId | null;
+  /** As in AuditEvent. The attempt is also an event of the asker's workspace, with the asker and without the file. */
+  external: boolean;
+  requestId: string | null;
+};
+
+/** Project settings, declared in code next to resolveActor and identical in both modes. In managed mode the SDK registers them by content hash (settings.register) and names the hash on each call (Filelayer-Settings-Hash: sha256-<hex>), so the settings in force are always the ones in the deployed code. */
 export type Settings = {
   /** Access of a new file when the upload does not say. Never public. */
   defaultAccess?: "private" | "workspace";
@@ -127,10 +180,12 @@ export type Settings = {
   linkLifetimeDefault?: Duration;
   /** Longest lifetime a link may ask for. A link never lives forever. */
   linkLifetimeMax?: Duration;
-  /** Lifetime of a signed download URL. */
+  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. */
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
+  /** How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. */
+  auditRetention?: string | null;
   /** Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). */
   delivery?: "redirect" | "proxy";
 };
@@ -148,6 +203,7 @@ export const SETTING_DEFAULTS = {
   "linkLifetimeMax": "30d",
   "downloadUrlLifetime": "60s",
   "trashRetention": "30d",
+  "auditRetention": null,
   "delivery": "redirect"
 } as const satisfies Required<Settings>;
 
@@ -157,6 +213,8 @@ export type ErrorCode =
   | "unauthenticated"
   | "plan_limit_reached"
   | "public_access_disabled"
+  | "cross_site_request"
+  | "config_allowed_origins"
   | "forbidden"
   | "not_found"
   | "idempotency_key_reused"
@@ -164,14 +222,19 @@ export type ErrorCode =
   | "upload_size_mismatch"
   | "upload_closed"
   | "retention_hold"
+  | "settings_not_registered"
   | "upload_expired"
+  | "upload_lost"
   | "payload_too_large"
   | "unsupported_media_type"
   | "range_not_satisfiable"
   | "rate_limited"
   | "internal"
   | "storage_unavailable"
+  | "config_api_key"
+  | "config_api_url"
   | "config_no_backend"
+  | "actor_role_missing"
   | "config_no_resolve_actor"
   | "config_public_url";
 
@@ -206,6 +269,18 @@ export const ERRORS = {
     "retry": false,
     "meaning": "The file was asked to be public and the project does not allow public files.",
     "fix": "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."
+  },
+  "cross_site_request": {
+    "status": 403,
+    "retry": false,
+    "meaning": "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.",
+    "fix": "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."
+  },
+  "config_allowed_origins": {
+    "status": null,
+    "retry": false,
+    "meaning": "An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL.",
+    "fix": "List origins only, such as https://www.example.com or http://localhost:3000."
   },
   "forbidden": {
     "status": 403,
@@ -249,11 +324,23 @@ export const ERRORS = {
     "meaning": "The file is under retention and cannot be trashed until `details.retainUntil`.",
     "fix": "Wait, or lift the hold."
   },
+  "settings_not_registered": {
+    "status": 409,
+    "retry": false,
+    "meaning": "The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done.",
+    "fix": "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/sha256-<hex> first, then repeat the request with that value in Filelayer-Settings-Hash."
+  },
   "upload_expired": {
     "status": 410,
     "retry": false,
     "meaning": "The upload was not completed in time and its parts were removed.",
     "fix": "Create a new upload."
+  },
+  "upload_lost": {
+    "status": 410,
+    "retry": false,
+    "meaning": "Storage no longer holds this upload: it was removed outside Filelayer before it was completed.",
+    "fix": "Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads."
   },
   "payload_too_large": {
     "status": 413,
@@ -291,11 +378,29 @@ export const ERRORS = {
     "meaning": "The storage did not answer.",
     "fix": "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."
   },
+  "config_api_key": {
+    "status": null,
+    "retry": false,
+    "meaning": "The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent.",
+    "fix": "Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long."
+  },
+  "config_api_url": {
+    "status": null,
+    "retry": false,
+    "meaning": "apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it.",
+    "fix": "Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]."
+  },
   "config_no_backend": {
     "status": null,
     "retry": false,
     "meaning": "Neither an API key nor a database and storage were given.",
     "fix": "Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted)."
+  },
+  "actor_role_missing": {
+    "status": 500,
+    "retry": false,
+    "meaning": "resolveActor answered an actor without role.",
+    "fix": "Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value."
   },
   "config_no_resolve_actor": {
     "status": null,
@@ -306,12 +411,12 @@ export const ERRORS = {
   "config_public_url": {
     "status": null,
     "retry": false,
-    "meaning": "Share links need the public address of the app.",
-    "fix": "Set publicUrl to the URL people reach the app at."
+    "meaning": "Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL.",
+    "fix": "Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request."
   }
 } as const satisfies Record<ErrorCode, { status: number | null; retry: boolean; meaning: string; fix: string }>;
 
-export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","rate_limited","internal","storage_unavailable"] as const satisfies readonly ErrorCode[];
+export const GLOBAL_ERRORS = ["invalid_argument","unauthenticated","not_found","settings_not_registered","rate_limited","internal","storage_unavailable","actor_role_missing","cross_site_request"] as const satisfies readonly ErrorCode[];
 
 export type OperationName =
   | "uploads.create"
@@ -331,9 +436,11 @@ export type OperationName =
   | "shares.list"
   | "shares.revoke"
   | "links.content"
+  | "audit.list"
+  | "audit.export"
   | "settings.register";
 
-/** Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes. */
+/** Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. */
 
 export type UploadsCreatePath = Record<string, unknown>;
 export type UploadsCreateOptions = {
@@ -432,7 +539,7 @@ export type FilesDownloadUrlPath = {
 export type FilesDownloadUrlOptions = {
   /** Who is asking, as the application knows them. */
   actor: ActorContext;
-  /** Types that can run in a browser are always sent as attachment. */
+  /** Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is sent as attachment. */
   disposition?: "attachment" | "inline";
 };
 export type FilesDownloadUrlResult = {
@@ -486,7 +593,7 @@ export type FilesSetAccessOptions = {
 };
 export type FilesSetAccessResult = FileObject;
 
-/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler. */
+/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2). */
 
 export type PublicContentPath = {
   fileId: FileId;
@@ -540,9 +647,47 @@ export type LinksContentPath = {
 export type LinksContentOptions = Record<string, unknown>;
 export type LinksContentResult = Response;
 
+/** The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids. */
+
+export type AuditListPath = Record<string, unknown>;
+export type AuditListOptions = {
+  /** Who is asking, as the application knows them. */
+  actor: ActorContext;
+  limit?: number;
+  cursor?: string;
+  /** Only events about this file, including after it was trashed or purged. Events the reader sees as private are not found by it. */
+  fileId?: FileId;
+  /** Only events of this user. */
+  user?: AppId;
+  decision?: "allow" | "deny";
+  action?: AuditAction;
+  /** Only events at or after this time. */
+  since?: TimestampInput;
+  /** Only events before this time. */
+  until?: TimestampInput;
+};
+export type AuditListResult = {
+  events: Array<AuditEvent>;
+  nextCursor: string | null;
+};
+
+/** The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk. */
+
+export type AuditExportPath = Record<string, unknown>;
+export type AuditExportOptions = {
+  /** Only events after this one. Without it, from the oldest kept. */
+  after?: string;
+  /** Only events before this time. */
+  until?: TimestampInput;
+  /** At most this many events in one call. */
+  limit?: number;
+};
+export type AuditExportResult = string;
+
 /** Register the project settings declared in code. Called by the SDK, not by applications. */
 
 export type SettingsRegisterPath = {
+  /** sha256- and the hex SHA-256 of the JSON {publicBase, settings} with sorted keys. Every other call names it in Filelayer-Settings-Hash. */
   hash: string;
 };
 export type SettingsRegisterOptions = Record<string, unknown>;
@@ -566,7 +711,8 @@ export const ROUTES = {
     ],
     "idempotent": true,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "uploads.get": {
     "method": "GET",
@@ -575,11 +721,13 @@ export const ROUTES = {
     "actor": "required",
     "audit": null,
     "errors": [
-      "not_found"
+      "not_found",
+      "upload_lost"
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "uploads.signParts": {
     "method": "POST",
@@ -594,7 +742,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "uploads.complete": {
     "method": "POST",
@@ -607,11 +756,13 @@ export const ROUTES = {
       "upload_incomplete",
       "upload_size_mismatch",
       "upload_closed",
-      "upload_expired"
+      "upload_expired",
+      "upload_lost"
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "uploads.abort": {
     "method": "DELETE",
@@ -625,7 +776,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.list": {
     "method": "GET",
@@ -638,7 +790,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.get": {
     "method": "GET",
@@ -651,7 +804,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.downloadUrl": {
     "method": "POST",
@@ -664,7 +818,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.content": {
     "method": "GET",
@@ -682,7 +837,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": true,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.delete": {
     "method": "DELETE",
@@ -697,7 +853,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.restore": {
     "method": "POST",
@@ -711,7 +868,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.setAccess": {
     "method": "PUT",
@@ -726,14 +884,16 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "public.content": {
     "method": "GET",
     "path": "/p/{fileId}/{name}",
     "success": [
       200,
-      206
+      206,
+      302
     ],
     "actor": "none",
     "audit": null,
@@ -743,7 +903,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": true,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "shares.link": {
     "method": "POST",
@@ -758,7 +919,8 @@ export const ROUTES = {
     ],
     "idempotent": true,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "shares.list": {
     "method": "GET",
@@ -772,7 +934,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "shares.revoke": {
     "method": "DELETE",
@@ -786,7 +949,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "links.content": {
     "method": "GET",
@@ -804,7 +968,35 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": true,
-    "internal": false
+    "internal": false,
+    "handler": true
+  },
+  "audit.list": {
+    "method": "GET",
+    "path": "/audit",
+    "success": 200,
+    "actor": "required",
+    "audit": "audit.list",
+    "errors": [
+      "bad_cursor",
+      "forbidden"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": true
+  },
+  "audit.export": {
+    "method": "GET",
+    "path": "/audit/export",
+    "success": 200,
+    "actor": "none",
+    "audit": "audit.export",
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
   },
   "settings.register": {
     "method": "PUT",
@@ -815,14 +1007,18 @@ export const ROUTES = {
     "errors": [],
     "idempotent": false,
     "bytes": false,
-    "internal": true
+    "internal": true,
+    "handler": false
   }
 } as const satisfies Record<OperationName, unknown>;
 
 /** Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write. */
 
 export type InitInput = {
+  /** Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. Managed is not open yet. */
   mode?: "managed" | "selfHosted";
+  /** Same as mode managed. */
+  managed?: boolean;
   framework?: "auto" | "next" | "express";
   auth?: "auto" | "clerk" | "authjs" | "custom";
   /** Write the files. Without it nothing is written. */
@@ -840,14 +1036,16 @@ export type InitResult = {
   next: Array<string>;
 };
 
-/** Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key in managed; the database schema, the bucket and its CORS in self-hosted). */
+/** Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key's format and checksum in managed; the database schema, a signed read of the bucket with the app's keys, and its CORS in self-hosted). It reads the process environment over the project's .env, .env.local and .env.development.local. ok is false whenever something could not be checked, and config_missing then lists what and why. */
 
 export type CheckInput = {
-  /** Where the app is running. Default http://localhost:3000. */
+  /** Where the app is running. Default http://localhost:<PORT>, or port 3000 when PORT is not set. */
   baseUrl?: string;
 };
 export type CheckResult = {
   ok: boolean;
+  /** typescript: resolveActor was read with the TypeScript parser of the project, following variables inside it. limited: the project has no typescript, so it was read line by line: a workspace read on one line and used on another, or a role fallback split over several lines, can be missed. */
+  analysis: "typescript" | "limited";
   findings: Array<{
     id: string;
     severity: "error" | "warning";
@@ -862,6 +1060,8 @@ export type CheckResult = {
 
 export type ProveIsolationInput = {
   baseUrl?: string;
+  /** Where the handler is mounted, when it is not the default. */
+  mount?: string;
   a: {
     headers: {
       [key: string]: string;
@@ -875,6 +1075,8 @@ export type ProveIsolationInput = {
 };
 export type ProveIsolationResult = {
   passed: boolean;
+  /** What the run leaves in A's workspace, also when it stops half way: the test file in the trash until it is purged, its links revoked, A's open upload aborted, and audit events with B's refusals. */
+  leaves: Array<string>;
   checks: Array<{
     id: string;
     name: string;
@@ -897,10 +1099,10 @@ export type ExplainErrorResult = {
   retry?: boolean;
 };
 
-/** The working code for one task (setup is the whole quickstart) for a given framework and auth library. Generated from guides.examples. */
+/** The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed, not open yet) for a given framework and auth library. Generated from guides.examples. */
 
 export type ExampleInput = {
-  task?: "setup" | "upload" | "share" | "publicAsset";
+  task?: "setup" | "setupManaged" | "upload" | "list" | "share" | "publicAsset" | "deploy";
   framework?: "next" | "express";
   auth?: "clerk" | "authjs" | "custom";
 };

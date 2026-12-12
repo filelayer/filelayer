@@ -1,7 +1,11 @@
 // Turns the checked spec into every public surface of A1. Pure functions: spec in, text out.
 // generate.mjs decides where each text goes and checks that nothing on disk differs.
 import { stringify } from 'yaml';
-import { expandExamples, toJsonSchema, settingsSchema } from './spec.mjs';
+import Ajv2020Module from 'ajv/dist/2020.js';
+import addFormatsModule from 'ajv-formats';
+import standaloneModule from 'ajv/dist/standalone/index.js';
+import { _ } from 'ajv';
+import { expandExamples, toJsonSchema, settingsSchema, installSpec } from './spec.mjs';
 
 const SOURCE = 'spec/filelayer.yaml';
 const note = (hash) => `Generated from ${SOURCE} (sha256 ${hash.slice(0, 16)}). Do not edit: change the spec and run npm run generate.`;
@@ -90,6 +94,9 @@ export function emitTypes(spec, hash) {
     idempotent: op.idempotent === true,
     bytes: op.output === 'bytes',
     internal: op.internal === true,
+    // The mounted handler serves an operation only when it is not internal and its servedBy, if
+    // given, names it: audit.export (servedBy managed) never goes through an app's handler.
+    handler: op.internal !== true && (!op.http.servedBy || op.http.servedBy.includes('mountedHandler')),
   }]));
   out.push('/** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */');
   out.push(`export const ROUTES = ${JSON.stringify(routes, null, 2)} as const satisfies Record<OperationName, unknown>;`, '');
@@ -104,14 +111,95 @@ export function emitTypes(spec, hash) {
 }
 
 /** The JSON Schemas of every type and of each operation's input parts, for validation at run time. */
-export function emitSchemas(spec, hash) {
+function schemaTree(spec) {
   const defs = { ...toJsonSchema(spec.types), __Settings: settingsSchema(spec) };
   const operations = Object.fromEntries(Object.entries(spec.operations).map(([name, op]) => {
     const input = op.input ?? {};
     const part = (s) => (s ? (s.$ref ? toJsonSchema(s) : { type: 'object', additionalProperties: false, ...toJsonSchema(s) }) : null);
     return [name, { path: part(input.path), query: part(input.query), body: part(input.body), output: op.output && typeof op.output === 'object' ? toJsonSchema(op.output) : null }];
   }));
-  return `// ${note(hash)}\n\nexport const SCHEMAS = ${JSON.stringify({ $defs: defs, operations }, null, 2)} as const;\n`;
+  return { $defs: defs, operations };
+}
+
+export function emitSchemas(spec, hash) {
+  return `// ${note(hash)}\n\nexport const SCHEMAS = ${JSON.stringify(schemaTree(spec), null, 2)} as const;\n`;
+}
+
+// --------------------------------------------------------------------------- input validators
+
+/** The inputs the core checks at run time, by key: the actor, the settings, and each operation's query and body. */
+function validatorSchemas(spec) {
+  const tree = schemaTree(spec);
+  const rebase = (schema) => JSON.parse(JSON.stringify(schema).replaceAll('"#/$defs/', '"filelayer#/$defs/'));
+  const out = { actor: { $ref: 'filelayer#/$defs/ActorContext' }, settings: { $ref: 'filelayer#/$defs/__Settings' } };
+  for (const [name, op] of Object.entries(tree.operations)) {
+    for (const part of ['query', 'body']) if (op[part]) out[`${name}.${part}`] = rebase(op[part]);
+  }
+  return { defs: tree.$defs, out };
+}
+
+/**
+ * The validators as plain code, compiled here rather than at run time: runtimes such as Workers
+ * do not allow code generation, and the core does not ship a schema compiler.
+ */
+/**
+ * ajv's runtime helpers that generated validators may call, as source to write into the file.
+ * ucs2length: the length of a string in Unicode code points, as JSON Schema counts maxLength
+ * (ajv/dist/runtime/ucs2length, MIT).
+ */
+const RUNTIME_HELPERS = {
+  'ajv/dist/runtime/ucs2length.default': `function ucs2length(str) {
+  const len = str.length;
+  let length = 0;
+  let pos = 0;
+  let value;
+  while (pos < len) {
+    length++;
+    value = str.charCodeAt(pos++);
+    if (value >= 0xd800 && value <= 0xdbff && pos < len) {
+      value = str.charCodeAt(pos);
+      if ((value & 0xfc00) === 0xdc00) pos++;
+    }
+  }
+  return length;
+}`,
+};
+
+export function emitValidators(spec, hash) {
+  const Ajv2020 = Ajv2020Module.default ?? Ajv2020Module;
+  const addFormats = addFormatsModule.default ?? addFormatsModule;
+  const standalone = standaloneModule.default ?? standaloneModule;
+  const ajv = new Ajv2020({ strict: false, allErrors: false, code: { source: true, esm: true, lines: false, formats: _`require("ajv-formats/dist/formats.js").fullFormats` } });
+  addFormats(ajv);
+  const { defs, out } = validatorSchemas(spec);
+  ajv.addSchema({ $id: 'filelayer', $defs: defs }, 'filelayer');
+  const names = {};
+  for (const [key, schema] of Object.entries(out)) {
+    const id = 'v_' + key.replace(/[^A-Za-z0-9]/g, '_');
+    ajv.addSchema({ $id: id, ...schema }, id);
+    names[id] = id;
+  }
+  let code = standalone(ajv, names).replace(/^"use strict";/, '');
+  // The generated code reaches ajv's small runtime helpers with require(). They are written into the
+  // file instead of imported: importing ajv's CommonJS from ESM gives a different default under each
+  // loader (node gives module.exports, esbuild and tsx give exports.default), and one of them made
+  // func1 undefined. A helper not listed here stops the generation rather than slip in an import.
+  const helpers = [];
+  code = code.replace(/const (\w+) = require\("([^"]+)"\)((?:\.\w+)*);/g, (_m, name, mod, props) => {
+    const key = `${mod.replace(/\.js$/, '')}${props}`;
+    if (!(key in RUNTIME_HELPERS)) throw new Error(`generated validators need ${key}; add it to RUNTIME_HELPERS in tools/emit.mjs`);
+    helpers.push(`const ${name} = ${RUNTIME_HELPERS[key]};`);
+    return '';
+  });
+  if (/\brequire\(|\bimport\b|new Function|\beval\(/.test(code)) throw new Error('generated validators still use require, import, eval or new Function');
+  const table = Object.keys(out).map((k) => `  ${JSON.stringify(k)}: ${'v_' + k.replace(/[^A-Za-z0-9]/g, '_')},`).join('\n');
+  return `// ${note(hash)}\n${helpers.join('\n')}\n${code}\n\nexport const VALIDATORS = {\n${table}\n};\n`;
+}
+
+export function emitValidatorTypes(spec, hash) {
+  const { out } = validatorSchemas(spec);
+  const keys = Object.keys(out).map((k) => `  ${JSON.stringify(k)}: Validator;`).join('\n');
+  return `// ${note(hash)}\n\nexport interface Validator {\n  (value: unknown): boolean;\n  errors?: Array<{ instancePath: string; message?: string; params?: Record<string, unknown> }> | null;\n}\n\nexport declare const VALIDATORS: {\n${keys}\n};\n`;
 }
 
 // --------------------------------------------------------------------------- OpenAPI
@@ -202,6 +290,11 @@ export function emitOpenApi(spec, hash) {
 
 // --------------------------------------------------------------------------- MCP build tools
 
+/** The guide examples, expanded per task, framework and auth library, for init and the example tool. */
+export function emitExamples(spec, hash) {
+  return `// ${note(hash)}\n\nexport const PACKAGE = ${JSON.stringify(spec.info.package)};\n\n/** What to type after npm i: name@next while this version is a pre-release. */\nexport const INSTALL = ${JSON.stringify(installSpec(spec.info.package))};\n\nexport const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>> = ${JSON.stringify(expandExamples(spec), null, 2)};\n`;
+}
+
 export function emitMcpTools(spec, hash) {
   const exportOf = Object.fromEntries(Object.entries(spec.sdk.build?.exports ?? {}).map(([fn, tool]) => [tool, fn]));
   const module = `${spec.info.package}/build`;
@@ -233,7 +326,47 @@ function rules(spec) {
 }
 
 function opLine(name, op) {
-  return `- \`${name}\` (\`${op.http.method} ${op.http.path}\`): ${op.summary}`;
+  const call = serverCall(op);
+  return `- \`${name}\` (\`${op.http.method} ${op.http.path}\`): ${op.summary}${call ? ` Server: \`${call}\`` : ''}`;
+}
+
+/** A value as it is written in code: keys bare where they can be, strings quoted. */
+function js(v) {
+  if (Array.isArray(v)) return `[${v.map(js).join(', ')}]`;
+  if (v && typeof v === 'object') return `{ ${Object.entries(v).map(([k, x]) => `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)}: ${js(x)}`).join(', ')} }`;
+  return JSON.stringify(v);
+}
+
+/**
+ * The server SDK call for an operation, with its first example's values: path parameters first, in
+ * order, then one object with the actor and the body and query fields. The form agents otherwise
+ * guess; test/reference.test.ts runs every one of these against a real instance.
+ */
+export function serverCall(op) {
+  if (!op.sdk?.server || op.actor !== 'required') return null;
+  const req = op.examples[0].request ?? {};
+  const positional = (op.input?.path?.required ?? []).map((p) => js(req.path?.[p]));
+  const fields = Object.entries({ ...(req.query ?? {}), ...(req.body ?? {}) }).map(([k, v]) => `${k}: ${js(v)}`);
+  return `await ${op.sdk.server}(${[...positional, `{ ${['actor', ...fields].join(', ')} }`].join(', ')})`;
+}
+
+/** What each role may do on files, from conventions.roles.table. */
+function rolesTable(spec) {
+  const t = spec.conventions.roles.table;
+  const cols = ['read', 'upload', 'trash', 'share', 'manageShares'];
+  return ['| Role | ' + cols.join(' | ') + ' |', '|---|' + cols.map(() => '---|').join(''), ...spec.conventions.roles.order.map((r) => `| ${r} | ${cols.map((c) => t[r][c]).join(' | ')} |`), '', '"own" is the files the actor uploaded; "visible" the files the actor can read. ' + spec.conventions.roles.sameOnFiles].join('\n');
+}
+
+/** Which roles the setups init writes generate, and why. */
+function rolesMapping(spec) {
+  const m = spec.conventions.roles.mapping;
+  return `Roles from Clerk: ${Object.entries(m.clerk).map(([k, v]) => `\`${k}\` is ${v}`).join(', ')}. ${String(m.why).trim()}`;
+}
+
+function storageSection(spec, level = '##') {
+  const st = spec.sdk.storage;
+  const rows = Object.entries(st.s3.properties).map(([k, f]) => `| \`${k}\` | ${st.s3.required.includes(k) ? 'yes' : `no${f.default !== undefined ? `, default \`${JSON.stringify(f.default)}\`` : ''}`} | ${f.description ?? ''} |`);
+  return [`${level} Storage (self-hosted)`, '', st.summary, '', '```ts', String(st.example).replace(/\n$/, ''), '```', '', 's3() options:', '', '| Option | Required | What it is |', '|---|---|---|', ...rows].join('\n');
 }
 
 export function emitLlmsTxt(spec, hash) {
@@ -258,7 +391,7 @@ function settingsTable(spec) {
 }
 
 function errorsTable(spec) {
-  const rows = Object.entries(spec.errors).map(([c, e]) => `| \`${c}\` | ${e.status ?? 'at startup'} | ${e.retry ? 'yes' : 'no'} | ${e.meaning} | ${e.fix} |`);
+  const rows = Object.entries(spec.errors).map(([c, e]) => `| \`${c}\` | ${e.status ?? (e.when === 'call' ? 'on each call' : 'at startup')} | ${e.retry ? 'yes' : 'no'} | ${e.meaning} | ${e.fix} |`);
   return ['| Code | Status | Retry | Meaning | Fix |', '|---|---|---|---|---|', ...rows].join('\n');
 }
 
@@ -268,8 +401,10 @@ function opSection(name, op) {
   if (op.details) parts.push('', String(op.details).trim());
   parts.push('', `- HTTP: \`${op.http.method} ${op.http.path}\``);
   if (op.sdk?.server) parts.push(`- Server: \`${op.sdk.server}\``);
+  const call = serverCall(op);
   if (op.sdk?.client) parts.push(`- Browser: \`${op.sdk.client}\``);
   parts.push(`- Who: ${op.allowed}`, `- Audit event: ${op.audit ? `\`${op.audit}\`` : 'none'}`, `- Errors: ${op.errors.length ? op.errors.map((e) => `\`${e}\``).join(', ') : 'only the common ones'}`);
+  if (call) parts.push('', `Server call, with the example's values:`, '', '```ts', call, '```');
   parts.push('', `Example, ${ex.name}:`, '', '```json', JSON.stringify({ request: ex.request, response: ex.response }, null, 2), '```');
   return parts.join('\n');
 }
@@ -282,7 +417,10 @@ export function emitReference(spec, hash) {
     '## Who is asking', '', String(spec.conventions.actor.what).trim(), '',
     `Roles: ${spec.conventions.roles.order.join(', ')}. ${String(spec.conventions.roles.visible).trim()}`, '',
     String(spec.conventions.roles.public).trim(), '',
+    rolesTable(spec), '',
+    rolesMapping(spec), '',
     '## Refusals', '', `- ${spec.conventions.refusals.notFound}`, `- ${spec.conventions.refusals.forbidden}`, `- ${spec.conventions.refusals.unauthenticated}`, '',
+    storageSection(spec), '',
     '## Operations', '', ...publicOps(spec).map(([n, op]) => opSection(n, op) + '\n'),
     '## Settings', '', settingsTable(spec), '',
     '## Errors', '', errorsTable(spec), '',
@@ -309,7 +447,9 @@ export function emitSkill(spec, hash) {
     `# ${i.name}`, '', String(i.summary).trim(), '',
     quickstart(spec), '',
     '## Rules', '', rules(spec), '',
+    '## Roles', '', rolesTable(spec), '', rolesMapping(spec), '',
     '## Operations', '', ...publicOps(spec).map(([n, op]) => opLine(n, op)), '',
+    storageSection(spec), '',
     '## When something fails', '',
     spec.guides.errors, '',
     errorsTable(spec), '',

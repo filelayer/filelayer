@@ -1,7 +1,9 @@
-# PUBLISH @filelayer/core TO npm, FROM A TAG, WITH NO npm TOKEN ANYWHERE.
+# PUBLISH @filelayer/core AND filelayer TO npm, FROM A TAG, WITH NO npm TOKEN
+# ANYWHERE.
 #
-# A release is a tag `vX.Y.Z` pushed after the maintainer approved that exact
-# version. This workflow is the only thing that runs `npm publish`. It
+# A release of @filelayer/core (packages/core) is a tag `vX.Y.Z`; a release of
+# filelayer (packages/a1, the 1.0 line) is a tag `filelayer-vX.Y.Z[-pre]`. Each
+# is pushed after the maintainer approved that exact version. This workflow is the only thing that runs `npm publish`. It
 # authenticates with npm trusted publishing (OIDC): npm trusts this repository,
 # this file and the `npm-publish` environment, and exchanges the job's
 # short-lived OIDC token for a one-shot publish token. No npm credential exists
@@ -17,7 +19,7 @@ name: Publish
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'filelayer-v*']
   # Catch-up path: publish the MCP registry entry for the version main already
   # carries, without publishing to npm. Its own "ok publish" (D049).
   workflow_dispatch:
@@ -37,7 +39,7 @@ defaults:
 jobs:
   publish:
     name: publish ${{ github.ref_name }}
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-24.04
     environment: npm-publish
     permissions:
@@ -46,11 +48,11 @@ jobs:
     steps:
       # Full history: check:since and check:migrations read schema.sql at older
       # tags, and the "is this commit on main" check below needs main.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.x'
 
@@ -99,6 +101,171 @@ jobs:
       - name: npm publish (trusted publishing, with provenance)
         working-directory: packages/core
         run: npm publish --provenance --access public --tag latest
+
+  # THE filelayer PACKAGE (packages/a1), FROM A TAG filelayer-vX.Y.Z[-pre], IN
+  # TWO JOBS. build-filelayer has no id-token: it checks the tag, installs, runs
+  # the gates, builds and packs, and hands over the tarball with its sha256.
+  # publish-filelayer holds the id-token and runs no code from the repository
+  # beyond the tag check: it downloads the tarball, checks its sha256 and stages
+  # exactly that file, with provenance, through OIDC in the npm-publish
+  # environment. The npm trusted publisher for `filelayer` names this file and
+  # that environment and allows only `npm stage publish` (since 8 Dec 2026): the
+  # version waits on npm until a maintainer approves it with 2FA (`npm stage
+  # approve <id>` or the Staged Packages tab on npmjs.com). A run alone never
+  # makes a version installable. That stage-only setting on npm is the barrier;
+  # tools/check-publish-workflow.mjs refusing a plain `npm publish` here is only
+  # the alarm that this file drifted from it.
+  #
+  # Where from: tools/check-a1-release-tag.mjs allows a final version (latest)
+  # only from a commit on main, and pre-releases (dist-tag next) from main or
+  # a1-core, where the 1.0 line is built until it merges. It publishes no MCP
+  # registry entry: that entry names @filelayer/core, and on a filelayer-v tag
+  # the publish job is skipped, so the mcp-registry job (which needs it to
+  # succeed) does not run.
+  build-filelayer:
+    name: build ${{ github.ref_name }}
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'filelayer-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      dist_tag: ${{ steps.tag.outputs.dist_tag }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      - name: The tag names the package version, from a branch that may release it
+        id: tag
+        run: |
+          node tools/check-a1-release-tag.mjs --self-test
+          on_main=no; on_a1=no
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main && on_main=yes
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/a1-core && on_a1=yes
+          dist_tag=$(node tools/check-a1-release-tag.mjs "$GITHUB_REF_NAME" --on-main "$on_main" --on-a1-core "$on_a1")
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Install packages/a1
+        working-directory: packages/a1
+        run: npm ci
+
+      - name: Its runtime dependencies have no high or critical advisory
+        working-directory: packages/a1
+        run: npm audit --omit=dev --audit-level=high
+
+      # The same gate CI runs on every push: every generated surface matches the
+      # spec, the generator's own checks, the typecheck, and the conformance
+      # battery on disk and on S3, the package test included.
+      - name: The spec, the generator, the typecheck and the conformance battery
+        working-directory: packages/a1
+        run: |
+          npm run check:generated
+          npm run test:generator
+          npm run typecheck
+          npm test
+
+      - name: Build and pack
+        id: pack
+        working-directory: packages/a1
+        run: |
+          npm run build
+          mkdir -p "$RUNNER_TEMP/pkg"
+          npm pack --pack-destination "$RUNNER_TEMP/pkg" --json > "$RUNNER_TEMP/pack.json"
+          tarball=$(node -e 'const [p] = require(process.argv[1]); process.stdout.write(p.filename)' "$RUNNER_TEMP/pack.json")
+          integrity=$(node -e 'const [p] = require(process.argv[1]); process.stdout.write(p.integrity)' "$RUNNER_TEMP/pack.json")
+          sha=$(sha256sum "$RUNNER_TEMP/pkg/$tarball" | cut -d' ' -f1)
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
+          echo "$tarball $sha $integrity"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: filelayer-tarball
+          path: ${{ runner.temp }}/pkg/${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-filelayer:
+    name: publish ${{ github.ref_name }}
+    needs: build-filelayer
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'filelayer-v')
+    runs-on: ubuntu-24.04
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Only the tag check runs from the repository here, again, so this job
+      # refuses on its own what the build job would refuse.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.x'
+
+      - name: The tag names the package version, from a branch that may release it
+        run: |
+          on_main=no; on_a1=no
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main && on_main=yes
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/a1-core && on_a1=yes
+          node tools/check-a1-release-tag.mjs "$GITHUB_REF_NAME" --on-main "$on_main" --on-a1-core "$on_a1"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: filelayer-tarball
+          path: ${{ runner.temp }}/pkg
+
+      # The name must be the one npm pack gives this tag's version, and the
+      # bytes the ones the build job hashed. The run summary then shows both,
+      # so the maintainer can compare them with the staged version on npm
+      # before approving it.
+      - name: The tarball is the one the build job packed
+        env:
+          TARBALL: ${{ needs.build-filelayer.outputs.tarball }}
+          SHA256: ${{ needs.build-filelayer.outputs.sha256 }}
+          INTEGRITY: ${{ needs.build-filelayer.outputs.integrity }}
+        run: |
+          [ "$TARBALL" = "filelayer-${GITHUB_REF_NAME#filelayer-v}.tgz" ] || { echo "::error::the tarball is $TARBALL, not filelayer-${GITHUB_REF_NAME#filelayer-v}.tgz"; exit 1; }
+          echo "$SHA256  $RUNNER_TEMP/pkg/$TARBALL" | sha256sum --check --strict
+          got="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/pkg/$TARBALL" | base64 -w0)"
+          [ "$got" = "$INTEGRITY" ] || { echo "::error::the tarball's integrity is $got, not $INTEGRITY"; exit 1; }
+          {
+            echo "### filelayer ${GITHUB_REF_NAME#filelayer-v}, the tarball this run checked and stages"
+            echo ""
+            echo "- tarball: \`$TARBALL\`"
+            echo "- sha256: \`$SHA256\`"
+            echo "- integrity: \`$INTEGRITY\`"
+            echo ""
+            echo "Before approving the staged version on npm, check that its tarball has this sha256."
+            echo "After approving, npm view filelayer@${GITHUB_REF_NAME#filelayer-v} dist.integrity must print this integrity."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # One exact npm: npm stage needs 11.15.0 or later. And no token, so the
+      # stage goes through OIDC and nothing else.
+      - name: npm 11.18.0 exactly, and no npm token
+        run: |
+          npm install -g npm@11.18.0
+          [ "$(npm --version)" = "11.18.0" ] || { echo "::error::npm is $(npm --version), not 11.18.0"; exit 1; }
+          if [ -n "${NODE_AUTH_TOKEN:-}${NPM_TOKEN:-}" ]; then
+            echo "::error::an npm token is set; this workflow publishes through OIDC only"
+            exit 1
+          fi
+
+      - name: npm stage publish of that tarball (trusted publishing, with provenance)
+        env:
+          TARBALL: ${{ needs.build-filelayer.outputs.tarball }}
+          DIST_TAG: ${{ needs.build-filelayer.outputs.dist_tag }}
+        run: npm stage publish "$RUNNER_TEMP/pkg/$TARBALL" --provenance --access public --tag "$DIST_TAG"
 
   # THE MCP REGISTRY ENTRY, PUBLISHED AFTER npm AND ONLY AFTER A SUCCESSFUL npm
   # PUBLISH (D049). An MCP client reads the registry entry and installs what it

@@ -1,0 +1,229 @@
+# Changelog
+
+Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
+1.0.0, any of them may change an operation, a setting, an error code or a
+format; each entry says what to change.
+
+## 1.0.0-alpha.3 (unreleased)
+
+- The audit trail can be read. `audit.list` (`fl.audit.list`, `client.audit.list`,
+  `GET /audit`) gives admins and owners their workspace's events, newest
+  first, filtered by file, user, decision, action and time. Its ids and
+  cursor are opaque to that workspace. An event about another member's private
+  file the reader may not read shows who, what and when, with `private: true`
+  and no ids. Ids of another workspace's files, shares and uploads are null, and
+  a filter by one finds nothing, as does a filter by an id that does not exist.
+- An attempt on a workspace's file by someone of another workspace is also
+  in that workspace's trail, `external: true`, with no actor, no request id
+  and nothing of where it came from. The asker's answer does not change (the
+  same `not_found` as for a file that does not exist, after the same
+  queries), and the asker's own workspace keeps its event without the file.
+  Accepted limits, written in the spec: writing the row makes that answer a
+  few microseconds slower, so someone who already holds a file id could
+  time it to learn the file exists elsewhere, and a known id can add events
+  to the other workspace's trail, one per attempt.
+- `audit.export` (`fl.audit.export`) streams the whole project's trail, oldest
+  first, for the app's server, to ship to a log store. Resume with `after`. The
+  mounted handler never serves it, self-hosted or Managed.
+- `auditRetention` (in days, at least `30d`; default null, keep everything):
+  `jobs.run` removes events recorded before the window, by the database's
+  clock. A shorter value applies only once no longer one was seen for 7
+  days (a value is seen when a process starts with it or runs `jobs.run`).
+  A value new to the project, or a change of the window in force, is an
+  `audit.retention` event. With a
+  project-scoped database (Managed) the app's role removes nothing: the
+  service does, with its own role. `jobs.run` also answers `audit`, the
+  number removed.
+- Schema 6: `audit_event.recorded_at`, and two tables, `audit_retention_seen`
+  and `project_secret` (the key the opaque ids are derived from).
+  With a project-scoped database the app's role may add to those two tables
+  but not remove or rewrite them, and a trigger lets `last_seen` move only
+  forward, so a shorter window cannot skip its week.
+- `init` names only what the project does not have yet. With `filelayer`
+  already in package.json (it is, when `npx filelayer init` runs from it),
+  the self-hosted step is `npm i pg && npm i -D @types/pg`; with everything
+  installed there is no install step. A dry run says it first, "Install
+  first", because the setup file it writes imports `pg`.
+- The dry run of `npx filelayer init` ends with "Run npx filelayer init
+  --apply". The `init` tool of the MCP server still says `apply: true`.
+- The upload examples upload with `access: "workspace"` and say why: without
+  it a file is `"private"` (the `defaultAccess` setting), seen only by its
+  uploader. The quickstart says the same.
+- Roles: REFERENCE.md and SKILL.md show what each role may do on files, that
+  admin and owner allow the same there, and which roles the Clerk setup
+  generates: `org:admin` is admin and `org:member` is member, and no default
+  Clerk role is viewer or owner, so a custom role is mapped to give one. The
+  map in the Clerk setups is typed with all four roles and says so.
+
+## 1.0.0-alpha.2 (11 December 2026)
+
+Limits of this version: integrated cold by three coding agents from the
+staged tarball, without credentials, so this was not tried.
+- `npx filelayer prove_isolation` with two real Clerk sessions.
+
+- Upload and download URLs in the format of 1.0.0-alpha.0 (two parts, no
+  key id) are refused, as announced in 1.0.0-alpha.1. Those URLs live
+  minutes; one issued by alpha.0 before an upgrade straight to alpha.2
+  answers 404 and is signed again by the next request.
+- Managed: a refused call now stays in the audit trail. The refusal ended
+  the request with an error, and the request's transaction rolled back with
+  its audit row; the row is now written after that transaction, in one of
+  its own. Self-hosted already kept it.
+- Every audit row carries the id of the request it came from (the
+  `x-request-id` of the answer); a call from server code has none. Schema 5
+  adds the column; `migrate()` upgrades a schema 4 database.
+- Managed only: the app's database role can add audit rows but not change
+  or remove them. Self-hosted grants are unchanged.
+- `check` no longer passes when it could not look. Self-hosted, it connects
+  to `DATABASE_URL` with the app's own `pg` and reads the schema version
+  (`database_unreachable`, `schema_missing`, `schema_behind`, and
+  `schema_ahead` for a database a newer version migrated), and it
+  probes the bucket. When either cannot be checked, because a setting is
+  missing or `pg` is not installed, it fails with `config_missing`, which
+  lists what it could not check and why. Before, it answered `ok: true`
+  with only warnings.
+- `check` calls the bucket with the app's own keys: a signed, read-only
+  request (the listing of open multipart uploads, which the app itself
+  makes). Wrong keys or region give `bucket_access_denied`, a missing bucket
+  `bucket_not_found`, and a redirect (the endpoint or region is not the
+  bucket's) `bucket_wrong_region`, with the store's status and code and
+  never a key. A 401, which some S3-compatible services answer to a bad
+  signature, is `bucket_access_denied` too.
+  Before, only an anonymous CORS preflight was sent, which passed with a
+  wrong secret.
+- Managed: `check` reads `FILELAYER_API_KEY`'s format and checksum, offline,
+  and reports a key copied incompletely as `api_key_invalid`. A key of a
+  later format is left to the service.
+- `check` reads the project's `.env`, `.env.local` and
+  `.env.development.local`, with the process environment over them, so it
+  sees the settings `npm run dev` sees. No value is printed.
+- `init` (self-hosted, Next.js) writes the migration as
+  `scripts/filelayer-migrate.mts` at the project's root, also when the app
+  is under `src/`. It also modifies package.json: it adds
+  `"migrate": "node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts"`
+  to its scripts, so locally the migration reads `DATABASE_URL` from
+  `.env.local` and in a deploy from the environment (a `migrate` script of
+  the app's own is left as it is, and said so). Node 22.18 or later runs
+  the `.mts` script. When the app already has a `migrate` script, the
+  build command `init` prints runs Filelayer's migration by its full
+  command, not `npm run migrate`. Before, with `src/app`, it wrote
+  `src/scripts/filelayer-migrate.ts` while its text said
+  `scripts/filelayer-migrate.ts`. The `.mts` extension also ends Node's
+  `MODULE_TYPELESS_PACKAGE_JSON` warning in a project without `"type"`.
+  The build command it prints is `npm run migrate && next build`.
+- `npx filelayer init` prints a short summary: the files it writes or would
+  write, the environment variables and the next steps. Its JSON, with every
+  file in full, is about 40 KB and was cut off in a terminal or an agent's
+  tool output; it is printed with `--json`. The other commands, and the
+  `init` tool of the MCP server, still answer JSON.
+- `init` in a TypeScript project prints `npm i -D @types/pg` with the
+  self-hosted install line.
+- `check` without `baseUrl` tries `PORT` (3000 when it is not set), and
+  `app_not_running` says which port it tried and how to name another.
+- The `setup` example (the `example` tool, llms-full.txt, the MCP build
+  server) is now the self-hosted setup, exactly what `init` writes: `pg`
+  on the install line, a Postgres pool and an `s3()` bucket in the setup
+  file. It was the Managed setup, which cannot run until Managed opens.
+  That one is the new `setupManaged` task. The quickstart's setup code is
+  self-hosted too.
+- REFERENCE.md and SKILL.md show the server call of each operation with its
+  example's values, the form that was guessed wrong: path parameters first,
+  then one object with `actor` and the fields, as in
+  `fl.uploads.create({ actor, name, size, contentType })` and
+  `fl.uploads.complete(uploadId, { actor })`. A test runs every one of them.
+- `uploads.create` says where its answer carries the signed requests:
+  `put` (one PUT) or `parts` (multipart).
+- A storage section lists the options of `s3()`, with an example:
+  `pathStyle` (default `true`; not `forcePathStyle`), `region` (`"auto"`
+  for R2), `prefix`, `sessionToken`, `provider`. The `storage` option no
+  longer names a `b2()` adapter, which does not exist: B2 is `s3()`.
+- Managed: every call names the settings it runs with in the
+  `Filelayer-Settings-Hash` header, and the registration path takes the same
+  value, `sha256-` and the hex SHA-256 of the settings and the public base.
+  The service keeps settings by project and hash, so two deployments of one
+  project with different settings each keep their own. `settingsHash()`
+  returns that value.
+- `signingSecretFrom(env)`: `signingSecret` from a deployment's environment.
+  `SIGNING_KEYS` (a JSON object of key id to secret) with `SIGNING_KID`
+  rotates without a cut; `SIGNING_SECRET` alone is one key, as before.
+
+## 1.0.0-alpha.1 (9 December 2026)
+
+Limits of this version: integrated cold by three coding agents from the
+published tarball, without credentials, so these were not tried.
+- `npx filelayer prove_isolation` with two real Clerk sessions.
+- CORS and signed requests against a real bucket.
+- The upload UI in a browser.
+
+
+- `npx filelayer init` writes the self-hosted setup by default (your Postgres
+  and an S3-compatible bucket): Managed is not open yet. It writes the
+  Managed setup with `--managed` or `--mode managed`, or when
+  `FILELAYER_API_KEY` already has a value in the environment or in the
+  project's `.env`, `.env.local` or `.env.development.local`.
+- The README published with the package is written for people who install
+  it.
+- Every install line (README, `llms.txt`, `llms-full.txt`, the Agent Skill,
+  the MCP examples and the output of `npx filelayer init`) says
+  `npm i filelayer@next` while 1.0 is a pre-release. Without `@next`, npm
+  installs the `latest` dist-tag, not this version.
+- `npx filelayer init` with Next.js and Clerk: when the middleware protects
+  every route except a list of public ones, init adds `/api/filelayer/(.*)`
+  (and, self-hosted, the cleanup route) to that list. When the list has
+  `/api/filelayer(.*)`, which also makes routes such as `/api/filelayer-admin`
+  public, init replaces it with `/api/filelayer/(.*)`. When the middleware is
+  written another way, init prints the change instead. The handler checks the
+  session itself, and share links and public files must work signed out.
+- `npx filelayer check` reports `handler_behind_auth_middleware`, with the
+  change to make, when an auth middleware answers for the handler (Clerk's
+  headers, a redirect to sign-in, or a protecting Clerk middleware), instead
+  of `handler_not_mounted`. A 404 with the route file present now names a
+  middleware as the likely cause.
+- `filelayer()` no longer throws `config_no_backend`, `config_api_key` or
+  `config_api_url` when the setup file is imported. Each operation and each
+  request to the handler fails with that error, and its fix, on the first
+  call and every call after it. A build such as `next build` no longer needs
+  a valid `FILELAYER_API_KEY`. A missing `resolveActor` or a setting of the
+  wrong type still fails at once.
+- The fix of `config_api_key` no longer names `npx filelayer keys create`,
+  which the CLI does not have.
+- `npx filelayer init --apply` lists the variables the setup reads in
+  `.env.example` (`FILELAYER_API_KEY` in Managed), with empty values,
+  creating the file if there is none and leaving the variables already
+  there as they are.
+- `fl.actor()` takes the request as optional and passes it to
+  `resolveActor` as given. In a Next.js Server Component with Clerk or
+  Auth.js, `await fl.actor()` is enough. New example task `list`
+  (`npx filelayer example --task list`): the workspace's files read in a
+  Server Component, or in an Express route.
+- The request validators no longer import ajv's runtime: the one helper they
+  use is written into the generated file. Run under tsx or esbuild, the
+  import resolved differently and every request failed with
+  "func1 is not a function". `filelayer` now installs with no dependencies.
+- `npx filelayer prove_isolation` reads each session's headers as JSON or
+  as `Name: value` lines, as DevTools copies them; its error names both
+  forms. New guide `docs/PROVE-ISOLATION.md`: two sessions copied from the
+  browser.
+- `signingSecret` as a string needs 16 characters or more. An empty or
+  shorter one is a configuration error; before, an empty one gave a random
+  key per process without a word. Left out, it is still a random key per
+  process.
+- The upload and download URLs the handler signs carry the format and the
+  key that made them: `f1.<kid>.<body>.<mac>`. `signingSecret` also takes
+  `{ current, keys }`, to rotate the key without breaking the URLs in
+  flight. A plain string works as before (key id `0`). Until 1.0.0-alpha.2,
+  URLs in the format of 1.0.0-alpha.0 are still accepted.
+- API keys: `fl_live_` and `fl_test_` are format 1. The SDK sends a key in a
+  later format (`fl2_...`) to the service instead of refusing it, so an
+  older SDK keeps working with keys issued later. A format 1 key copied
+  wrong still fails with `config_api_key`, before any request.
+- New error code `settings_not_registered` (409, Managed): the service holds
+  no settings for the project. The SDK registers them and repeats the call
+  once; if the service still has none, the call now fails with this code
+  instead of `internal`.
+
+## 1.0.0-alpha.0 (9 December 2026)
+
+First pre-release of the 1.0 API: uploads, files, public files, share links
+and trash, per workspace, in Managed and self-hosted modes, with `init`,
+`check`, `prove_isolation`, `example` and `explain_error`.

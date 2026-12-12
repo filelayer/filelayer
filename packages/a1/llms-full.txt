@@ -1,28 +1,38 @@
 # Filelayer: everything an agent needs
 
-> The file layer for SaaS applications. Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket).
+> The file layer for SaaS applications. Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Managed (one API key, nothing to provision) is not open yet.
 
 ## Private files per workspace in three steps
 
 ### 1. Set up
 
-Install the package and run init. Managed needs one variable, FILELAYER_API_KEY.
+Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. Managed is not open yet.
 
 ```sh
-npm i @filelayer/core
+npm i filelayer@next pg
 npx filelayer init
 ```
 
 ### 2. Say who is asking
 
-One function. Take the user and the workspace from your session, never from the request's parameters.
+Your Postgres, your bucket, and one function: take the user and the workspace from your session, never from the request's parameters.
 
 ```ts
-// filelayer.ts
-import { filelayer } from "@filelayer/core";
+// filelayer.ts (init writes it for your framework and auth library)
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
 import { getSession } from "./auth";
 
 export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
   resolveActor: async (request) => {
     const session = await getSession(request);
     return session && { user: session.userId, workspace: session.orgId, role: session.role };
@@ -33,13 +43,13 @@ export const fl = filelayer({
 
 ### 3. Use it
 
-The browser uploads straight to storage. The server lists, shares and trashes.
+The browser uploads straight to storage. A new file is private, seen only by its uploader, unless it is uploaded with access "workspace" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes.
 
 ```ts
 // browser
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 const files = createClient();
-const file = await files.upload(input.files[0], { access: "workspace" });
+const file = await files.upload(input.files[0], { access: "workspace" }); // without access: private
 
 // server
 const actor = await fl.actor(request);
@@ -52,8 +62,10 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 
 - Mount the handler that init wrote. Do not write upload, download or share routes of your own.
 - resolveActor reads the user and the workspace from the session. A workspace id taken from the URL, the body or a header is the hole this product exists to close.
+- resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.
 - Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
 - Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
+- This version shares a file by link, with its workspace or publicly. Sharing with specific people is not in this version; do not build it around the API with your own lists.
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
 - Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.
 - Run `npx filelayer check` after wiring it and `npx filelayer prove_isolation` before shipping. They answer what reading the package's source would.
@@ -62,28 +74,43 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 
 ### setup
 
-Install, say who is asking, mount the handler. The whole quickstart for one framework and one auth library.
+Install, say who is asking, mount the handler, on your own Postgres and S3-compatible bucket. The whole quickstart for one framework and one auth library; init writes exactly this.
 
 #### next, clerk
 
 ```sh
-npm i @filelayer/core
+npm i filelayer@next pg
+npm i -D @types/pg
 npx filelayer init --apply
 ```
 
 `lib/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
 import { auth } from "@clerk/nextjs/server";
 
-// Clerk's organization roles, mapped to Filelayer's four.
-const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+// viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+// as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
 
 export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  // Migrated in the deploy step (npm run migrate), never on a request.
+  migrations: "deploy",
   resolveActor: async () => {
     const { userId, orgId, orgRole } = await auth();
     if (!userId || !orgId) return null;
-    return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
+    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };
   },
 });
 ```
@@ -98,22 +125,37 @@ export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 #### next, authjs
 
 ```sh
-npm i @filelayer/core
+npm i filelayer@next pg
+npm i -D @types/pg
 npx filelayer init --apply
 ```
 
 `lib/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
 import { auth } from "@/auth";
 import { currentWorkspace } from "@/lib/workspaces";
 
 export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  // Migrated in the deploy step (npm run migrate), never on a request.
+  migrations: "deploy",
   resolveActor: async () => {
     const session = await auth();
     const userId = session?.user?.id;
     if (!userId) return null;
     // Your app's own record of the workspace this user is working in, and their role in it.
+    // If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
     const workspace = await currentWorkspace(userId);
     return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
   },
@@ -130,18 +172,34 @@ export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 #### next, custom
 
 ```sh
-npm i @filelayer/core
+npm i filelayer@next pg
+npm i -D @types/pg
 npx filelayer init --apply
 ```
 
 `lib/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
 import { getSession } from "@/lib/session";
 
 export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  // Migrated in the deploy step (npm run migrate), never on a request.
+  migrations: "deploy",
   resolveActor: async (request: Request) => {
     const session = await getSession(request);
+    // The session's workspace and the user's role in it. If the workspace comes from the
+    // request (URL, cookie, header), check the user is a member and take the role from
+    // that membership.
     return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
   },
 });
@@ -157,50 +215,254 @@ export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 #### express, clerk
 
 ```sh
-npm i @filelayer/core
+npm i filelayer@next pg
+npm i -D @types/pg
 npx filelayer init --apply
 ```
 
 `src/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
 import { getAuth } from "@clerk/express";
 import type { Request } from "express";
 
-const ROLES: Record<string, "member" | "admin"> = { "org:admin": "admin", "org:member": "member" };
+// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+// viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+// as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
 
 export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
   resolveActor: (req: Request) => {
     const { userId, orgId, orgRole } = getAuth(req);
     if (!userId || !orgId) return null;
-    return { user: userId, workspace: orgId, role: (orgRole && ROLES[orgRole]) || "viewer" };
+    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };
   },
 });
-```
-
-`src/app.ts`
-```ts
-import express from "express";
-import { clerkMiddleware } from "@clerk/express";
-import { fl } from "./filelayer";
-
-export const app = express();
-app.use(clerkMiddleware());
-// Before any body parser: the handler reads its own requests.
-app.use(fl.options.mount, fl.handlers.express);
-app.use(express.json());
 ```
 
 #### express, authjs
 
 ```sh
-npm i @filelayer/core
+npm i filelayer@next pg
+npm i -D @types/pg
 npx filelayer init --apply
 ```
 
 `src/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
+import { getSession } from "@auth/express";
+import type { Request } from "express";
+import { authConfig } from "./auth";
+import { currentWorkspace } from "./workspaces";
+
+export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  resolveActor: async (req: Request) => {
+    const session = await getSession(req, authConfig);
+    const userId = session?.user?.id;
+    if (!userId) return null;
+    // Your app's own record of the workspace this user is working in, and their role in it.
+    // If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
+    const workspace = await currentWorkspace(userId);
+    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
+  },
+});
+```
+
+#### express, custom
+
+```sh
+npm i filelayer@next pg
+npm i -D @types/pg
+npx filelayer init --apply
+```
+
+`src/filelayer.ts`
+```ts
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
+import type { Request } from "express";
+import { getSession } from "./session";
+
+export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  resolveActor: async (req: Request) => {
+    const session = await getSession(req);
+    // The session's workspace and the user's role in it. If the workspace comes from the
+    // request (URL, cookie, header), check the user is a member and take the role from
+    // that membership.
+    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
+  },
+});
+```
+
+### setupManaged
+
+Managed, which is not open yet: the same setup with FILELAYER_API_KEY in place of a database and a bucket. Use setup until Managed opens.
+
+#### next, clerk
+
+```sh
+npm i filelayer@next
+npx filelayer init --apply
+```
+
+`lib/filelayer.ts`
+```ts
+import { filelayer } from "filelayer";
+import { auth } from "@clerk/nextjs/server";
+
+// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+// viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+// as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
+
+export const fl = filelayer({
+  resolveActor: async () => {
+    const { userId, orgId, orgRole } = await auth();
+    if (!userId || !orgId) return null;
+    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };
+  },
+});
+```
+
+`app/api/filelayer/[...path]/route.ts`
+```ts
+import { fl } from "@/lib/filelayer";
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+```
+
+#### next, authjs
+
+```sh
+npm i filelayer@next
+npx filelayer init --apply
+```
+
+`lib/filelayer.ts`
+```ts
+import { filelayer } from "filelayer";
+import { auth } from "@/auth";
+import { currentWorkspace } from "@/lib/workspaces";
+
+export const fl = filelayer({
+  resolveActor: async () => {
+    const session = await auth();
+    const userId = session?.user?.id;
+    if (!userId) return null;
+    // Your app's own record of the workspace this user is working in, and their role in it.
+    // If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
+    const workspace = await currentWorkspace(userId);
+    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
+  },
+});
+```
+
+`app/api/filelayer/[...path]/route.ts`
+```ts
+import { fl } from "@/lib/filelayer";
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+```
+
+#### next, custom
+
+```sh
+npm i filelayer@next
+npx filelayer init --apply
+```
+
+`lib/filelayer.ts`
+```ts
+import { filelayer } from "filelayer";
+import { getSession } from "@/lib/session";
+
+export const fl = filelayer({
+  resolveActor: async (request: Request) => {
+    const session = await getSession(request);
+    // The session's workspace and the user's role in it. If the workspace comes from the
+    // request (URL, cookie, header), check the user is a member and take the role from
+    // that membership.
+    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
+  },
+});
+```
+
+`app/api/filelayer/[...path]/route.ts`
+```ts
+import { fl } from "@/lib/filelayer";
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+```
+
+#### express, clerk
+
+```sh
+npm i filelayer@next
+npx filelayer init --apply
+```
+
+`src/filelayer.ts`
+```ts
+import { filelayer } from "filelayer";
+import { getAuth } from "@clerk/express";
+import type { Request } from "express";
+
+// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+// viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+// as "org:viewer": "viewer". A Clerk role not in ROLES gets no access (role null).
+const ROLES: Record<string, "viewer" | "member" | "admin" | "owner"> = { "org:admin": "admin", "org:member": "member" };
+
+export const fl = filelayer({
+  resolveActor: (req: Request) => {
+    const { userId, orgId, orgRole } = getAuth(req);
+    if (!userId || !orgId) return null;
+    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };
+  },
+});
+```
+
+#### express, authjs
+
+```sh
+npm i filelayer@next
+npx filelayer init --apply
+```
+
+`src/filelayer.ts`
+```ts
+import { filelayer } from "filelayer";
 import { getSession } from "@auth/express";
 import type { Request } from "express";
 import { authConfig } from "./auth";
@@ -212,53 +474,36 @@ export const fl = filelayer({
     const userId = session?.user?.id;
     if (!userId) return null;
     // Your app's own record of the workspace this user is working in, and their role in it.
+    // If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
     const workspace = await currentWorkspace(userId);
     return workspace && { user: userId, workspace: workspace.id, role: workspace.role };
   },
 });
 ```
 
-`src/app.ts`
-```ts
-import express from "express";
-import { fl } from "./filelayer";
-
-export const app = express();
-// Before any body parser: the handler reads its own requests.
-app.use(fl.options.mount, fl.handlers.express);
-app.use(express.json());
-```
-
 #### express, custom
 
 ```sh
-npm i @filelayer/core
+npm i filelayer@next
 npx filelayer init --apply
 ```
 
 `src/filelayer.ts`
 ```ts
-import { filelayer } from "@filelayer/core";
+import { filelayer } from "filelayer";
 import type { Request } from "express";
 import { getSession } from "./session";
 
 export const fl = filelayer({
   resolveActor: async (req: Request) => {
     const session = await getSession(req);
+    // The session's workspace and the user's role in it. If the workspace comes from the
+    // request (URL, cookie, header), check the user is a member and take the role from
+    // that membership.
     return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
   },
 });
-```
-
-`src/app.ts`
-```ts
-import express from "express";
-import { fl } from "./filelayer";
-
-export const app = express();
-// Before any body parser: the handler reads its own requests.
-app.use(fl.options.mount, fl.handlers.express);
-app.use(express.json());
 ```
 
 ### upload
@@ -270,7 +515,7 @@ A file input that uploads straight to storage.
 `components/upload-button.tsx`
 ```tsx
 "use client";
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -281,7 +526,9 @@ export function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void
       onChange={async (event) => {
         const file = event.target.files?.[0];
         if (!file) return;
-        const uploaded = await files.upload(file);
+        // "workspace": every member of the workspace sees it. Without access, a file is
+        // "private" (the defaultAccess setting): only its uploader sees it.
+        const uploaded = await files.upload(file, { access: "workspace" });
         onUploaded?.(uploaded.id);
       }}
     />
@@ -293,7 +540,7 @@ export function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void
 
 `public/upload.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 const input = document.querySelector<HTMLInputElement>("#file")!;
@@ -301,9 +548,84 @@ const input = document.querySelector<HTMLInputElement>("#file")!;
 input.addEventListener("change", async () => {
   const file = input.files?.[0];
   if (!file) return;
-  const uploaded = await files.upload(file);
+  // "workspace": every member of the workspace sees it. Without access, a file is
+  // "private" (the defaultAccess setting): only its uploader sees it.
+  const uploaded = await files.upload(file, { access: "workspace" });
   console.log("uploaded", uploaded.id);
 });
+```
+
+### list
+
+The workspace's files, read on the server: in a Server Component with Next.js, in a route with Express. fl.actor() asks resolveActor who is asking; it throws unauthenticated without a session.
+
+#### next, clerk
+
+`app/files/page.tsx`
+```tsx
+import { fl } from "@/lib/filelayer";
+
+export default async function FilesPage() {
+  // resolveActor reads the session with auth(), so no Request is needed here.
+  const actor = await fl.actor();
+  const { files } = await fl.files.list({ actor });
+  return (
+    <ul>
+      {files.map((file) => <li key={file.id}>{file.name}</li>)}
+    </ul>
+  );
+}
+```
+
+#### next, authjs
+
+`app/files/page.tsx`
+```tsx
+import { fl } from "@/lib/filelayer";
+
+export default async function FilesPage() {
+  // resolveActor reads the session with auth(), so no Request is needed here.
+  const actor = await fl.actor();
+  const { files } = await fl.files.list({ actor });
+  return (
+    <ul>
+      {files.map((file) => <li key={file.id}>{file.name}</li>)}
+    </ul>
+  );
+}
+```
+
+#### next, custom
+
+`app/files/page.tsx`
+```tsx
+import { headers } from "next/headers";
+import { fl } from "@/lib/filelayer";
+
+export default async function FilesPage() {
+  // resolveActor reads the session from the request: give it the incoming headers.
+  const actor = await fl.actor(new Request("http://localhost/", { headers: await headers() }));
+  const { files } = await fl.files.list({ actor });
+  return (
+    <ul>
+      {files.map((file) => <li key={file.id}>{file.name}</li>)}
+    </ul>
+  );
+}
+```
+
+#### express
+
+`src/routes/files.ts`
+```ts
+import type { Request, Response } from "express";
+import { fl } from "../filelayer";
+
+export async function listFiles(req: Request, res: Response) {
+  const actor = await fl.actor(req);
+  const { files } = await fl.files.list({ actor });
+  res.json(files.map((file) => ({ id: file.id, name: file.name })));
+}
 ```
 
 ### share
@@ -314,7 +636,7 @@ A link that works without signing in for seven days and three downloads.
 
 `lib/share.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -328,7 +650,7 @@ export async function shareForAWeek(fileId: string): Promise<string> {
 
 `lib/share.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -351,7 +673,7 @@ settings: { allowPublic: true }
 
 `lib/avatar.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -371,7 +693,7 @@ settings: { allowPublic: true }
 
 `lib/avatar.ts`
 ```ts
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 
 const files = createClient();
 
@@ -380,6 +702,101 @@ export async function uploadAvatar(image: File): Promise<string> {
   const uploaded = await files.upload(image, { access: "public" });
   return uploaded.publicUrl!;
 }
+```
+
+### deploy
+
+Self-hosted on serverless or several instances (Next.js on Vercel): the schema migrated in the deploy step, and the cleanup run on a schedule, so trashed files and expired uploads are removed when promised. On one long-running server the defaults do both by themselves.
+
+#### next
+
+```ts
+// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.
+migrations: "deploy"
+```
+
+`scripts/filelayer-migrate.mts`
+```ts
+// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).
+// .mts: Node runs it as a module, with no warning, whatever package.json's "type" is.
+import { migrate } from "filelayer";
+import { Pool } from "pg";
+
+// A Vercel preview build shares the production database unless you give previews
+// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1
+// once DATABASE_URL points at a database of the previews' own.
+const env = process.env.VERCEL_ENV;
+if (env && env !== "production" && process.env.FILELAYER_MIGRATE_PREVIEW !== "1") {
+  console.log(`filelayer: not migrating a ${env} build`);
+} else {
+  const database = new Pool({ connectionString: process.env.DATABASE_URL });
+  await migrate(database);
+  await database.end();
+}
+```
+
+`app/api/cron/filelayer-jobs/route.ts`
+```ts
+import { createHash, timingSafeEqual } from "node:crypto";
+import { fl } from "@/lib/filelayer";
+
+// Called on a schedule (vercel.json crons) with Authorization: Bearer <CRON_SECRET>.
+// Outside the handler's mount, with no resolveActor: the secret is the only way in.
+// Nothing from the request reaches jobs.run, and the answer is the counts alone.
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  // Compared as hashes of equal length, in constant time.
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  const given = digest(request.headers.get("authorization") ?? "");
+  if (!secret || !timingSafeEqual(given, digest(`Bearer ${secret}`))) {
+    // The header tells npx filelayer check this 401 is the route's, not a middleware's.
+    return new Response(null, { status: 401, headers: { "x-filelayer-cron": "refused" } });
+  }
+  const { purged, expired, orphans } = await fl.jobs.run();
+  return Response.json({ purged, expired, orphans });
+}
+```
+
+```ts
+// vercel.json: once a day at 03:00 UTC. Run it more often if your Vercel plan allows;
+// set CRON_SECRET in the project's environment variables for the Bearer token.
+// { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 3 * * *" }] }
+```
+
+#### express
+
+```ts
+// Only with several instances. In the filelayer({ ... }) call:
+migrations: "deploy"
+```
+
+`scripts/filelayer-migrate.mts`
+```ts
+// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).
+// .mts: Node runs it as a module, with no warning, whatever package.json's "type" is.
+import { migrate } from "filelayer";
+import { Pool } from "pg";
+
+// A Vercel preview build shares the production database unless you give previews
+// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1
+// once DATABASE_URL points at a database of the previews' own.
+const env = process.env.VERCEL_ENV;
+if (env && env !== "production" && process.env.FILELAYER_MIGRATE_PREVIEW !== "1") {
+  console.log(`filelayer: not migrating a ${env} build`);
+} else {
+  const database = new Pool({ connectionString: process.env.DATABASE_URL });
+  await migrate(database);
+  await database.end();
+}
+```
+
+`scripts/filelayer-jobs.ts`
+```ts
+// Run on a schedule (a cron job), once an hour: node scripts/filelayer-jobs.ts
+import { fl } from "../src/filelayer";
+
+const { purged, expired, orphans } = await fl.jobs.run();
+console.log(JSON.stringify({ purged, expired, orphans }));
 ```
 
 
@@ -393,17 +810,59 @@ Roles: viewer, member, admin, owner. A file is visible to its uploader, and to e
 
 "public" is an explicit choice per file, allowed only when the project sets allowPublic to true; otherwise asking for it is 403 public_access_disabled. The uploader, admins and owners may make a file public or take it back. Never a default: defaultAccess cannot be public.
 
+| Role | read | upload | trash | share | manageShares |
+|---|---|---|---|---|---|
+| viewer | visible | no | no | no | no |
+| member | visible | yes | own | own; visible when linkSharing is members | own |
+| admin | visible | yes | visible | visible | visible |
+| owner | visible | yes | visible | visible | visible |
+
+"own" is the files the actor uploaded; "visible" the files the actor can read. admin and owner allow the same on files. owner is there for apps whose own roles have one.
+
+Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup init writes maps Clerk's two default organization roles, org:admin and org:member, to admin and member. It generates no viewer and no owner, because no default Clerk role means either: map a custom Clerk role to them ("org:viewer": "viewer"). A Clerk role that is not in the map gets role null, no access. The Auth.js and custom setups return the role your own records hold, any of the four.
+
 ## Refusals
 
 - 404 not_found when the file, upload or share does not exist or is not visible to the actor. The two cases answer the same.
 - 403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner.
 - 401 unauthenticated when there is no valid API key (managed) or resolveActor returned nothing (mounted handler).
 
+## Storage (self-hosted)
+
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+
+```ts
+import { s3 } from "filelayer";
+
+const storage = s3({
+  endpoint: process.env.S3_ENDPOINT!,          // no path
+  bucket: process.env.S3_BUCKET!,
+  region: process.env.S3_REGION ?? "auto",     // "auto" for R2
+  accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  pathStyle: true,                             // the default; false for <bucket>.host
+});
+```
+
+s3() options:
+
+| Option | Required | What it is |
+|---|---|---|
+| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com. |
+| `bucket` | yes |  |
+| `region` | yes | auto for R2; the bucket's region elsewhere. |
+| `accessKeyId` | yes |  |
+| `secretAccessKey` | yes |  |
+| `sessionToken` | no | For temporary credentials. |
+| `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
+| `provider` | no | What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3. |
+| `prefix` | no | Put every object under this prefix, for a bucket shared with other uses. |
+
 ## Operations
 
 ### `uploads.create`
 
-Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes.
 
 The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.
 
@@ -413,6 +872,12 @@ The size and content type are signed into each request, so storage refuses anyth
 - Who: member, admin, owner
 - Audit event: `upload.create`
 - Errors: `forbidden`, `public_access_disabled`, `payload_too_large`, `unsupported_media_type`, `plan_limit_reached`, `idempotency_key_reused`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.create({ actor, name: "contract.pdf", size: 48213, contentType: "application/pdf" })
+```
 
 Example, a small file:
 
@@ -457,7 +922,13 @@ The state of an upload and, for a multipart upload, which parts storage already 
 - Browser: `files.resume(uploadId, file)`
 - Who: the user who created the upload
 - Audit event: none
-- Errors: `not_found`
+- Errors: `not_found`, `upload_lost`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.get("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
 
 Example, three of five parts arrived:
 
@@ -498,6 +969,12 @@ Signed requests for parts of a multipart upload. Call it for the parts still mis
 - Who: the user who created the upload
 - Audit event: none
 - Errors: `not_found`, `upload_closed`, `upload_expired`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.signParts("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor, partNumbers: [3] })
+```
 
 Example, sign part 3:
 
@@ -545,7 +1022,13 @@ The client sends nothing about the parts: they are read from storage, never from
 - Server: `fl.uploads.complete`
 - Who: the user who created the upload
 - Audit event: `upload.complete`
-- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`
+- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`, `upload_lost`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.complete("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
 
 Example, done:
 
@@ -587,6 +1070,12 @@ Give up an upload. The parts already sent are removed and the file never appears
 - Audit event: `upload.abort`
 - Errors: `not_found`, `upload_closed`
 
+Server call, with the example's values:
+
+```ts
+await fl.uploads.abort("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
+
 Example, abort:
 
 ```json
@@ -612,6 +1101,12 @@ The files of the actor's workspace that the actor may read, newest first. The pe
 - Who: any member
 - Audit event: `file.list`
 - Errors: `bad_cursor`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.list({ actor, limit: 2 })
+```
 
 Example, first page:
 
@@ -658,6 +1153,12 @@ One file's metadata.
 - Audit event: `file.get`
 - Errors: `not_found`
 
+Server call, with the example's values:
+
+```ts
+await fl.files.get("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, get:
 
 ```json
@@ -691,7 +1192,7 @@ Example, get:
 
 A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
 
-The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued.
 
 - HTTP: `POST /files/{fileId}/download-url`
 - Server: `fl.files.downloadUrl`
@@ -699,6 +1200,12 @@ The access decision is taken and recorded when the URL is issued. The URL works 
 - Who: whoever may read the file
 - Audit event: `file.download`
 - Errors: `not_found`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.downloadUrl("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
 
 Example, a download URL:
 
@@ -758,6 +1265,12 @@ Links of a trashed file are revoked for good and a public file stops being serve
 - Audit event: `file.trash`
 - Errors: `not_found`, `forbidden`, `retention_hold`
 
+Server call, with the example's values:
+
+```ts
+await fl.files.delete("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, trash:
 
 ```json
@@ -783,6 +1296,12 @@ Bring a file back from the trash, as it was, until its purgeAfter time.
 - Who: the uploader; admins and owners for files they can see
 - Audit event: `file.restore`
 - Errors: `not_found`, `forbidden`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.restore("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
 
 Example, restore:
 
@@ -824,6 +1343,12 @@ Change who may read a file. Making it public needs allowPublic and returns its p
 - Audit event: `file.access`
 - Errors: `not_found`, `forbidden`, `public_access_disabled`
 
+Server call, with the example's values:
+
+```ts
+await fl.files.setAccess("file_01jdz3v8k7t5a0q2f8x9z3e4dh", { actor, access: "public" })
+```
+
 Example, make a logo public:
 
 ```json
@@ -859,9 +1384,9 @@ Example, make a logo public:
 
 ### `public.content`
 
-The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
 
-Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are.
+Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.
 
 - HTTP: `GET /p/{fileId}/{name}`
 - Who: anyone, while the file is public
@@ -888,7 +1413,7 @@ Example, a logo:
 
 Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
 
-The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept.
+The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept. This version shares by link, with the workspace (access workspace) or publicly; sharing with specific people comes in a later version.
 
 - HTTP: `POST /files/{fileId}/shares`
 - Server: `fl.shares.link`
@@ -896,6 +1421,12 @@ The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. 
 - Who: the uploader; admins and owners for files they can see; any member who is not a viewer when linkSharing is members and the file's access is workspace
 - Audit event: `share.create`
 - Errors: `not_found`, `forbidden`, `idempotency_key_reused`
+
+Server call, with the example's values:
+
+```ts
+await fl.shares.link("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor, expiresIn: "7d", maxDownloads: 3 })
+```
 
 Example, three downloads within a week:
 
@@ -940,6 +1471,12 @@ The shares of a file, without their secrets.
 - Audit event: `share.list`
 - Errors: `not_found`, `forbidden`
 
+Server call, with the example's values:
+
+```ts
+await fl.shares.list("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, none yet:
 
 ```json
@@ -969,6 +1506,12 @@ Revoke a share. A link stops working on the very next request.
 - Audit event: `share.revoke`
 - Errors: `not_found`, `forbidden`
 
+Server call, with the example's values:
+
+```ts
+await fl.shares.revoke("shr_01jdz3v8k6s4z9p1e7w8y2d3cg", { actor })
+```
+
 Example, revoke:
 
 ```json
@@ -988,7 +1531,7 @@ Example, revoke:
 
 What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
 
-An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one.
+An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked.
 
 - HTTP: `GET /l/{secret}`
 - Server: `fl.links.resolve`
@@ -1011,6 +1554,91 @@ Example, redirect:
 }
 ```
 
+### `audit.list`
+
+The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids.
+
+For a screen of who accessed what. Only events of the actor's workspace, never events of no workspace (audit.export, audit.retention, settings.register). Ids of files, shares and uploads of another workspace are null. An event about another member's private file that the reader may not read now (adminPrivateAccess none) shows who did what and when, with private true and no file, share or upload id. An attempt on this workspace's file from another workspace is here too, external, with no actor. Filters never tell apart an id that exists elsewhere from one that does not: both give an empty list, as does the fileId of a file the reader sees as private, and until at or before since. The cursor is opaque and belongs to the workspace and filters it was issued for: with others it is bad_cursor. Reading the trail is itself an event (audit.list).
+
+- HTTP: `GET /audit`
+- Server: `fl.audit.list`
+- Browser: `audit.list`
+- Who: admins and owners
+- Audit event: `audit.list`
+- Errors: `bad_cursor`, `forbidden`
+
+Server call, with the example's values:
+
+```ts
+await fl.audit.list({ actor, fileId: "file_01jdz3v8k5r3y8n0d6v7x1c2bf", decision: "deny", limit: 1 })
+```
+
+Example, refusals of one file:
+
+```json
+{
+  "request": {
+    "query": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "decision": "deny",
+      "limit": 1
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "events": [
+        {
+          "id": "aud_01jdz9m2q7r4t6v8x0b3c5d7fg",
+          "at": "2026-12-14T09:12:03Z",
+          "action": "file.download",
+          "decision": "deny",
+          "reason": "not_found",
+          "actor": "user_9",
+          "workspace": "org_acme",
+          "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+          "shareId": null,
+          "uploadId": null,
+          "private": false,
+          "external": false,
+          "requestId": "req_7f3a"
+        }
+      ],
+      "nextCursor": "c1.7Kq2mVx9WbP3nR8tYd0LsA"
+    }
+  }
+}
+```
+
+### `audit.export`
+
+The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk.
+
+Never through the mounted handler, in either mode: there is no actor, and the trail spans every workspace. Self-hosted, the server calls fl.audit.export directly; in Managed it is a call with the project's API key, not a delegated one, where actor headers are ignored and the answer is no-store and nosniff. The answer is streamed; from the server SDK, fl.audit.export is an async iterable of AuditExportEvent. Resume with after, the id of the last event received: each event is sent once, in order.
+
+- HTTP: `GET /audit/export`
+- Server: `fl.audit.export`
+- Who: the app's server (the API key in Managed)
+- Audit event: `audit.export`
+- Errors: only the common ones
+
+Example, from an event on:
+
+```json
+{
+  "request": {
+    "query": {
+      "after": "aud_1841",
+      "limit": 2
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": "{\"id\":\"aud_1842\",\"at\":\"2026-12-14T09:12:03Z\",\"action\":\"file.download\",\"decision\":\"deny\",\"reason\":\"not_found\",\"actor\":\"user_9\",\"workspace\":\"org_acme\",\"fileId\":\"file_01jdz3v8k5r3y8n0d6v7x1c2bf\",\"shareId\":null,\"uploadId\":null,\"external\":false,\"requestId\":\"req_7f3a\"}\n"
+  }
+}
+```
+
 ## Settings
 
 | Setting | Default | What it does |
@@ -1024,8 +1652,9 @@ Example, redirect:
 | `multipartThresholdBytes` | `16777216` | Uploads larger than this are resumable multipart uploads. Default 16 MiB. |
 | `linkLifetimeDefault` | `"7d"` | Lifetime of a link when the call does not say. |
 | `linkLifetimeMax` | `"30d"` | Longest lifetime a link may ask for. A link never lives forever. |
-| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. |
+| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. |
 | `trashRetention` | `"30d"` | How long a trashed file is kept before its bytes are removed. It can be restored until then. |
+| `auditRetention` | `null` | How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. |
 | `delivery` | `"redirect"` | Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). |
 
 ## Errors
@@ -1037,6 +1666,8 @@ Example, redirect:
 | `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
 | `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
 | `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
+| `cross_site_request` | 403 | no | A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. | If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected. |
+| `config_allowed_origins` | at startup | no | An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL. | List origins only, such as https://www.example.com or http://localhost:3000. |
 | `forbidden` | 403 | no | The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. | Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. |
 | `not_found` | 404 | no | It does not exist, or this actor may not see it. The two are not told apart. | Check the id and the actor's workspace. A file of another workspace always answers this. |
 | `idempotency_key_reused` | 409 | no | This Idempotency-Key was already used with different input. | Use a new key for a new request. |
@@ -1044,15 +1675,20 @@ Example, redirect:
 | `upload_size_mismatch` | 409 | no | What arrived is not the size that was declared. | Abort and create the upload again with the real size. |
 | `upload_closed` | 409 | no | The upload is already completed or aborted. | Completed: use the file. Aborted: create a new upload. |
 | `retention_hold` | 409 | no | The file is under retention and cannot be trashed until `details.retainUntil`. | Wait, or lift the hold. |
+| `settings_not_registered` | 409 | no | The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done. | The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/sha256-<hex> first, then repeat the request with that value in Filelayer-Settings-Hash. |
 | `upload_expired` | 410 | no | The upload was not completed in time and its parts were removed. | Create a new upload. |
+| `upload_lost` | 410 | no | Storage no longer holds this upload: it was removed outside Filelayer before it was completed. | Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads. |
 | `payload_too_large` | 413 | no | The declared size is over maxUploadBytes. `details.limit` is the limit. | Raise maxUploadBytes in the settings, or send a smaller file. |
 | `unsupported_media_type` | 415 | no | The declared content type is not in allowedContentTypes. | Add the type to allowedContentTypes, or declare a type that is allowed. |
 | `range_not_satisfiable` | 416 | no | The Range header asks for bytes the file does not have. | Ask for a range inside the file's size. |
 | `rate_limited` | 429 | yes | Too many requests. Retry-After says when. | Wait for Retry-After and repeat the same request. |
 | `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
 | `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
-| `config_no_backend` | at startup | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `config_api_key` | on each call | no | The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent. | Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long. |
+| `config_api_url` | on each call | no | apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it. | Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]. |
+| `config_no_backend` | on each call | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `actor_role_missing` | 500 | no | resolveActor answered an actor without role. | Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value. |
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
-| `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |
+| `config_public_url` | at startup | no | Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL. | Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request. |
 
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 ed2c067093c3b212). Do not edit: change the spec and run npm run generate. -->

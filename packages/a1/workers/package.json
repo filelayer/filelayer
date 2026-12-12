@@ -1,0 +1,20 @@
+{
+  "name": "@filelayer/a1-workers-trial",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "The A1 core in a Cloudflare Worker, for the trial and its local run in workerd.",
+  "scripts": {
+    "bundle": "wrangler deploy --dry-run --outdir dist",
+    "dev": "wrangler dev --port 8799 --ip 127.0.0.1",
+    "typecheck": "tsc -p tsconfig.json",
+    "bench": "node bench.mjs"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "esbuild": "0.28.2",
+    "pg": "8.23.1",
+    "typescript": "5.9.3",
+    "wrangler": "4.171.0"
+  }
+}
