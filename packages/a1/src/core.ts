@@ -81,6 +81,7 @@ interface AuditRow {
   actor_ext: string | null;
   grant_file_id?: string | null;
   upload_file_id?: string | null;
+  external?: boolean;
 }
 const SINGLE_UPLOAD_HOURS = 1;
 export const MULTIPART_UPLOAD_HOURS = 24;
@@ -249,6 +250,10 @@ export class Core {
     try {
       await requestContext.run({ requestId: context.requestId, denials: null }, () => this.#scoped!.run(async () => {
         for (const d of denials) {
+          if (d.external) {
+            await this.#writeExternal(d.action, d.external.fileId, (await this.principal(d.actor)).workspaceId, d.at);
+            continue;
+          }
           // The request may have created the workspace or the actor, and rolled back: resolve them again.
           const p = await this.principal(d.actor);
           await this.audit(p, d.action, 'deny', { reason: d.reason, fileId: d.fileId, grantId: d.grantId, uploadId: d.uploadId, at: d.at });
@@ -358,6 +363,31 @@ export class Core {
         ids.fileId ?? null, ids.grantId ?? null, ids.uploadId ?? null, requestContext.getStore()?.requestId ?? null, ids.at ?? null]);
   }
 
+  /**
+   * A file id not of the asker's workspace: if it is a file of another workspace of the project, that
+   * workspace's trail gets the attempt too, as external (no user, no workspace of origin). The same
+   * statement runs whether or not the file exists, so the answer and its cost do not tell them apart.
+   * The asker's own event is written by #deny as always.
+   */
+  async #external(p: Principal, action: string, fileId: string): Promise<void> {
+    const pending = requestContext.getStore()?.denials;
+    if (pending) {
+      // Managed: after the request's transaction, with the other refusals.
+      pending.push({ actor: { user: p.user, workspace: p.workspace, role: p.role }, action, reason: 'not_found', fileId, grantId: null, uploadId: null, at: new Date(), external: { fileId, workspaceId: p.workspaceId } });
+      return;
+    }
+    await this.#writeExternal(action, fileId, p.workspaceId, null);
+  }
+
+  async #writeExternal(action: string, fileId: string, askerWorkspaceId: string, at: Date | null): Promise<void> {
+    await this.db.query(
+      // No request id either: it would lead back to the asker in the app's logs.
+      `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, request_id, occurred_at, external)
+       SELECT f.project_id, f.workspace_id, NULL, $2, 'deny', 'not_found', f.id, NULL, COALESCE($3::timestamptz, clock_timestamp()), true
+         FROM filelayer.file f WHERE f.project_id = $1 AND f.id = $4 AND f.workspace_id <> $5`,
+      [this.projectId, action, at, fileId, askerWorkspaceId]);
+  }
+
   /** Records a refusal and throws it. A refusal outside the asker's workspace is recorded in the asker's own. */
   async #deny(p: Principal, action: string, error: FilelayerError, ids: { fileId?: string | null; grantId?: string | null; uploadId?: string | null } = {}): Promise<never> {
     const reason = (error.details['reason'] as string | undefined) ?? error.code;
@@ -406,6 +436,7 @@ export class Core {
   async #visible(p: Principal, action: string, fileParam: unknown, states: FileRow['state'][] = ['ready']): Promise<FileRow> {
     const fileId = decodeId('file', fileParam, 'fileId');
     const f = await this.#file(fileId, p.workspaceId);
+    if (!f) await this.#external(p, action, fileId);
     if (!f || !states.includes(f.state) || !this.#sees(p, f)) return this.#deny(p, action, this.#notFound(), { fileId: f ? fileId : null });
     return f;
   }
@@ -1126,6 +1157,7 @@ export class Core {
       shareId,
       uploadId,
       private: hidden,
+      external: row.external === true,
       requestId: row.request_id,
     };
   }
@@ -1161,7 +1193,7 @@ export class Core {
       }
       const r = await this.db.query<AuditRow>(
         `SELECT e.id::text AS id, e.occurred_at, e.action, e.decision, e.reason, e.file_id, e.grant_id, e.upload_id, e.request_id,
-                a.external_id AS actor_ext, g.file_id AS grant_file_id, u.file_id AS upload_file_id
+                a.external_id AS actor_ext, g.file_id AS grant_file_id, u.file_id AS upload_file_id, e.external
            FROM filelayer.audit_event e
            LEFT JOIN filelayer.actor a ON a.id = e.actor_id
            LEFT JOIN filelayer."grant" g ON g.id = e.grant_id
@@ -1207,7 +1239,7 @@ export class Core {
             const batch = Math.min(left, 500);
             const r = await self.inRequest(() => self.db.query<AuditRow & { workspace_ext: string | null }>(
               `SELECT e.id::text AS id, e.occurred_at, e.action, e.decision, e.reason, e.file_id, e.grant_id, e.upload_id, e.request_id,
-                      a.external_id AS actor_ext, w.external_id AS workspace_ext
+                      a.external_id AS actor_ext, w.external_id AS workspace_ext, e.external
                  FROM filelayer.audit_event e
                  LEFT JOIN filelayer.actor a ON a.id = e.actor_id
                  LEFT JOIN filelayer.workspace w ON w.id = e.workspace_id
@@ -1220,6 +1252,7 @@ export class Core {
                 fileId: row.file_id ? encodeId('file', row.file_id) : null,
                 shareId: row.grant_id ? encodeId('shr', row.grant_id) : null,
                 uploadId: row.upload_id ? encodeId('upl', row.upload_id) : null,
+                external: row.external === true,
                 requestId: row.request_id,
               };
             }
@@ -1413,7 +1446,7 @@ export class Core {
  */
 interface RequestContext {
   requestId: string | null;
-  denials: Array<{ actor: ActorContext; action: string; reason: string; fileId: string | null; grantId: string | null; uploadId: string | null; at: Date }> | null;
+  denials: Array<{ actor: ActorContext; action: string; reason: string; fileId: string | null; grantId: string | null; uploadId: string | null; at: Date; external?: { fileId: string; workspaceId: string } }> | null;
 }
 const requestContext = new AsyncLocalStorage<RequestContext>();
 

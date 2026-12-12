@@ -13,6 +13,11 @@ format; each entry says what to change.
   file the reader may not read shows who, what and when, with `private: true`
   and no ids. Ids of another workspace's files, shares and uploads are null, and
   a filter by one finds nothing, as does a filter by an id that does not exist.
+- An attempt on a workspace's file by someone of another workspace is also
+  in that workspace's trail, `external: true`, with no actor, no request id
+  and nothing of where it came from. The asker's answer does not change (the
+  same `not_found` as for a file that does not exist, after the same
+  queries), and the asker's own workspace keeps its event without the file.
 - `audit.export` (`fl.audit.export`) streams the whole project's trail, oldest
   first, for the app's server, to ship to a log store. Resume with `after`. The
   mounted handler never serves it, self-hosted or Managed.

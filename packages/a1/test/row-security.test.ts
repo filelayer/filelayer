@@ -292,6 +292,20 @@ test('Managed: jobs.run as the app role leaves the audit trail to the service, w
   });
 });
 
+test('AU-3 in Managed: an attempt from another workspace is written to the file\'s workspace after the request, as external', async () => {
+  await as('filelayer_app', async () => {
+    const owner = projectScoped(db, A, { strict: true });
+    const c = new Core({ database: owner, storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's-signing-secret', migrations: 'deploy' });
+    const mine = createFetchHandler(c, () => ({ user: 'au3-ana', workspace: 'au3-b', role: 'member' }));
+    const fileId = await uploadThrough({ scoped: owner, core: c, handle: mine }, 'b.txt');
+    const outside = createFetchHandler(c, () => ({ user: 'au3-out', workspace: 'au3-a', role: 'member' }));
+    assert.equal((await outside(new Request(`${APP}/api/filelayer/files/${fileId}`))).status, 404);
+    const rows = (await owner.run(() => owner.query<{ ws: string; actor_id: string | null; external: boolean; file_id: string | null }>(
+      `SELECT w.external_id AS ws, e.actor_id, e.external, e.file_id FROM filelayer.audit_event e JOIN filelayer.workspace w ON w.id = e.workspace_id WHERE e.action = 'file.get' AND e.decision = 'deny' AND w.external_id IN ('au3-a', 'au3-b') ORDER BY w.external_id`))).rows;
+    assert.deepEqual(rows.map((r) => [r.ws, r.actor_id === null, r.external, r.file_id !== null]), [['au3-a', false, false, false], ['au3-b', true, true, true]]);
+  });
+});
+
 test('AB-2: the app role cannot remove or rewrite the audit key or the retention values seen; last_seen only moves forward', async () => {
   await as('filelayer_app', async () => {
     const c = new Core({ database: projectScoped(db, B, { strict: true }), storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's-signing-secret', migrations: 'deploy', settings: { auditRetention: '365d' } });

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 fee85ba269eda81b). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 b1eb418843a08f95). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -134,6 +134,8 @@ export type AuditEvent = {
   uploadId: UploadId | null;
   /** True when the event is about another member's private file the reader may not read now (adminPrivateAccess none), judged by the file's current access, or about a file purged since. Then fileId, shareId and uploadId are null. */
   private: boolean;
+  /** True for an attempt on this workspace's file by someone of another workspace: actor is null, and nothing of where it came from is shown. The asker got the same not_found as for a file that does not exist; their own workspace's trail has the attempt, without this file's id. */
+  external: boolean;
   /** The request's x-request-id, to find it in the app's logs. */
   requestId: string | null;
 };
@@ -153,6 +155,8 @@ export type AuditExportEvent = {
   fileId: FileId | null;
   shareId: ShareId | null;
   uploadId: UploadId | null;
+  /** As in AuditEvent. The attempt is also an event of the asker's workspace, with the asker and without the file. */
+  external: boolean;
   requestId: string | null;
 };
 

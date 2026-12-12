@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 fee85ba269eda81b). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 b1eb418843a08f95). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -760,7 +760,7 @@ Example, redirect:
 
 The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids.
 
-For a screen of who accessed what. Only events of the actor's workspace, never events of no workspace (audit.export, audit.retention, settings.register). Ids of files, shares and uploads of another workspace are null. An event about another member's private file that the reader may not read now (adminPrivateAccess none) shows who did what and when, with private true and no file, share or upload id. Filters never tell apart an id that exists elsewhere from one that does not: both give an empty list, as does the fileId of a file the reader sees as private, and until at or before since. The cursor is opaque and belongs to the workspace and filters it was issued for: with others it is bad_cursor. Reading the trail is itself an event (audit.list).
+For a screen of who accessed what. Only events of the actor's workspace, never events of no workspace (audit.export, audit.retention, settings.register). Ids of files, shares and uploads of another workspace are null. An event about another member's private file that the reader may not read now (adminPrivateAccess none) shows who did what and when, with private true and no file, share or upload id. An attempt on this workspace's file from another workspace is here too, external, with no actor. Filters never tell apart an id that exists elsewhere from one that does not: both give an empty list, as does the fileId of a file the reader sees as private, and until at or before since. The cursor is opaque and belongs to the workspace and filters it was issued for: with others it is bad_cursor. Reading the trail is itself an event (audit.list).
 
 - HTTP: `GET /audit`
 - Server: `fl.audit.list`
@@ -802,6 +802,7 @@ Example, refusals of one file:
           "shareId": null,
           "uploadId": null,
           "private": false,
+          "external": false,
           "requestId": "req_7f3a"
         }
       ],
@@ -835,7 +836,7 @@ Example, from an event on:
   },
   "response": {
     "status": 200,
-    "body": "{\"id\":\"aud_1842\",\"at\":\"2026-12-14T09:12:03Z\",\"action\":\"file.download\",\"decision\":\"deny\",\"reason\":\"not_found\",\"actor\":\"user_9\",\"workspace\":\"org_acme\",\"fileId\":\"file_01jdz3v8k5r3y8n0d6v7x1c2bf\",\"shareId\":null,\"uploadId\":null,\"requestId\":\"req_7f3a\"}\n"
+    "body": "{\"id\":\"aud_1842\",\"at\":\"2026-12-14T09:12:03Z\",\"action\":\"file.download\",\"decision\":\"deny\",\"reason\":\"not_found\",\"actor\":\"user_9\",\"workspace\":\"org_acme\",\"fileId\":\"file_01jdz3v8k5r3y8n0d6v7x1c2bf\",\"shareId\":null,\"uploadId\":null,\"external\":false,\"requestId\":\"req_7f3a\"}\n"
   }
 }
 ```

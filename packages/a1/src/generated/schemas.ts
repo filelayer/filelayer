@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 fee85ba269eda81b). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 b1eb418843a08f95). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -440,6 +440,7 @@ export const SCHEMAS = {
         "shareId",
         "uploadId",
         "private",
+        "external",
         "requestId"
       ],
       "properties": {
@@ -520,6 +521,10 @@ export const SCHEMAS = {
           "type": "boolean",
           "description": "True when the event is about another member's private file the reader may not read now (adminPrivateAccess none), judged by the file's current access, or about a file purged since. Then fileId, shareId and uploadId are null."
         },
+        "external": {
+          "type": "boolean",
+          "description": "True for an attempt on this workspace's file by someone of another workspace: actor is null, and nothing of where it came from is shown. The asker got the same not_found as for a file that does not exist; their own workspace's trail has the attempt, without this file's id."
+        },
         "requestId": {
           "type": [
             "string",
@@ -544,6 +549,7 @@ export const SCHEMAS = {
         "fileId",
         "shareId",
         "uploadId",
+        "external",
         "requestId"
       ],
       "properties": {
@@ -622,6 +628,10 @@ export const SCHEMAS = {
               "type": "null"
             }
           ]
+        },
+        "external": {
+          "type": "boolean",
+          "description": "As in AuditEvent. The attempt is also an event of the asker's workspace, with the asker and without the file."
         },
         "requestId": {
           "type": [

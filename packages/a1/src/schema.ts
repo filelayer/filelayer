@@ -225,6 +225,8 @@ ALTER TABLE filelayer.audit_event ADD COLUMN IF NOT EXISTS request_id text;
 -- Schema 6: when the database recorded the row, by its own clock. Retention cuts by this, never by
 -- occurred_at, which a refusal written after its request takes from the process.
 ALTER TABLE filelayer.audit_event ADD COLUMN IF NOT EXISTS recorded_at timestamptz NOT NULL DEFAULT now();
+-- An attempt on this workspace's file by someone of another workspace (AU-3): no actor, no origin.
+ALTER TABLE filelayer.audit_event ADD COLUMN IF NOT EXISTS external boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS audit_recorded ON filelayer.audit_event (project_id, recorded_at);
 -- Every auditRetention value a process ran with, and when it last did: a shorter one applies only
 -- once no longer one was seen in the last 7 days. 'none' is null, keep everything.

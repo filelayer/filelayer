@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 fee85ba269eda81b). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 b1eb418843a08f95). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -1572,7 +1572,7 @@ paths:
     get:
       operationId: audit.list
       summary: "The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids."
-      description: "For a screen of who accessed what. Only events of the actor's workspace, never events of no workspace (audit.export, audit.retention, settings.register). Ids of files, shares and uploads of another workspace are null. An event about another member's private file that the reader may not read now (adminPrivateAccess none) shows who did what and when, with private true and no file, share or upload id. Filters never tell apart an id that exists elsewhere from one that does not: both give an empty list, as does the fileId of a file the reader sees as private, and until at or before since. The cursor is opaque and belongs to the workspace and filters it was issued for: with others it is bad_cursor. Reading the trail is itself an event (audit.list)."
+      description: "For a screen of who accessed what. Only events of the actor's workspace, never events of no workspace (audit.export, audit.retention, settings.register). Ids of files, shares and uploads of another workspace are null. An event about another member's private file that the reader may not read now (adminPrivateAccess none) shows who did what and when, with private true and no file, share or upload id. An attempt on this workspace's file from another workspace is here too, external, with no actor. Filters never tell apart an id that exists elsewhere from one that does not: both give an empty list, as does the fileId of a file the reader sees as private, and until at or before since. The cursor is opaque and belongs to the workspace and filters it was issued for: with others it is bad_cursor. Reading the trail is itself an event (audit.list)."
       tags:
         - audit
       parameters:
@@ -2209,6 +2209,7 @@ components:
         - shareId
         - uploadId
         - private
+        - external
         - requestId
       properties:
         id:
@@ -2255,6 +2256,9 @@ components:
         private:
           type: boolean
           description: True when the event is about another member's private file the reader may not read now (adminPrivateAccess none), judged by the file's current access, or about a file purged since. Then fileId, shareId and uploadId are null.
+        external:
+          type: boolean
+          description: "True for an attempt on this workspace's file by someone of another workspace: actor is null, and nothing of where it came from is shown. The asker got the same not_found as for a file that does not exist; their own workspace's trail has the attempt, without this file's id."
         requestId:
           type:
             - string
@@ -2275,6 +2279,7 @@ components:
         - fileId
         - shareId
         - uploadId
+        - external
         - requestId
       properties:
         id:
@@ -2316,6 +2321,9 @@ components:
           oneOf:
             - $ref: "#/components/schemas/UploadId"
             - type: "null"
+        external:
+          type: boolean
+          description: As in AuditEvent. The attempt is also an event of the asker's workspace, with the asker and without the file.
         requestId:
           type:
             - string

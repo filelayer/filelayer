@@ -1181,6 +1181,34 @@ test('audit.list: another member\'s private file is private, without ids, unless
   assert.deepEqual((await events(fl, t.ada, { since: '2026-12-14T10:00:00Z', until: '2026-12-14T09:00:00Z' })).events, []);
 });
 
+test('AU-3: an attempt on a file from another workspace is in the file\'s trail, external, with nothing of its origin; the answer does not change', async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'b.pdf', bytesOf(10), { access: 'workspace' });
+  const missing = `file_${'7'.repeat(26)}`;
+  // The same answer for a file of another workspace and a file that does not exist.
+  // Everything but the request's own id and the measured durations; server-timing's query count stays (the same work).
+  const strip = (h: Headers) => { const out: string[] = []; h.forEach((v, k) => { if (!['date', 'x-request-id'].includes(k)) out.push(`${k}: ${v.replace(/dur=[0-9.]+/g, 'dur=*')}`); }); return out.sort(); };
+  const body = async (r: Response) => (await r.text()).replace(/"requestId":"[^"]*"/, '"requestId":"*"');
+  const hit = await fl.handlers.fetch(new Request(`${APP}${fl.options.mount}/files/${f.id}`, { headers: { 'x-test-user': t.out.user, 'x-test-workspace': t.out.workspace, 'x-test-role': 'member', 'x-request-id': 'req_from_out' } }));
+  const miss = await fl.handlers.fetch(new Request(`${APP}${fl.options.mount}/files/${missing}`, { headers: { 'x-test-user': t.out.user, 'x-test-workspace': t.out.workspace, 'x-test-role': 'member' } }));
+  assert.equal(hit.status, 404);
+  assert.deepEqual([hit.status, await body(hit), strip(hit.headers)], [miss.status, await body(miss), strip(miss.headers)]);
+  // The file's workspace sees it: external, no actor, its own file id, no request id.
+  const ours = (await events(fl, t.ada, { decision: 'deny' })).events.filter((e) => e.external);
+  assert.equal(ours.length, 1, JSON.stringify(ours));
+  assert.deepEqual([ours[0].actor, ours[0].workspace, ours[0].fileId, ours[0].action, ours[0].reason, ours[0].requestId, ours[0].private], [null, t.ws, f.id, 'file.get', 'not_found', null, false]);
+  assert.ok(!JSON.stringify(ours).includes(t.out.user) && !JSON.stringify(ours).includes(t.out.workspace));
+  // The asker's workspace has its own two refusals, of no file, and nothing external.
+  const theirs = (await events(fl, { ...t.out, user: `${t.out.user}_adm`, role: 'admin' }, { decision: 'deny', action: 'file.get' })).events;
+  assert.equal(theirs.length, 2);
+  assert.ok(theirs.every((e) => e.fileId === null && e.external === false && e.actor === t.out.user));
+  // The export has the pair: one per workspace.
+  const all: any[] = [];
+  for await (const e of fl.audit.export({ limit: 100000 })) all.push(e);
+  assert.equal(all.filter((e) => e.external && e.fileId === f.id && e.workspace === t.ws).length, 1);
+});
+
 test('audit.list: ids are opaque and stable, never the counter; the cursor holds to its workspace and filters', async () => {
   const fl = instance();
   const t = team();
