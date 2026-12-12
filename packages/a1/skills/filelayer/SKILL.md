@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 9ef8b3f91c2d7348). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -109,6 +109,8 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 - `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets. Server: `await fl.shares.list("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request. Server: `await fl.shares.revoke("shr_01jdz3v8k6s4z9p1e7w8y2d3cg", { actor })`
 - `links.content` (`GET /l/{secret}`): What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
+- `audit.list` (`GET /audit`): The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids. Server: `await fl.audit.list({ actor, fileId: "file_01jdz3v8k5r3y8n0d6v7x1c2bf", decision: "deny", limit: 1 })`
+- `audit.export` (`GET /audit/export`): The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk.
 
 ## Storage (self-hosted)
 

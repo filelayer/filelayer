@@ -262,3 +262,19 @@ test('client: the resume mark is a digest, gone on completion or abort, and afte
     delete (globalThis as { localStorage?: unknown }).localStorage;
   }
 });
+
+test('client: audit.list reads the workspace\'s trail for an admin, with its filters and cursor; a member is refused', async () => {
+  const t = team();
+  const admin = { ...t.ana, user: `${t.ana.user}-admin`, role: 'admin' as const };
+  const { client: member } = await app(t.ana);
+  await member.upload(new File([await blob(10).arrayBuffer()], 'a.txt'), { access: 'workspace' });
+  await member.upload(new File([await blob(10).arrayBuffer()], 'b.txt'), { access: 'workspace' });
+  await assert.rejects(member.audit.list(), (e: { code?: string }) => e.code === 'forbidden');
+  const { client } = await app(admin);
+  const page = await client.audit.list({ action: 'upload.complete', limit: 1 });
+  assert.equal(page.events.length, 1);
+  assert.equal(page.events[0]!.actor, t.ana.user);
+  const next = await client.audit.list({ action: 'upload.complete', limit: 1, cursor: page.nextCursor! });
+  assert.equal(next.events.length, 1);
+  assert.notEqual(next.events[0]!.id, page.events[0]!.id);
+});

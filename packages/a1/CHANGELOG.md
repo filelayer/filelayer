@@ -6,6 +6,25 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.3 (unreleased)
 
+- The audit trail can be read. `audit.list` (`fl.audit.list`, `client.audit.list`,
+  `GET /audit`) gives admins and owners their workspace's events, newest
+  first, filtered by file, user, decision, action and time. Its ids and
+  cursor are opaque to that workspace. An event about another member's private
+  file the reader may not read shows who, what and when, with `private: true`
+  and no ids. Ids of another workspace's files, shares and uploads are null, and
+  a filter by one finds nothing, as does a filter by an id that does not exist.
+- `audit.export` (`fl.audit.export`) streams the whole project's trail, oldest
+  first, for the app's server, to ship to a log store. Resume with `after`. The
+  mounted handler never serves it, self-hosted or Managed.
+- `auditRetention` (in days, at least `30d`; default null, keep everything):
+  `jobs.run` removes events recorded before the window, by the database's
+  clock. A shorter value applies only once no longer one was seen for 7
+  days, and every change is an `audit.retention` event. With a
+  project-scoped database (Managed) the app's role removes nothing: the
+  service does, with its own role. `jobs.run` also answers `audit`, the
+  number removed.
+- Schema 6: `audit_event.recorded_at`, and two tables, `audit_retention_seen`
+  and `project_secret` (the key the opaque ids are derived from).
 - `init` names only what the project does not have yet. With `filelayer`
   already in package.json (it is, when `npx filelayer init` runs from it),
   the self-hosted step is `npm i pg && npm i -D @types/pg`; with everything

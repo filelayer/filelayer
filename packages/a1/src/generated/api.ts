@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 9ef8b3f91c2d7348). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -19,6 +19,9 @@ export type Access = "private" | "workspace" | "public";
 export type Duration = number | string;
 
 export type Timestamp = string;
+
+/** An RFC 3339 time, such as 2026-12-14T09:00:00Z. */
+export type TimestampInput = string;
 
 export type ActorContext = {
   user: AppId;
@@ -107,6 +110,52 @@ export type Share = {
   active: boolean;
 };
 
+/** The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output). */
+export type AuditAction = "upload.create" | "upload.complete" | "upload.abort" | "upload.expire" | "file.list" | "file.get" | "file.download" | "file.trash" | "file.restore" | "file.access" | "file.purge" | "share.create" | "share.list" | "share.revoke" | "link.download" | "audit.list" | "audit.export" | "audit.retention" | "settings.register";
+
+/** An event as audit.list shows it, to a reader in one workspace. */
+export type AuditEvent = {
+  /** Opaque, and different from the event's id in audit.export: it says nothing about other workspaces' events. */
+  id: string;
+  at: Timestamp;
+  action: AuditAction;
+  decision: "allow" | "deny";
+  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...). allow: null, or for file.access the access it set (access:workspace). */
+  reason: string | null;
+  /** The app's user id. null for a link or public download, which no signed-in user makes. */
+  actor: AppId | null;
+  /** The reader's workspace: audit.list shows no other. */
+  workspace: AppId;
+  /** null when the file is not this workspace's, or private is true. */
+  fileId: FileId | null;
+  /** null when the share is not on a file of this workspace, or private is true. */
+  shareId: ShareId | null;
+  /** null when the upload is not this workspace's, or private is true. */
+  uploadId: UploadId | null;
+  /** True when the event is about another member's private file the reader may not read now (adminPrivateAccess none), judged by the file's current access, or about a file purged since. Then fileId, shareId and uploadId are null. */
+  private: boolean;
+  /** The request's x-request-id, to find it in the app's logs. */
+  requestId: string | null;
+};
+
+/** An event as audit.export ships it: every workspace, every id. */
+export type AuditExportEvent = {
+  /** aud_ and a number that grows with every event of the project. after takes it. */
+  id: string;
+  at: Timestamp;
+  action: AuditAction;
+  decision: "allow" | "deny";
+  /** As in AuditEvent. For audit.retention, the old and new values (from:null to:90d). */
+  reason: string | null;
+  actor: AppId | null;
+  /** null for events of no workspace: audit.export, audit.retention, settings.register. */
+  workspace: AppId | null;
+  fileId: FileId | null;
+  shareId: ShareId | null;
+  uploadId: UploadId | null;
+  requestId: string | null;
+};
+
 /** Project settings, declared in code next to resolveActor and identical in both modes. In managed mode the SDK registers them by content hash (settings.register) and names the hash on each call (Filelayer-Settings-Hash: sha256-<hex>), so the settings in force are always the ones in the deployed code. */
 export type Settings = {
   /** Access of a new file when the upload does not say. Never public. */
@@ -131,6 +180,8 @@ export type Settings = {
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
+  /** How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once; every change is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. */
+  auditRetention?: string | null;
   /** Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). */
   delivery?: "redirect" | "proxy";
 };
@@ -148,6 +199,7 @@ export const SETTING_DEFAULTS = {
   "linkLifetimeMax": "30d",
   "downloadUrlLifetime": "60s",
   "trashRetention": "30d",
+  "auditRetention": null,
   "delivery": "redirect"
 } as const satisfies Required<Settings>;
 
@@ -380,6 +432,8 @@ export type OperationName =
   | "shares.list"
   | "shares.revoke"
   | "links.content"
+  | "audit.list"
+  | "audit.export"
   | "settings.register";
 
 /** Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. */
@@ -589,6 +643,43 @@ export type LinksContentPath = {
 export type LinksContentOptions = Record<string, unknown>;
 export type LinksContentResult = Response;
 
+/** The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids. */
+
+export type AuditListPath = Record<string, unknown>;
+export type AuditListOptions = {
+  /** Who is asking, as the application knows them. */
+  actor: ActorContext;
+  limit?: number;
+  cursor?: string;
+  /** Only events about this file, including after it was trashed or purged. Events the reader sees as private are not found by it. */
+  fileId?: FileId;
+  /** Only events of this user. */
+  user?: AppId;
+  decision?: "allow" | "deny";
+  action?: AuditAction;
+  /** Only events at or after this time. */
+  since?: TimestampInput;
+  /** Only events before this time. */
+  until?: TimestampInput;
+};
+export type AuditListResult = {
+  events: Array<AuditEvent>;
+  nextCursor: string | null;
+};
+
+/** The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk. */
+
+export type AuditExportPath = Record<string, unknown>;
+export type AuditExportOptions = {
+  /** Only events after this one. Without it, from the oldest kept. */
+  after?: string;
+  /** Only events before this time. */
+  until?: TimestampInput;
+  /** At most this many events in one call. */
+  limit?: number;
+};
+export type AuditExportResult = string;
+
 /** Register the project settings declared in code. Called by the SDK, not by applications. */
 
 export type SettingsRegisterPath = {
@@ -616,7 +707,8 @@ export const ROUTES = {
     ],
     "idempotent": true,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "uploads.get": {
     "method": "GET",
@@ -630,7 +722,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "uploads.signParts": {
     "method": "POST",
@@ -645,7 +738,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "uploads.complete": {
     "method": "POST",
@@ -663,7 +757,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "uploads.abort": {
     "method": "DELETE",
@@ -677,7 +772,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.list": {
     "method": "GET",
@@ -690,7 +786,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.get": {
     "method": "GET",
@@ -703,7 +800,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.downloadUrl": {
     "method": "POST",
@@ -716,7 +814,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.content": {
     "method": "GET",
@@ -734,7 +833,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": true,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.delete": {
     "method": "DELETE",
@@ -749,7 +849,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.restore": {
     "method": "POST",
@@ -763,7 +864,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "files.setAccess": {
     "method": "PUT",
@@ -778,7 +880,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "public.content": {
     "method": "GET",
@@ -796,7 +899,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": true,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "shares.link": {
     "method": "POST",
@@ -811,7 +915,8 @@ export const ROUTES = {
     ],
     "idempotent": true,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "shares.list": {
     "method": "GET",
@@ -825,7 +930,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "shares.revoke": {
     "method": "DELETE",
@@ -839,7 +945,8 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": false,
-    "internal": false
+    "internal": false,
+    "handler": true
   },
   "links.content": {
     "method": "GET",
@@ -857,7 +964,35 @@ export const ROUTES = {
     ],
     "idempotent": false,
     "bytes": true,
-    "internal": false
+    "internal": false,
+    "handler": true
+  },
+  "audit.list": {
+    "method": "GET",
+    "path": "/audit",
+    "success": 200,
+    "actor": "required",
+    "audit": "audit.list",
+    "errors": [
+      "bad_cursor",
+      "forbidden"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": true
+  },
+  "audit.export": {
+    "method": "GET",
+    "path": "/audit/export",
+    "success": 200,
+    "actor": "none",
+    "audit": "audit.export",
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
   },
   "settings.register": {
     "method": "PUT",
@@ -868,7 +1003,8 @@ export const ROUTES = {
     "errors": [],
     "idempotent": false,
     "bytes": false,
-    "internal": true
+    "internal": true,
+    "handler": false
   }
 } as const satisfies Record<OperationName, unknown>;
 

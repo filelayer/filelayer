@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 9ef8b3f91c2d7348). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -55,6 +55,11 @@ export const SCHEMAS = {
     "Timestamp": {
       "type": "string",
       "format": "date-time"
+    },
+    "TimestampInput": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$",
+      "description": "An RFC 3339 time, such as 2026-12-14T09:00:00Z."
     },
     "ActorContext": {
       "type": "object",
@@ -394,6 +399,238 @@ export const SCHEMAS = {
         }
       }
     },
+    "AuditAction": {
+      "type": "string",
+      "description": "The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output).",
+      "enum": [
+        "upload.create",
+        "upload.complete",
+        "upload.abort",
+        "upload.expire",
+        "file.list",
+        "file.get",
+        "file.download",
+        "file.trash",
+        "file.restore",
+        "file.access",
+        "file.purge",
+        "share.create",
+        "share.list",
+        "share.revoke",
+        "link.download",
+        "audit.list",
+        "audit.export",
+        "audit.retention",
+        "settings.register"
+      ]
+    },
+    "AuditEvent": {
+      "description": "An event as audit.list shows it, to a reader in one workspace.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "at",
+        "action",
+        "decision",
+        "reason",
+        "actor",
+        "workspace",
+        "fileId",
+        "shareId",
+        "uploadId",
+        "private",
+        "requestId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^aud_[0-9a-hjkmnp-tv-z]{26}$",
+          "description": "Opaque, and different from the event's id in audit.export: it says nothing about other workspaces' events."
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "action": {
+          "$ref": "#/$defs/AuditAction"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...). allow: null, or for file.access the access it set (access:workspace)."
+        },
+        "actor": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AppId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The app's user id. null for a link or public download, which no signed-in user makes."
+        },
+        "workspace": {
+          "$ref": "#/$defs/AppId",
+          "description": "The reader's workspace: audit.list shows no other."
+        },
+        "fileId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when the file is not this workspace's, or private is true."
+        },
+        "shareId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ShareId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when the share is not on a file of this workspace, or private is true."
+        },
+        "uploadId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/UploadId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when the upload is not this workspace's, or private is true."
+        },
+        "private": {
+          "type": "boolean",
+          "description": "True when the event is about another member's private file the reader may not read now (adminPrivateAccess none), judged by the file's current access, or about a file purged since. Then fileId, shareId and uploadId are null."
+        },
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The request's x-request-id, to find it in the app's logs."
+        }
+      }
+    },
+    "AuditExportEvent": {
+      "description": "An event as audit.export ships it: every workspace, every id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "at",
+        "action",
+        "decision",
+        "reason",
+        "actor",
+        "workspace",
+        "fileId",
+        "shareId",
+        "uploadId",
+        "requestId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^aud_[0-9]{1,19}$",
+          "description": "aud_ and a number that grows with every event of the project. after takes it."
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "action": {
+          "$ref": "#/$defs/AuditAction"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "As in AuditEvent. For audit.retention, the old and new values (from:null to:90d)."
+        },
+        "actor": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AppId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workspace": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AppId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null for events of no workspace: audit.export, audit.retention, settings.register."
+        },
+        "fileId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FileId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shareId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ShareId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uploadId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/UploadId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "__Settings": {
       "type": "object",
       "additionalProperties": false,
@@ -462,6 +699,18 @@ export const SCHEMAS = {
         "trashRetention": {
           "$ref": "#/$defs/Duration",
           "default": "30d"
+        },
+        "auditRetention": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^([3-9][0-9]|[1-9][0-9]{2,5})d$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "delivery": {
           "type": "string",
@@ -963,6 +1212,105 @@ export const SCHEMAS = {
       "query": null,
       "body": null,
       "output": null
+    },
+    "audit.list": {
+      "path": null,
+      "query": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "fileId": {
+            "$ref": "#/$defs/FileId",
+            "description": "Only events about this file, including after it was trashed or purged. Events the reader sees as private are not found by it."
+          },
+          "user": {
+            "$ref": "#/$defs/AppId",
+            "description": "Only events of this user."
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "action": {
+            "$ref": "#/$defs/AuditAction"
+          },
+          "since": {
+            "$ref": "#/$defs/TimestampInput",
+            "description": "Only events at or after this time."
+          },
+          "until": {
+            "$ref": "#/$defs/TimestampInput",
+            "description": "Only events before this time."
+          }
+        }
+      },
+      "body": null,
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "events",
+          "nextCursor"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/AuditEvent"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "audit.export": {
+      "path": null,
+      "query": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "type": "string",
+            "pattern": "^aud_[0-9]{1,19}$",
+            "description": "Only events after this one. Without it, from the oldest kept."
+          },
+          "until": {
+            "$ref": "#/$defs/TimestampInput",
+            "description": "Only events before this time."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "default": 10000,
+            "description": "At most this many events in one call."
+          }
+        }
+      },
+      "body": null,
+      "output": {
+        "type": "string",
+        "description": "NDJSON: one AuditExportEvent per line, oldest first. Fewer lines than limit means there are no more for now."
+      }
     },
     "settings.register": {
       "path": {

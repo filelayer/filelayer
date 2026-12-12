@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 9ef8b3f91c2d7348). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -756,6 +756,90 @@ Example, redirect:
 }
 ```
 
+### `audit.list`
+
+The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids.
+
+For a screen of who accessed what. Only events of the actor's workspace, never events of no workspace (audit.export, audit.retention, settings.register). Ids of files, shares and uploads of another workspace are null. An event about another member's private file that the reader may not read now (adminPrivateAccess none) shows who did what and when, with private true and no file, share or upload id. Filters never tell apart an id that exists elsewhere from one that does not: both give an empty list, as does the fileId of a file the reader sees as private, and until at or before since. The cursor is opaque and belongs to the workspace and filters it was issued for: with others it is bad_cursor. Reading the trail is itself an event (audit.list).
+
+- HTTP: `GET /audit`
+- Server: `fl.audit.list`
+- Browser: `audit.list`
+- Who: admins and owners
+- Audit event: `audit.list`
+- Errors: `bad_cursor`, `forbidden`
+
+Server call, with the example's values:
+
+```ts
+await fl.audit.list({ actor, fileId: "file_01jdz3v8k5r3y8n0d6v7x1c2bf", decision: "deny", limit: 1 })
+```
+
+Example, refusals of one file:
+
+```json
+{
+  "request": {
+    "query": {
+      "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "decision": "deny",
+      "limit": 1
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "events": [
+        {
+          "id": "aud_01jdz9m2q7r4t6v8x0b3c5d7fg",
+          "at": "2026-12-14T09:12:03Z",
+          "action": "file.download",
+          "decision": "deny",
+          "reason": "not_found",
+          "actor": "user_9",
+          "workspace": "org_acme",
+          "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+          "shareId": null,
+          "uploadId": null,
+          "private": false,
+          "requestId": "req_7f3a"
+        }
+      ],
+      "nextCursor": "c1.7Kq2mVx9WbP3nR8tYd0LsA"
+    }
+  }
+}
+```
+
+### `audit.export`
+
+The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk.
+
+Never through the mounted handler, in either mode: there is no actor, and the trail spans every workspace. Self-hosted, the server calls fl.audit.export directly; in Managed it is a call with the project's API key, not a delegated one, where actor headers are ignored and the answer is no-store and nosniff. The answer is streamed; from the server SDK, fl.audit.export is an async iterable of AuditExportEvent. Resume with after, the id of the last event received: each event is sent once, in order.
+
+- HTTP: `GET /audit/export`
+- Server: `fl.audit.export`
+- Who: the app's server (the API key in Managed)
+- Audit event: `audit.export`
+- Errors: only the common ones
+
+Example, from an event on:
+
+```json
+{
+  "request": {
+    "query": {
+      "after": "aud_1841",
+      "limit": 2
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": "{\"id\":\"aud_1842\",\"at\":\"2026-12-14T09:12:03Z\",\"action\":\"file.download\",\"decision\":\"deny\",\"reason\":\"not_found\",\"actor\":\"user_9\",\"workspace\":\"org_acme\",\"fileId\":\"file_01jdz3v8k5r3y8n0d6v7x1c2bf\",\"shareId\":null,\"uploadId\":null,\"requestId\":\"req_7f3a\"}\n"
+  }
+}
+```
+
 ## Settings
 
 | Setting | Default | What it does |
@@ -771,6 +855,7 @@ Example, redirect:
 | `linkLifetimeMax` | `"30d"` | Longest lifetime a link may ask for. A link never lives forever. |
 | `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. |
 | `trashRetention` | `"30d"` | How long a trashed file is kept before its bytes are removed. It can be restored until then. |
+| `auditRetention` | `null` | How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once; every change is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. |
 | `delivery` | `"redirect"` | Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). |
 
 ## Errors

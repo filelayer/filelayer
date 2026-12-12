@@ -2,9 +2,9 @@
 // own session (cookies go with every request), and holds no key. Bytes go straight to the signed
 // URLs the handler gives; the app's server never carries them.
 import { FilelayerError } from './errors.ts';
-import { ERRORS, type Access, type ErrorCode, type FileObject, type Metadata, type Share, type SignedPart, type SignedRequest, type Upload } from './generated/api.ts';
+import { ERRORS, type Access, type AuditEvent, type AuditListOptions, type ErrorCode, type FileObject, type Metadata, type Share, type SignedPart, type SignedRequest, type Upload } from './generated/api.ts';
 
-export type { Access, FileObject, Metadata, Share, Upload };
+export type { Access, AuditEvent, FileObject, Metadata, Share, Upload };
 export { FilelayerError };
 
 export interface ClientOptions {
@@ -54,8 +54,14 @@ export interface FilesClient {
   unshare(shareId: string): Promise<void>;
 }
 
-/** The client. Its methods are the files.* of the API; client.files is the same object. */
-export type Client = FilesClient & { readonly files: FilesClient };
+/** The workspace's audit trail, for admins and owners. */
+export interface AuditClient {
+  /** Newest first. Ids are opaque; nextCursor goes back with the same filters. */
+  list(query?: Omit<AuditListOptions, 'actor'>): Promise<{ events: AuditEvent[]; nextCursor: string | null }>;
+}
+
+/** The client. Its methods are the files.* of the API; client.files is the same object, client.audit the audit trail. */
+export type Client = FilesClient & { readonly files: FilesClient; readonly audit: AuditClient };
 
 /** Parts in flight at once, and parts signed per request to the handler. */
 const PARALLEL = 4;
@@ -241,7 +247,15 @@ export function createClient(options: ClientOptions = {}): Client {
     shares: async (fileId) => (await api<{ shares: Share[] }>('GET', `/files/${enc(fileId)}/shares`)).shares,
     unshare: (shareId) => api('DELETE', `/shares/${enc(shareId)}`),
   };
-  return Object.assign(Object.create(null) as object, files, { files }) as Client;
+  const audit: AuditClient = {
+    list(query = {}) {
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
+      const qs = params.toString();
+      return api('GET', `/audit${qs ? `?${qs}` : ''}`);
+    },
+  };
+  return Object.assign(Object.create(null) as object, files, { files, audit }) as Client;
 }
 
 function sizeOf(part: number, partSize: number, total: number): number {

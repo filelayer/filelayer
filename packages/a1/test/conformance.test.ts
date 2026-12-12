@@ -334,10 +334,22 @@ const FIXTURES: Record<string, Fixture> = {
     const ids = await contract(fl, as);
     return { ...ids, [EXAMPLE_IDS.secret]: (await link(fl, as, ids[EXAMPLE_IDS.contract]!)).secret };
   },
+  // The reader is an admin (EXAMPLE_ROLES); user_9, a member, is refused the private contract twice,
+  // so one page of one event has a next cursor.
+  'audit.list': async (fl, as) => {
+    const ids = await contract(fl, as);
+    const nine: Who = { user: 'user_9', workspace: as.workspace };
+    for (let i = 0; i < 2; i++) assert.equal((await call(fl, 'files.downloadUrl', { as: nine, path: { fileId: ids[EXAMPLE_IDS.contract]! }, body: {} })).status, 404);
+    return ids;
+  },
 };
+/** The role an example's caller needs, when member is not enough. */
+const EXAMPLE_ROLES: Partial<Record<string, ActorContext['role']>> = { 'audit.list': 'admin' };
 
-const VOLATILE_TIME = new Set(['createdAt', 'updatedAt', 'expiresAt', 'trashedAt', 'purgeAfter']);
+const VOLATILE_TIME = new Set(['createdAt', 'updatedAt', 'expiresAt', 'trashedAt', 'purgeAfter', 'at']);
 const VOLATILE_URL = new Set(['url', 'publicUrl']);
+// Values a run makes anew: an audit event's opaque id, its request id, a sealed cursor.
+const VOLATILE_SHAPE: Record<string, RegExp> = { id: /^aud_[0-9a-hjkmnp-tv-z]{26}$/, requestId: /^req_/, nextCursor: /^c1\./ };
 const ID = /^(file|upl|shr)_[0-9a-z]{26}$/;
 
 /** The answer equals the example, up to what cannot be the same: times, signed URLs, and ids the example world did not fix. */
@@ -354,6 +366,7 @@ function sameAs(actual: unknown, example: unknown, map: Record<string, string>, 
     for (const [k, e] of Object.entries(example)) {
       const a = (actual as Record<string, unknown>)[k];
       if (VOLATILE_TIME.has(k) && e !== null) assert.ok(typeof a === 'string' && !Number.isNaN(Date.parse(a)), `${at}.${k}: a time`);
+      else if (VOLATILE_SHAPE[k] && typeof e === 'string' && (k !== 'id' || e.startsWith('aud_'))) assert.ok(typeof a === 'string' && VOLATILE_SHAPE[k]!.test(a), `${at}.${k}: ${a} is not of the shape ${VOLATILE_SHAPE[k]}`);
       else if (VOLATILE_URL.has(k)) assert.ok(typeof a === 'string' && URL.canParse(a), `${at}.${k}: a URL`);
       else sameAs(a, e, map, `${at}.${k}`);
     }
@@ -371,14 +384,14 @@ for (const [op, spec] of Object.entries(SPEC.operations)) {
   for (const ex of spec.examples) {
     test(`example ${op}: ${ex.name}`, async () => {
       const fl = instance({ allowPublic: true });
-      if (spec.internal) {
-        // Managed-only operations are not served by the self-hosted handler.
+      if (!ROUTES[op as OperationName].handler) {
+        // Operations the mounted handler does not serve (Managed-only, server-only) answer 404 there.
         const a = await call(fl, op as OperationName, { path: ex.request.path ?? {}, body: ex.request.body ?? {}, as: team().ana });
         assert.equal(a.status, 404);
         return;
       }
       const t = team();
-      const as: Who = { user: 'user_ana', workspace: t.ws };
+      const as: Who = { user: 'user_ana', workspace: t.ws, ...(EXAMPLE_ROLES[op] !== undefined ? { role: EXAMPLE_ROLES[op] } : {}) };
       const map: Record<string, string> = { ...(await FIXTURES[op]!(fl, as)), org_acme: t.ws };
       const sub = (o: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, typeof v === 'string' ? map[v] ?? v : v]));
       const a = await call(fl, op as OperationName, { path: sub(ex.request.path) as Record<string, string>, query: sub(ex.request.query), body: sub(ex.request.body), as });
@@ -1095,8 +1108,136 @@ test('migrations: deploy mode refuses a database that was not migrated, and runs
   await fresh.close();
 });
 
+// ------------------------------------------------------------------ the audit trail (W51 B)
+
+const events = async (fl: FL, as: Who, query: Record<string, unknown> = {}) => {
+  const a = await call(fl, 'audit.list', { as, query });
+  assert.equal(a.status, 200, JSON.stringify(a.json));
+  return a.json as { events: any[]; nextCursor: string | null };
+};
+
+test('audit.list: admins and owners only; a viewer or member is refused, someone not in the workspace is not found', async () => {
+  const fl = instance();
+  const t = team();
+  for (const [as, status, code] of [[t.vic, 403, 'forbidden'], [t.ana, 403, 'forbidden'], [{ ...t.ana, role: null }, 404, 'not_found']] as const) {
+    const a = await call(fl, 'audit.list', { as });
+    assert.equal(a.status, status);
+    assert.equal(a.json.error.code, code);
+  }
+  await events(fl, t.ada);
+  await events(fl, { ...t.ada, role: 'owner' });
+  assert.ok((await auditCount('audit.list', 'deny', t.ana.user)) >= 1, 'a refused read of the trail is itself an event');
+});
+
+test('audit.list: only the actor\'s workspace; another workspace\'s ids are null; no event of no workspace', async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'a.pdf', bytesOf(10), { access: 'workspace' });
+  // Someone of another workspace asks for this file: the event is theirs, about a file not of their workspace.
+  assert.equal((await call(fl, 'files.get', { as: t.out, path: { fileId: f.id } })).status, 404);
+  const outAdmin: Who = { ...t.out, user: `${t.out.user}_admin`, role: 'admin' };
+  const theirs = await events(fl, outAdmin);
+  const attempt = theirs.events.find((e) => e.action === 'file.get' && e.actor === t.out.user)!;
+  assert.ok(attempt, JSON.stringify(theirs.events));
+  assert.equal(attempt.fileId, null, 'a file of another workspace is never named');
+  assert.equal(attempt.workspace, t.out.workspace);
+  for (const e of theirs.events) assert.equal(e.workspace, t.out.workspace);
+  // A row of their workspace that names a file, share or upload of ours (as a refusal could) never shows our ids.
+  if (!REMOTE) {
+    await db.query(`INSERT INTO filelayer.audit_event (project_id, workspace_id, action, decision, reason, file_id) SELECT w.project_id, w.id, 'file.get', 'deny', 'not_found', $2 FROM filelayer.workspace w WHERE w.external_id = $1`, [t.out.workspace, decodeId('file', f.id, 'fileId')]);
+    const planted = (await events(fl, outAdmin, { decision: 'deny', action: 'file.get' })).events[0]!;
+    assert.deepEqual([planted.fileId, planted.shareId, planted.uploadId], [null, null, null]);
+  }
+  const ours = await events(fl, t.ada);
+  assert.ok(ours.events.every((e) => e.workspace === t.ws));
+  assert.ok(!ours.events.some((e) => e.actor === t.out.user), 'their attempt is not in this workspace\'s trail');
+  assert.ok(!ours.events.some((e) => ['audit.export', 'audit.retention', 'settings.register'].includes(e.action)));
+  assert.equal(ours.events.find((e) => e.action === 'upload.complete')?.fileId, f.id, 'a file of this workspace is named');
+});
+
+test('audit.list: another member\'s private file is private, without ids, unless adminPrivateAccess is read; filters tell nothing apart', async () => {
+  const fl = instance();
+  const t = team();
+  const secret = await upload(fl, t.ana, 'secret.pdf', bytesOf(10));
+  const open = await upload(fl, t.ana, 'open.pdf', bytesOf(10), { access: 'workspace' });
+  assert.equal((await call(fl, 'files.get', { as: t.ben, path: { fileId: secret.id } })).status, 404);
+  assert.equal((await call(fl, 'files.get', { as: t.ben, path: { fileId: open.id } })).status, 200);
+  const all = await events(fl, t.ada, { user: t.ben.user });
+  const refused = all.events.find((e) => e.action === 'file.get' && e.decision === 'deny')!;
+  assert.deepEqual([refused.private, refused.fileId, refused.shareId, refused.uploadId, refused.actor, refused.reason], [true, null, null, null, t.ben.user, 'not_found']);
+  const read = all.events.find((e) => e.action === 'file.get' && e.decision === 'allow')!;
+  assert.deepEqual([read.private, read.fileId], [false, open.id], 'a file the admin may read keeps its id');
+  // Searching by the private file's id finds nothing, like an id of another workspace or one that does not exist.
+  for (const fileId of [secret.id, `file_${'0'.repeat(26)}`]) assert.deepEqual((await events(fl, t.ada, { fileId })).events, []);
+  assert.ok((await events(fl, t.ada, { fileId: open.id })).events.length > 0);
+  // The uploader sees her own file's events with their ids.
+  const own = await events(fl, { ...t.ana, role: 'owner' }, { fileId: secret.id });
+  assert.ok(own.events.some((e) => e.fileId === secret.id && e.private === false));
+  // With adminPrivateAccess read the admin may read it: the ids come back.
+  const reads = instance({ adminPrivateAccess: 'read' });
+  const seen = await events(reads, t.ada, { user: t.ben.user, decision: 'deny' });
+  assert.equal(seen.events.find((e) => e.action === 'file.get')?.fileId, secret.id);
+  // A window that closes before it opens is empty, not an error.
+  assert.deepEqual((await events(fl, t.ada, { since: '2026-12-14T10:00:00Z', until: '2026-12-14T09:00:00Z' })).events, []);
+});
+
+test('audit.list: ids are opaque and stable, never the counter; the cursor holds to its workspace and filters', async () => {
+  const fl = instance();
+  const t = team();
+  for (let i = 0; i < 3; i++) await upload(fl, t.ana, `f${i}.pdf`, bytesOf(10), { access: 'workspace' });
+  const page1 = await events(fl, t.ada, { action: 'upload.complete', limit: 2 });
+  assert.equal(page1.events.length, 2);
+  for (const e of page1.events) assert.match(e.id, /^aud_[0-9a-hjkmnp-tv-z]{26}$/);
+  // Not the counter in any spelling: an HMAC, so letters appear, and two consecutive events do not share a prefix that counts.
+  for (const e of page1.events) assert.doesNotMatch(e.id, /^aud_[0-9]+$/, 'no event counter shows through');
+  assert.notEqual(page1.events[0].id.slice(0, 20), page1.events[1].id.slice(0, 20));
+  // Stable: another instance over the same database gives the same ids.
+  assert.deepEqual((await events(instance(), t.ada, { action: 'upload.complete', limit: 2 })).events.map((e) => e.id), page1.events.map((e) => e.id));
+  const page2 = await events(fl, t.ada, { action: 'upload.complete', limit: 2, cursor: page1.nextCursor });
+  assert.equal(page2.events.length, 1);
+  assert.equal(page2.nextCursor, null);
+  assert.ok(!page2.events.some((e) => page1.events.some((x) => x.id === e.id)));
+  // The same cursor with other filters, from another workspace, or altered: bad_cursor.
+  const other: Who = { ...t.out, user: `${t.out.user}_a`, role: 'admin' };
+  for (const [as, query] of [[t.ada, { action: 'upload.create', limit: 2, cursor: page1.nextCursor }], [other, { action: 'upload.complete', limit: 2, cursor: page1.nextCursor }],
+    [t.ada, { action: 'upload.complete', limit: 2, cursor: page1.nextCursor!.slice(0, -2) + (page1.nextCursor!.endsWith('AA') ? 'AB' : 'AA') }], [t.ada, { cursor: 'eyJhIjoxODQxfQ' }]] as const) {
+    const a = await call(fl, 'audit.list', { as, query });
+    assert.equal(a.status, 400, JSON.stringify(a.json));
+    assert.equal(a.json.error.code, 'bad_cursor');
+  }
+});
+
+test('audit.export: never through the mounted handler; from the server, the whole project oldest first, resumable', async () => {
+  const fl = instance();
+  const t = team();
+  await upload(fl, t.ana, 'x.pdf', bytesOf(10), { access: 'workspace' });
+  await call(fl, 'files.list', { as: t.out });
+  for (const as of [t.ada, t.ana, undefined]) {
+    const r = await fl.handlers.fetch(new Request(`${APP}${fl.options.mount}/audit/export`, { headers: as ? { 'x-test-user': as.user, 'x-test-workspace': as.workspace, 'x-test-role': as.role ?? 'member' } : {} }));
+    assert.equal(r.status, 404, 'the handler does not serve the export');
+    assert.doesNotMatch(await r.text(), /aud_/);
+  }
+  const first: any[] = [];
+  for await (const e of fl.audit.export({ limit: 1000 })) first.push(e);
+  assert.ok(first.length > 3);
+  const numbers = first.map((e) => Number(e.id.slice(4)));
+  assert.deepEqual(numbers, [...numbers].sort((a, b) => a - b), 'oldest first');
+  assert.ok(new Set(first.map((e) => e.workspace)).has(t.out.workspace) && new Set(first.map((e) => e.workspace)).has(t.ws), 'every workspace');
+  for (const e of first) assert.ok(matches({ $ref: "#/$defs/AuditExportEvent" }, e).ok, JSON.stringify(e));
+  // Resumed after an event: the rest, each once; the export itself is an event of no workspace.
+  const mid = first[Math.floor(first.length / 2)];
+  const rest: any[] = [];
+  for await (const e of fl.audit.export({ after: mid.id, limit: 100000 })) rest.push(e);
+  assert.deepEqual(rest.slice(0, first.length - first.indexOf(mid) - 1).map((e) => e.id), first.slice(first.indexOf(mid) + 1).map((e) => e.id));
+  assert.ok(rest.some((e) => e.action === 'audit.export' && e.workspace === null && e.actor === null));
+  // limit holds.
+  const two: any[] = [];
+  for await (const e of fl.audit.export({ limit: 2 })) two.push(e);
+  assert.equal(two.length, 2);
+});
+
 test('every operation is exercised, and the audit records what the spec says it records', async () => {
-  const served = (Object.keys(ROUTES) as OperationName[]).filter((op) => !ROUTES[op].internal);
+  const served = (Object.keys(ROUTES) as OperationName[]).filter((op) => ROUTES[op].handler);
   for (const op of served) assert.ok(covered.has(op), `${op} was never called`);
   const recorded = new Set(await backstage.actions());
   for (const op of served) {

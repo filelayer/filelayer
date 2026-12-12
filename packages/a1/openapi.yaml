@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 9ef8b3f91c2d7348). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -1568,6 +1568,244 @@ paths:
       x-filelayer-served-by:
         - mountedHandler
         - linkDomain
+  /audit:
+    get:
+      operationId: audit.list
+      summary: "The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids."
+      description: "For a screen of who accessed what. Only events of the actor's workspace, never events of no workspace (audit.export, audit.retention, settings.register). Ids of files, shares and uploads of another workspace are null. An event about another member's private file that the reader may not read now (adminPrivateAccess none) shows who did what and when, with private true and no file, share or upload id. Filters never tell apart an id that exists elsewhere from one that does not: both give an empty list, as does the fileId of a file the reader sees as private, and until at or before since. The cursor is opaque and belongs to the workspace and filters it was issued for: with others it is bad_cursor. Reading the trail is itself an event (audit.list)."
+      tags:
+        - audit
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+        - name: fileId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/FileId"
+            description: Only events about this file, including after it was trashed or purged. Events the reader sees as private are not found by it.
+          description: Only events about this file, including after it was trashed or purged. Events the reader sees as private are not found by it.
+        - name: user
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AppId"
+            description: Only events of this user.
+          description: Only events of this user.
+        - name: decision
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - allow
+              - deny
+        - name: action
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AuditAction"
+        - name: since
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/TimestampInput"
+            description: Only events at or after this time.
+          description: Only events at or after this time.
+        - name: until
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/TimestampInput"
+            description: Only events before this time.
+          description: Only events before this time.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - events
+                  - nextCursor
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEvent"
+                  nextCursor:
+                    type:
+                      - string
+                      - "null"
+        "400":
+          description: "bad_cursor: The cursor is not one this API issued. invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - apiKey: []
+      x-filelayer-actor: required
+      x-filelayer-allowed: admins and owners
+      x-filelayer-audit: audit.list
+      x-filelayer-sdk:
+        server: fl.audit.list
+        client: audit.list
+  /audit/export:
+    get:
+      operationId: audit.export
+      summary: "The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk."
+      description: "Never through the mounted handler, in either mode: there is no actor, and the trail spans every workspace. Self-hosted, the server calls fl.audit.export directly; in Managed it is a call with the project's API key, not a delegated one, where actor headers are ignored and the answer is no-store and nosniff. The answer is streamed; from the server SDK, fl.audit.export is an async iterable of AuditExportEvent. Resume with after, the id of the last event received: each event is sent once, in order."
+      tags:
+        - audit
+      parameters:
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: ^aud_[0-9]{1,19}$
+            description: Only events after this one. Without it, from the oldest kept.
+          description: Only events after this one. Without it, from the oldest kept.
+        - name: until
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/TimestampInput"
+            description: Only events before this time.
+          description: Only events before this time.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 10000
+            description: At most this many events in one call.
+          description: At most this many events in one call.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: string
+                description: "NDJSON: one AuditExportEvent per line, oldest first. Fewer lines than limit means there are no more for now."
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security: []
+      x-filelayer-actor: none
+      x-filelayer-allowed: the app's server (the API key in Managed)
+      x-filelayer-audit: audit.export
+      x-filelayer-sdk:
+        server: fl.audit.export
+        client: null
+      x-filelayer-served-by:
+        - managed
   /settings/{hash}:
     put:
       operationId: settings.register
@@ -1692,6 +1930,10 @@ components:
     Timestamp:
       type: string
       format: date-time
+    TimestampInput:
+      type: string
+      pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$
+      description: An RFC 3339 time, such as 2026-12-14T09:00:00Z.
     ActorContext:
       type: object
       additionalProperties: false
@@ -1928,6 +2170,156 @@ components:
         active:
           type: boolean
           description: False once revoked, expired, used up, or when its file is in the trash.
+    AuditAction:
+      type: string
+      description: The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output).
+      enum:
+        - upload.create
+        - upload.complete
+        - upload.abort
+        - upload.expire
+        - file.list
+        - file.get
+        - file.download
+        - file.trash
+        - file.restore
+        - file.access
+        - file.purge
+        - share.create
+        - share.list
+        - share.revoke
+        - link.download
+        - audit.list
+        - audit.export
+        - audit.retention
+        - settings.register
+    AuditEvent:
+      description: An event as audit.list shows it, to a reader in one workspace.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - at
+        - action
+        - decision
+        - reason
+        - actor
+        - workspace
+        - fileId
+        - shareId
+        - uploadId
+        - private
+        - requestId
+      properties:
+        id:
+          type: string
+          pattern: ^aud_[0-9a-hjkmnp-tv-z]{26}$
+          description: "Opaque, and different from the event's id in audit.export: it says nothing about other workspaces' events."
+        at:
+          $ref: "#/components/schemas/Timestamp"
+        action:
+          $ref: "#/components/schemas/AuditAction"
+        decision:
+          type: string
+          enum:
+            - allow
+            - deny
+        reason:
+          type:
+            - string
+            - "null"
+          description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...). allow: null, or for file.access the access it set (access:workspace)."
+        actor:
+          oneOf:
+            - $ref: "#/components/schemas/AppId"
+            - type: "null"
+          description: The app's user id. null for a link or public download, which no signed-in user makes.
+        workspace:
+          $ref: "#/components/schemas/AppId"
+          description: "The reader's workspace: audit.list shows no other."
+        fileId:
+          oneOf:
+            - $ref: "#/components/schemas/FileId"
+            - type: "null"
+          description: null when the file is not this workspace's, or private is true.
+        shareId:
+          oneOf:
+            - $ref: "#/components/schemas/ShareId"
+            - type: "null"
+          description: null when the share is not on a file of this workspace, or private is true.
+        uploadId:
+          oneOf:
+            - $ref: "#/components/schemas/UploadId"
+            - type: "null"
+          description: null when the upload is not this workspace's, or private is true.
+        private:
+          type: boolean
+          description: True when the event is about another member's private file the reader may not read now (adminPrivateAccess none), judged by the file's current access, or about a file purged since. Then fileId, shareId and uploadId are null.
+        requestId:
+          type:
+            - string
+            - "null"
+          description: The request's x-request-id, to find it in the app's logs.
+    AuditExportEvent:
+      description: "An event as audit.export ships it: every workspace, every id."
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - at
+        - action
+        - decision
+        - reason
+        - actor
+        - workspace
+        - fileId
+        - shareId
+        - uploadId
+        - requestId
+      properties:
+        id:
+          type: string
+          pattern: ^aud_[0-9]{1,19}$
+          description: aud_ and a number that grows with every event of the project. after takes it.
+        at:
+          $ref: "#/components/schemas/Timestamp"
+        action:
+          $ref: "#/components/schemas/AuditAction"
+        decision:
+          type: string
+          enum:
+            - allow
+            - deny
+        reason:
+          type:
+            - string
+            - "null"
+          description: As in AuditEvent. For audit.retention, the old and new values (from:null to:90d).
+        actor:
+          oneOf:
+            - $ref: "#/components/schemas/AppId"
+            - type: "null"
+        workspace:
+          oneOf:
+            - $ref: "#/components/schemas/AppId"
+            - type: "null"
+          description: "null for events of no workspace: audit.export, audit.retention, settings.register."
+        fileId:
+          oneOf:
+            - $ref: "#/components/schemas/FileId"
+            - type: "null"
+        shareId:
+          oneOf:
+            - $ref: "#/components/schemas/ShareId"
+            - type: "null"
+        uploadId:
+          oneOf:
+            - $ref: "#/components/schemas/UploadId"
+            - type: "null"
+        requestId:
+          type:
+            - string
+            - "null"
     Settings:
       type: object
       additionalProperties: false
@@ -1981,6 +2373,12 @@ components:
         trashRetention:
           $ref: "#/components/schemas/Duration"
           default: 30d
+        auditRetention:
+          oneOf:
+            - type: string
+              pattern: ^([3-9][0-9]|[1-9][0-9]{2,5})d$
+            - type: "null"
+          default: null
         delivery:
           type: string
           enum:

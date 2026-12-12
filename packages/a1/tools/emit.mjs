@@ -94,6 +94,9 @@ export function emitTypes(spec, hash) {
     idempotent: op.idempotent === true,
     bytes: op.output === 'bytes',
     internal: op.internal === true,
+    // The mounted handler serves an operation only when it is not internal and its servedBy, if
+    // given, names it: audit.export (servedBy managed) never goes through an app's handler.
+    handler: op.internal !== true && (!op.http.servedBy || op.http.servedBy.includes('mountedHandler')),
   }]));
   out.push('/** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */');
   out.push(`export const ROUTES = ${JSON.stringify(routes, null, 2)} as const satisfies Record<OperationName, unknown>;`, '');

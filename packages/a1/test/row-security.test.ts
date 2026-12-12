@@ -274,6 +274,19 @@ test('Managed keeps every refusal in the audit, once, with its request id, even 
   });
 });
 
+test('Managed: jobs.run as the app role leaves the audit trail to the service, whatever auditRetention says', async () => {
+  await as('filelayer_app', async () => {
+    const c = new Core({ database: projectScoped(db, A, { strict: true }), storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's-signing-secret', migrations: 'deploy', settings: { auditRetention: '30d' } });
+    await c.ready();
+    const scoped = projectScoped(db, A);
+    await scoped.run(() => scoped.query(`INSERT INTO filelayer.audit_event (project_id, action, decision, recorded_at) VALUES ($1, 'probe-old', 'allow', now() - interval '400 days')`, [A]));
+    await scoped.run(() => scoped.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> '30d'`));
+    const r = await c.jobs.run();
+    assert.equal(r.audit, 0);
+    assert.equal((await scoped.run(() => scoped.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event WHERE action = 'probe-old'`))).rows[0]!.n, 1);
+  });
+});
+
 test('the audit trail is append-only for the app role: no UPDATE, DELETE or TRUNCATE', async () => {
   await as('filelayer_app', async () => {
     const scoped = projectScoped(db, B);

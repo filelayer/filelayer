@@ -7,10 +7,10 @@ export interface Queryable {
   query<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[] }>;
 }
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** The tables whose rows belong to one project: every one carries project_id (project itself, its id). */
-export const PROJECT_TABLES = ['project', 'workspace', 'actor', 'membership', 'storage_location', 'collection', 'file', 'file_version', 'upload_session', 'grant', 'audit_event', 'job'] as const;
+export const PROJECT_TABLES = ['project', 'workspace', 'actor', 'membership', 'storage_location', 'collection', 'file', 'file_version', 'upload_session', 'grant', 'audit_event', 'job', 'audit_retention_seen', 'project_secret'] as const;
 
 /**
  * The project a Managed request runs as, set with set_config(..., true) inside its transaction.
@@ -222,6 +222,24 @@ CREATE TABLE IF NOT EXISTS filelayer.audit_event (
 CREATE INDEX IF NOT EXISTS audit_workspace ON filelayer.audit_event (workspace_id, id);
 -- Schema 5: the request each row came from, to match it with the app's logs.
 ALTER TABLE filelayer.audit_event ADD COLUMN IF NOT EXISTS request_id text;
+-- Schema 6: when the database recorded the row, by its own clock. Retention cuts by this, never by
+-- occurred_at, which a refusal written after its request takes from the process.
+ALTER TABLE filelayer.audit_event ADD COLUMN IF NOT EXISTS recorded_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS audit_recorded ON filelayer.audit_event (project_id, recorded_at);
+-- Every auditRetention value a process ran with, and when it last did: a shorter one applies only
+-- once no longer one was seen in the last 7 days. 'none' is null, keep everything.
+CREATE TABLE IF NOT EXISTS filelayer.audit_retention_seen (
+  project_id uuid NOT NULL,
+  value text NOT NULL,
+  last_seen timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (project_id, value)
+);
+-- A random key per project, made by the first core that needs it: the opaque ids and cursors of
+-- audit.list are derived from it, so they are stable across restarts and signing key rotations.
+CREATE TABLE IF NOT EXISTS filelayer.project_secret (
+  project_id uuid PRIMARY KEY,
+  audit_key text NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS filelayer.job (
   id uuid PRIMARY KEY,

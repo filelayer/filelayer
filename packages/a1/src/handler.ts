@@ -8,6 +8,7 @@ import type { Core, Delivery } from './core.ts';
 
 /** What the handler needs from whatever answers the operations: the core (self-hosted) or the Managed client. */
 export type HandlerCore = Pick<Core, 'mount' | 'allowedOrigins' | 'inRequest' | 'beforeRequest' | 'maybeRunJobs' | 'receive' | 'serveSigned' | 'uploads' | 'files' | 'shares' | 'links'> & {
+  auditTrail: Pick<Core['auditTrail'], 'list'>;
   public: { content(fileId: unknown, range: string | null, method: 'GET' | 'HEAD', name?: string): Promise<Delivery> };
 };
 import { timing, serverTiming } from './timing.ts';
@@ -28,9 +29,9 @@ interface Route {
   names: string[];
 }
 
-/** Served by a self-hosted handler: every route of the spec except the managed-only ones. */
+/** Served by the mounted handler: the routes the spec gives it (ROUTES[op].handler). */
 const SERVED: Route[] = (Object.entries(ROUTES) as [OperationName, (typeof ROUTES)[OperationName]][])
-  .filter(([, r]) => !r.internal)
+  .filter(([, r]) => r.handler)
   .map(([op, r]) => {
     const names: string[] = [];
     const source = r.path.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\\?\{(\w+)\\?\}/g, (_m, name: string) => {
@@ -149,6 +150,7 @@ async function route(core: HandlerCore, resolveActor: ResolveActor, request: Req
     case 'shares.link': return json(status, await core.shares.link(params['fileId'], options, meta));
     case 'shares.list': return json(status, await core.shares.list(params['fileId'], options));
     case 'shares.revoke': await core.shares.revoke(params['shareId'], options); return empty(status);
+    case 'audit.list': return json(status, await core.auditTrail.list(options));
     default: throw new FilelayerError('not_found');
   }
 }

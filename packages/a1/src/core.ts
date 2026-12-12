@@ -3,8 +3,8 @@
 // inputs and outputs are generated from it. Nothing here decides who is a member: the app says so
 // on every call, through the actor.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { ROUTES, type ActorContext, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { ROUTES, type ActorContext, type AuditEvent, type AuditExportEvent, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
 import { FilelayerError } from './errors.ts';
 import { decodeId, encodeId, uuidv7 } from './ids.ts';
 import { ensureSchema, schemaVersion, SCHEMA_VERSION, type Queryable } from './schema.ts';
@@ -25,6 +25,8 @@ export interface CoreOptions {
   database: Database;
   /** The project this core serves. Self-hosted, the one fixed project; Managed, one core per project. */
   projectId?: string;
+  /** Managed: the plan's audit window in days. The window in force is the shorter of it and auditRetention, never under 30. */
+  auditRetentionCapDays?: number;
   /**
    * Managed: the region of this core's database and bucket, an id from the service's list (any
    * lower-case id; no fixed set). The project must already exist there with this region; the core
@@ -63,6 +65,23 @@ const SELF_HOSTED_PROJECT = '00000000-0000-7000-8000-000000000001';
 /** A region id: an entry of the service's list, never a fixed set in the code or the spec. */
 export const REGION_ID = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
 const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
+const BASE32 = '0123456789abcdefghjkmnpqrstvwxyz';
+export const AUDIT_RETENTION_MIN_DAYS = 30;
+
+interface AuditRow {
+  id: string;
+  occurred_at: Date;
+  action: string;
+  decision: 'allow' | 'deny';
+  reason: string | null;
+  file_id: string | null;
+  grant_id: string | null;
+  upload_id: string | null;
+  request_id: string | null;
+  actor_ext: string | null;
+  grant_file_id?: string | null;
+  upload_file_id?: string | null;
+}
 const SINGLE_UPLOAD_HOURS = 1;
 export const MULTIPART_UPLOAD_HOURS = 24;
 /** How long to wait before asking the store a second time about an upload it said it does not hold. */
@@ -133,6 +152,8 @@ export class Core {
   readonly #kid: string;
   #ready: Promise<void> | null = null;
   #locationId: string | null = null;
+  #auditKey: Buffer | null = null;
+  readonly #auditRetentionCapDays: number | null;
 
   /** Set when the database is project-scoped (Managed): every request runs in its transaction. */
   readonly #scoped: ProjectScopedDatabase | null;
@@ -165,6 +186,8 @@ export class Core {
     this.#delivery = options.delivery ? checkDelivery(options.delivery) : null;
     this.migrations = options.migrations ?? 'auto';
     ({ keys: this.#secrets, current: this.#kid } = signingKeys(options.signingSecret));
+    if (options.auditRetentionCapDays !== undefined && (!Number.isInteger(options.auditRetentionCapDays) || options.auditRetentionCapDays < AUDIT_RETENTION_MIN_DAYS)) throw new Error(`filelayer: auditRetentionCapDays must be a whole number of days, at least ${AUDIT_RETENTION_MIN_DAYS}`);
+    this.#auditRetentionCapDays = options.auditRetentionCapDays ?? null;
   }
 
   /**
@@ -277,6 +300,12 @@ export class Core {
           throw new Error(`filelayer: project ${this.projectId} is not in region ${this.region} on this database${row ? ` (it is in ${row.region ?? 'no region'})` : ''}.`);
         }
       } else if (this.projectId !== SELF_HOSTED_PROJECT) await this.db.query('INSERT INTO filelayer.project (id) VALUES ($1) ON CONFLICT DO NOTHING', [this.projectId]);
+      // The project's audit key (opaque ids and cursors of audit.list), made once by whichever core comes first.
+      await this.db.query('INSERT INTO filelayer.project_secret (project_id, audit_key) VALUES ($1, $2) ON CONFLICT DO NOTHING', [this.projectId, randomBytes(32).toString('base64url')]);
+      const key = (await this.db.query<{ audit_key: string }>('SELECT audit_key FROM filelayer.project_secret WHERE project_id = $1', [this.projectId])).rows[0];
+      if (!key) throw new Error('filelayer: could not read the project\'s audit key');
+      this.#auditKey = Buffer.from(key.audit_key, 'base64url');
+      await this.#seeRetention();
       const loc = await this.db.query<{ id: string }>(
         `SELECT id FROM filelayer.storage_location WHERE project_id = $1 AND is_default AND provider = $2`, [this.projectId, this.storage.provider]);
       if (loc.rows[0]) this.#locationId = loc.rows[0].id;
@@ -990,13 +1019,215 @@ export class Core {
   // The clock starts with the instance: a process that lives ten minutes runs them, a short one does not slow its first requests.
   #lastJobs = Date.now();
 
+  // ------------------------------------------------------------------ the audit trail
+
+  /** An event's id as one workspace sees it: keyed per project and workspace, never the counter. */
+  #auditListId(workspaceId: string, eventId: string): string {
+    const mac = createHmac('sha256', this.#auditKey!).update(`aud-id\0${workspaceId}\0${eventId}`).digest();
+    let n = BigInt(`0x${mac.subarray(0, 17).toString('hex')}`);
+    let out = '';
+    for (let i = 0; i < 26; i++) { out = BASE32[Number(n & 31n)] + out; n >>= 5n; }
+    return `aud_${out}`;
+  }
+
+  /** A cursor sealed for one workspace and one set of filters: anything else opens as bad_cursor. */
+  #sealCursor(scope: string, lastId: string): string {
+    const iv = randomBytes(12);
+    const c = createCipheriv('aes-256-gcm', this.#cursorKey(), iv);
+    c.setAAD(Buffer.from(scope));
+    const body = Buffer.concat([c.update(lastId, 'utf8'), c.final()]);
+    return `c1.${Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url')}`;
+  }
+
+  #openCursor(scope: string, cursor: string): string {
+    try {
+      if (!cursor.startsWith('c1.')) throw new Error('format');
+      const raw = Buffer.from(cursor.slice(3), 'base64url');
+      const d = createDecipheriv('aes-256-gcm', this.#cursorKey(), raw.subarray(0, 12));
+      d.setAAD(Buffer.from(scope));
+      d.setAuthTag(raw.subarray(12, 28));
+      const id = Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8');
+      if (!/^[0-9]{1,19}$/.test(id)) throw new Error('id');
+      return id;
+    } catch {
+      throw new FilelayerError('bad_cursor', undefined, { param: 'cursor' });
+    }
+  }
+
+  #cursorKey(): Buffer {
+    return createHmac('sha256', this.#auditKey!).update('aud-cursor').digest();
+  }
+
+  /**
+   * Records the auditRetention this process runs with (and, when it is not the last one recorded,
+   * an audit.retention event), and answers the window in force in days: the longest seen in the last
+   * 7 days, so a shorter value waits a week; null when one of them keeps everything.
+   */
+  async #seeRetention(): Promise<number | null> {
+    const value = this.settings.auditRetention ?? 'none';
+    const before = (await this.db.query<{ value: string }>(
+      'SELECT value FROM filelayer.audit_retention_seen WHERE project_id = $1 ORDER BY last_seen DESC LIMIT 1', [this.projectId])).rows[0]?.value;
+    await this.db.query(
+      `INSERT INTO filelayer.audit_retention_seen (project_id, value, last_seen) VALUES ($1, $2, now())
+       ON CONFLICT (project_id, value) DO UPDATE SET last_seen = now()`, [this.projectId, value]);
+    if (before !== value && !(before === undefined && value === 'none')) {
+      await this.audit(null, 'audit.retention', 'allow', { workspaceId: null, reason: `from:${before === undefined || before === 'none' ? 'null' : before} to:${value === 'none' ? 'null' : value}` });
+    }
+    const recent = (await this.db.query<{ value: string }>(
+      `SELECT value FROM filelayer.audit_retention_seen WHERE project_id = $1 AND last_seen > now() - interval '7 days'`, [this.projectId])).rows.map((r) => r.value);
+    if (recent.includes('none') && this.#auditRetentionCapDays === null) return null;
+    const days = recent.filter((v) => v !== 'none').map((v) => Number(v.slice(0, -1)));
+    const longest = recent.includes('none') ? Infinity : Math.max(...days);
+    const window = Math.min(longest, this.#auditRetentionCapDays ?? Infinity);
+    return Number.isFinite(window) ? Math.max(window, AUDIT_RETENTION_MIN_DAYS) : null;
+  }
+
+  /** What a reader in one workspace may learn of an event. */
+  async #listEvent(p: Principal, row: AuditRow): Promise<AuditEvent> {
+    let fileId: string | null = null;
+    let shareId: string | null = null;
+    let uploadId: string | null = null;
+    let hidden = false;
+    // The file the event is about: from the row, or from its share or upload.
+    const fileRow = row.file_id ?? row.grant_file_id ?? row.upload_file_id;
+    if (fileRow) {
+      const f = (await this.db.query<{ workspace_id: string; owner_id: string | null; state: string; private: boolean }>(
+        `SELECT f.workspace_id, f.owner_id, f.state,
+                NOT EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.revoked_at IS NULL AND g.subject_type IN ('workspace', 'anonymous')) AS private
+           FROM filelayer.file f WHERE f.id = $1`, [fileRow])).rows[0];
+      if (f && f.workspace_id === p.workspaceId) {
+        // Judged by the file's state now: purged, nothing is known of it; private and not the reader's, hidden.
+        hidden = f.state === 'purged' || (f.private && f.owner_id !== p.actorId && this.settings.adminPrivateAccess !== 'read');
+        if (!hidden) {
+          fileId = row.file_id ? encodeId('file', row.file_id) : null;
+          shareId = row.grant_id ? encodeId('shr', row.grant_id) : null;
+          uploadId = row.upload_id ? encodeId('upl', row.upload_id) : null;
+        }
+      } else if (!f) hidden = true;
+    }
+    return {
+      id: this.#auditListId(p.workspaceId, row.id),
+      at: iso(row.occurred_at),
+      action: row.action as AuditEvent['action'],
+      decision: row.decision,
+      reason: row.reason,
+      actor: row.actor_ext,
+      workspace: p.workspace,
+      fileId,
+      shareId,
+      uploadId,
+      private: hidden,
+      requestId: row.request_id,
+    };
+  }
+
+  readonly auditTrail = {
+    list: async (options: unknown): Promise<{ events: AuditEvent[]; nextCursor: string | null }> => {
+      const { actor, ...query } = splitActor(options);
+      checkPart('audit.list.query', query, 'query');
+      const p = await this.principal(actor);
+      const action = ROUTES['audit.list'].audit;
+      if (p.role === null) return this.#deny(p, action, this.#notFound());
+      if (ROLE_RANK[p.role] < ROLE_RANK.admin) return this.#deny(p, action, this.#forbidden('role_too_low'));
+      const q = query as { limit?: number; cursor?: string; fileId?: string; user?: string; decision?: 'allow' | 'deny'; action?: string; since?: string; until?: string };
+      const limit = q.limit ?? 50;
+      const { cursor: _c, limit: _l, ...filters } = q;
+      const scope = `${p.workspaceId}\0${JSON.stringify(Object.fromEntries(Object.entries(filters).sort(([a], [b]) => (a < b ? -1 : 1))))}`;
+      const before = q.cursor !== undefined ? this.#openCursor(scope, q.cursor) : null;
+      const empty = async () => { await this.audit(p, action, 'allow'); return { events: [], nextCursor: null }; };
+      // Times that do not parse, or a window that closes before it opens: nothing, never an error that tells.
+      const since = q.since ? new Date(q.since) : null;
+      const until = q.until ? new Date(q.until) : null;
+      if ((since && Number.isNaN(since.getTime())) || (until && Number.isNaN(until.getTime()))) throw new FilelayerError('invalid_argument', 'since and until must be RFC 3339 times.', { param: since && Number.isNaN(since.getTime()) ? 'query.since' : 'query.until' });
+      if (since && until && until <= since) return empty();
+      let fileFilter: string | null = null;
+      if (q.fileId !== undefined) {
+        // Only a file of this workspace that the reader may see as such: another workspace's, a
+        // missing one and one the reader sees as private all give the same empty list.
+        fileFilter = decodeId('file', q.fileId, 'query.fileId');
+        const f = (await this.db.query<{ owner_id: string | null; state: string; private: boolean }>(
+          `SELECT f.owner_id, f.state, NOT EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.revoked_at IS NULL AND g.subject_type IN ('workspace', 'anonymous')) AS private
+             FROM filelayer.file f WHERE f.id = $1 AND f.workspace_id = $2`, [fileFilter, p.workspaceId])).rows[0];
+        if (!f || f.state === 'purged' || (f.private && f.owner_id !== p.actorId && this.settings.adminPrivateAccess !== 'read')) return empty();
+      }
+      const r = await this.db.query<AuditRow>(
+        `SELECT e.id::text AS id, e.occurred_at, e.action, e.decision, e.reason, e.file_id, e.grant_id, e.upload_id, e.request_id,
+                a.external_id AS actor_ext, g.file_id AS grant_file_id, u.file_id AS upload_file_id
+           FROM filelayer.audit_event e
+           LEFT JOIN filelayer.actor a ON a.id = e.actor_id
+           LEFT JOIN filelayer."grant" g ON g.id = e.grant_id
+           LEFT JOIN filelayer.upload_session u ON u.id = e.upload_id
+          WHERE e.project_id = $1 AND e.workspace_id = $2
+            AND ($3::bigint IS NULL OR e.id < $3::bigint)
+            AND ($4::uuid IS NULL OR e.file_id = $4::uuid OR g.file_id = $4::uuid OR u.file_id = $4::uuid)
+            AND ($5::text IS NULL OR a.external_id = $5)
+            AND ($6::text IS NULL OR e.decision = $6)
+            AND ($7::text IS NULL OR e.action = $7)
+            AND ($8::timestamptz IS NULL OR e.occurred_at >= $8::timestamptz)
+            AND ($9::timestamptz IS NULL OR e.occurred_at < $9::timestamptz)
+          ORDER BY e.id DESC LIMIT $10`,
+        [this.projectId, p.workspaceId, before, fileFilter, q.user ?? null, q.decision ?? null, q.action ?? null, since, until, limit + 1]);
+      const rows = r.rows.slice(0, limit);
+      const events: AuditEvent[] = [];
+      for (const row of rows) events.push(await this.#listEvent(p, row));
+      await this.audit(p, action, 'allow');
+      const last = rows.at(-1);
+      return { events, nextCursor: r.rows.length > limit && last ? this.#sealCursor(scope, last.id) : null };
+    },
+
+    /**
+     * The whole project's trail, oldest first, every id, for the app's server (never the handler).
+     * An async iterable of events; NDJSON over the API in Managed.
+     */
+    export: (options: unknown = {}): AsyncIterable<AuditExportEvent> => {
+      const self = this;
+      return {
+        async *[Symbol.asyncIterator]() {
+          if (!options || typeof options !== 'object' || Array.isArray(options)) throw new FilelayerError('invalid_argument', 'The options object is required.', { param: 'options' });
+          checkPart('audit.export.query', options, 'query');
+          const q = options as { after?: string; until?: string; limit?: number };
+          await self.ready();
+          let after = q.after ? q.after.slice(4) : '0';
+          let left = q.limit ?? 10_000;
+          const until = q.until ? new Date(q.until) : null;
+          if (until && Number.isNaN(until.getTime())) throw new FilelayerError('invalid_argument', 'until must be an RFC 3339 time.', { param: 'query.until' });
+          await self.inRequest(() => self.audit(null, ROUTES['audit.export'].audit, 'allow', { workspaceId: null }));
+          while (left > 0) {
+            const batch = Math.min(left, 500);
+            const r = await self.inRequest(() => self.db.query<AuditRow & { workspace_ext: string | null }>(
+              `SELECT e.id::text AS id, e.occurred_at, e.action, e.decision, e.reason, e.file_id, e.grant_id, e.upload_id, e.request_id,
+                      a.external_id AS actor_ext, w.external_id AS workspace_ext
+                 FROM filelayer.audit_event e
+                 LEFT JOIN filelayer.actor a ON a.id = e.actor_id
+                 LEFT JOIN filelayer.workspace w ON w.id = e.workspace_id
+                WHERE e.project_id = $1 AND e.id > $2::bigint AND ($3::timestamptz IS NULL OR e.occurred_at < $3::timestamptz)
+                ORDER BY e.id LIMIT $4`, [self.projectId, after, until, batch]));
+            for (const row of r.rows) {
+              yield {
+                id: `aud_${row.id}`, at: iso(row.occurred_at), action: row.action as AuditExportEvent['action'], decision: row.decision, reason: row.reason,
+                actor: row.actor_ext, workspace: row.workspace_ext,
+                fileId: row.file_id ? encodeId('file', row.file_id) : null,
+                shareId: row.grant_id ? encodeId('shr', row.grant_id) : null,
+                uploadId: row.upload_id ? encodeId('upl', row.upload_id) : null,
+                requestId: row.request_id,
+              };
+            }
+            left -= r.rows.length;
+            if (r.rows.length < batch) break;
+            after = r.rows.at(-1)!.id;
+          }
+        },
+      };
+    },
+  };
+
   readonly jobs = {
     /**
      * The work behind the deletion promises. Each step claims its rows before touching the store,
      * so two runs at once never do the same work twice; a store call that fails leaves the row to
      * be retried by the next run.
      */
-    run: async (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number }> => (await this.ready(), this.inRequest(async () => {
+    run: async (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number; audit: number }> => (await this.ready(), this.inRequest(async () => {
       const limit = options.limit ?? 100;
       let purged = 0;
       let expired = 0;
@@ -1065,7 +1296,19 @@ export class Core {
           orphans += 1;
         }
       }
-      return { purged, expired, orphans };
+      // 4. Audit events recorded (by the database's clock) before the window in force. Not with a
+      //    project-scoped database: the app's role may not delete them, the service does it with its own.
+      let audit = 0;
+      const window = await this.#seeRetention();
+      if (window !== null && !this.#scoped) {
+        const gone = await this.db.query<{ id: string }>(
+          `DELETE FROM filelayer.audit_event WHERE id IN (
+             SELECT id FROM filelayer.audit_event WHERE project_id = $1 AND recorded_at < now() - make_interval(days => $2) ORDER BY id LIMIT $3)
+           RETURNING id`,
+          [this.projectId, window, limit * 100]);
+        audit = gone.rows.length;
+      }
+      return { purged, expired, orphans, audit };
     })),
   };
 

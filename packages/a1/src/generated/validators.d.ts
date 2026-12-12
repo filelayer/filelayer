@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 63b6e13e000d5edc). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 9ef8b3f91c2d7348). Do not edit: change the spec and run npm run generate.
 
 export interface Validator {
   (value: unknown): boolean;
@@ -15,5 +15,7 @@ export declare const VALIDATORS: {
   "files.content.query": Validator;
   "files.setAccess.body": Validator;
   "shares.link.body": Validator;
+  "audit.list.query": Validator;
+  "audit.export.query": Validator;
   "settings.register.body": Validator;
 };

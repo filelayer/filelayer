@@ -223,7 +223,38 @@ export class ManagedCore {
 
   // The service runs the jobs on its own schedule; calling them from the app does nothing.
   readonly jobs = {
-    run: async () => ({ purged: 0, expired: 0, orphans: 0 }),
+    run: async () => ({ purged: 0, expired: 0, orphans: 0, audit: 0 }),
+  };
+
+  readonly auditTrail: Core['auditTrail'] = {
+    list: (options: unknown) => this.#json('audit.list', {}, options),
+    // NDJSON from the API, one event per line, read as it arrives. Only from the app's server: the
+    // handler never routes it (ROUTES['audit.export'].handler is false).
+    export: (options: unknown = {}) => {
+      const self = this;
+      return {
+        async *[Symbol.asyncIterator]() {
+          if (!options || typeof options !== 'object' || Array.isArray(options)) throw new FilelayerError('invalid_argument', 'The options object is required.', { param: 'options' });
+          checkPart('audit.export.query', options, 'query');
+          const r = await self.#call('audit.export', {}, options);
+          if (!r.body) return;
+          const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+          let buffer = '';
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (value) buffer += value;
+            let nl: number;
+            while ((nl = buffer.indexOf('\n')) >= 0) {
+              const line = buffer.slice(0, nl).trim();
+              buffer = buffer.slice(nl + 1);
+              if (line) yield JSON.parse(line);
+            }
+            if (done) break;
+          }
+          if (buffer.trim()) yield JSON.parse(buffer);
+        },
+      };
+    },
   };
 }
 

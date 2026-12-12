@@ -337,3 +337,17 @@ test('the local service is test-only: never shipped, 127.0.0.1 only, and refuses
     if (was === undefined) delete process.env['NODE_ENV']; else process.env['NODE_ENV'] = was;
   }
 });
+
+test('audit.export never goes through the app\'s handler in Managed: the browser cannot reach the project\'s trail with the key', async () => {
+  const fl = app(generateApiKey('test'));
+  const before = api.seen.length;
+  for (const path of ['/audit/export', '/audit/export?limit=1']) {
+    const r = await call(fl, 'GET', path);
+    assert.equal(r.status, 404);
+    assert.doesNotMatch(await r.text(), /aud_/);
+  }
+  assert.equal(api.seen.slice(before).filter((r) => r.path.includes('/audit/export')).length, 0, 'nothing was asked of the API');
+  // audit.list does go through, with the actor.
+  const list = await call(fl, 'GET', '/audit');
+  assert.notEqual(list.status, 404);
+});
