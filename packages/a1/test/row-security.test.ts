@@ -280,10 +280,32 @@ test('Managed: jobs.run as the app role leaves the audit trail to the service, w
     await c.ready();
     const scoped = projectScoped(db, A);
     await scoped.run(() => scoped.query(`INSERT INTO filelayer.audit_event (project_id, action, decision, recorded_at) VALUES ($1, 'probe-old', 'allow', now() - interval '400 days')`, [A]));
-    await scoped.run(() => scoped.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> '30d'`));
+    // As the owner (the trigger stops the app role): the longer values seen are a week old.
+    await db.exec('RESET ROLE');
+    await db.query(`ALTER TABLE filelayer.audit_retention_seen DISABLE TRIGGER audit_retention_seen_forward`);
+    await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> '30d'`);
+    await db.query(`ALTER TABLE filelayer.audit_retention_seen ENABLE TRIGGER audit_retention_seen_forward`);
+    await db.exec('SET ROLE filelayer_app');
     const r = await c.jobs.run();
     assert.equal(r.audit, 0);
     assert.equal((await scoped.run(() => scoped.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event WHERE action = 'probe-old'`))).rows[0]!.n, 1);
+  });
+});
+
+test('AB-2: the app role cannot remove or rewrite the audit key or the retention values seen; last_seen only moves forward', async () => {
+  await as('filelayer_app', async () => {
+    const c = new Core({ database: projectScoped(db, B, { strict: true }), storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's-signing-secret', migrations: 'deploy', settings: { auditRetention: '365d' } });
+    await c.ready();
+    const scoped = projectScoped(db, B);
+    const run = (sql: string) => scoped.run(() => scoped.query(sql));
+    for (const sql of ['DELETE FROM filelayer.audit_retention_seen', 'DELETE FROM filelayer.project_secret', "UPDATE filelayer.project_secret SET audit_key = 'x'",
+      "UPDATE filelayer.audit_retention_seen SET value = '30d'", 'TRUNCATE filelayer.audit_retention_seen', 'TRUNCATE filelayer.project_secret']) {
+      await assert.rejects(run(sql), /permission denied/, sql);
+    }
+    await assert.rejects(run(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '30 days'`), /only moves last_seen forward/);
+    await run('UPDATE filelayer.audit_retention_seen SET last_seen = now()');
+    // The core itself keeps working: a second start renews last_seen.
+    await new Core({ database: projectScoped(db, B, { strict: true }), storage: new DiskStorage(join(dir, 'store')), publicUrl: APP, signingSecret: 's-signing-secret', migrations: 'deploy', settings: { auditRetention: '365d' } }).ready();
   });
 });
 

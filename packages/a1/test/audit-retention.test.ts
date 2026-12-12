@@ -18,6 +18,11 @@ async function oldEvent(c: Core, days: number, by: 'recorded' | 'occurred' = 're
   await c.db.query(`UPDATE filelayer.audit_event SET ${by}_at = now() - make_interval(days => $2) WHERE id = $1`, [id, days]);
   return id;
 }
+/** Moves seen retention values back in time, as the owner with the forward-only trigger off (tests only). */
+async function age(db: PGlite, sql: string, params: unknown[] = []): Promise<void> {
+  await db.query('ALTER TABLE filelayer.audit_retention_seen DISABLE TRIGGER audit_retention_seen_forward');
+  try { await db.query(sql, params); } finally { await db.query('ALTER TABLE filelayer.audit_retention_seen ENABLE TRIGGER audit_retention_seen_forward'); }
+}
 const exists = async (c: Core, id: string) => (await c.db.query('SELECT 1 FROM filelayer.audit_event WHERE id = $1', [id])).rows.length === 1;
 
 test('auditRetention below 30 days, or not in days, is refused when the instance is made', () => {
@@ -36,11 +41,11 @@ test('null keeps every event; a window removes only what the database recorded b
   assert.ok(await exists(keep, ancient));
   // A process clock far behind does not make a fresh row old: the cut is recorded_at.
   const thirty = core(db, '30d');
-  await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days'`);
+  await age(db, `UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days'`);
   const backdated = await oldEvent(thirty, 400, 'occurred');
   const fresh = await oldEvent(thirty, 29);
   const old = await oldEvent(thirty, 31);
-  await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> '30d'`);
+  await age(db, `UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> '30d'`);
   const r = await thirty.jobs.run();
   assert.ok(r.audit >= 2, JSON.stringify(r));
   assert.ok(await exists(thirty, backdated), 'occurred_at long ago, recorded now: kept');
@@ -58,13 +63,13 @@ test('a shorter window waits 7 days, and switching back and forth does not bring
   assert.equal((await short.jobs.run()).audit, 0, 'the day it changes, 365d still holds');
   assert.ok(await exists(short, e));
   // Six days later, back to 365d and again to 30d: 365d was seen within the week, nothing goes.
-  await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = last_seen - interval '6 days'`);
+  await age(db, `UPDATE filelayer.audit_retention_seen SET last_seen = last_seen - interval '6 days'`);
   await core(db, '365d').jobs.run();
-  await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = last_seen - interval '6 days'`);
+  await age(db, `UPDATE filelayer.audit_retention_seen SET last_seen = last_seen - interval '6 days'`);
   assert.equal((await core(db, '30d').jobs.run()).audit, 0, '365d was seen 6 days ago');
   assert.ok(await exists(short, e));
   // A week with nothing longer: now it applies.
-  await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value = '365d'`);
+  await age(db, `UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value = '365d'`);
   assert.ok((await core(db, '30d').jobs.run()).audit >= 1);
   assert.ok(!(await exists(short, e)));
 });
@@ -88,7 +93,7 @@ test('one project\'s jobs never remove another project\'s events', async () => {
   const b = core(db, null, '00000000-0000-7000-8000-00000000000b');
   const theirs = await oldEvent(b, 400);
   const ours = await oldEvent(a, 400);
-  await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> '30d'`);
+  await age(db, `UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> '30d'`);
   await a.jobs.run();
   assert.ok(!(await exists(a, ours)));
   assert.ok(await exists(b, theirs), 'project B keeps its events');
@@ -107,7 +112,7 @@ test('the plan\'s window (auditRetentionCapDays) caps the setting, never under 3
     const c = core(db, setting, undefined, cap);
     const inside = await oldEvent(c, expected - 1);
     const outside = await oldEvent(c, expected + 1);
-    await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> $1`, [setting ?? 'none']);
+    await age(db, `UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> $1`, [setting ?? 'none']);
     await c.jobs.run();
     assert.ok(await exists(c, inside), `${setting} capped at ${cap}: an event ${expected - 1} days old stays`);
     assert.ok(!(await exists(c, outside)), `${setting} capped at ${cap}: an event ${expected + 1} days old goes`);

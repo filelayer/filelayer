@@ -240,6 +240,11 @@ CREATE TABLE IF NOT EXISTS filelayer.project_secret (
   project_id uuid PRIMARY KEY,
   audit_key text NOT NULL
 );
+-- A seen retention value only moves forward in time (AB-2): pulling last_seen back, or renaming the
+-- value, would let a shorter window apply before its week. One line: the schema is split at ';' + newline.
+CREATE OR REPLACE FUNCTION filelayer.audit_retention_seen_forward() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.project_id <> OLD.project_id OR NEW.value <> OLD.value OR NEW.last_seen < OLD.last_seen THEN RAISE EXCEPTION 'filelayer: audit_retention_seen only moves last_seen forward'; END IF; RETURN NEW; END $$;
+DROP TRIGGER IF EXISTS audit_retention_seen_forward ON filelayer.audit_retention_seen;
+CREATE TRIGGER audit_retention_seen_forward BEFORE UPDATE ON filelayer.audit_retention_seen FOR EACH ROW EXECUTE FUNCTION filelayer.audit_retention_seen_forward();
 
 CREATE TABLE IF NOT EXISTS filelayer.job (
   id uuid PRIMARY KEY,
@@ -277,6 +282,11 @@ export function managedGrantsSql(appRole: string, maintenanceRole: string): stri
     `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON filelayer.schema_version FROM ${appRole}`,
     // The audit trail is append-only for the app: a fault in the core, or anyone with this role, can add rows, never change or remove them.
     `REVOKE UPDATE, DELETE, TRUNCATE ON filelayer.audit_event FROM ${appRole}`,
+    // AB-2: the key behind audit.list's ids is written once; the retention values seen are added and
+    // renewed (last_seen, forward only by trigger), never removed: else a shorter window skips its week.
+    `REVOKE UPDATE, DELETE, TRUNCATE ON filelayer.project_secret FROM ${appRole}`,
+    `REVOKE UPDATE, DELETE, TRUNCATE ON filelayer.audit_retention_seen FROM ${appRole}`,
+    `GRANT UPDATE (last_seen) ON filelayer.audit_retention_seen TO ${appRole}`,
     `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA filelayer TO ${appRole}`,
     `GRANT SELECT (id) ON filelayer.project TO ${maintenanceRole}`,
     `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'filelayer' AND tablename = 'project' AND policyname = 'filelayer_maintenance') THEN CREATE POLICY filelayer_maintenance ON filelayer.project FOR SELECT TO ${maintenanceRole} USING (true); END IF; END $$`,

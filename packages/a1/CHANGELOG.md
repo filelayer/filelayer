@@ -27,6 +27,9 @@ format; each entry says what to change.
   number removed.
 - Schema 6: `audit_event.recorded_at`, and two tables, `audit_retention_seen`
   and `project_secret` (the key the opaque ids are derived from).
+  With a project-scoped database the app's role may add to those two tables
+  but not remove or rewrite them, and a trigger lets `last_seen` move only
+  forward, so a shorter window cannot skip its week.
 - `init` names only what the project does not have yet. With `filelayer`
   already in package.json (it is, when `npx filelayer init` runs from it),
   the self-hosted step is `npm i pg && npm i -D @types/pg`; with everything
