@@ -1230,6 +1230,8 @@ test('audit.export: never through the mounted handler; from the server, the whol
   for await (const e of fl.audit.export({ after: mid.id, limit: 100000 })) rest.push(e);
   assert.deepEqual(rest.slice(0, first.length - first.indexOf(mid) - 1).map((e) => e.id), first.slice(first.indexOf(mid) + 1).map((e) => e.id));
   assert.ok(rest.some((e) => e.action === 'audit.export' && e.workspace === null && e.actor === null));
+  // An after no event can have is a plain refusal (N47).
+  await assert.rejects(async () => { for await (const _ of fl.audit.export({ after: 'aud_9999999999999999999' })) void _; }, (e: { code?: string }) => e.code === 'invalid_argument');
   // limit holds.
   const two: any[] = [];
   for await (const e of fl.audit.export({ limit: 2 })) two.push(e);

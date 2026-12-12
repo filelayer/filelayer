@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 9ef8b3f91c2d7348). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 fee85ba269eda81b). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -180,7 +180,7 @@ export type Settings = {
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
-  /** How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once; every change is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. */
+  /** How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. */
   auditRetention?: string | null;
   /** Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). */
   delivery?: "redirect" | "proxy";

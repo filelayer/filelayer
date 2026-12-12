@@ -1065,19 +1065,28 @@ export class Core {
    */
   async #seeRetention(): Promise<number | null> {
     const value = this.settings.auditRetention ?? 'none';
-    const before = (await this.db.query<{ value: string }>(
-      'SELECT value FROM filelayer.audit_retention_seen WHERE project_id = $1 ORDER BY last_seen DESC LIMIT 1', [this.projectId])).rows[0]?.value;
+    const rows = async () => (await this.db.query<{ value: string; recent: boolean; last_seen: Date }>(
+      `SELECT value, last_seen > now() - interval '7 days' AS recent, last_seen FROM filelayer.audit_retention_seen WHERE project_id = $1 ORDER BY last_seen DESC`, [this.projectId])).rows;
+    const before = await rows();
     await this.db.query(
       `INSERT INTO filelayer.audit_retention_seen (project_id, value, last_seen) VALUES ($1, $2, now())
        ON CONFLICT (project_id, value) DO UPDATE SET last_seen = now()`, [this.projectId, value]);
-    if (before !== value && !(before === undefined && value === 'none')) {
-      await this.audit(null, 'audit.retention', 'allow', { workspaceId: null, reason: `from:${before === undefined || before === 'none' ? 'null' : before} to:${value === 'none' ? 'null' : value}` });
+    const after = await rows();
+    const windowBefore = this.#retentionWindow(before.filter((r) => r.recent).map((r) => r.value));
+    const windowNow = this.#retentionWindow(after.filter((r) => r.recent).map((r) => r.value));
+    // An event when the value is new to the project, or the window in force moves (N46): not every
+    // start of a process that runs with a value already seen.
+    const isNew = !before.some((r) => r.value === value) && !(before.length === 0 && value === 'none');
+    if (isNew || (before.length > 0 && windowBefore !== windowNow)) {
+      const last = before.find((r) => r.value !== value)?.value;
+      await this.audit(null, 'audit.retention', 'allow', { workspaceId: null, reason: `from:${last === undefined || last === 'none' ? 'null' : last} to:${value === 'none' ? 'null' : value}` });
     }
-    const recent = (await this.db.query<{ value: string }>(
-      `SELECT value FROM filelayer.audit_retention_seen WHERE project_id = $1 AND last_seen > now() - interval '7 days'`, [this.projectId])).rows.map((r) => r.value);
-    if (recent.includes('none') && this.#auditRetentionCapDays === null) return null;
-    const days = recent.filter((v) => v !== 'none').map((v) => Number(v.slice(0, -1)));
-    const longest = recent.includes('none') ? Infinity : Math.max(...days);
+    return windowNow;
+  }
+
+  /** The window in force, in days, from the values seen in the last 7 days: the longest, capped by the plan, never under 30; null keeps all. */
+  #retentionWindow(recent: string[]): number | null {
+    const longest = recent.includes('none') ? Infinity : Math.max(...recent.map((v) => Number(v.slice(0, -1))));
     const window = Math.min(longest, this.#auditRetentionCapDays ?? Infinity);
     return Number.isFinite(window) ? Math.max(window, AUDIT_RETENTION_MIN_DAYS) : null;
   }
@@ -1188,6 +1197,8 @@ export class Core {
           const q = options as { after?: string; until?: string; limit?: number };
           await self.ready();
           let after = q.after ? q.after.slice(4) : '0';
+          // The pattern lets through numbers no event can have (above int8): a plain refusal, not a database error (N47).
+          if (BigInt(after) > 9223372036854775807n) throw new FilelayerError('invalid_argument', 'after is not an event of this project.', { param: 'query.after' });
           let left = q.limit ?? 10_000;
           const until = q.until ? new Date(q.until) : null;
           if (until && Number.isNaN(until.getTime())) throw new FilelayerError('invalid_argument', 'until must be an RFC 3339 time.', { param: 'query.until' });

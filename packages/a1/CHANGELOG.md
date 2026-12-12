@@ -19,7 +19,9 @@ format; each entry says what to change.
 - `auditRetention` (in days, at least `30d`; default null, keep everything):
   `jobs.run` removes events recorded before the window, by the database's
   clock. A shorter value applies only once no longer one was seen for 7
-  days, and every change is an `audit.retention` event. With a
+  days (a value is seen when a process starts with it or runs `jobs.run`).
+  A value new to the project, or a change of the window in force, is an
+  `audit.retention` event. With a
   project-scoped database (Managed) the app's role removes nothing: the
   service does, with its own role. `jobs.run` also answers `audit`, the
   number removed.

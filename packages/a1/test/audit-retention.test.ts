@@ -8,8 +8,8 @@ import { filelayer, memory } from '../src/index.ts';
 import { Core } from '../src/core.ts';
 
 const resolveActor = () => ({ user: 'ana', workspace: 'acme', role: 'owner' as const });
-const core = (db: PGlite, auditRetention: string | null, projectId?: string) =>
-  new Core({ database: db, storage: memory(), publicUrl: 'http://app.test', settings: { auditRetention }, ...(projectId ? { projectId } : {}) });
+const core = (db: PGlite, auditRetention: string | null, projectId?: string, auditRetentionCapDays?: number) =>
+  new Core({ database: db, storage: memory(), publicUrl: 'http://app.test', settings: { auditRetention }, ...(projectId ? { projectId } : {}), ...(auditRetentionCapDays !== undefined ? { auditRetentionCapDays } : {}) });
 
 async function oldEvent(c: Core, days: number, by: 'recorded' | 'occurred' = 'recorded'): Promise<string> {
   await c.ready();
@@ -77,7 +77,8 @@ test('every change of auditRetention is an event with the old and new values, of
   await core(db, '30d').ready();
   await core(db, null).ready();
   const r = (await db.query<{ reason: string; workspace_id: string | null }>(`SELECT reason, workspace_id FROM filelayer.audit_event WHERE action = 'audit.retention' ORDER BY id`)).rows;
-  assert.deepEqual(r.map((x) => x.reason), ['from:null to:90d', 'from:90d to:30d', 'from:30d to:null']);
+  // 90d new, 30d new; back to null moves no window (none was seen this week): no event (N46).
+  assert.deepEqual(r.map((x) => x.reason), ['from:null to:90d', 'from:90d to:30d']);
   assert.ok(r.every((x) => x.workspace_id === null));
 });
 
@@ -91,4 +92,25 @@ test('one project\'s jobs never remove another project\'s events', async () => {
   await a.jobs.run();
   assert.ok(!(await exists(a, ours)));
   assert.ok(await exists(b, theirs), 'project B keeps its events');
+});
+
+test('processes that alternate two values already seen write no event each time they start (N46)', async () => {
+  const db = new PGlite();
+  for (const v of ['365d', '30d', '365d', '30d', '365d', '30d']) await core(db, v).ready();
+  const n = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event WHERE action = 'audit.retention'`)).rows[0]!.n;
+  assert.equal(n, 2, 'one per new value; the window in force (365d) never moved');
+});
+
+test('the plan\'s window (auditRetentionCapDays) caps the setting, never under 30 days (AB-1)', async () => {
+  for (const [setting, cap, expected] of [[null, 30, 30], ['365d', 30, 30], ['30d', 90, 30], ['365d', 90, 90]] as const) {
+    const db = new PGlite();
+    const c = core(db, setting, undefined, cap);
+    const inside = await oldEvent(c, expected - 1);
+    const outside = await oldEvent(c, expected + 1);
+    await db.query(`UPDATE filelayer.audit_retention_seen SET last_seen = now() - interval '8 days' WHERE value <> $1`, [setting ?? 'none']);
+    await c.jobs.run();
+    assert.ok(await exists(c, inside), `${setting} capped at ${cap}: an event ${expected - 1} days old stays`);
+    assert.ok(!(await exists(c, outside)), `${setting} capped at ${cap}: an event ${expected + 1} days old goes`);
+  }
+  assert.throws(() => core(new PGlite(), null, undefined, 29), /at least 30/);
 });
