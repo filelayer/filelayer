@@ -433,6 +433,12 @@ jobs:
       - name: The Managed legal pages are the reviewed texts, changed only as declared
         run: npm run check:managed-legal
 
+      # D101: the pricing page is generated from docs/pricing/pricing.json, and
+      # only once every figure and choice in it is decided. Until then
+      # web/pricing.html stays the D053 page.
+      - name: The pricing page is written only with every figure decided
+        run: npm run check:pricing
+
       # A page stamped softwareVersion X may only call API that X's PUBLISHED
       # dist declares. check:docs runs the samples against this checkout, so on
       # 31 October 2026 two live guides stamped 0.33.0 called runMaintenance()

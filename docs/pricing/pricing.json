@@ -1,0 +1,69 @@
+{
+  "about": "The structure of filelayer.dev/pricing for the A1 launch: self-hosted and Filelayer Managed. tools/build-pricing.mjs renders it. Every figure is null until it is decided (D101). A null figure, an undecided choice, or a claim whose proof is not in web/proofs.json stops the page from being written to web/; until then web/pricing.html stays as it is and --preview shows the structure with [figure] markers.",
+  "decisions": {
+    "currency": null,
+    "managedMetrics": null,
+    "overLimit": null,
+    "supportPlans": null,
+    "managedLegalRoutes": "/managed/ beside /terms and /privacy"
+  },
+  "options": {
+    "currency": ["USD", "EUR"],
+    "managedMetrics": "a subset of metrics[].id, at least one; storage is always its own line",
+    "overLimit": ["overage", "upgrade"],
+    "supportPlans": ["keep", "fold-into-managed", "remove"],
+    "managedLegalRoutes": ["/managed/ beside /terms and /privacy"]
+  },
+  "page": {
+    "title": "Pricing",
+    "description": "Self-hosted Filelayer is free and open source. Filelayer Managed is priced by what your application does with files, with storage shown on its own line.",
+    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key."
+  },
+  "selfHosted": {
+    "name": "Self-hosted",
+    "price": "Free",
+    "license": "Apache-2.0",
+    "points": [
+      "Every feature of the API, in production, with no limit on files, users or applications.",
+      "Your files stay in your bucket (S3, R2, B2 or any S3-compatible store) and your metadata in your Postgres.",
+      "Set up with npx filelayer init."
+    ],
+    "cta": { "label": "Start with the quickstart", "href": "/quickstart" }
+  },
+  "managed": {
+    "name": "Filelayer Managed",
+    "open": false,
+    "notOpenText": "Filelayer Managed is not open yet.",
+    "billingPeriod": "month",
+    "metrics": [
+      { "id": "operations", "name": "API operations", "unit": "1,000 operations", "what": "Every API call that reads or changes a file, an upload, a share or a link." },
+      { "id": "downloads", "name": "Downloads", "unit": "1,000 downloads", "what": "Each time a file's bytes are served: a download URL, a share link or a public URL." },
+      { "id": "fileOwners", "name": "File owners", "unit": "file owner", "what": "Each person in your application who uploaded at least one file that is stored during the month." }
+    ],
+    "storage": {
+      "name": "Storage",
+      "unit": "GB-month",
+      "pricePerUnit": null,
+      "text": "Storage is priced close to what it costs us and shown on its own line, so the price of the file layer is never hidden in a price per gigabyte."
+    },
+    "plans": [
+      { "id": "plan-1", "name": null, "monthly": null, "for": null, "included": {}, "overage": {}, "points": [] },
+      { "id": "plan-2", "name": null, "monthly": null, "for": null, "included": {}, "overage": {}, "points": [] }
+    ],
+    "cta": { "label": null, "href": null }
+  },
+  "support": {
+    "intro": "Support plans for self-hosted, sold by Technology Pro Bono S.L.: you pay for answers and reviews, never for features.",
+    "plans": [
+      { "name": "Team", "monthly": 99, "for": "Small teams that want answers by email", "what": "Email support with a target of a reply within two business days. Priority on the defects you report. Direct help applying a security fix.", "checkout": "https://buy.stripe.com/4gMdRb7Qt93g6RK4mR7AI01" },
+      { "name": "Business", "monthly": 299, "for": "Products with sensitive data, or customers who run security reviews", "what": "Everything in Team, plus one review of your file model against the adversarial suite each year, and a quarterly written architecture review, with a target of delivery within 10 business days of your request.", "checkout": "https://buy.stripe.com/cNifZjgmZbbo2Buf1v7AI02" }
+    ]
+  },
+  "faq": [
+    { "q": "What counts as an operation?", "a": "{{metric:operations}}", "needs": ["managedMetrics"] },
+    { "q": "What happens if I go over what my plan includes?", "a": null, "needs": ["overLimit"] },
+    { "q": "Can I move between self-hosted and Managed?", "a": "The two modes share one API and one export format, so the same app moves either way by changing its configuration.", "proof": "Portable" },
+    { "q": "How am I billed?", "a": null, "needs": ["currency"] },
+    { "q": "Where are the terms?", "a": "Filelayer Managed has its own terms, privacy policy, data processing agreement and acceptable use policy, in English and Spanish, all listed at filelayer.dev/managed. The support plans for self-hosted keep their terms at filelayer.dev/terms.", "needs": ["managedLegalRoutes"] }
+  ]
+}
