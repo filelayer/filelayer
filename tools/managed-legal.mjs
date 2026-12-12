@@ -12,8 +12,8 @@
  * the start of its sha256. A page is that file with these changes and no
  * other:
  *
- *   1. the HTML comment the file opens with is removed;
- *   2. the one line **DRAFT** or **BORRADOR** is removed;
+ *   1. an HTML comment the file opens with is removed;
+ *   2. a line **DRAFT** or **BORRADOR** is removed;
  *   3. a part marked as not published ("(not published)", "(no se publica)")
  *      is removed, heading and all;
  *   4. each reviewer's note, a blockquote that opens "> ABOGADO", is removed,
@@ -45,19 +45,19 @@ const FILLS = `${DIR}/fills.json`;
 const MANIFEST = `${DIR}/manifest.json`;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
-/** The reviewed texts, by the start of their sha256, as given with the review on 10 Dec 2026. */
+/** The approved texts, by the start of their sha256, as given with their approval on 12 Dec 2026. */
 export const PINS = {
-  '02-TERMS-MANAGED.en.md': '9bc7e6d5a1d4',
-  '02-TERMINOS-MANAGED.es.md': '408ed57eab9b',
-  '03-PRIVACY.en.md': 'f2954e6c820a',
-  '03-PRIVACIDAD.es.md': 'c7e85e871feb',
-  '04-DPA.en.md': '709ed040dae2',
-  '04-DPA.es.md': 'f2bbb8ea746b',
-  '05-AUP-ABUSE.en.md': '444a8a990541',
-  '05-USO-ACEPTABLE-ABUSO.es.md': 'ceedcce21793',
+  '02-TERMS-MANAGED.en.md': '95d58ed81308',
+  '02-TERMINOS-MANAGED.es.md': 'e72b2e75915c',
+  '03-PRIVACY.en.md': '3cf6a6cf0a88',
+  '03-PRIVACIDAD.es.md': 'b694f37c1e48',
+  '04-DPA.en.md': 'dc13196dc381',
+  '04-DPA.es.md': '39fac7e5d46d',
+  '05-AUP-ABUSE.en.md': '7b65be177b74',
+  '05-USO-ACEPTABLE-ABUSO.es.md': 'c7d29091642d',
 };
 
-/** Where each text is served. A section page takes one "## " section of its text. */
+/** Where each text is served: /managed/<slug>, or its route. A section page takes one "## " section of its text. */
 export const PAGES = [
   { slug: 'terms', from: '02-TERMS-MANAGED.en.md', lang: 'en' },
   { slug: 'terminos', from: '02-TERMINOS-MANAGED.es.md', lang: 'es' },
@@ -65,8 +65,10 @@ export const PAGES = [
   { slug: 'privacidad', from: '03-PRIVACIDAD.es.md', lang: 'es' },
   { slug: 'dpa', from: '04-DPA.en.md', lang: 'en' },
   { slug: 'encargo-de-tratamiento', from: '04-DPA.es.md', lang: 'es' },
-  { slug: 'subprocessors', from: '04-DPA.en.md', lang: 'en', section: 'Annex III.' },
-  { slug: 'subencargados', from: '04-DPA.es.md', lang: 'es', section: 'Anexo III.' },
+  // The data processing agreement names https://filelayer.dev/subprocessors as
+  // where the list is published, so the list is served there, not under /managed/.
+  { slug: 'subprocessors', from: '04-DPA.en.md', lang: 'en', section: 'Annex III.', route: '/subprocessors' },
+  { slug: 'subencargados', from: '04-DPA.es.md', lang: 'es', section: 'Anexo III.', route: '/subencargados' },
   { slug: 'acceptable-use', from: '05-AUP-ABUSE.en.md', lang: 'en' },
   { slug: 'uso-aceptable', from: '05-USO-ACEPTABLE-ABUSO.es.md', lang: 'es' },
   { slug: 'abuse', from: '05-AUP-ABUSE.en.md', lang: 'en', section: 'Part B.' },
@@ -97,16 +99,17 @@ function gaps(text) {
 /** Rules 1 to 5: the published text of a reviewed file, with its fills. Throws Refused. */
 export function publishedText(file, source, fill) {
   let lines = source.replace(/\r\n/g, '\n').split('\n');
-  // 1. the opening comment
-  if (lines[0].trim() !== '<!--') refuse(file, 'does not open with the HTML comment the rules remove');
-  const close = lines.findIndex((l) => l.includes('-->'));
-  if (close < 0) refuse(file, 'its opening comment is not closed');
-  lines = lines.slice(close + 1);
-  while (lines[0]?.trim() === '') lines.shift();
-  // 2. the draft line
+  // 1. the opening comment, if there is one
+  if (lines[0].trim() === '<!--') {
+    const close = lines.findIndex((l) => l.includes('-->'));
+    if (close < 0) refuse(file, 'its opening comment is not closed');
+    lines = lines.slice(close + 1);
+    while (lines[0]?.trim() === '') lines.shift();
+  }
+  // 2. the draft line, if there is one
   const draft = lines.map((l, i) => (/^\*\*(DRAFT|BORRADOR)\*\*\s*$/.test(l) ? i : -1)).filter((i) => i >= 0);
-  if (draft.length !== 1) refuse(file, `has ${draft.length} **DRAFT**/**BORRADOR** lines, not one`);
-  lines.splice(draft[0], lines[draft[0] + 1]?.trim() === '' ? 2 : 1);
+  if (draft.length > 1) refuse(file, `has ${draft.length} **DRAFT**/**BORRADOR** lines`);
+  if (draft.length) lines.splice(draft[0], lines[draft[0] + 1]?.trim() === '' ? 2 : 1);
   // 3. the parts that are not published
   for (;;) {
     const at = lines.findIndex((l) => /^## .*\((not published|no se publica)\)\s*$/.test(l));
@@ -178,10 +181,23 @@ export function pagesFrom(sources, fills) {
     const full = publishedText(p.from, src, fills.docs?.[p.from]);
     const md = p.section ? section(p.from, full, p.section) : full;
     md.split('\n').forEach((l, i) => {
-      for (const [re, what] of RESIDUE) if (re.test(l)) residue.push(`/managed/${p.slug} line ${i + 1} ${what}: ${l.trim().slice(0, 90)}`);
+      for (const [re, what] of RESIDUE) if (re.test(l)) residue.push(`${p.route ?? `/managed/${p.slug}`} line ${i + 1} ${what}: ${l.trim().slice(0, 90)}`);
     });
     out.push({ ...p, md, sourceSha: sha(src) });
   }
+  // THE PART THAT IS NOT PUBLISHED NEVER REACHES A PAGE. Every line of it with
+  // words in it (its heading included) is looked for in every page, so a rule
+  // that let any of it through fails here, not on the site.
+  const hidden = [];
+  for (const [f, src] of Object.entries(sources)) {
+    const lines = src.split('\n');
+    const at = lines.findIndex((l) => /^## .*\((not published|no se publica)\)\s*$/.test(l));
+    if (at < 0) continue;
+    let end = lines.findIndex((l, i) => i > at && /^## /.test(l));
+    if (end < 0) end = lines.length;
+    for (const l of lines.slice(at, end)) if (/[A-Za-zÁÉÍÓÚáéíóúñ]{3}/.test(l) && l.trim().length >= 12) hidden.push([f, l.trim()]);
+  }
+  for (const p of out) for (const [f, l] of hidden) if (p.md.includes(l)) residue.push(`${p.route ?? `/managed/${p.slug}`} carries a line of the part of ${f} that is not published: ${l.slice(0, 90)}`);
   if (residue.length) refuse('the reviewed texts', `the pages would still say what a published page must not; the texts have to change (a new review and new pins):\n  ${residue.join('\n  ')}`);
   return out;
 }
@@ -227,7 +243,7 @@ function selfTest() {
     '> ABOGADO: check this clause,', '> and this one.', '',
     '- [HUECO: decision 2.7. Option A or B with annex [X].]', '',
     '## Part B. Report', '', 'At [HUECO: abuse email].', '',
-    '## Part C. Internal procedure (not published)', '', 'Owner: [HUECO: person].', '', '> ABOGADO: internal.', '',
+    '## Part C. Internal procedure (not published)', '', 'Owner: [HUECO: person].', '', 'The register is kept for twelve months.', '', '> ABOGADO: internal.', '',
   ].join('\n');
   const fill = { huecos: ['security@example.test', '14', 'Option A.', 'abuse@example.test'], abogado: ['ok'] };
   const want = '# Terms\n\nWrite to security@example.test within 14 days.\n\n- Option A.\n\n## Part B. Report\n\nAt abuse@example.test.\n';
@@ -242,9 +258,7 @@ function selfTest() {
     ['a value that is itself a gap', src, { ...fill, huecos: ['[HUECO: x]', ...fill.huecos.slice(1)] }],
     ['a note without a resolution', src, { ...fill, abogado: [] }],
     ['a note left in prose', src.replace('Write to', 'ABOGADO: check. Write to'), fill],
-    ['no draft line', src.replace('**DRAFT**\n', ''), fill],
     ['two draft lines', src.replace('# Terms', '**DRAFT**\n\n# Terms'), fill],
-    ['no opening comment', src.replace(/^<!--[\s\S]*?-->\n\n/, ''), fill],
     ['an unclosed gap', src.replace('[HUECO: days]', '[HUECO: days'), fill],
     ['a part that is not published, renamed', src.replace('(not published)', ''), fill],
   ];
@@ -252,13 +266,22 @@ function selfTest() {
     try { publishedText('t.md', s, f); bad.push(`${what} was accepted`); } catch (e) { if (!(e instanceof Refused)) bad.push(`${what}: ${e.message}`); }
   }
   try { section('t.md', want, 'Annex III.'); bad.push('a missing section was accepted'); } catch {}
+  {
+    const saved = PAGES.splice(0, PAGES.length, { slug: 't', from: 't.md', lang: 'en' });
+    const leaky = src.replace('## Part B. Report', 'The register is kept for twelve months.\n\n## Part B. Report');
+    try {
+      pagesFrom({ 't.md': leaky }, { docs: { 't.md': fill } });
+      bad.push('a page carrying a line of the part that is not published was accepted');
+    } catch (e) { if (!(e instanceof Refused)) bad.push(`the Part C leak: ${e.message}`); }
+    finally { PAGES.splice(0, PAGES.length, ...saved); }
+  }
   for (const [what, line] of [['a version line that says draft', '*Version: draft of 4 December 2026.*'], ['a check mark', 'Framework (**check** on the date)'], ['a reference to Part C', 'We report it (Part C).']]) {
     const saved = PAGES.splice(0, PAGES.length, { slug: 't', from: 't.md', lang: 'en' });
     try { pagesFrom({ 't.md': src.replace('# Terms', `# Terms\n\n${line}`) }, { docs: { 't.md': fill } }); bad.push(`${what} was accepted`); } catch (e) { if (!(e instanceof Refused)) bad.push(`${what}: ${e.message}`); }
     finally { PAGES.splice(0, PAGES.length, ...saved); }
   }
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
-  console.log(`managed-legal --self-test: the six rules give the expected page from a synthetic text, a section page is its section, and ${cases.length + 4} departures are each refused.`);
+  console.log(`managed-legal --self-test: the six rules give the expected page from a synthetic text, a section page is its section, and ${cases.length + 5} departures are each refused.`);
 }
 
 function main() {
@@ -274,7 +297,7 @@ function main() {
         if (fills.status !== 'approved' || !fills.approvedBy) refuse(FILLS, `status is ${JSON.stringify(fills.status)}: pages are written only from approved fills, with the decision that approved them in approvedBy`);
         mkdirSync(join(ROOT, DIR), { recursive: true });
         for (const p of pages) writeFileSync(join(ROOT, DIR, `${p.slug}.md`), p.md);
-        writeFileSync(join(ROOT, MANIFEST), `${JSON.stringify({ about: 'Written by tools/managed-legal.mjs. Do not edit.', fillsStatus: fills.status, fillsSha: sha(JSON.stringify(fills)), approvedBy: fills.approvedBy, pages: pages.map((p) => ({ slug: p.slug, from: p.from, lang: p.lang, section: p.section ?? null, sourceSha: p.sourceSha, pageSha: sha(p.md) })) }, null, 2)}\n`);
+        writeFileSync(join(ROOT, MANIFEST), `${JSON.stringify({ about: 'Written by tools/managed-legal.mjs. Do not edit.', fillsStatus: fills.status, fillsSha: sha(JSON.stringify(fills)), approvedBy: fills.approvedBy, pages: pages.map((p) => ({ slug: p.slug, route: p.route ?? `/managed/${p.slug}`, from: p.from, lang: p.lang, section: p.section ?? null, sourceSha: p.sourceSha, pageSha: sha(p.md) })) }, null, 2)}\n`);
         console.log(`managed-legal: ${pages.length} page(s) written to ${DIR}/ from the reviewed texts and approved fills.`);
         return;
       }

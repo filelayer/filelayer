@@ -1,0 +1,116 @@
+{
+  "about": "Written by tools/managed-legal.mjs. Do not edit.",
+  "fillsStatus": "approved",
+  "fillsSha": "39948df0bc3cbaf5172c1d588835d488756a055af668ccf449abdd00aab6ec4a",
+  "approvedBy": "Approval of the Managed legal texts, 12 Dec 2026 21:40 (G4, with conditions: only parts A and B of the acceptable use policy are published)",
+  "pages": [
+    {
+      "slug": "terms",
+      "route": "/managed/terms",
+      "from": "02-TERMS-MANAGED.en.md",
+      "lang": "en",
+      "section": null,
+      "sourceSha": "95d58ed81308b0641201d5355030631e9bd074402105c9abe0a1551d670da917",
+      "pageSha": "95d58ed81308b0641201d5355030631e9bd074402105c9abe0a1551d670da917"
+    },
+    {
+      "slug": "terminos",
+      "route": "/managed/terminos",
+      "from": "02-TERMINOS-MANAGED.es.md",
+      "lang": "es",
+      "section": null,
+      "sourceSha": "e72b2e75915cab8c994fd5e788977ef81c2994dc0b4fc64e2c971a271ed5a83b",
+      "pageSha": "e72b2e75915cab8c994fd5e788977ef81c2994dc0b4fc64e2c971a271ed5a83b"
+    },
+    {
+      "slug": "privacy",
+      "route": "/managed/privacy",
+      "from": "03-PRIVACY.en.md",
+      "lang": "en",
+      "section": null,
+      "sourceSha": "3cf6a6cf0a8863bdcb5cb3d2a0092dda0dcd9b7a85304dda14702d572d03e33b",
+      "pageSha": "3cf6a6cf0a8863bdcb5cb3d2a0092dda0dcd9b7a85304dda14702d572d03e33b"
+    },
+    {
+      "slug": "privacidad",
+      "route": "/managed/privacidad",
+      "from": "03-PRIVACIDAD.es.md",
+      "lang": "es",
+      "section": null,
+      "sourceSha": "b694f37c1e48a11061cb2ea43e806e01e2d35bbe7604853eb9f9e9ffcf35c9e7",
+      "pageSha": "b694f37c1e48a11061cb2ea43e806e01e2d35bbe7604853eb9f9e9ffcf35c9e7"
+    },
+    {
+      "slug": "dpa",
+      "route": "/managed/dpa",
+      "from": "04-DPA.en.md",
+      "lang": "en",
+      "section": null,
+      "sourceSha": "dc13196dc3810c6df9c9d391609b0a4466f39df93d1dcb002f5dd6392fd7d3fb",
+      "pageSha": "dc13196dc3810c6df9c9d391609b0a4466f39df93d1dcb002f5dd6392fd7d3fb"
+    },
+    {
+      "slug": "encargo-de-tratamiento",
+      "route": "/managed/encargo-de-tratamiento",
+      "from": "04-DPA.es.md",
+      "lang": "es",
+      "section": null,
+      "sourceSha": "39fac7e5d46def1ac19815e851a21ab7e241e368e6594f41214ff43935d84899",
+      "pageSha": "39fac7e5d46def1ac19815e851a21ab7e241e368e6594f41214ff43935d84899"
+    },
+    {
+      "slug": "subprocessors",
+      "route": "/subprocessors",
+      "from": "04-DPA.en.md",
+      "lang": "en",
+      "section": "Annex III.",
+      "sourceSha": "dc13196dc3810c6df9c9d391609b0a4466f39df93d1dcb002f5dd6392fd7d3fb",
+      "pageSha": "8184ac8d7951057e8faa3b96b804a76d4a637c417ad9167e25ef1484f1d0768f"
+    },
+    {
+      "slug": "subencargados",
+      "route": "/subencargados",
+      "from": "04-DPA.es.md",
+      "lang": "es",
+      "section": "Anexo III.",
+      "sourceSha": "39fac7e5d46def1ac19815e851a21ab7e241e368e6594f41214ff43935d84899",
+      "pageSha": "9afb5572817d301790443db7c799279b917be183065c77f6b1ca028004fae20a"
+    },
+    {
+      "slug": "acceptable-use",
+      "route": "/managed/acceptable-use",
+      "from": "05-AUP-ABUSE.en.md",
+      "lang": "en",
+      "section": null,
+      "sourceSha": "7b65be177b74fab2cae7a6be02154d4b13912de8d92f2d63b60820ed6710e752",
+      "pageSha": "7bed94362486f699be25de647a8a1a3d6b624616a0739c745aab46bff7ca6e5a"
+    },
+    {
+      "slug": "uso-aceptable",
+      "route": "/managed/uso-aceptable",
+      "from": "05-USO-ACEPTABLE-ABUSO.es.md",
+      "lang": "es",
+      "section": null,
+      "sourceSha": "c7d29091642d5e1c17f5f3de1dfc98f9356444da2a59bfc4d1c39bd8bfab815d",
+      "pageSha": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd"
+    },
+    {
+      "slug": "abuse",
+      "route": "/managed/abuse",
+      "from": "05-AUP-ABUSE.en.md",
+      "lang": "en",
+      "section": "Part B.",
+      "sourceSha": "7b65be177b74fab2cae7a6be02154d4b13912de8d92f2d63b60820ed6710e752",
+      "pageSha": "6b7be8cdf9c782da88fe248508df842f8296e34973c39c65dcbf588c661cc7f1"
+    },
+    {
+      "slug": "abusos",
+      "route": "/managed/abusos",
+      "from": "05-USO-ACEPTABLE-ABUSO.es.md",
+      "lang": "es",
+      "section": "Parte B.",
+      "sourceSha": "c7d29091642d5e1c17f5f3de1dfc98f9356444da2a59bfc4d1c39bd8bfab815d",
+      "pageSha": "144e4184dd42dcb4607dfe39dd81d48400058e26e7c520263d895404957ec4a2"
+    }
+  ]
+}

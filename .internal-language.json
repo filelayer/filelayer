@@ -145,6 +145,12 @@
       "term": "ambiguous-auditor",
       "lineContains": "share a specific document with an external auditor",
       "why": "The Claude plugin directory's copy of the line above; check:plugin-folder keeps it byte-identical."
+    },
+    {
+      "file": "web/subencargados.html",
+      "term": "ambiguous-auditor",
+      "lineContains": "metadatos, permisos y auditoría",
+      "why": "The Spanish sub-processor list, rendered from the approved data processing agreement (legal/managed/subencargados.md). 'auditoría' is the Spanish for audit, not the word this rule is about, and the text is the lawyer's, pinned by sha256."
     }
   ],
   "notScanned": [
@@ -159,6 +165,10 @@
     {
       "glob": "packages/core/README.md",
       "reason": "Byte-identical copy of the root README, which IS scanned. check:copies fails if they ever diverge, so scanning it twice would only hide which one to fix."
+    },
+    {
+      "glob": "legal/managed/*.md",
+      "reason": "The Filelayer Managed legal texts as the lawyer approved them, pinned by sha256 in tools/managed-legal.mjs and changed only by its declared rules. Their words are the lawyer's, in English and Spanish ('auditoría' is the Spanish for audit), and are not ours to rephrase for this register."
     }
   ]
 }

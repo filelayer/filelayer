@@ -850,7 +850,7 @@ ${post ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
-    <a href="/terms">Terms</a>
+    <a href="/terms">Terms</a>${MANAGED_LEGAL.length ? ' ·\n    <a href="/managed/">Filelayer Managed legal</a>' : ''}
   </p>
 </footer>
 </main>
@@ -879,6 +879,11 @@ ${post ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
 // The markdown stays the single source: this renders it, `npm run check:guides`
 // re-renders in memory and fails on a one-byte difference, and there is no
 // second copy to drift.
+// The Filelayer Managed legal pages (tools/managed-legal.mjs), from their manifest.
+const MANAGED_LEGAL = existsSync(join(ROOT, 'legal/managed/manifest.json'))
+  ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({ ...p, route: p.route ?? `/managed/${p.slug}` }))
+  : [];
+
 const sources = [
   ...readdirSync(SRC)
     .filter((f) => f.endsWith('.md'))
@@ -976,8 +981,8 @@ const sources = [
   ...(existsSync(join(ROOT, 'legal/managed/manifest.json'))
     ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({
         src: `legal/managed/${p.slug}.md`,
-        out: `managed/${p.slug}.html`,
-        url: `${SITE}/managed/${p.slug}`,
+        out: `${(p.route ?? `/managed/${p.slug}`).slice(1)}.html`,
+        url: `${SITE}${p.route ?? `/managed/${p.slug}`}`,
         slug: null,
         isGuide: false,
         isIndex: false,
@@ -1249,6 +1254,30 @@ if (posts.length) {
   });
 }
 
+// THE FILELAYER MANAGED LEGAL INDEX, /managed/: every Managed legal page, by
+// language, with each page's own title. Generated from the manifest; it adds
+// no legal text of its own.
+if (MANAGED_LEGAL.length) {
+  const item = (m) => {
+    const b = built.find((x) => x.url === `${SITE}${m.route}`);
+    return `<li><a href="${m.route}"${m.lang === 'en' ? '' : ` hreflang="${m.lang}" lang="${m.lang}"`}>${esc(b.title)}</a></li>`;
+  };
+  const lede = 'The terms, privacy policy, data processing agreement, sub-processors and acceptable use policy of Filelayer Managed, sold by Technology Pro Bono S.L. The Spanish text prevails.';
+  const body = [
+    '<h1 id="filelayer-managed-legal">Filelayer Managed legal</h1>',
+    `<p>${esc(lede)}</p>`,
+    '<h2 id="english">English</h2>',
+    '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'en').map(item), '</ul>',
+    '<h2 id="espanol" lang="es">Español</h2>',
+    '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'es').map(item), '</ul>',
+  ].join('\n');
+  built.push({
+    src: 'legal/managed/', out: 'managed/index.html', url: `${SITE}/managed/`, slug: null, isGuide: false, isIndex: false,
+    isGeneratedIndex: true, title: 'Filelayer Managed legal', lede, ids: ['filelayer-managed-legal', 'english', 'espanol'],
+    text: page({ url: `${SITE}/managed/`, source: 'legal/managed/', title: 'Filelayer Managed legal', lede, body }),
+  });
+}
+
 // --- fidelity: nothing was dropped on the way through -----------------------
 //
 // The renderer refuses what it does not understand, which stops it from
@@ -1265,7 +1294,7 @@ if (posts.length) {
 {
   const problems = [];
   for (const b of built) {
-    if (b.isBlogIndex) continue; // generated from the posts, which are checked themselves
+    if (b.isBlogIndex || b.isGeneratedIndex) continue; // generated from the posts, or the manifest, which are checked themselves
     const f = b.src;
     const raw = readFileSync(join(ROOT, f), 'utf8');
     // An A1 page is checked against its markdown with the examples put in.
