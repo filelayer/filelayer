@@ -14,6 +14,8 @@
 //                                                has not registered is a 409 settings_not_registered,
 //                                                and the SDK registers again.
 //   /v1 + the spec's routes and bodies           without the app's mount
+//   GET /v1/audit/export                         the project's trail as NDJSON, with the key alone:
+//                                                actor headers ignored, no-store and nosniff (C12)
 //
 // It runs the open core per project, as filelayer_app under row security (M1), on PGlite, with
 // the local S3 as the bucket: every store URL is signed, as with R2.
@@ -65,6 +67,7 @@ export async function startManagedService(): Promise<ManagedService> {
   const projectOf = new Map([[keys.a, { id: projects.a, region: 'eu' }], [keys.b, { id: projects.b, region: 'us' }]]);
   const secret = `delivery-${crypto.randomUUID()}`;
   const cores = new Map<string, ReturnType<typeof createFetchHandler>>();
+  const coreObjects = new Map<string, ReturnType<typeof coreInRegion>>();
   const seen: ManagedService['seen'] = [];
 
   const unauthenticated = () => new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'A Filelayer API key is needed in Authorization.' } }), { status: 401, headers: { 'content-type': 'application/json' } });
@@ -106,6 +109,24 @@ export async function startManagedService(): Promise<ManagedService> {
       // The actor arrives as the asker, read from the headers below.
       handle = createFetchHandler(core, (asker) => asker as ActorContext | null);
       cores.set(cacheKey, handle);
+      coreObjects.set(cacheKey, core);
+    }
+    if (path === '/audit/export' && request.method === 'GET') {
+      // The key alone: any actor header is ignored. Streamed, one event per line.
+      const core = coreObjects.get(cacheKey)!;
+      const query = Object.fromEntries([...url.searchParams].map(([k, v]) => [k, k === 'limit' ? Number(v) : v]));
+      const events = core.auditTrail.export(query)[Symbol.asyncIterator]();
+      let first: IteratorResult<unknown>;
+      try { first = await events.next(); } catch (e) { return problem(400, (e as { code?: string }).code ?? 'invalid_argument', (e as Error).message); }
+      const enc = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          let r = first;
+          while (!r.done) { controller.enqueue(enc.encode(`${JSON.stringify(r.value)}\n`)); r = await events.next(); }
+          controller.close();
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     }
     const user = request.headers.get('filelayer-user');
     const workspace = request.headers.get('filelayer-workspace');

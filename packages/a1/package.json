@@ -66,6 +66,7 @@
     "check:generated": "node tools/generate.mjs --check",
     "test:generator": "node --test tools/generate.test.mjs",
     "test": "node --test \"test/*.test.ts\" && FILELAYER_A1_STORAGE=s3 node --test \"test/*.test.ts\"",
+    "test:battery-managed": "node test/support/battery-managed.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

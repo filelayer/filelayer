@@ -14,7 +14,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { parse } from 'yaml';
 import { filelayer, migrate, DiskStorage, S3Storage, type ActorContext, type Settings, type StorageAdapter } from '../src/index.ts';
 import { createLocalS3, type LocalS3 } from './support/local-s3.mjs';
-import { ROUTES, ERRORS, GLOBAL_ERRORS, type OperationName } from '../src/generated/api.ts';
+import { ROUTES, ERRORS, GLOBAL_ERRORS, type AuditExportEvent, type OperationName } from '../src/generated/api.ts';
 import { SCHEMAS } from '../src/generated/schemas.ts';
 import { matches } from './support/matches.ts';
 import { decodeId } from '../src/ids.ts';
@@ -37,8 +37,17 @@ interface Example {
 // read from the file FILELAYER_A1_TRIAL_SECRET_FILE names and never printed.
 const REMOTE = process.env['FILELAYER_A1_URL']?.replace(/\/+$/, '');
 const TRIAL_SECRET = REMOTE ? readFileSync(process.env['FILELAYER_A1_TRIAL_SECRET_FILE'] ?? '', 'utf8').trim() : '';
+// With FILELAYER_A1_MANAGED_API_URL set it runs against Filelayer Managed (staging in CI): the SDK in
+// Managed mode, with the project API key read from the file FILELAYER_A1_MANAGED_KEY_FILE names, never
+// printed. The questions about the audit trail are answered by audit.export; the few that need the
+// database or the bucket themselves are skipped there, each with its reason, and none is about
+// isolation or permissions.
+const MANAGED = process.env['FILELAYER_A1_MANAGED_API_URL']?.replace(/\/+$/, '');
+const MANAGED_KEY = MANAGED ? readFileSync(process.env['FILELAYER_A1_MANAGED_KEY_FILE'] ?? '', 'utf8').trim() : '';
+/** The database and the store are in this process: the battery may look at them directly. */
+const LOCAL = !REMOTE && !MANAGED;
 const APP = REMOTE ?? 'http://app.test';
-const RUN = REMOTE ? `r${Math.random().toString(36).slice(2, 8)}_` : '';
+const RUN = LOCAL ? '' : `r${Math.random().toString(36).slice(2, 8)}_`;
 let db: PGlite;
 let dir: string;
 // FILELAYER_A1_STORAGE=s3 runs the same battery on a signing store: a local S3 that verifies every
@@ -46,7 +55,8 @@ let dir: string;
 // FILELAYER_A1_STORAGE=live runs it against a real bucket (R2 in CI) from the FILELAYER_TEST_S3_*
 // variables, under a prefix of its own that the run deletes at the end.
 const LIVE = process.env['FILELAYER_A1_STORAGE'] === 'live';
-const S3 = process.env['FILELAYER_A1_STORAGE'] === 's3' || LIVE;
+// Managed stores in R2: uploads go straight to a signing store, as with s3.
+const S3 = process.env['FILELAYER_A1_STORAGE'] === 's3' || LIVE || Boolean(MANAGED);
 let storage: StorageAdapter;
 let localS3: LocalS3 | null = null;
 let n = 0;
@@ -79,47 +89,73 @@ async function trial<T>(op: string, args: Record<string, string> = {}, body?: Ui
   return (await res.json()) as T;
 }
 
-/** What the battery asks of the store behind the API, in process or through the trial Worker. */
+/** The audit events of this run in Managed, from audit.export after the last event before the run. */
+let exportFrom: string | undefined;
+async function exported(): Promise<AuditExportEvent[]> {
+  const out: AuditExportEvent[] = [];
+  let after = exportFrom;
+  for (;;) {
+    const page: AuditExportEvent[] = [];
+    for await (const e of instance().audit.export({ ...(after ? { after } : {}), limit: 100000 })) page.push(e);
+    out.push(...page);
+    if (page.length < 100000) return out;
+    after = page.at(-1)!.id;
+  }
+}
+
+/** What the battery asks of the store behind the API: in process, through the trial Worker, or (Managed) through audit.export. */
 const backstage = {
-  auditCount: async (action: string, decision: string, user: string): Promise<number> => REMOTE
+  auditCount: async (action: string, decision: string, user: string): Promise<number> => MANAGED
+    ? (await exported()).filter((e) => e.action === action && e.decision === decision && e.actor === user).length
+    : REMOTE
     ? (await trial<{ n: number }>('audit-count', { action, decision, user })).n
     : (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event e JOIN filelayer.actor a ON a.id = e.actor_id WHERE e.action = $1 AND e.decision = $2 AND a.external_id = $3`, [action, decision, user])).rows[0]!.n,
+  /** Needs the database (a retention hold is not set through the API): not in Managed. */
   holdWorkspace: async (workspace: string): Promise<void> => {
     if (REMOTE) await trial('hold-workspace', { workspace });
     else await db.query(`UPDATE filelayer.file SET retain_until = now() + interval '1 day' WHERE workspace_id = (SELECT id FROM filelayer.workspace WHERE external_id = $1)`, [workspace]);
   },
+  /** Needs the database: not in Managed. */
   storageKey: async (workspace: string, name: string): Promise<string> => REMOTE
     ? (await trial<{ storage_key: string }>('storage-key', { workspace, name })).storage_key
     : (await db.query<{ storage_key: string }>(`SELECT v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id JOIN filelayer.workspace w ON w.id = f.workspace_id WHERE w.external_id = $1 AND f.name = $2`, [workspace, name])).rows[0]!.storage_key,
+  /** Needs the bucket's own credentials: not in Managed. */
   putObject: async (key: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
     if (REMOTE) await trial('put-object', { key }, bytes);
     else await storage.write(key, new Blob([bytes]).stream(), 'application/octet-stream', bytes.length);
   },
-  actions: async (): Promise<string[]> => REMOTE
+  actions: async (): Promise<string[]> => MANAGED
+    ? [...new Set((await exported()).map((e) => e.action))]
+    : REMOTE
     ? trial<string[]>('actions')
     : (await db.query<{ action: string }>('SELECT DISTINCT action FROM filelayer.audit_event')).rows.map((r) => r.action),
-  publicAuditCount: async (): Promise<number> => REMOTE
+  publicAuditCount: async (): Promise<number> => MANAGED
+    ? (await exported()).filter((e) => e.action.startsWith('public')).length
+    : REMOTE
     ? (await trial<{ n: number }>('public-audit-count')).n
     : (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM filelayer.audit_event WHERE action LIKE 'public%'`)).rows[0]!.n,
 };
+/** Why a step that needs the database or the bucket itself does not run in Managed. */
+const NOT_IN_MANAGED = 'Managed: needs the database or the bucket directly, which the battery does not reach there';
+
+/** The test app's actor: every role is stated; without the header the user is a member. */
+function actorFromHeaders(request: Request): ActorContext | null {
+  const user = request.headers.get('x-test-user');
+  const workspace = request.headers.get('x-test-workspace');
+  if (!user || !workspace) return null;
+  const role = request.headers.get('x-test-role');
+  return { user, workspace, role: role === 'none' ? null : ((role ?? 'member') as NonNullable<ActorContext['role']>) };
+}
+
+/** An instance with these settings and this resolveActor, in the mode the battery runs in. */
+function make(settings: Settings, resolveActor: (request: Request) => ActorContext | null): FL {
+  if (MANAGED) return filelayer({ apiKey: MANAGED_KEY, apiUrl: MANAGED, publicUrl: APP, settings, resolveActor });
+  return filelayer({ database: db, storage, publicUrl: APP, signingSecret: 'conformance-signing-secret', settings, resolveActor });
+}
 
 function instance(settings: Settings = {}): FL {
   if (REMOTE) return remoteInstance(settings);
-  return filelayer({
-    database: db,
-    storage,
-    publicUrl: APP,
-    signingSecret: 'conformance-signing-secret',
-    settings,
-    resolveActor: (request) => {
-      const user = request.headers.get('x-test-user');
-      const workspace = request.headers.get('x-test-workspace');
-      if (!user || !workspace) return null;
-      const role = request.headers.get('x-test-role');
-      // The test app states every role; without the header the user is a member.
-      return { user, workspace, role: role === 'none' ? null : ((role ?? 'member') as NonNullable<ActorContext['role']>) };
-    },
-  });
+  return make(settings, actorFromHeaders);
 }
 
 /** A workspace and its people, named uniquely so every test lives in its own. */
@@ -233,6 +269,12 @@ const auditCount = backstage.auditCount;
 
 before(async () => {
   if (REMOTE) return;
+  if (MANAGED) {
+    // Only this run's events: start after the last one the project already has.
+    const before = await exported();
+    exportFrom = before.at(-1)?.id;
+    return;
+  }
   dir = await mkdtemp(join(tmpdir(), 'filelayer-a1-'));
   if (LIVE) {
     const env = (k: string) => process.env[`FILELAYER_TEST_S3_${k}`];
@@ -252,7 +294,7 @@ before(async () => {
 });
 
 after(async () => {
-  if (REMOTE) return;
+  if (!LOCAL) return;
   if (LIVE) {
     // Leave nothing in the shared bucket: open uploads aborted, every object deleted.
     const s3store = storage as S3Storage;
@@ -546,7 +588,8 @@ test('links: two requests cannot both take the last download', async () => {
   const t = team();
   const f = await upload(fl, t.ana, 'a.pdf', bytesOf(10));
   const s = await link(fl, t.ana, f.id, { maxDownloads: 1 });
-  const many = REMOTE ? 50 : 6;
+  // Over the network, many at once: a real race. In process, a few are enough.
+  const many = LOCAL ? 6 : 50;
   const answers = await Promise.all(Array.from({ length: many }, () => call(fl, 'links.content', { path: { secret: s.secret } })));
   assert.deepEqual(answers.map((a) => a.status).sort(), [200, ...Array(many - 1).fill(404)]);
 });
@@ -616,7 +659,8 @@ test('content types: one spelling at upload; inline only from an allow list, in 
     assert.deepEqual(await shown(f.id, 'feed'), ['attachment', 'attachment'], type);
   }
   // A type stored before this check (a leading space or tab) is never shown inline either.
-  for (const stored of [' text/html', '\ttext/html']) {
+  // Needs the database (a stored type no upload can write now): in process only.
+  for (const stored of LOCAL ? [' text/html', '\ttext/html'] : []) {
     const f = await upload(fl, t.ana, 'old', bytesOf(10), { contentType: 'image/png' });
     await db.query('UPDATE filelayer.file_version SET content_type = $2 WHERE file_id = $1', [decodeId('file', f.id, 'fileId'), stored]);
     assert.deepEqual(await shown(f.id, 'old'), ['attachment', 'attachment'], JSON.stringify(stored));
@@ -683,8 +727,9 @@ test('uploads: what storage holds decides, never what the client claims', async 
     const short = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
     assert.equal(short.json.error.code, 'upload_size_mismatch');
     assert.deepEqual(short.json.error.details, { declared: 100, received: 50 });
-  } else {
+  } else if (!MANAGED) {
     // An object at the key does not count: only the part the store recorded under this upload does.
+    // (Not in Managed: writing to the key needs the bucket's own credentials, NOT_IN_MANAGED.)
     await backstage.putObject(await backstage.storageKey(t.ws, 'a'), bytesOf(100));
     const stillMissing = await call(fl, 'uploads.complete', { as: t.ana, path: { uploadId: u.json.id } });
     assert.equal(stillMissing.json.error.code, 'upload_incomplete');
@@ -758,11 +803,14 @@ test('trash: out of the list, into the trash list, restorable; retention holds',
   assert.equal((await call(fl, 'files.delete', { as: t.ana, path: { fileId: f.id } })).status, 404, 'trashing twice');
   assert.equal((await call(fl, 'files.restore', { as: t.ana, path: { fileId: f.id } })).json.state, 'ready');
 
-  const held = await upload(fl, t.ana, 'held.pdf', bytesOf(10));
-  const raw = held.id.slice(5);
-  await backstage.holdWorkspace(t.ws);
-  const refused = await call(fl, 'files.delete', { as: t.ana, path: { fileId: held.id } });
-  assert.equal(refused.json.error.code, 'retention_hold', raw);
+  // A retention hold is set in the database, not through the API: not in Managed (NOT_IN_MANAGED).
+  if (!MANAGED) {
+    const held = await upload(fl, t.ana, 'held.pdf', bytesOf(10));
+    const raw = held.id.slice(5);
+    await backstage.holdWorkspace(t.ws);
+    const refused = await call(fl, 'files.delete', { as: t.ana, path: { fileId: held.id } });
+    assert.equal(refused.json.error.code, 'retention_hold', raw);
+  }
 });
 
 test('lists: pages and cursors', async () => {
@@ -797,10 +845,7 @@ test('uploads: a name with NUL or a control character is refused before anything
 
 test('the role is never assumed: an actor without one is refused', { skip: Boolean(REMOTE) }, async () => {
   // The integration this exists for: an app that takes the workspace from the URL and leaves the role out.
-  const fromUrl = filelayer({
-    database: db, storage, publicUrl: APP,
-    resolveActor: ((request: Request) => ({ user: 'mallory', workspace: new URL(request.url).searchParams.get('ws') ?? 'none' })) as never,
-  });
+  const fromUrl = make({}, ((request: Request) => ({ user: 'mallory', workspace: new URL(request.url).searchParams.get('ws') ?? 'none' })) as never);
   const t = team();
   const fl = instance();
   await upload(fl, t.ana, 'a.pdf', bytesOf(10), { access: 'workspace' });
@@ -816,7 +861,7 @@ test('the role is never assumed: an actor without one is refused', { skip: Boole
   await assert.rejects(fl.files.list({ actor: { user: t.ana.user, workspace: t.ws, role: 'boss' } } as never), (e: { code?: string; param?: string }) => e.code === 'invalid_argument' && e.param === 'actor.role');
 });
 
-test('jobs: trashed bytes are removed after purgeAfter, expired uploads are closed, orphans aborted', { skip: Boolean(REMOTE) }, async () => {
+test('jobs: trashed bytes are removed after purgeAfter, expired uploads are closed, orphans aborted', { skip: REMOTE ? true : MANAGED ? 'Managed: the service runs the jobs, not the app; needs the database' : false }, async () => {
   const fl = instance({ allowPublic: true });
   const t = team();
   const wsId = async () => (await db.query<{ id: string }>('SELECT id FROM filelayer.workspace WHERE external_id = $1', [t.ws])).rows[0]!.id;
@@ -885,7 +930,7 @@ test('jobs: trashed bytes are removed after purgeAfter, expired uploads are clos
   if (signing) assert.ok(again.orphans >= 1 && !(await settle((keys) => !keys.has(orphanKey))).has(orphanKey), 'past the orphan age, the store upload is aborted');
 });
 
-test('store uploads: aborting with the id the store lists ends the upload its create returned', { skip: Boolean(REMOTE) || !S3 }, async () => {
+test('store uploads: aborting with the id the store lists ends the upload its create returned', { skip: MANAGED ? NOT_IN_MANAGED : Boolean(REMOTE) || !S3 }, async () => {
   // R2 lists an upload under another id than its create returned. This proves both name one upload:
   // abort under the listed id, then a part sent under the created id must answer NoSuchUpload.
   const signing = storage as S3Storage;
@@ -949,7 +994,7 @@ async function sendPart(key: string, id: string, bytes: Uint8Array<ArrayBuffer>)
   return { status: res.status, text: await res.text() };
 }
 
-test('store uploads: a replayed create makes no second store upload, and a create whose row fails aborts its own', { skip: Boolean(REMOTE) }, async () => {
+test('store uploads: a replayed create makes no second store upload, and a create whose row fails aborts its own', { skip: MANAGED ? NOT_IN_MANAGED : Boolean(REMOTE) }, async () => {
   // Counted at the adapter, not read from the store's listing, which R2 updates late.
   const t = team();
   const { storage: counted, created } = countingStorage(storage);
@@ -974,7 +1019,7 @@ test('store uploads: a replayed create makes no second store upload, and a creat
   }
 });
 
-test('store uploads: a create whose row was written before the error keeps its upload for the retry (N14)', { skip: Boolean(REMOTE) }, async () => {
+test('store uploads: a create whose row was written before the error keeps its upload for the retry (N14)', { skip: MANAGED ? NOT_IN_MANAGED : Boolean(REMOTE) }, async () => {
   const t = team();
   const { storage: counted, created } = countingStorage(storage);
   const make = (database: unknown) => filelayer({ database: database as never, storage: counted, publicUrl: APP, signingSecret: 'conformance-signing-secret', resolveActor: () => ({ user: t.ana.user, workspace: t.ws, role: 'member' }) });
@@ -996,7 +1041,7 @@ test('store uploads: a create whose row was written before the error keeps its u
   assert.equal(created.length, S3 ? 1 : 0, 'and no second store upload was made');
 });
 
-test('store uploads: when the store no longer holds an upload, get and complete read the session again', { skip: Boolean(REMOTE) || !S3 }, async () => {
+test('store uploads: when the store no longer holds an upload, get and complete read the session again', { skip: MANAGED ? NOT_IN_MANAGED : Boolean(REMOTE) || !S3 }, async () => {
   const t = team();
   const fl = instance();
   const signing = storage as S3Storage;
@@ -1035,7 +1080,7 @@ function listPartsBy(inner: StorageAdapter, answer: (call: number, real: () => P
   return { storage, calls: () => calls };
 }
 
-test('store uploads: a store that says once it holds no upload is asked again, and a session row that is gone is not_found', { skip: Boolean(REMOTE) || !S3 }, async () => {
+test('store uploads: a store that says once it holds no upload is asked again, and a session row that is gone is not_found', { skip: MANAGED ? NOT_IN_MANAGED : Boolean(REMOTE) || !S3 }, async () => {
   const t = team();
   const make = (st: StorageAdapter) => filelayer({ database: db, storage: st, publicUrl: APP, signingSecret: 'conformance-signing-secret', resolveActor: () => ({ user: t.ana.user, workspace: t.ws, role: 'member' }) });
   const complete = (fl: FL, id: string) => fl.handlers.fetch(new Request(`${APP}${fl.options.mount}${ROUTES['uploads.complete'].path.replace('{uploadId}', id)}`, { method: 'POST' }));
@@ -1062,7 +1107,7 @@ test('store uploads: a store that says once it holds no upload is asked again, a
   assert.deepEqual([res.status, (await res.json()).error?.code], [404, 'not_found']);
 });
 
-test('store uploads: uploads.get of a multipart upload the store already completed shows every part received', { skip: Boolean(REMOTE) || !S3 }, async () => {
+test('store uploads: uploads.get of a multipart upload the store already completed shows every part received', { skip: MANAGED ? NOT_IN_MANAGED : Boolean(REMOTE) || !S3 }, async () => {
   const t = team();
   const fl = instance();
   const signing = storage as S3Storage;
@@ -1091,7 +1136,7 @@ test('the default orphan age leaves room past the longest an upload can stay ope
   assert.ok(text.includes(`stay open, ${MULTIPART_UPLOAD_HOURS} hours`), 'and the upload lifetime it is derived from');
 });
 
-test('migrations: deploy mode refuses a database that was not migrated, and runs after migrate()', { skip: Boolean(REMOTE) }, async () => {
+test('migrations: deploy mode refuses a database that was not migrated, and runs after migrate()', { skip: MANAGED ? NOT_IN_MANAGED : Boolean(REMOTE) }, async () => {
   const fresh = new PGlite();
   const make = () => filelayer({ database: fresh, storage, publicUrl: APP, migrations: 'deploy', resolveActor: () => ({ user: 'u', workspace: 'w', role: 'member' }) });
   const fl = make();
@@ -1143,7 +1188,7 @@ test('audit.list: only the actor\'s workspace; another workspace\'s ids are null
   assert.equal(attempt.workspace, t.out.workspace);
   for (const e of theirs.events) assert.equal(e.workspace, t.out.workspace);
   // A row of their workspace that names a file, share or upload of ours (as a refusal could) never shows our ids.
-  if (!REMOTE) {
+  if (LOCAL) {
     await db.query(`INSERT INTO filelayer.audit_event (project_id, workspace_id, action, decision, reason, file_id) SELECT w.project_id, w.id, 'file.get', 'deny', 'not_found', $2 FROM filelayer.workspace w WHERE w.external_id = $1`, [t.out.workspace, decodeId('file', f.id, 'fileId')]);
     const planted = (await events(fl, outAdmin, { decision: 'deny', action: 'file.get' })).events[0]!;
     assert.deepEqual([planted.fileId, planted.shareId, planted.uploadId], [null, null, null]);
