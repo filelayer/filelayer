@@ -18,6 +18,10 @@ format; each entry says what to change.
   and nothing of where it came from. The asker's answer does not change (the
   same `not_found` as for a file that does not exist, after the same
   queries), and the asker's own workspace keeps its event without the file.
+  Accepted limits, written in the spec: writing the row makes that answer a
+  few microseconds slower, so someone who already holds a file id could
+  time it to learn the file exists elsewhere, and a known id can add events
+  to the other workspace's trail, one per attempt.
 - `audit.export` (`fl.audit.export`) streams the whole project's trail, oldest
   first, for the app's server, to ship to a log store. Resume with `after`. The
   mounted handler never serves it, self-hosted or Managed.
