@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { checkSpec, loadSpec, SPEC_PATH } from './spec.mjs';
+import { checkSpec, installSpec, loadSpec, SPEC_PATH } from './spec.mjs';
 import { compare, outputs, ROOT, run } from './generate.mjs';
 
 const text = readFileSync(SPEC_PATH, 'utf8');
@@ -23,6 +23,30 @@ test('the committed spec has no problems and the committed files match it', () =
 test('generation is deterministic', () => {
   const { spec, hash } = loadSpec(text);
   assert.deepEqual(outputs(spec, hash), outputs(spec, hash));
+});
+
+test('{{install}} is name@next for a pre-release and the bare name for a final version', () => {
+  assert.equal(installSpec('filelayer', '1.0.0-alpha.1'), 'filelayer@next');
+  assert.equal(installSpec('filelayer', '1.0.0-rc.0'), 'filelayer@next');
+  assert.equal(installSpec('filelayer', '1.0.0'), 'filelayer');
+  const pre = JSON.stringify(loadSpec(text, '1.0.0-alpha.1').spec);
+  const final = JSON.stringify(loadSpec(text, '1.0.0').spec);
+  assert.match(pre, /npm i filelayer@next/);
+  assert.doesNotMatch(pre, /npm i filelayer(?!@)/);
+  assert.doesNotMatch(final, /filelayer@next/);
+  assert.doesNotMatch(pre + final, /\{\{install\}\}/);
+});
+
+test('the generated validators import nothing, and maxLength counts code points (P1 W50: func1 under tsx)', async () => {
+  // An import of ajv's CommonJS runtime broke under tsx and esbuild, which read its default export
+  // differently from node. The file carries its helpers instead.
+  const { spec, hash } = loadSpec(text);
+  const code = outputs(spec, hash)['src/generated/validators.js'];
+  assert.doesNotMatch(code, /^\s*import\b|\brequire\(/m);
+  const { v_actor } = await import('../src/generated/validators.js');
+  const face = String.fromCodePoint(0x1f600);
+  assert.equal(v_actor({ user: face.repeat(255), workspace: 'acme', role: 'member' }), true, '255 code points, 510 UTF-16 units');
+  assert.equal(v_actor({ user: face.repeat(256), workspace: 'acme', role: 'member' }), false);
 });
 
 // Each mutation breaks the spec in one way; the check must name it.
@@ -43,10 +67,10 @@ const MUTATIONS = [
   ['a duplicate route', 'http: {method: POST, path: "/files/{fileId}/restore"', 'http: {method: PUT, path: "/files/{fileId}/access"', /duplicate route/],
   ['an operation without an audit field', '    audit: file.restore\n', '', /files\.restore: lacks audit/],
   ['an error without a fix', 'upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted.", fix: "Completed: use the file. Aborted: create a new upload."}', 'upload_closed:          {status: 409, retry: false,  meaning: "The upload is already completed or aborted."}', /error upload_closed lacks fix/],
-  ['example code that does not parse', '                  const { userId, orgId, orgRole } = await auth();\n                  if (!userId || !orgId) return null;', '                  const { userId, orgId, orgRole } = await auth(;\n                  if (!userId || !orgId) return null;', /guides\.examples\.setup\.next\.clerk lib\/filelayer\.ts: does not parse/],
+  ['example code that does not parse', '                migrations: "deploy",\n                resolveActor: async () => {\n                  const { userId, orgId, orgRole } = await auth();', '                migrations: "deploy",\n                resolveActor: async () => {\n                  const { userId, orgId, orgRole } = await auth(;', /guides\.examples\.setup\.next\.clerk lib\/filelayer\.ts: does not parse/],
   ['a framework and auth pair with no example', "        custom:\n          - *express_install\n", "        nobody:\n          - *express_install\n", /guides\.examples\.setup has nothing for express with custom/],
   ['a value later than A1 offered by init', 'enum: [auto, next, express], laterThanA1: [hono, fastify]', 'enum: [auto, next, express, hono], laterThanA1: [hono, fastify]', /buildTools\.init\.framework: hono is later than A1/],
-  ['an example task the tool does not offer', 'task:      {type: string, enum: [setup, upload, share, publicAsset]', 'task:      {type: string, enum: [setup, upload, share]', /buildTools\.example task values differ/],
+  ['an example task the tool does not offer', 'task:      {type: string, enum: [setup, setupManaged, upload, list, share, publicAsset, deploy]', 'task:      {type: string, enum: [setup, upload, list, share, publicAsset, deploy]', /buildTools\.example task values differ/],
   ['a build export for a tool that does not exist', 'proveIsolation: prove_isolation}', 'proveIsolation: prove_isolations}', /sdk\.build exports proveIsolation for unknown build tool prove_isolations/],
 ];
 

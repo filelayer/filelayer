@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSpec, loadSpec } from './spec.mjs';
-import { emitLlmsFull, emitLlmsTxt, emitMcpTools, emitOpenApi, emitReference, emitSchemas, emitSkill, emitTypes } from './emit.mjs';
+import { emitLlmsFull, emitLlmsTxt, emitMcpTools, emitOpenApi, emitReference, emitSchemas, emitSkill, emitTypes, emitValidators, emitValidatorTypes, emitExamples } from './emit.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -15,6 +15,9 @@ export function outputs(spec, hash) {
   return {
     'src/generated/api.ts': emitTypes(spec, hash),
     'src/generated/schemas.ts': emitSchemas(spec, hash),
+    'src/generated/validators.js': emitValidators(spec, hash),
+    'src/generated/examples.ts': emitExamples(spec, hash),
+    'src/generated/validators.d.ts': emitValidatorTypes(spec, hash),
     'openapi.yaml': emitOpenApi(spec, hash),
     'mcp/build-tools.json': emitMcpTools(spec, hash),
     'skills/filelayer/SKILL.md': emitSkill(spec, hash),

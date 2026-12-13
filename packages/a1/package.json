@@ -1,23 +1,88 @@
 {
-  "name": "@filelayer/a1-dev",
-  "private": true,
-  "version": "1.0.0-dev.0",
-  "description": "Filelayer 1.0, slice A1, under construction. Not published; the package name is not final.",
+  "name": "filelayer",
+  "version": "1.0.0-alpha.2",
+  "description": "The file layer for SaaS applications: private uploads, workspace permissions, expiring share links and audit, on your own Postgres and S3-compatible bucket.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/filelayer/filelayer.git",
+    "directory": "packages/a1"
+  },
+  "homepage": "https://filelayer.dev",
+  "bugs": {
+    "url": "https://github.com/filelayer/filelayer/issues"
+  },
+  "keywords": [
+    "file uploads",
+    "user files",
+    "saas",
+    "permissions",
+    "share links",
+    "s3",
+    "r2",
+    "postgres",
+    "multi-tenant"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./build": {
+      "types": "./dist/build-tools/index.d.ts",
+      "default": "./dist/build-tools/index.js"
+    },
+    "./content-types": {
+      "types": "./dist/content-types.d.ts",
+      "default": "./dist/content-types.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "filelayer": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "spec/filelayer.yaml",
+    "openapi.yaml",
+    "llms.txt",
+    "llms-full.txt",
+    "skills",
+    "mcp",
+    "docs",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "generate": "node tools/generate.mjs",
+    "build": "node tools/build.mjs",
     "check:generated": "node tools/generate.mjs --check",
-    "test:generator": "node --test tools/generate.test.mjs"
+    "test:generator": "node --test tools/generate.test.mjs",
+    "test": "node --test \"test/*.test.ts\" && FILELAYER_A1_STORAGE=s3 node --test \"test/*.test.ts\"",
+    "test:battery-managed": "node test/support/battery-managed.ts",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.16",
     "@readme/openapi-parser": "2.7.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "22.20.7",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "express": "^5.3.0",
     "typescript": "5.9.3",
     "yaml": "2.9.1"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
   }
 }

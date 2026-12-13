@@ -1,0 +1,27 @@
+{
+  "name": "filelayer-a1-portal",
+  "private": true,
+  "description": "A customer portal with private files per workspace: Next.js, Clerk Organizations and Filelayer A1, self-hosted.",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "npm run migrate && next build",
+    "migrate": "node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^6.0.0",
+    "filelayer": "file:../../packages/a1",
+    "next": "^15.0.0",
+    "pg": "^8.13.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

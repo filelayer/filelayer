@@ -165,12 +165,21 @@ const EXAMPLES_REWRITTEN = new Map([
   ['examples/vault/server.ts', 'imports the library by relative path, which differs by depth'],
 ]);
 
+// Directories under examples/ that are not @filelayer/core's and ship in no package: the A1
+// template, a Next.js app with its own package.json and lockfile, which installs packages/a1 and
+// moves to a repository of its own once the A1 alpha is on npm. Its own test is
+// packages/a1/test/template.test.ts.
+const EXAMPLES_NOT_CORE = new Map([
+  ['examples/a1-portal', 'the A1 template: an app of its own, checked by packages/a1/test/template.test.ts'],
+]);
+
 {
   const listed = new Set(COPIES.map((c) => c.file));
   const walk = (dir) => {
     const out = [];
     for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
       const rel = `${dir}/${e.name}`;
+      if (EXAMPLES_NOT_CORE.has(rel)) continue;
       if (e.isDirectory()) out.push(...walk(rel));
       else out.push(rel);
     }

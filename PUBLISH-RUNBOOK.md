@@ -769,3 +769,109 @@ The registry is in **preview**: breaking changes and data resets are possible
 before general availability, so the entry may need republishing for reasons
 that have nothing to do with us. And every release has to republish it anyway,
 because the entry names a version. That is a recurring step, not a one-off.
+
+## 8. The `filelayer` package: each version is staged, then approved by hand
+
+`filelayer` (packages/a1) is not published by the steps above. A tag
+`filelayer-v<version>` starts two jobs in `.github/workflows/publish.yml`:
+`build-filelayer` runs the gates and packs the tarball, without an id-token,
+and `publish-filelayer` checks that tarball and stages it with
+`npm stage publish --provenance`. The trusted publisher on npm allows staging
+only, so nothing reaches users until a maintainer approves the version with
+2FA. That setting on npm is the barrier. `tools/check-publish-workflow.mjs`
+refusing a plain `npm publish` in the workflow is only an alarm that the file
+drifted from it, so keep the trusted publisher on staging only. A final version is published only from `main`; `a1-core` may publish
+pre-releases until it is merged.
+
+### Per version, before approving
+
+1. Open the run of the tag on GitHub Actions. The summary of the
+   `publish filelayer-v<version>` job names the tarball, its sha256 and its
+   npm integrity (sha512).
+
+2. Download the staged tarball and hash it yourself:
+
+```bash
+npm stage list filelayer
+npm stage download <stage-id>
+shasum -a 256 filelayer-*.tgz
+```
+
+   The name of the downloaded file may carry the stage id; compare the hash,
+   not the name.
+
+3. Before anyone approves, the person who runs the release integrates the
+   staged tarball cold. With the downloaded tarball, whose sha256 they have
+   just checked, at least three coding agents each get a clean app of their
+   own, no access to this repository, and a plain request to add user files
+   to it with this tarball. Each keeps a list of where it got stuck. A
+   version that worked in the repository can still fail here: 1.0.0-alpha.0
+   shipped the README written for people working on the package, and five
+   agents out of five read it first.
+
+   - If no agent hits anything that blocks the integration, the sha256 goes
+     to the maintainer who approves.
+   - If one does, the version is not approved: reject it, fix the cause, and
+     stage a new version, which goes through these steps again.
+   - What the agents cannot try without credentials (for example two real
+     Clerk sessions for `npx filelayer prove_isolation`) is written in
+     `packages/a1/CHANGELOG.md`, under that version, as a limit of it.
+
+4. If the sha256 is the one in the run summary, the version and dist-tag in
+   `npm stage list` are the ones the tag names, and step 3 passed, approve it
+   on npmjs.com or with `npm stage approve <stage-id>` (2FA). If anything
+   differs, reject it with `npm stage reject <stage-id>` and find out why
+   before staging again.
+
+### After approving
+
+```bash
+npm view filelayer@<version> dist.integrity
+```
+
+It must print the integrity in the run summary. If it does not, the version
+on npm is not the tarball this repository built, and it is already
+installable: approving made it so. Deprecating it alone is not enough, because
+a deprecated version still installs and only prints a warning. In this order,
+each step by the maintainer with 2FA:
+
+1. Stop new installs from reaching it through a dist-tag. Point the dist-tag
+   at the last good version, or remove it if there is none:
+
+```bash
+npm dist-tag add filelayer@<last good version> next
+npm dist-tag rm filelayer next
+```
+
+   Use the first line when a good version exists, the second when this was
+   the first one. Use `latest` instead of `next` for a final version.
+
+2. Remove the version if npm still allows it: within 72 hours of publishing,
+   and with no other public package depending on it.
+
+```bash
+npm unpublish filelayer@<version>
+```
+
+   The version number can never be used again, so the fix ships as a new
+   version.
+
+3. If npm no longer allows unpublishing, deprecate it with a message that says
+   not to install it and names the version to use instead:
+
+```bash
+npm deprecate filelayer@<version> "Do not install: this tarball does not match the release build. Use <good version>."
+```
+
+Then find out why before staging anything again.
+
+### What this comparison does and does not prove
+
+It proves the version you approve is the tarball this repository's workflow
+built and checked, and not one staged by anyone or anything else. It does not
+prove that build was sound: if the build job or one of its dependencies were
+compromised, the run summary would report the compromised tarball's hash and
+the two would still match. The protections for the build are elsewhere: the
+gates it runs, `npm audit`, the publishing job holding the only id-token,
+actions pinned by commit sha in that job, and the provenance attestation npm
+shows for the version.
