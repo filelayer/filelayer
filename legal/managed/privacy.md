@@ -61,7 +61,8 @@ We do not use your data for advertising, we do not sell it, and we do not send m
 - **Managed account data:** while the account is active and for 1 year after it closes. Billing records keep the period above.
 - **Support emails:** while your plan or account is active and for one year after it ends.
 - **Review material:** deleted when the review is closed, except the written report, which is kept with the support emails.
-- **Security and abuse logs:** 12 months, or longer if an investigation or the law requires it.
+- **Security and abuse logs generated and managed by Filelayer:** 12 months, unless an investigation or a legal obligation justifies keeping them longer.
+- **Operational and security logs managed by sub-processors, such as Neon:** under the provider's applicable policies and terms, with the corresponding security and retention-limitation safeguards.
 - **Managed product events:** project milestones, while the account exists; per-request counters, 3 months; daily aggregates, 25 months.
 
 ## 5. Who receives it
@@ -70,7 +71,7 @@ These providers process the data on our behalf or under their own terms, only as
 - **Stripe:** checkout, payments, invoices, tax calculation and the customer portal.
 - **Google, through Google Workspace:** the Filelayer email addresses, corporate email and support communications.
 - **Cloudflare:** hosting filelayer.dev, web analytics and, for Managed, the storage and delivery of the service.
-- **Neon, Inc.:** the Managed service database, with the EU-region instance in Frankfurt and the US-region instance in the contracted US location.
+- **Databricks, Inc. (Neon service):** the Managed service database, with the EU-region instance in Frankfurt and the US-region instance in the contracted US location.
 
 Google, Cloudflare and the Managed providers act as our processors. We also give data to tax authorities, courts and other public bodies where the law requires it.
 

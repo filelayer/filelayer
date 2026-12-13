@@ -3,8 +3,11 @@
  * THE FILELAYER MANAGED LEGAL PAGES ARE THE REVIEWED TEXTS, WITH ONLY DECLARED CHANGES.
  *
  *     node tools/managed-legal.mjs                       check (CI): the pages are what the manifest records
- *     node tools/managed-legal.mjs --sources <dir>       also check the reviewed texts in <dir> against their pins
- *     node tools/managed-legal.mjs --write --sources <dir>   write legal/managed/*.md, only with approved fills
+ *     node tools/managed-legal.mjs --sources <dir> --internal <dir>
+ *         also check the approved texts in <dir> against their pins, and that no
+ *         page would carry a line of the internal procedure
+ *     node tools/managed-legal.mjs --write --sources <dir> --internal <dir>
+ *         write legal/managed/*.md, only with approved fills
  *     node tools/managed-legal.mjs --self-test           every rule and every refusal, on a synthetic text
  *
  * The texts (terms, privacy, data processing agreement, acceptable use) are
@@ -45,16 +48,16 @@ const FILLS = `${DIR}/fills.json`;
 const MANIFEST = `${DIR}/manifest.json`;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
-/** The approved texts, by the start of their sha256, as given with their approval on 12 Dec 2026. */
+/** The approved texts, by the start of their sha256, as given with their approval on 13 Dec 2026 (v2.2). */
 export const PINS = {
-  '02-TERMS-MANAGED.en.md': '95d58ed81308',
-  '02-TERMINOS-MANAGED.es.md': 'e72b2e75915c',
-  '03-PRIVACY.en.md': '3cf6a6cf0a88',
-  '03-PRIVACIDAD.es.md': 'b694f37c1e48',
-  '04-DPA.en.md': 'dc13196dc381',
-  '04-DPA.es.md': '39fac7e5d46d',
-  '05-AUP-ABUSE.en.md': '7b65be177b74',
-  '05-USO-ACEPTABLE-ABUSO.es.md': 'c7d29091642d',
+  '02-TERMS-MANAGED.en.md': '3b380807cd94',
+  '02-TERMINOS-MANAGED.es.md': '9e04f932f304',
+  '03-PRIVACY.en.md': '8b39c166b462',
+  '03-PRIVACIDAD.es.md': 'a8f98c055133',
+  '04-DPA.en.md': '363d14e8067e',
+  '04-DPA.es.md': 'eb3198035384',
+  '05-AUP-ABUSE.en.md': '7bed94362486',
+  '05-USO-ACEPTABLE-ABUSO.es.md': 'a2ba7f1c2f75',
 };
 
 /** Where each text is served: /managed/<slug>, or its route. A section page takes one "## " section of its text. */
@@ -172,7 +175,20 @@ const RESIDUE = [
   [/\b(Part|Parte|parte) C\b/, 'refers to Part C, which is not published'],
 ];
 
-export function pagesFrom(sources, fills) {
+/**
+ * The internal procedure (Part C of the acceptable use policy) is kept apart
+ * from the published texts. Its files are read for one thing only: the lines
+ * no page may carry. No page is ever generated from them.
+ */
+export function hiddenLines(internal) {
+  const out = [];
+  for (const [f, text] of Object.entries(internal)) {
+    for (const l of text.split('\n')) if (/[A-Za-zÁÉÍÓÚáéíóúñ]{3}/.test(l) && l.trim().length >= 12) out.push([f, l.trim()]);
+  }
+  return out;
+}
+
+export function pagesFrom(sources, fills, internal = {}) {
   const out = [];
   const residue = [];
   for (const p of PAGES) {
@@ -188,7 +204,7 @@ export function pagesFrom(sources, fills) {
   // THE PART THAT IS NOT PUBLISHED NEVER REACHES A PAGE. Every line of it with
   // words in it (its heading included) is looked for in every page, so a rule
   // that let any of it through fails here, not on the site.
-  const hidden = [];
+  const hidden = hiddenLines(internal);
   for (const [f, src] of Object.entries(sources)) {
     const lines = src.split('\n');
     const at = lines.findIndex((l) => /^## .*\((not published|no se publica)\)\s*$/.test(l));
@@ -203,6 +219,13 @@ export function pagesFrom(sources, fills) {
 }
 
 const readJson = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
+
+function readInternal(dir) {
+  if (!dir || !existsSync(dir)) refuse('--internal', `needs the folder of the internal procedure (${dir ?? 'not given'}), so the pages can be checked not to carry any of it`);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.md'));
+  if (!files.length) refuse('--internal', `${dir} has no .md file`);
+  return Object.fromEntries(files.map((f) => [`internal/${f}`, readFileSync(join(dir, f), 'utf8')]));
+}
 
 function readSources(dir) {
   const out = {};
@@ -275,13 +298,26 @@ function selfTest() {
     } catch (e) { if (!(e instanceof Refused)) bad.push(`the Part C leak: ${e.message}`); }
     finally { PAGES.splice(0, PAGES.length, ...saved); }
   }
+  {
+    const saved = PAGES.splice(0, PAGES.length, { slug: 't', from: 't.md', lang: 'en' });
+    const internal = { 'internal/c.md': '# Internal\n\n**Owner:** the person on call, by rota.\n' };
+    const clean = src.replace(/## Part C[\s\S]*$/, '');
+    try {
+      pagesFrom({ 't.md': clean }, { docs: { 't.md': { ...fill, huecos: fill.huecos } } }, internal);
+    } catch (e) { bad.push(`a page with nothing of the internal procedure was refused: ${e.message}`); }
+    try {
+      pagesFrom({ 't.md': clean.replace('# Terms', '# Terms\n\n**Owner:** the person on call, by rota.') }, { docs: { 't.md': fill } }, internal);
+      bad.push('a page carrying a line of the internal procedure, kept in its own file, was accepted');
+    } catch (e) { if (!(e instanceof Refused)) bad.push(`the internal procedure check: ${e.message}`); }
+    finally { PAGES.splice(0, PAGES.length, ...saved); }
+  }
   for (const [what, line] of [['a version line that says draft', '*Version: draft of 4 December 2026.*'], ['a check mark', 'Framework (**check** on the date)'], ['a reference to Part C', 'We report it (Part C).']]) {
     const saved = PAGES.splice(0, PAGES.length, { slug: 't', from: 't.md', lang: 'en' });
     try { pagesFrom({ 't.md': src.replace('# Terms', `# Terms\n\n${line}`) }, { docs: { 't.md': fill } }); bad.push(`${what} was accepted`); } catch (e) { if (!(e instanceof Refused)) bad.push(`${what}: ${e.message}`); }
     finally { PAGES.splice(0, PAGES.length, ...saved); }
   }
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
-  console.log(`managed-legal --self-test: the six rules give the expected page from a synthetic text, a section page is its section, and ${cases.length + 5} departures are each refused.`);
+  console.log(`managed-legal --self-test: the six rules give the expected page from a synthetic text, a section page is its section, and ${cases.length + 6} departures are each refused.`);
 }
 
 function main() {
@@ -291,8 +327,10 @@ function main() {
   try {
     if (srcAt >= 0) {
       const sources = readSources(args[srcAt + 1]);
+      const internalAt = args.indexOf('--internal');
+      const internal = readInternal(internalAt >= 0 ? args[internalAt + 1] : null);
       const fills = readJson(FILLS);
-      const pages = pagesFrom(sources, fills);
+      const pages = pagesFrom(sources, fills, internal);
       if (args.includes('--write')) {
         if (fills.status !== 'approved' || !fills.approvedBy) refuse(FILLS, `status is ${JSON.stringify(fills.status)}: pages are written only from approved fills, with the decision that approved them in approvedBy`);
         mkdirSync(join(ROOT, DIR), { recursive: true });

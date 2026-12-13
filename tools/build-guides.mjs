@@ -609,6 +609,26 @@ function render(md, file) {
             // and only consume them once something indented is actually there.
             let k = i;
             while (k < lines.length && /^\s*$/.test(lines[k])) k++;
+            // A LIST INSIDE THE ITEM, after a blank line and indented under it
+            // (the Managed terms list deletion periods this way, inside one
+            // point, with more prose of the point after it). Rendered inside
+            // the item, then the item goes on.
+            const inner = k > i && k < lines.length ? lines[k].match(/^(\s+)([-*]|\d+\.)\s+(.*)$/) : null;
+            if (inner && inner[1].length > m[1].length) {
+              flush();
+              i = k;
+              const sub = inner[1].length;
+              const innerTag = /\d/.test(inner[2]) ? 'ol' : 'ul';
+              const nested = [];
+              while (i < lines.length) {
+                const n = lines[i].match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+                if (!n || n[1].length !== sub) break;
+                nested.push(`<li>${inline(n[3], file, i + 1)}</li>`);
+                i++;
+              }
+              parts.push(`<${innerTag}>${nested.join('')}</${innerTag}>`);
+              continue;
+            }
             const more =
               k < lines.length &&
               /^\s+\S/.test(lines[k]) &&
@@ -1085,6 +1105,18 @@ if (process.argv.includes('--a1-self-test')) {
       console.error(`  a1 self-test FAILED: ${line} was ${expanded ? 'expanded' : 'refused'}`);
     }
   }
+  // A list inside a list item, after a blank line, stays inside that item,
+  // and the prose after it and the next item stay where they are (the Managed
+  // terms list deletion periods this way).
+  {
+    const md = '# T\n\n- **Export.** Thirty days.\n\n  The periods:\n\n  - **Storage:** deleted.\n  - **Database:** deleted.\n\n  Backups are not used.\n- Fees are not refunded.\n';
+    const want = '<ul><li><strong>Export.</strong> Thirty days.<p>The periods:</p><ul><li><strong>Storage:</strong> deleted.</li><li><strong>Database:</strong> deleted.</li></ul><p>Backups are not used.</p></li>\n<li>Fees are not refunded.</li></ul>';
+    const got = render(md, 'self-test.md').html.split('\n').slice(1).join('\n');
+    if (got !== want) {
+      console.error(`  a1 self-test FAILED: a nested list inside a list item renders as\n${got}\n  not\n${want}`);
+      failed++;
+    }
+  }
   // init's own text is never read as markup: a capture whose env and next steps
   // carry <...>, *, [..](..) and backticks renders, and shows them as text.
   {
@@ -1113,7 +1145,7 @@ if (process.argv.includes('--a1-self-test')) {
     }
   }
   if (failed) process.exit(1);
-  console.log(`build-guides --a1-self-test: init's text with <...> renders as text; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
+  console.log(`build-guides --a1-self-test: init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
   process.exit(0);
 }
 

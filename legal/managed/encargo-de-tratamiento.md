@@ -60,7 +60,18 @@ Filelayer prestará una ayuda razonable, teniendo en cuenta la naturaleza del tr
 
 ## 10. Fin del tratamiento
 
-Al terminar el servicio, el cliente puede exportar el contenido del cliente durante 30 días. Una vez finalizado ese plazo, Filelayer lo elimina de los sistemas activos en un plazo máximo adicional de 30 días. Las copias de seguridad que todavía contengan esos datos se sobrescriben o expiran en un plazo máximo de 35 días desde su eliminación de los sistemas activos. Las copias de seguridad no se utilizan para recuperar datos eliminados, salvo cuando resulte necesario restaurar el servicio; si una restauración recupera datos que ya debían estar eliminados, se vuelve a aplicar el procedimiento de supresión. Se exceptúan los datos cuya conservación exija el Derecho de la Unión o de un Estado miembro, cuyo tratamiento se limita a esa finalidad. Filelayer confirmará el borrado por escrito si se le pide.
+Al terminar el servicio, el cliente puede exportar el contenido del cliente durante 30 días. Una vez finalizado ese plazo, Filelayer lo elimina de los sistemas activos en un plazo máximo adicional de 30 días.
+
+Los plazos por categoría de datos son los siguientes:
+
+- **Contenido del cliente en el almacenamiento de objetos (Cloudflare R2):** se elimina conforme al procedimiento de supresión de Filelayer y dentro de los plazos anteriores. El almacenamiento no conserva versiones ni réplicas de los objetos eliminados.
+- **Datos activos en la base de datos:** se eliminan dentro de los plazos anteriores.
+- **Copias de recuperación de la base de datos gestionadas por Filelayer:** Filelayer configura una ventana de restauración de un máximo de 7 días. Este plazo describe la capacidad de recuperación configurada y no constituye una garantía de eliminación de todas las copias o registros internos de la infraestructura del proveedor.
+- **Copias de seguridad de la plataforma gestionadas por Neon:** Neon, como subencargado, mantiene copias de seguridad de su plataforma conforme a sus propias políticas y condiciones. Filelayer no controla su plazo de conservación y no garantiza un plazo específico de eliminación para esas copias. Neon debe aplicar las medidas de seguridad y las obligaciones de protección de datos que le correspondan como subencargado.
+- **Registros operativos y de seguridad de Neon:** los registros operativos y de seguridad generados y gestionados por Neon, como subencargado, pueden contener determinados datos personales, incluidos identificadores técnicos y mensajes de error. Estos registros se utilizan para la operación, supervisión, seguridad y auditoría del servicio. Su conservación y eliminación se rigen por las políticas y condiciones aplicables del proveedor, que deberá aplicar medidas apropiadas de seguridad, limitar el acceso a personal autorizado y conservar dichos registros únicamente durante el tiempo necesario para las finalidades indicadas.
+- **Registros de ejecución de Cloudflare Workers:** con la configuración y la arquitectura de Filelayer, no contienen el contenido de los archivos y se conservan un máximo de 7 días.
+
+Las copias de seguridad no se utilizan para recuperar datos eliminados, salvo cuando resulte necesario restaurar el servicio; si una restauración recupera datos que ya debían estar eliminados, se vuelve a aplicar el procedimiento de supresión. Se exceptúan los datos cuya conservación exija el Derecho de la Unión o de un Estado miembro, cuyo tratamiento se limita a esa finalidad. Filelayer confirmará el borrado por escrito si se le pide.
 
 ## 11. Auditorías
 
@@ -106,7 +117,7 @@ La responsabilidad derivada de este contrato sigue los términos de servicio, sa
 | Subencargado | Servicio | Ubicación de los datos | Base de transferencia |
 |---|---|---|---|
 | Cloudflare, Inc. | Almacenamiento de objetos (R2), red, CDN y entrega | Región de almacenamiento del proyecto (UE o EE. UU.); red global para la entrega | Mecanismo aplicable del capítulo V RGPD, según entidad contratante, certificación y acceso efectivo; SCC cuando proceda |
-| Neon, Inc. | Base de datos de Managed (metadatos, permisos y auditoría) | Instancia en Fráncfort para proyectos UE e instancia en EE. UU. para proyectos EE. UU. | Mecanismo del capítulo V RGPD aplicable a la instancia y entidad contratada; SCC cuando proceda |
+| Databricks, Inc. (servicio Neon) | Base de datos de Managed (metadatos, permisos y auditoría) y sus registros operativos y de seguridad | Instancia en Fráncfort para proyectos UE e instancia en EE. UU. para proyectos EE. UU. | Mecanismo del capítulo V RGPD aplicable a la instancia y entidad contratada; SCC cuando proceda |
 | Google LLC (Google Workspace) | Correo corporativo y soporte; el cliente debe evitar incluir contenido sensible en las solicitudes | UE/EE. UU. según configuración y servicio | Mecanismo del capítulo V RGPD aplicable; SCC o adecuación cuando proceda |
 
 Stripe no figura como subencargado de los datos del contenido del cliente. Trata los datos de pago y facturación conforme a sus propios términos y a los roles que le correspondan. Nunca recibe contenido del cliente.

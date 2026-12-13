@@ -67,7 +67,18 @@ We will limit the suspension to what is necessary and lift it when the cause has
 ## 10. Term, termination and your data
 
 - These terms apply while you have an account. You can cancel at any time. We can terminate with 30 days' notice, or immediately for a serious or repeated breach.
-- **Export and deletion.** After termination, you have 30 days to export customer content through the API. Once that period ends, we delete customer content from active systems within a further 30 days at most. Backups that still contain that data are overwritten or expire within 35 days at most from its deletion from active systems. Backups are not used to recover deleted data, except where necessary to restore the service; if a restore recovers data that should already have been deleted, we apply the deletion procedure again. Data that the law requires us to keep is excepted, and its processing is limited to that purpose.
+- **Export and deletion.** After termination, you have 30 days to export customer content through the API. Once that period ends, we delete customer content from active systems within a further 30 days at most.
+
+  The periods by category of data are as follows:
+
+  - **Customer content in object storage (Cloudflare R2):** it is deleted under our deletion procedure and within the periods above. The storage keeps no versions or replicas of deleted objects.
+  - **Active data in the database:** it is deleted within the periods above.
+  - **Database recovery copies we manage:** we configure a restore window of 7 days at most. This period describes the configured recovery capability and is not a guarantee that all copies or internal logs of the provider's infrastructure are deleted.
+  - **Platform backups managed by Neon:** Neon, as a sub-processor, keeps backups of its platform under its own policies and terms. We do not control how long they are kept and do not guarantee a specific deletion period for those backups. Neon must apply the security measures and data protection obligations that apply to it as a sub-processor.
+  - **Operational and security logs of Neon:** the operational and security logs generated and managed by Neon, as a sub-processor, may contain certain personal data, including technical identifiers and error messages. These logs are used for the operation, monitoring, security and auditing of the service. Their retention and deletion are governed by the provider's applicable policies and terms, and the provider must apply appropriate security measures, limit access to authorised personnel and keep those logs only for as long as necessary for those purposes.
+  - **Execution logs of Cloudflare Workers:** with our configuration and architecture, they do not contain file content and are kept for 7 days at most.
+
+  Backups are not used to recover deleted data, except where necessary to restore the service; if a restore recovers data that should already have been deleted, we apply the deletion procedure again. Data that the law requires us to keep is excepted, and its processing is limited to that purpose.
 - Fees already paid are not refunded, except where these terms or the law say otherwise.
 
 ## 11. Intellectual property

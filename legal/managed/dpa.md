@@ -60,7 +60,18 @@ Filelayer will provide reasonable help, taking into account the nature of the pr
 
 ## 10. End of the processing
 
-When the service ends, the customer may export customer content within 30 days. Once that period ends, Filelayer deletes it from active systems within a further 30 days at most. Backups that still contain that data are overwritten or expire within 35 days at most from its deletion from active systems. Backups are not used to recover deleted data, except where necessary to restore the service; if a restore recovers data that should already have been deleted, the deletion procedure is applied again. Data that EU or Member State law requires to be kept is excepted, and its processing is limited to that purpose. Filelayer will confirm the deletion in writing if asked.
+When the service ends, the customer may export customer content within 30 days. Once that period ends, Filelayer deletes it from active systems within a further 30 days at most.
+
+The periods by category of data are as follows:
+
+- **Customer content in object storage (Cloudflare R2):** it is deleted under Filelayer's deletion procedure and within the periods above. The storage keeps no versions or replicas of deleted objects.
+- **Active data in the database:** it is deleted within the periods above.
+- **Database recovery copies managed by Filelayer:** Filelayer configures a restore window of 7 days at most. This period describes the configured recovery capability and is not a guarantee that all copies or internal logs of the provider's infrastructure are deleted.
+- **Platform backups managed by Neon:** Neon, as a sub-processor, keeps backups of its platform under its own policies and terms. Filelayer does not control how long they are kept and does not guarantee a specific deletion period for those backups. Neon must apply the security measures and data protection obligations that apply to it as a sub-processor.
+- **Operational and security logs of Neon:** the operational and security logs generated and managed by Neon, as a sub-processor, may contain certain personal data, including technical identifiers and error messages. These logs are used for the operation, monitoring, security and auditing of the service. Their retention and deletion are governed by the provider's applicable policies and terms, and the provider must apply appropriate security measures, limit access to authorised personnel and keep those logs only for as long as necessary for those purposes.
+- **Execution logs of Cloudflare Workers:** with Filelayer's configuration and architecture, they do not contain file content and are kept for 7 days at most.
+
+Backups are not used to recover deleted data, except where necessary to restore the service; if a restore recovers data that should already have been deleted, the deletion procedure is applied again. Data that EU or Member State law requires to be kept is excepted, and its processing is limited to that purpose. Filelayer will confirm the deletion in writing if asked.
 
 ## 11. Audits
 
@@ -106,7 +117,7 @@ Liability under this agreement follows the terms of service, except where data p
 | Sub-processor | Service | Location of the data | Transfer basis |
 |---|---|---|---|
 | Cloudflare, Inc. | Object storage (R2), network, CDN and delivery | Project storage region (EU or US); global network for delivery | Applicable Chapter V GDPR mechanism, depending on contracting entity, certification and actual access; SCCs where required |
-| Neon, Inc. | Managed database (metadata, permissions and audit) | Frankfurt instance for EU projects and US instance for US projects | Applicable Chapter V GDPR mechanism for the instance and contracting entity; SCCs where required |
+| Databricks, Inc. (Neon service) | Managed database (metadata, permissions and audit) and its operational and security logs | Frankfurt instance for EU projects and US instance for US projects | Applicable Chapter V GDPR mechanism for the instance and contracting entity; SCCs where required |
 | Google LLC (Google Workspace) | Corporate email and support; customers should avoid including sensitive content in support requests | EU/US according to service configuration | Applicable Chapter V GDPR mechanism; SCCs or adequacy where applicable |
 
 Stripe is not listed as a sub-processor for customer content. It processes payment and billing data under its own terms and in the roles applicable to those activities. It never receives customer content.

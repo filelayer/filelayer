@@ -67,7 +67,18 @@ Limitaremos la suspensión a lo necesario y la levantaremos cuando se haya resue
 ## 10. Duración, terminación y sus datos
 
 - Estos términos se aplican mientras tenga una cuenta. Usted puede cancelar en cualquier momento. Nosotros podemos terminar el acuerdo con 30 días de preaviso, o de inmediato ante un incumplimiento grave o reiterado.
-- **Exportación y borrado.** Tras la terminación, usted dispone de 30 días para exportar el contenido del cliente mediante la API. Una vez finalizado ese plazo, eliminamos el contenido del cliente de los sistemas activos en un plazo máximo adicional de 30 días. Las copias de seguridad que todavía contengan esos datos se sobrescriben o expiran en un plazo máximo de 35 días desde su eliminación de los sistemas activos. Las copias de seguridad no se utilizan para recuperar datos eliminados, salvo cuando resulte necesario restaurar el servicio; si una restauración recupera datos que ya debían estar eliminados, volvemos a aplicar el procedimiento de supresión. Se exceptúan los datos cuya conservación exija la ley, cuyo tratamiento se limita a esa finalidad.
+- **Exportación y borrado.** Tras la terminación, usted dispone de 30 días para exportar el contenido del cliente mediante la API. Una vez finalizado ese plazo, eliminamos el contenido del cliente de los sistemas activos en un plazo máximo adicional de 30 días.
+
+  Los plazos por categoría de datos son los siguientes:
+
+  - **Contenido del cliente en el almacenamiento de objetos (Cloudflare R2):** se elimina conforme a nuestro procedimiento de supresión y dentro de los plazos anteriores. El almacenamiento no conserva versiones ni réplicas de los objetos eliminados.
+  - **Datos activos en la base de datos:** se eliminan dentro de los plazos anteriores.
+  - **Copias de recuperación de la base de datos gestionadas por nosotros:** configuramos una ventana de restauración de un máximo de 7 días. Este plazo describe la capacidad de recuperación configurada y no constituye una garantía de eliminación de todas las copias o registros internos de la infraestructura del proveedor.
+  - **Copias de seguridad de la plataforma gestionadas por Neon:** Neon, como subencargado, mantiene copias de seguridad de su plataforma conforme a sus propias políticas y condiciones. No controlamos su plazo de conservación y no garantizamos un plazo específico de eliminación para esas copias. Neon debe aplicar las medidas de seguridad y las obligaciones de protección de datos que le correspondan como subencargado.
+  - **Registros operativos y de seguridad de Neon:** los registros operativos y de seguridad generados y gestionados por Neon, como subencargado, pueden contener determinados datos personales, incluidos identificadores técnicos y mensajes de error. Estos registros se utilizan para la operación, supervisión, seguridad y auditoría del servicio. Su conservación y eliminación se rigen por las políticas y condiciones aplicables del proveedor, que deberá aplicar medidas apropiadas de seguridad, limitar el acceso a personal autorizado y conservar dichos registros únicamente durante el tiempo necesario para las finalidades indicadas.
+  - **Registros de ejecución de Cloudflare Workers:** con nuestra configuración y arquitectura, no contienen el contenido de los archivos y se conservan un máximo de 7 días.
+
+  Las copias de seguridad no se utilizan para recuperar datos eliminados, salvo cuando resulte necesario restaurar el servicio; si una restauración recupera datos que ya debían estar eliminados, volvemos a aplicar el procedimiento de supresión. Se exceptúan los datos cuya conservación exija la ley, cuyo tratamiento se limita a esa finalidad.
 - Las cantidades ya pagadas no se reembolsan, salvo que estos términos o la ley digan otra cosa.
 
 ## 11. Propiedad intelectual

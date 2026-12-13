@@ -61,7 +61,8 @@ No usamos sus datos para publicidad, no los vendemos y no enviamos correos comer
 - **Datos de la cuenta de Managed:** mientras la cuenta esté activa y durante 1 año después de cerrarla. La facturación sigue el plazo anterior.
 - **Correos de soporte:** mientras el plan o la cuenta estén activos y durante un año después.
 - **Material de revisión:** se borra al cerrar la revisión, salvo el informe escrito, que se conserva con los correos de soporte.
-- **Registros de seguridad y abuso:** 12 meses, o más si una investigación o la ley lo exigen.
+- **Registros de seguridad y abuso generados y gestionados por Filelayer:** 12 meses, salvo que una investigación o una obligación legal justifique una conservación superior.
+- **Registros operativos y de seguridad gestionados por subencargados, como Neon:** conforme a las políticas y condiciones aplicables del proveedor, con las garantías de seguridad y limitación de conservación correspondientes.
 - **Eventos de producto de Managed:** los hitos de cada proyecto, mientras exista la cuenta; los contadores por petición, 3 meses; el agregado diario, 25 meses.
 
 ## 5. Quién los recibe
@@ -70,7 +71,7 @@ Estos proveedores tratan los datos por nuestra cuenta o según sus propias condi
 - **Stripe:** cobro, pagos, facturas, cálculo de impuestos y portal del cliente.
 - **Google, mediante Google Workspace:** las direcciones de correo de Filelayer, el correo corporativo y las comunicaciones de soporte.
 - **Cloudflare:** alojamiento de filelayer.dev, analítica web y, en Managed, almacenamiento y entrega del servicio.
-- **Neon, Inc.:** la base de datos de Managed, con instancia de la región UE en Fráncfort y de la región EE. UU. en la ubicación estadounidense contratada.
+- **Databricks, Inc. (servicio Neon):** la base de datos de Managed, con instancia de la región UE en Fráncfort y de la región EE. UU. en la ubicación estadounidense contratada.
 
 Google, Cloudflare y los proveedores de Managed actúan como encargados nuestros. También comunicamos datos a la Administración tributaria, los juzgados y otros organismos públicos cuando la ley lo exige.
 
