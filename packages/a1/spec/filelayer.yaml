@@ -868,10 +868,13 @@ sdk:
             serves; set the same value, 16 characters or more, on every instance. Default: random per process. To rotate it
             without breaking the URLs in flight, give {current, keys}: URLs are signed with keys[current]
             and accepted with any key listed; drop the old key once the longest URL signed with it has
-            expired. The URLs carry their claims encrypted (format f2, AES-256-GCM, a key per project
-            from this secret): neither the file's name nor its storage key shows in a log. URLs of
-            format f1 (signed but readable, issued up to 1.0.0-alpha.2) are still accepted during the
-            alphas and not after 1.0.
+            expired. The handler's own URLs (/_get/ and /_put/) carry their claims encrypted (format
+            f2, AES-256-GCM, a key per project from this secret), so neither the file's name nor its
+            storage key shows in a log. URLs that the storage signs (S3, R2, B2) are the storage's
+            format: they carry the storage key in the path and, on download, the name in the
+            disposition parameter. A random 96-bit IV per URL keeps one key safe for about 2^32 URLs;
+            rotate well before that. URLs of format f1 (signed but readable, issued up to
+            1.0.0-alpha.2) are still accepted during the alphas and not after 1.0.
           oneOf:
             - {type: string, minLength: 16}
             - type: object

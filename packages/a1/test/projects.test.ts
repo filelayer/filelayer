@@ -5,6 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDecipheriv, createHmac, hkdfSync } from 'node:crypto';
@@ -217,6 +218,16 @@ test('D097: a core token is f2.A256GCM.<kid>.<iv>.<ct>, sealed, nothing readable
   for (const bad of [`f3.A256GCM.0.${iv}.${ct}`, `f2.A128GCM.0.${iv}.${ct}`, `f2.A256GCM.9.${iv}.${ct}`, `f2.A256GCM.0.${iv}.${ct}.x`, `f2.A256GCM.0.${iv}.${flip(ct!)}`, `f2.A256GCM.0.${flip(iv!)}.${ct}`, `f2.A256GCM..${iv}.${ct}`, `${iv}.${ct}`]) {
     assert.equal((await p.fetch(at(bad))).status, 404, bad.slice(0, 16));
   }
+});
+
+test('D097: f1 is accepted only while the package is a prerelease; a release that still takes it fails here', async () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  const p = project(PROJECT_A);
+  const { token, at } = await downloadToken(p, 'f1-gate.txt');
+  const old = f1Of(openF2(token, 'shared-signing-secret', PROJECT_A)!, 'shared-signing-secret', PROJECT_A);
+  const status = (await p.fetch(at(old))).status;
+  if (version.includes('-')) assert.equal(status, 200, `${version} is a prerelease: f1 still opens`);
+  else assert.equal(status, 404, `${version} is a release: remove the f1 branch of #verify (D097, blocker of 1.0)`);
 });
 
 test('D097: an upload URL (/_put) is f2 too: neither the name nor the storage key in it', async () => {
