@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHmac } from 'node:crypto';
+import { createDecipheriv, createHmac, hkdfSync } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { DiskStorage, filelayer } from '../src/index.ts';
 import { Core } from '../src/core.ts';
@@ -144,18 +144,44 @@ test("one project's jobs never purge or expire another project's rows", async ()
   assert.notEqual(after.upload, 'open');
 });
 
-test("a token signed with one project's key, its project changed, does not verify in the other (06)", async () => {
+/** An f2 token opened as the contract says, written here apart from the core: HKDF key per project, AES-256-GCM, AAD with the project. */
+function openF2(token: string, secret: string, project: string): Record<string, unknown> | null {
+  const [format, alg, kid, iv, ct] = token.split('.');
+  if (format !== 'f2' || alg !== 'A256GCM' || !iv || !ct) return null;
+  const key = Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.alloc(0), Buffer.from(`filelayer-token\0f2\0${project}`), 32));
+  const raw = Buffer.from(ct, 'base64url');
+  try {
+    const d = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
+    d.setAAD(Buffer.from(`f2.A256GCM.${kid}.${project}`));
+    d.setAuthTag(raw.subarray(raw.length - 16));
+    return JSON.parse(Buffer.concat([d.update(raw.subarray(0, raw.length - 16)), d.final()]).toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** The same claims as an f1 token (signed, readable), as alpha.2 and before issued them. */
+function f1Of(payload: Record<string, unknown>, secret: string, project: string, kid = '0'): string {
+  const signed = `f1.${kid}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
+  const key = createHmac('sha256', secret).update(`filelayer-token\0${project}`).digest();
+  return `${signed}.${createHmac('sha256', key).update(signed).digest('base64url')}`;
+}
+
+test("a token made with one project's key, its project changed, does not open in the other (06)", async () => {
   const file = await upload(a, 'forged.txt');
   const d = await call(a, 'files.downloadUrl', { fileId: file.id });
   const url = new URL(d.json.url);
   const token = decodeURIComponent(url.pathname.split('/').find((seg) => seg.includes('.'))!);
-  const payload = JSON.parse(Buffer.from(token.split('.')[2]!, 'base64url').toString('utf8'));
+  const payload = openF2(token, 'shared-signing-secret', PROJECT_A)!;
+  assert.ok(payload, 'f2 opens with project A\'s key');
+  assert.equal(openF2(token, 'shared-signing-secret', PROJECT_B), null, 'and not with B\'s');
   const key = (project: string) => createHmac('sha256', 'shared-signing-secret').update(`filelayer-token\0${project}`).digest();
   const forge = (signWith: string, p = PROJECT_B) => {
     const signed = `f1.0.${Buffer.from(JSON.stringify({ ...payload, p })).toString('base64url')}`;
     return `${signed}.${createHmac('sha256', key(signWith)).update(signed).digest('base64url')}`;
   };
   const at = (t: string) => new Request(d.json.url.replace(encodeURIComponent(token), encodeURIComponent(t)).replace(token, t));
+  assert.equal((await b.fetch(at(token))).status, 404, "A's f2 token does not open in B");
   assert.equal((await b.fetch(at(forge(PROJECT_A)))).status, 404, "A's key cannot speak for B");
   assert.equal((await b.fetch(at(forge(PROJECT_B)))).status, 404, "even with B's key, an object outside B's prefix is not served");
   assert.equal((await a.fetch(at(forge(PROJECT_A, PROJECT_A)))).status, 200, 'the forgery has the right shape: re-signed for A, A serves it');
@@ -172,16 +198,46 @@ async function downloadToken(p: P, name: string): Promise<{ token: string; at: (
   return { token, at: (t) => new Request(d.json.url.replace(encodeURIComponent(token), encodeURIComponent(t)).replace(token, t)) };
 }
 
-test('D097: a core token is f1.<kid>.<body>.<mac>, and the MAC covers the format and the kid', async () => {
+test('D097: a core token is f2.A256GCM.<kid>.<iv>.<ct>, sealed, nothing readable; the AAD covers format, algorithm, kid and project', async () => {
+  const p = project(PROJECT_A);
+  const { token, at } = await downloadToken(p, 'f2-visible-name.txt');
+  const [format, alg, kid, iv, ct] = token.split('.');
+  assert.deepEqual([format, alg, kid], ['f2', 'A256GCM', '0'], 'a plain string secret is kid 0');
+  assert.equal(Buffer.from(iv!, 'base64url').length, 12);
+  for (const part of [iv!, ct!]) assert.doesNotMatch(Buffer.from(part, 'base64url').toString('latin1'), /f2-visible|"key"|text\/plain/);
+  assert.ok(!token.includes('visible'));
+  assert.equal((await p.fetch(at(token))).status, 200);
+  // A fresh iv for every token: two URLs for the same file share nothing.
+  const again = await downloadToken(p, 'f2-visible-name.txt');
+  assert.notEqual(again.token.split('.')[3], iv);
+  const claims = openF2(token, 'shared-signing-secret', PROJECT_A)!;
+  assert.equal(claims['k'], 'get');
+  assert.equal(claims['n'], 'f2-visible-name.txt');
+  const flip = (t: string) => (t.at(-3) === 'A' ? `${t.slice(0, -3)}B${t.slice(-2)}` : `${t.slice(0, -3)}A${t.slice(-2)}`);
+  for (const bad of [`f3.A256GCM.0.${iv}.${ct}`, `f2.A128GCM.0.${iv}.${ct}`, `f2.A256GCM.9.${iv}.${ct}`, `f2.A256GCM.0.${iv}.${ct}.x`, `f2.A256GCM.0.${iv}.${flip(ct!)}`, `f2.A256GCM.0.${flip(iv!)}.${ct}`, `f2.A256GCM..${iv}.${ct}`, `${iv}.${ct}`]) {
+    assert.equal((await p.fetch(at(bad))).status, 404, bad.slice(0, 16));
+  }
+});
+
+test('D097: an upload URL (/_put) is f2 too: neither the name nor the storage key in it', async () => {
+  const p = project(PROJECT_A);
+  const u = await call(p, 'uploads.create', {}, { name: 'quarterly-secret.pdf', size: 5, contentType: 'application/pdf' });
+  const url: string = u.json.put.url;
+  assert.match(url, /\/_put\/f2\.A256GCM\.0\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/);
+  assert.ok(!url.includes('quarterly') && !url.includes(PROJECT_A) && !url.includes(u.json.fileId.slice(5)));
+  const token = url.slice(url.indexOf('/_put/') + 6);
+  assert.equal(openF2(token, 'shared-signing-secret', PROJECT_A)!['k'], 'put');
+  assert.equal((await put(p, u.json.put, new TextEncoder().encode('12345'))).status, 200);
+});
+
+test('D097: f1 tokens (alpha.2 and before) still open during the alphas, never issued; the MAC covers format and kid', async () => {
   const p = project(PROJECT_A);
   const { token, at } = await downloadToken(p, 'f1.txt');
-  const [format, kid, body, mac] = token.split('.');
-  assert.equal(format, 'f1');
-  assert.equal(kid, '0', 'a plain string secret is kid 0');
-  assert.equal((await p.fetch(at(token))).status, 200);
-  const key = createHmac('sha256', 'shared-signing-secret').update(`filelayer-token\0${PROJECT_A}`).digest();
-  assert.equal(mac, createHmac('sha256', key).update(`f1.0.${body}`).digest('base64url'));
-  for (const bad of [`f2.0.${body}.${mac}`, `f1.9.${body}.${mac}`, `f1.0.${body}.${mac}.x`, `${body}.${mac}`, `f1..${body}.${mac}`]) {
+  const payload = openF2(token, 'shared-signing-secret', PROJECT_A)!;
+  const old = f1Of(payload, 'shared-signing-secret', PROJECT_A);
+  assert.equal((await p.fetch(at(old))).status, 200, 'an f1 URL in flight across the upgrade still works');
+  const [, , body, mac] = old.split('.');
+  for (const bad of [`f1.9.${body}.${mac}`, `f1.0.${body}.${mac}.x`, `${body}.${mac}`, `f1..${body}.${mac}`, f1Of(payload, 'another-secret-0123', PROJECT_A)]) {
     assert.equal((await p.fetch(at(bad))).status, 404, bad.slice(0, 12));
   }
 });
@@ -189,10 +245,10 @@ test('D097: a core token is f1.<kid>.<body>.<mac>, and the MAC covers the format
 test('D097: from 1.0.0-alpha.2, a token in the format of 1.0.0-alpha.0 (body.mac) is refused, even signed with the current key', async () => {
   const p = project(PROJECT_A);
   const { token, at } = await downloadToken(p, 'legacy.txt');
-  const body = token.split('.')[2]!;
+  const body = Buffer.from(JSON.stringify(openF2(token, 'shared-signing-secret', PROJECT_A))).toString('base64url');
   const key = createHmac('sha256', 'shared-signing-secret').update(`filelayer-token\0${PROJECT_A}`).digest();
   assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', key).update(body).digest('base64url')}`))).status, 404);
-  assert.equal((await p.fetch(at(token))).status, 200, 'format 1 still works');
+  assert.equal((await p.fetch(at(token))).status, 200, 'the current format still works');
   const other = createHmac('sha256', 'another').update(`filelayer-token\0${PROJECT_A}`).digest();
   assert.equal((await p.fetch(at(`${body}.${createHmac('sha256', other).update(body).digest('base64url')}`))).status, 404);
 });
@@ -200,11 +256,11 @@ test('D097: from 1.0.0-alpha.2, a token in the format of 1.0.0-alpha.0 (body.mac
 test('D097: rotation without a cut: sign with the new key, accept both, then drop the old one', async () => {
   const before = project(PROJECT_A, { current: 'k1', keys: { k1: 'old-secret-0123456789' } });
   const { token, at } = await downloadToken(before, 'rotate.txt');
-  assert.match(token, /^f1\.k1\./);
+  assert.match(token, /^f2\.A256GCM\.k1\./);
   const during = project(PROJECT_A, { current: 'k2', keys: { k1: 'old-secret-0123456789', k2: 'new-secret-0123456789' } });
   assert.equal((await during.fetch(at(token))).status, 200, 'a URL signed with k1 still works');
   const fresh = await downloadToken(during, 'rotate2.txt');
-  assert.match(fresh.token, /^f1\.k2\./, 'new URLs are signed with k2');
+  assert.match(fresh.token, /^f2\.A256GCM\.k2\./, 'new URLs are made with k2');
   const after = project(PROJECT_A, { current: 'k2', keys: { k2: 'new-secret-0123456789' } });
   assert.equal((await after.fetch(at(token))).status, 404, 'k1 dropped: its URLs stop');
   assert.equal((await after.fetch(fresh.at(fresh.token))).status, 200);
@@ -222,7 +278,7 @@ test('A1-2: a string signingSecret needs 16 characters; an empty one is a config
   }
   const ok = project(PROJECT_A, 'sixteen-chars-xx');
   const { token } = await downloadToken(ok, 'sixteen.txt');
-  assert.match(token, /^f1\.0\./);
+  assert.match(token, /^f2\.A256GCM\.0\./);
   const random = project(PROJECT_A, undefined);
   assert.ok(random.core, 'left out: a random key per process, as before');
 });

@@ -6,6 +6,20 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.3 (unreleased)
 
+- Signed URLs show nothing of the file. The handler's upload and download
+  URLs (`/_put/`, `/_get/`) carry their claims encrypted: format `f2`,
+  `f2.A256GCM.<kid>.<iv>.<ct>`, AES-256-GCM with a key per project derived
+  (HKDF-SHA256) from `signingSecret`. Before, format `f1` was signed but
+  readable: the file's name, type and storage key (with its workspace and
+  file ids) were in every URL, and so in the app's access logs. `f1` URLs
+  are still accepted during the alphas, for URLs in flight across an
+  upgrade, and not after 1.0.
+- Managed: the content domain's URL is
+  `https://<project>.filelayercontent.com/<token>`, without the file's name
+  (it goes in Content-Disposition), and the token is contract v2,
+  `2.A256GCM.<kid>.<iv>.<ct>`, with its claims encrypted the same way. The
+  content Worker accepts both versions while the issuer changes, and v1
+  goes before Managed opens.
 - The audit trail can be read. `audit.list` (`fl.audit.list`, `client.audit.list`,
   `GET /audit`) gives admins and owners their workspace's events, newest
   first, filtered by file, user, decision, action and time. Its ids and

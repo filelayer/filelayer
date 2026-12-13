@@ -868,7 +868,10 @@ sdk:
             serves; set the same value, 16 characters or more, on every instance. Default: random per process. To rotate it
             without breaking the URLs in flight, give {current, keys}: URLs are signed with keys[current]
             and accepted with any key listed; drop the old key once the longest URL signed with it has
-            expired.
+            expired. The URLs carry their claims encrypted (format f2, AES-256-GCM, a key per project
+            from this secret): neither the file's name nor its storage key shows in a log. URLs of
+            format f1 (signed but readable, issued up to 1.0.0-alpha.2) are still accepted during the
+            alphas and not after 1.0.
           oneOf:
             - {type: string, minLength: 16}
             - type: object

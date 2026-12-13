@@ -95,6 +95,7 @@ const PART_SIZE = 8 * 1024 * 1024;
 const MAX_PARTS = 10_000;
 const FIRST_SIGNED_PARTS = 100;
 export { normalizeContentType, servesInline } from './content-types.ts';
+import { open as unseal, seal, sealKey } from './seal.ts';
 import { checkDelivery, contentUrl, CONTENT_TOKEN_MAX_MS, issueContentToken, type ContentDelivery } from './content-token.ts';
 import { normalizeContentType, servesInline } from './content-types.ts';
 
@@ -166,7 +167,7 @@ export class Core {
     const iat = Date.now();
     const exp = iat + Math.min(seconds(this.settings.downloadUrlLifetime) * 1000, CONTENT_TOKEN_MAX_MS);
     const token = issueContentToken({ p: this.projectId, r: this.region!, key, t: contentType, d: disposition === 'inline' ? 'inline' : 'attachment', n: name, iat, exp }, d.kid, d.secret);
-    return { url: contentUrl(d.domain, this.projectId, token, name), exp };
+    return { url: contentUrl(d.domain, this.projectId, token), exp };
   }
 
   constructor(options: CoreOptions) {
@@ -1410,26 +1411,46 @@ export class Core {
     return key;
   }
 
-  /** f1.<kid>.<body>.<mac>: format 1 is HMAC-SHA256 over "f1.<kid>.<body>" with the project's key for kid. */
+  readonly #sealKeys = new Map<string, Buffer>();
+  /** HKDF-SHA256(secret[kid], no salt, "filelayer-token\0f2\0" + projectId): the f2 key of one project. */
+  #sealKey(kid: string): Buffer | null {
+    const secret = this.#secrets.get(kid);
+    if (!secret) return null;
+    let key = this.#sealKeys.get(kid);
+    if (!key) this.#sealKeys.set(kid, key = sealKey(secret, `filelayer-token\0f2\0${this.projectId}`));
+    return key;
+  }
+
+  /**
+   * f2.A256GCM.<kid>.<iv>.<ct>: the claims sealed with the project's f2 key and AAD
+   * "f2.A256GCM.<kid>.<project>", so a /_get or /_put URL shows nothing of the file in a log.
+   */
   #sign(payload: Record<string, unknown>): string {
-    // Bound to the project: with one bucket and a shared secret, a token signed for one project is refused by another.
-    const body = Buffer.from(JSON.stringify({ ...payload, p: this.projectId, ...(this.region ? { r: this.region } : {}) })).toString('base64url');
-    const signed = `${TOKEN_FORMAT}.${this.#kid}.${body}`;
-    return `${signed}.${createHmac('sha256', this.#tokenKey(this.#kid)!).update(signed).digest('base64url')}`;
+    // Bound to the project: with one bucket and a shared secret, a token made for one project opens in no other.
+    const json = JSON.stringify({ ...payload, p: this.projectId, ...(this.region ? { r: this.region } : {}) });
+    return `${TOKEN_FORMAT}.A256GCM.${this.#kid}.${seal(this.#sealKey(this.#kid)!, `${TOKEN_FORMAT}.A256GCM.${this.#kid}.${this.projectId}`, json)}`;
   }
 
   #verify(token: string, kind: 'put' | 'get'): { key?: string; n?: number; t?: string; u?: string; d?: string; e: number } {
     const parts = token.split('.');
-    // Format 1 only. The format of 1.0.0-alpha.0 (body.mac) was accepted through 1.0.0-alpha.1.
-    const [signed, body, mac, macKey] = parts.length === 4 && parts[0] === TOKEN_FORMAT
-      ? [parts.slice(0, 3).join('.'), parts[2], parts[3], this.#tokenKey(parts[1]!)]
-      : [];
-    if (!signed || !body || !mac || !macKey) throw this.#notFound();
-    // Compared as text: base64url decoding ignores the last character's spare bits, so two spellings would pass.
-    const expected = Buffer.from(createHmac('sha256', macKey).update(signed).digest('base64url'));
-    const given = Buffer.from(mac);
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw this.#notFound();
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { k: string; e: number; p?: string; r?: string };
+    let json: string | null = null;
+    if (parts.length === 5 && parts[0] === TOKEN_FORMAT && parts[1] === 'A256GCM') {
+      const key = this.#sealKey(parts[2]!);
+      json = key ? unseal(key, `${TOKEN_FORMAT}.A256GCM.${parts[2]}.${this.projectId}`, parts[3]!, parts[4]!) : null;
+    } else if (parts.length === 4 && parts[0] === TOKEN_FORMAT_ALPHA) {
+      // f1, signed but readable: accepted during the alphas for URLs in flight across an upgrade,
+      // removed before 1.0. The format of 1.0.0-alpha.0 (body.mac) was accepted through alpha.1.
+      const macKey = this.#tokenKey(parts[1]!);
+      if (macKey) {
+        // Compared as text: base64url decoding ignores the last character's spare bits, so two spellings would pass.
+        const expected = Buffer.from(createHmac('sha256', macKey).update(parts.slice(0, 3).join('.')).digest('base64url'));
+        const given = Buffer.from(parts[3]!);
+        if (given.length === expected.length && timingSafeEqual(given, expected)) json = Buffer.from(parts[2]!, 'base64url').toString('utf8');
+      }
+    }
+    if (json === null) throw this.#notFound();
+    let payload: { k: string; e: number; p?: string; r?: string };
+    try { payload = JSON.parse(json); } catch { throw this.#notFound(); }
     if (payload.k !== kind || payload.p !== this.projectId || (payload.r ?? null) !== this.region || payload.e <= Date.now()) throw this.#notFound();
     // And only this project's objects, even with a valid signature.
     const key = (payload as { key?: unknown }).key;
@@ -1451,7 +1472,9 @@ interface RequestContext {
 const requestContext = new AsyncLocalStorage<RequestContext>();
 
 /** The format of the core's own tokens. A new format gets a new name, and both are accepted while URLs of the old one may be in flight. */
-const TOKEN_FORMAT = 'f1';
+const TOKEN_FORMAT = 'f2';
+/** f1, HMAC-signed and readable: still opened during the alphas, never issued; removed before 1.0. */
+const TOKEN_FORMAT_ALPHA = 'f1';
 const KID = /^[a-z0-9]{1,16}$/;
 
 export type SigningSecret = string | { current: string; keys: Record<string, string> };
