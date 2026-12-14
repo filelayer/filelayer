@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 bc076f23428504c8). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 1f30fc4b10baaf1f). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -162,7 +162,7 @@ Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx file
 |---|---|---|---|---|
 | `invalid_argument` | 400 | no | An argument is missing, malformed or unknown. `param` names it. | Send the argument as its type describes. Nothing was stored. |
 | `bad_cursor` | 400 | no | The cursor is not one this API issued. | Start the listing again without a cursor. |
-| `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. A project key on an account operation, or an account token on any other, is this too, with details.reason project_key_required or account_token_required. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
+| `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
 | `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
 | `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
 | `cross_site_request` | 403 | no | A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. | If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected. |

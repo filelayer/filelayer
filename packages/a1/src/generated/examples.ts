@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 bc076f23428504c8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 1f30fc4b10baaf1f). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 

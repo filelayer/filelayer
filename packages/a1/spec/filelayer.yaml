@@ -354,7 +354,7 @@ types:
 errors:
   invalid_argument:       {status: 400, retry: false,  meaning: "An argument is missing, malformed or unknown. `param` names it.", fix: "Send the argument as its type describes. Nothing was stored."}
   bad_cursor:             {status: 400, retry: false,  meaning: "The cursor is not one this API issued.", fix: "Start the listing again without a cursor."}
-  unauthenticated:        {status: 401, retry: false,  meaning: "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation, or an account token on any other, is this too, with details.reason project_key_required or account_token_required.", fix: "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."}
+  unauthenticated:        {status: 401, retry: false,  meaning: "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required.", fix: "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."}
   plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The project is at a limit of its plan. `details` names the limit and the usage.", fix: "Free space, or change plan in the dashboard."}
   public_access_disabled: {status: 403, retry: false, meaning: "The file was asked to be public and the project does not allow public files.", fix: "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."}
   cross_site_request:     {status: 403, retry: false,  meaning: "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.", fix: "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."}
@@ -1017,10 +1017,10 @@ operations:
     audit: null
     input:
       body:
-        required: [name, region]
+        required: [name]
         properties:
           name:        {type: string, minLength: 1, maxLength: 100}
-          region:      {$ref: "#/types/Region"}
+          region:      {$ref: "#/types/Region", description: "Default: the service's default region, said in the answer."}
           environment: {$ref: "#/types/Environment", default: test}
     output: {$ref: "#/types/Project"}
     errors: [plan_limit_reached]

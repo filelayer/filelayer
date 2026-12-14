@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 bc076f23428504c8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 1f30fc4b10baaf1f). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -305,7 +305,7 @@ export const ERRORS = {
   "unauthenticated": {
     "status": 401,
     "retry": false,
-    "meaning": "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation, or an account token on any other, is this too, with details.reason project_key_required or account_token_required.",
+    "meaning": "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required.",
     "fix": "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."
   },
   "plan_limit_reached": {
@@ -840,7 +840,8 @@ export type AuthRevokeSessionResult = void;
 export type ProjectsCreatePath = Record<string, unknown>;
 export type ProjectsCreateOptions = {
   name: string;
-  region: Region;
+  /** Default: the service's default region, said in the answer. */
+  region?: Region;
   environment?: Environment;
 };
 export type ProjectsCreateResult = Project;

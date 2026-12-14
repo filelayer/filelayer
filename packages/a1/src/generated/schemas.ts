@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 bc076f23428504c8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 1f30fc4b10baaf1f). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -1668,8 +1668,7 @@ export const SCHEMAS = {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "name",
-          "region"
+          "name"
         ],
         "properties": {
           "name": {
@@ -1678,7 +1677,8 @@ export const SCHEMAS = {
             "maxLength": 100
           },
           "region": {
-            "$ref": "#/$defs/Region"
+            "$ref": "#/$defs/Region",
+            "description": "Default: the service's default region, said in the answer."
           },
           "environment": {
             "$ref": "#/$defs/Environment",

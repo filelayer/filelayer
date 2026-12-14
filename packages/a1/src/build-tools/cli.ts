@@ -5,13 +5,16 @@
 //   npx filelayer prove_isolation --baseUrl http://localhost:3000 --a-file a.json --b-file b.json
 //   npx filelayer explain_error not_found
 //   npx filelayer example --task upload --framework next --auth clerk
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
+import { credentialsPath, login, logout, provisionManaged, readCredentials, type AccountOptions } from './account.ts';
+import { FilelayerError } from '../errors.ts';
 import { DRY_RUN, DRY_RUN_CLI } from './init.ts';
 import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
 
-export const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example'] as const;
+export const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example', 'login', 'logout'] as const;
 
 export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON; init a summary, --json for all of it)
 
@@ -23,6 +26,10 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
                     JSON such as {"cookie":"..."} or as "Name: value" lines)
   explain_error     what an error code means and how to fix it
   example           the code for a task (--task setup|upload|list|share|publicAsset|deploy)
+  login             Managed: sign in or sign up. Opens nothing by itself: shows a page and a code
+                    to confirm in the browser, then keeps the session in
+                    ~/.config/filelayer/credentials (readable by you only). Never prints it.
+  logout            Managed: end the session here and at the API
 
 Example:
   npx filelayer init --mode selfHosted --apply
@@ -94,14 +101,56 @@ export function parseArgs(argv: string[]): { tool: string | undefined; input: Re
   return { tool, input };
 }
 
-export async function run(tool: string | undefined, input: Record<string, unknown>): Promise<{ output: unknown; ok: boolean }> {
+/** What the CLI does with a FilelayerError: its code, message and fix, as JSON. Never a token. */
+function failed(e: unknown): { output: unknown; ok: false } {
+  if (!(e instanceof FilelayerError)) throw e;
+  return { output: { error: { code: e.code, message: e.message, ...(Object.keys(e.details).length ? { details: e.details } : {}), fix: e.fix } }, ok: false };
+}
+
+export interface RunOptions extends AccountOptions {
+  cwd?: string;
+  /** Where login shows the page and the code. Default: stderr, so stdout stays JSON. */
+  notify?: (page: string, userCode: string) => void;
+}
+
+const notifyOnStderr = (page: string, userCode: string) => {
+  process.stderr.write(`To sign in, open ${page}\nand check that the page shows ${userCode}. It asks for your email and sends it a code.\nWaiting...\n`);
+};
+
+export async function run(tool: string | undefined, input: Record<string, unknown>, options: RunOptions = {}): Promise<{ output: unknown; ok: boolean }> {
+  const cwd = options.cwd ?? process.cwd();
+  const env = options.env ?? (process.env as Record<string, string | undefined>);
   if (!tool || !(TOOLS as readonly string[]).includes(tool)) {
     return { output: { error: { code: 'invalid_argument', message: `Name a tool: ${TOOLS.join(', ')}.`, fix: 'Run npx filelayer init to start.' } }, ok: false };
   }
   switch (tool as Tool) {
     case 'init': {
-      const out = init(input as Parameters<typeof init>[0], { cwd: process.cwd() });
-      return { output: out, ok: true };
+      // init --managed --apply with no key around: a project and a key first, from the session of
+      // filelayer login (signing in here when there is none), written to .env after .gitignore.
+      const managed = input['managed'] === true || input['mode'] === 'managed';
+      let provisioned: unknown = null;
+      if (managed && input['apply'] === true && !env['FILELAYER_API_KEY'] && !envFileHasKey(cwd)) {
+        try {
+          if (!readCredentials(env)) await login({ ...options, env, notify: options.notify ?? notifyOnStderr });
+          const name = String(input['name'] ?? packageName(cwd) ?? basename(cwd));
+          provisioned = await provisionManaged({ cwd, name, ...(typeof input['region'] === 'string' ? { region: input['region'] } : {}), live: input['live'] === true }, { ...options, env });
+        } catch (e) { return failed(e); }
+      }
+      const { name: _n, region: _r, live: _l, ...initInput } = input;
+      const out = init(initInput as Parameters<typeof init>[0], { cwd, env: provisioned ? { ...env, FILELAYER_API_KEY: 'set' } : env });
+      return { output: provisioned ? { ...out, managed: provisioned } : out, ok: true };
+    }
+    case 'login': {
+      try {
+        const out = await login({ ...options, env, notify: options.notify ?? notifyOnStderr, ...(typeof input['client'] === 'string' ? { client: input['client'] } : {}) });
+        return { output: { signedIn: out.account.email, expiresAt: out.expiresAt, credentials: out.credentials }, ok: true };
+      } catch (e) { return failed(e); }
+    }
+    case 'logout': {
+      try {
+        const out = await logout({ ...options, env });
+        return { output: { ...out, credentials: credentialsPath(env) }, ok: true };
+      } catch (e) { return failed(e); }
     }
     case 'check': {
       const out = await check(input as Parameters<typeof check>[0], { cwd: process.cwd(), env: process.env as Record<string, string> });
@@ -154,3 +203,12 @@ export async function run(tool: string | undefined, input: Record<string, unknow
   }
 }
 
+
+function packageName(cwd: string): string | null {
+  try { return (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { name?: string }).name ?? null; } catch { return null; }
+}
+
+function envFileHasKey(cwd: string): boolean {
+  const p = join(cwd, '.env');
+  return existsSync(p) && /^\s*(export\s+)?FILELAYER_API_KEY\s*=\s*\S/m.test(readFileSync(p, 'utf8'));
+}
