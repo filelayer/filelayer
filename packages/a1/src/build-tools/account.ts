@@ -169,7 +169,12 @@ export function assertPlainFiles(cwd: string, file: string): void {
   for (let i = 1; i <= parts.length; i++) {
     const rel = parts.slice(0, i).join('/');
     let st;
-    try { st = lstatSync(join(root, rel)); } catch { break; } // the rest does not exist yet
+    try { st = lstatSync(join(root, rel)); } catch {
+      // N69 (06): the key's file may be new, its folder may not. A missing folder would fail the write
+      // after keys.create, and leave a key in the service written nowhere.
+      if (i < parts.length) stop(rel, 'does not exist');
+      break;
+    }
     if (st.isSymbolicLink()) stop(rel, 'is a symbolic link');
     if (i < parts.length && !st.isDirectory()) stop(rel, 'is not a folder');
     if (i === parts.length && !st.isFile()) stop(rel, 'is not a plain file');
@@ -192,7 +197,9 @@ export function assertPlainFiles(cwd: string, file: string): void {
  * Null outside a repository or without git: then only the lines of .gitignore can tell.
  */
 export function gitIgnores(cwd: string, file: string): boolean | null {
-  const git = (args: string[]) => execFileSync('git', args, { cwd, stdio: ['ignore', 'ignore', 'ignore'], timeout: 10_000 });
+  // N68 (06): the folder may carry its own .git/config (an unpacked archive, not a clone). Reading the
+  // index would run its core.fsmonitor, and a hook path its hooks: both off for every call.
+  const git = (args: string[]) => execFileSync('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, stdio: ['ignore', 'ignore', 'ignore'], timeout: 10_000 });
   try { git(['rev-parse', '--is-inside-work-tree']); } catch { return null; }
   try { git(['check-ignore', '-q', '--', file]); return true; } catch (e) {
     return (e as { status?: number }).status === 1 ? false : null;

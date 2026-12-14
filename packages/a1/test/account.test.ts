@@ -377,3 +377,28 @@ test('M4-B: in a repository, an ignore rule that git applies elsewhere (info/exc
   writeFileSync(join(plain, '.env'), `FILELAYER_API_KEY=${gen('test')}\n`);
   assert.ok(diagnose({}, { cwd: plain, env: {} }).findings.some((f) => f.id === 'key_not_gitignored'));
 });
+
+
+test('N68: git runs with core.fsmonitor and core.hooksPath off, so a folder that brings its own .git/config runs nothing', async () => {
+  const { gitIgnores } = await import('../src/build-tools/account.ts');
+  const cwd = gitRepo();
+  const marker = join(cwd, 'RAN');
+  writeFileSync(join(cwd, 'hook.sh'), `#!/bin/sh\ntouch '${marker}'\nexit 1\n`, { mode: 0o755 });
+  execFileSync('git', ['config', 'core.fsmonitor', join(cwd, 'hook.sh')], { cwd });
+  writeFileSync(join(cwd, 'tracked'), 'x');
+  execFileSync('git', ['-c', 'core.fsmonitor=false', 'add', 'tracked'], { cwd }); // an index to read
+  assert.equal(existsSync(marker), false);
+  assert.equal(gitIgnores(cwd, '.env'), false);
+  assert.equal(existsSync(marker), false, 'the fsmonitor of the folder did not run');
+});
+
+test('N69: a missing folder in envFile is refused before keys.create: no key is left in the service written nowhere', async () => {
+  const { env } = await signedIn('ned@example.com');
+  const cwd = temp();
+  const keys = svc.keys.size;
+  const out = await run('keys_create', { projectId: 'prj_01jdz3v8k5r3y8n0d6v7x1c2bf', envFile: 'config/.env' }, { cwd, apiUrl: svc.url, env });
+  assert.equal(out.ok, false);
+  assert.match((out.output as { error: { message: string } }).error.message, /config does not exist/);
+  assert.equal(svc.keys.size, keys);
+  assert.equal(existsSync(join(cwd, '.gitignore')), false);
+});
