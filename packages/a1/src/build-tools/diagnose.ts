@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { apiKeyFormat, isAccountToken, parseApiKey } from '../keys.ts';
-import { DEFAULT_API_URL, readCredentials } from './account.ts';
+import { DEFAULT_API_URL, gitIgnores, listedInGitignore, readCredentials } from './account.ts';
 
 export interface DiagnoseInput {
   code?: string;
@@ -39,11 +39,9 @@ function keyOf(cwd: string, env: Record<string, string | undefined>): { key: str
   return null;
 }
 
+/** git's answer inside a repository (M4-B), the lines of .gitignore outside one. */
 function gitignored(cwd: string, file: string): boolean {
-  const p = join(cwd, '.gitignore');
-  if (!existsSync(p)) return false;
-  const lines = readFileSync(p, 'utf8').split(/\r?\n/).map((l) => l.trim());
-  return lines.some((l) => l === file || l === `/${file}` || l === '.env*' || l === '*.env' || (file.startsWith('.env') && l === '.env*'));
+  return gitIgnores(cwd, file) ?? listedInGitignore(cwd, file);
 }
 
 export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env?: Record<string, string | undefined> } = {}): DiagnoseOutput {

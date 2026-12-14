@@ -2,9 +2,10 @@
 // account token in a file of the user's own, and set up a Managed project with its key. The token
 // is never printed, never returned, never put in argv: it goes from the answer of
 // auth.deviceToken to the credentials file (mode 600) and from there to the Authorization header.
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { FilelayerError } from '../errors.ts';
 import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
 import { isAccountToken } from '../keys.ts';
@@ -156,12 +157,76 @@ export async function logout(options: AccountOptions): Promise<{ loggedOut: bool
   return { loggedOut: removeCredentials(env) };
 }
 
+/**
+ * M4-A (06): the files a key touches are plain files inside the app's folder. No part of envFile, nor
+ * .env, nor .gitignore, may be a symbolic link, and the folder the key goes to must resolve inside
+ * the app's folder; otherwise nothing is written and the error says which path and why.
+ */
+export function assertPlainFiles(cwd: string, file: string): void {
+  const root = realpathSync(cwd);
+  const stop = (path: string, why: string) => { throw new FilelayerError('invalid_argument', `${path} ${why}. Nothing was written and no key was created: Filelayer writes keys only to plain files inside the app's folder.`, { param: 'envFile' }); };
+  const parts = file.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const rel = parts.slice(0, i).join('/');
+    let st;
+    try { st = lstatSync(join(root, rel)); } catch { break; } // the rest does not exist yet
+    if (st.isSymbolicLink()) stop(rel, 'is a symbolic link');
+    if (i < parts.length && !st.isDirectory()) stop(rel, 'is not a folder');
+    if (i === parts.length && !st.isFile()) stop(rel, 'is not a plain file');
+  }
+  const dir = join(root, ...parts.slice(0, -1));
+  if (existsSync(dir)) {
+    const inside = relative(root, realpathSync(dir));
+    if (inside.startsWith('..') || inside.startsWith(sep)) stop(parts.slice(0, -1).join('/'), 'is outside the app\'s folder');
+  }
+  try {
+    const g = lstatSync(join(root, '.gitignore'));
+    if (g.isSymbolicLink()) stop('.gitignore', 'is a symbolic link');
+    if (!g.isFile()) stop('.gitignore', 'is not a plain file');
+  } catch (e) { if (e instanceof FilelayerError) throw e; }
+}
+
+/**
+ * M4-B (06): whether git ignores the file, asked of git itself inside a repository (git check-ignore,
+ * no shell), so a later !.env, a rule in a subfolder or a global exclude count as git counts them.
+ * Null outside a repository or without git: then only the lines of .gitignore can tell.
+ */
+export function gitIgnores(cwd: string, file: string): boolean | null {
+  const git = (args: string[]) => execFileSync('git', args, { cwd, stdio: ['ignore', 'ignore', 'ignore'], timeout: 10_000 });
+  try { git(['rev-parse', '--is-inside-work-tree']); } catch { return null; }
+  try { git(['check-ignore', '-q', '--', file]); return true; } catch (e) {
+    return (e as { status?: number }).status === 1 ? false : null;
+  }
+}
+
+/** The lines of .gitignore alone: for outside a repository. */
+export function listedInGitignore(cwd: string, name: string): boolean {
+  const path = join(cwd, '.gitignore');
+  if (!existsSync(path)) return false;
+  const lines = readFileSync(path, 'utf8').split(/\r?\n/).map((l) => l.trim());
+  if (lines.some((l) => l.startsWith('!'))) return false; // a negation: only git can say
+  return lines.some((l) => l === name || l === `/${name}` || l === `${name}*` || (name.split('/').pop()!.startsWith('.env') && (l === '.env*' || l === '*.env')));
+}
+
+/**
+ * The key's file listed in .gitignore, then checked: inside a repository git must say it ignores
+ * it, or the key is not created (a !.env would put it in the next commit).
+ */
+export function ensureIgnoredOrStop(cwd: string, name: string): 'added' | 'already' {
+  const added = ensureGitignored(cwd, name);
+  if (gitIgnores(cwd, name) === false) {
+    throw new FilelayerError('invalid_argument', `git does not ignore ${name}, even with it in .gitignore: a later rule such as !${name} brings it back. No key was created. Make git ignore ${name} (git check-ignore -v ${name} shows the rule), then try again.`, { param: 'envFile' });
+  }
+  return added ? 'added' : 'already';
+}
+
 /** .env listed in .gitignore before any key is written next to it. Returns whether it added the line. */
 export function ensureGitignored(cwd: string, name = '.env'): boolean {
   const path = join(cwd, '.gitignore');
   const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
   const lines = text.split(/\r?\n/).map((l) => l.trim());
   if (lines.some((l) => l === name || l === `/${name}` || l === `${name}*` || l === '.env*' || l === '*.env')) return false;
+  if (gitIgnores(cwd, name) === true) return false; // ignored by a rule elsewhere: nothing to add
   const sep = text && !text.endsWith('\n') ? '\n' : '';
   const fd = openSync(path, 'a');
   try { writeSync(fd, `${sep}${name}\n`); } finally { closeSync(fd); }
@@ -208,8 +273,10 @@ export async function provisionManaged(input: { cwd: string; name: string; regio
   const apiUrl = apiUrlOf(options);
   const c = readCredentials(env, apiUrl);
   if (!c) throw new FilelayerError('unauthenticated', 'No session for this API. Run npx filelayer login first.', { details: { reason: 'account_token_required' } });
-  // .env is ignored by git before anything is created: if that fails, no project, no key, no file.
-  const added = ensureGitignored(input.cwd);
+  // Plain files inside the app, and .env ignored by git, before anything is created: if either
+  // fails, no project, no key, no file.
+  assertPlainFiles(input.cwd, '.env');
+  const added = ensureIgnoredOrStop(input.cwd, '.env') === 'added';
   const project = await accountCall<ProvisionResult['project']>('projects.create', { body: { name: input.name.slice(0, 100) || 'app', ...(input.region ? { region: input.region } : {}), environment: input.live ? 'live' : 'test' } }, { ...options, apiUrl, token: c.accountToken });
   const key = await createKeyInto({ cwd: input.cwd, projectId: project.id, name: 'init' }, options);
   return { project, key: { id: key.id, visible: key.visible }, gitignore: added ? 'added' : 'already', env: '.env' };
@@ -237,7 +304,8 @@ function envFileOf(file: string | undefined): string {
 export async function createKeyInto(input: { cwd: string; projectId: string; name?: string; envFile?: string }, options: AccountOptions): Promise<{ id: string; projectId: string; environment: 'live' | 'test'; visible: string; written: string }> {
   const c = session(options);
   const file = envFileOf(input.envFile);
-  ensureGitignored(input.cwd, file);
+  assertPlainFiles(input.cwd, file);
+  ensureIgnoredOrStop(input.cwd, file);
   const k = await accountCall<{ id: string; projectId: string; environment: 'live' | 'test'; key: string; visible: string }>('keys.create', { path: { projectId: input.projectId }, body: input.name ? { name: input.name } : {} }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
   writeEnvKey(input.cwd, k.key, file);
   return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file };

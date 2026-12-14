@@ -164,7 +164,9 @@ test('M4 init --managed: if .env cannot be listed in .gitignore, nothing is crea
   const cwd = nextApp();
   mkdirSync(join(cwd, '.gitignore')); // a folder: appending to it fails
   const before = svc.keys.size;
-  await assert.rejects(run('init', { managed: true, apply: true }, { cwd, apiUrl: svc.url, env, sleep: noWait, notify: () => {} }));
+  const out = await run('init', { managed: true, apply: true }, { cwd, apiUrl: svc.url, env, sleep: noWait, notify: () => {} });
+  assert.equal(out.ok, false);
+  assert.match((out.output as { error: { message: string } }).error.message, /\.gitignore is not a plain file/);
   assert.equal(existsSync(join(cwd, '.env')), false);
   assert.equal(svc.keys.size, before, 'no key was created');
 });
@@ -273,4 +275,105 @@ test('D095-4 diagnose: says what the error means and what in this setup causes i
   const viaCli = await run('diagnose', { code: 'not_found' }, { cwd, env: {} });
   assert.equal(viaCli.ok, true);
   assert.equal((viaCli.output as { code: string }).code, 'not_found');
+});
+
+
+// M4-A and M4-B (06, review of 58a61ee): each case as 06 wrote it.
+import { symlinkSync, lstatSync as lstat } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+
+async function signedIn(email: string): Promise<{ home: string; env: Record<string, string> }> {
+  const home = temp();
+  const env = { HOME: home };
+  await login({ apiUrl: svc.url, env, sleep: shortWait, notify: approver(email) });
+  return { home, env };
+}
+
+test('M4-A 1: .env is a link to a file outside the app: refused, the outside file untouched, the link intact, no key created', async () => {
+  const { env } = await signedIn('ida@example.com');
+  const outside = temp();
+  writeFileSync(join(outside, 'outside-secret'), 'AWS_SECRET=zzz\n');
+  const cwd = temp();
+  symlinkSync(join(outside, 'outside-secret'), join(cwd, '.env'));
+  const keys = svc.keys.size;
+  for (const [tool, input] of [['keys_create', { projectId: 'prj_01jdz3v8k5r3y8n0d6v7x1c2bf' }], ['init', { managed: true, apply: true }]] as const) {
+    const out = await run(tool, { ...input }, { cwd, apiUrl: svc.url, env });
+    assert.equal(out.ok, false, tool);
+    assert.match((out.output as { error: { message: string } }).error.message, /\.env is a symbolic link/, tool);
+  }
+  assert.equal(readFileSync(join(outside, 'outside-secret'), 'utf8'), 'AWS_SECRET=zzz\n');
+  assert.ok(lstat(join(cwd, '.env')).isSymbolicLink());
+  assert.equal(existsSync(join(cwd, '.gitignore')), false);
+  assert.equal(svc.keys.size, keys);
+});
+
+test('M4-A 2: envFile cfg/.env with cfg linked to a folder outside: refused, nothing written outside', async () => {
+  const { env } = await signedIn('jon@example.com');
+  const outside = temp();
+  const cwd = temp();
+  symlinkSync(outside, join(cwd, 'cfg'));
+  const keys = svc.keys.size;
+  const out = await run('keys_create', { projectId: 'prj_01jdz3v8k5r3y8n0d6v7x1c2bf', envFile: 'cfg/.env' }, { cwd, apiUrl: svc.url, env });
+  assert.equal(out.ok, false);
+  assert.match((out.output as { error: { message: string } }).error.message, /cfg is a symbolic link/);
+  assert.equal(existsSync(join(outside, '.env')), false);
+  assert.equal(existsSync(join(cwd, '.gitignore')), false, '.gitignore not touched either');
+  assert.equal(svc.keys.size, keys);
+});
+
+test('M4-A 3: .gitignore is a link to another file: refused, that file untouched', async () => {
+  const { env } = await signedIn('kim@example.com');
+  const outside = temp();
+  writeFileSync(join(outside, 'shared-ignore'), 'node_modules\n');
+  const cwd = temp();
+  symlinkSync(join(outside, 'shared-ignore'), join(cwd, '.gitignore'));
+  const keys = svc.keys.size;
+  const out = await run('keys_create', { projectId: 'prj_01jdz3v8k5r3y8n0d6v7x1c2bf' }, { cwd, apiUrl: svc.url, env });
+  assert.equal(out.ok, false);
+  assert.match((out.output as { error: { message: string } }).error.message, /\.gitignore is a symbolic link/);
+  assert.equal(readFileSync(join(outside, 'shared-ignore'), 'utf8'), 'node_modules\n');
+  assert.equal(existsSync(join(cwd, '.env')), false);
+  assert.equal(svc.keys.size, keys);
+});
+
+const gitRepo = () => { const d = temp(); execFileSync('git', ['init', '-q'], { cwd: d }); return d; };
+
+test('M4-B: in a repository, .env followed by !.env: git does not ignore it, so no key is created; diagnose says so', async () => {
+  const { env } = await signedIn('lea@example.com');
+  const cwd = gitRepo();
+  writeFileSync(join(cwd, '.gitignore'), '.env\n!.env\n');
+  const keys = svc.keys.size;
+  const out = await run('keys_create', { projectId: 'prj_01jdz3v8k5r3y8n0d6v7x1c2bf' }, { cwd, apiUrl: svc.url, env });
+  assert.equal(out.ok, false);
+  assert.match((out.output as { error: { message: string } }).error.message, /git does not ignore \.env/);
+  assert.equal(existsSync(join(cwd, '.env')), false);
+  assert.equal(svc.keys.size, keys);
+  const { diagnose } = await import('../src/build-tools/diagnose.ts');
+  const { generateApiKey } = await import('../src/keys.ts');
+  writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${generateApiKey('test')}\n`);
+  assert.ok(diagnose({}, { cwd, env: {} }).findings.some((f) => f.id === 'key_not_gitignored'));
+});
+
+test('M4-B: in a repository, an ignore rule that git applies elsewhere (info/exclude, a parent folder) counts; outside git, a negation is not trusted', async () => {
+  const { env } = await signedIn('max@example.com');
+  const repo = gitRepo();
+  writeFileSync(join(repo, '.git', 'info', 'exclude'), '.env\n');
+  const out = await run('keys_create', { projectId: (await run('projects_create', { name: 'p' }, { cwd: repo, apiUrl: svc.url, env })).output && ((await run('projects_list', {}, { cwd: repo, apiUrl: svc.url, env })).output as { projects: Array<{ id: string }> }).projects[0]!.id }, { cwd: repo, apiUrl: svc.url, env });
+  assert.equal(out.ok, true, JSON.stringify(out.output));
+  assert.equal(existsSync(join(repo, '.gitignore')), false, 'git already ignores it: no line added');
+  const { diagnose } = await import('../src/build-tools/diagnose.ts');
+  assert.ok(!diagnose({}, { cwd: repo, env: {} }).findings.some((f) => f.id === 'key_not_gitignored'));
+  // A subfolder of a repository whose root .gitignore has .env.
+  const root = gitRepo();
+  writeFileSync(join(root, '.gitignore'), '.env\n');
+  mkdirSync(join(root, 'app'));
+  const { generateApiKey: gen } = await import('../src/keys.ts');
+  writeFileSync(join(root, 'app', '.env'), `FILELAYER_API_KEY=${gen('test')}\n`);
+  assert.ok(diagnose({}, { cwd: join(root, 'app'), env: {} }).findings.some((f) => f.id === 'key_form'), 'a real key, so the check runs');
+  assert.ok(!diagnose({}, { cwd: join(root, 'app'), env: {} }).findings.some((f) => f.id === 'key_not_gitignored'));
+  // Outside git: .env then !.env is not taken as ignored.
+  const plain = temp();
+  writeFileSync(join(plain, '.gitignore'), '.env\n!.env\n');
+  writeFileSync(join(plain, '.env'), `FILELAYER_API_KEY=${gen('test')}\n`);
+  assert.ok(diagnose({}, { cwd: plain, env: {} }).findings.some((f) => f.id === 'key_not_gitignored'));
 });
