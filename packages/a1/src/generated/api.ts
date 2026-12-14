@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 993cf241d39b5e0a). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 ef2d87c6fec0c3e9). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1510,10 +1510,14 @@ export type LoginInput = {
 };
 export type LoginResult = {
   /** The account's email. */
-  signedIn: string;
-  expiresAt: string;
+  signedIn?: string;
+  expiresAt?: string;
   /** The file the session is in. */
-  credentials: string;
+  credentials?: string;
+  /** MCP only: the person has not approved yet. */
+  status?: "waiting";
+  page?: string;
+  userCode?: string;
 };
 
 /** Managed: end the session of login, here and at the API. */

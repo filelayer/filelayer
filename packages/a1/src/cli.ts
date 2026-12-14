@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // npx filelayer <tool> [--name value ...]: the build tools from the command line. See build-tools/cli.ts.
 import { parseArgs, render, run, USAGE } from './build-tools/cli.ts';
+import { serveMcp } from './build-tools/mcp.ts';
 
 const argv = process.argv.slice(2);
 if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') {
   process.stdout.write(USAGE);
   process.exitCode = argv.length === 0 ? 1 : 0;
+} else if (argv[0] === 'mcp') {
+  // An MCP server over stdio, for agents: the same tools, as mcp/build-tools.json lists them.
+  serveMcp();
 } else {
   const { tool, input } = parseArgs(argv);
   const json = input['json'] === true;

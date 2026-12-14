@@ -29,6 +29,9 @@ export const ACCOUNT_TOOLS: Record<string, OperationName> = Object.fromEntries(
 
 export const TOOLS: readonly string[] = [...BUILD, ...Object.keys(ACCOUNT_TOOLS)];
 
+/** The commands of the CLI: the tools, and mcp, which serves them to an agent over stdio. */
+export const COMMANDS: readonly string[] = [...TOOLS, 'mcp'];
+
 /** The field a bare word fills: npx filelayer keys revoke key_... */
 const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', diagnose: 'code' };
 
@@ -54,6 +57,7 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
   account plan      Managed: the plan, its limits and this period's use
   sessions          Managed: where this account is signed in; revoke session ses_... ends one
   diagnose          why a call failed: the error's fix and what in this setup causes it
+  mcp               serve these tools to an agent over stdio (MCP): npx -y filelayer mcp
 
 Example:
   npx filelayer init --mode selfHosted --apply

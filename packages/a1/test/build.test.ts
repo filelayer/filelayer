@@ -896,7 +896,7 @@ test('init lists the variables the setup reads in .env.example, with empty value
 });
 
 test('every "npx filelayer <command>" the package tells people to run is a command the CLI has (P1 W50: keys create)', async () => {
-  const { TOOLS } = await import('../src/build-tools/cli.ts');
+  const { COMMANDS: TOOLS } = await import('../src/build-tools/cli.ts');
   const root = join(import.meta.dirname, '..');
   const texts: Record<string, string> = {
     'spec/filelayer.yaml': readFileSync(join(root, 'spec/filelayer.yaml'), 'utf8'),

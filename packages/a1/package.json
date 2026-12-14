@@ -71,6 +71,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.16",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@readme/openapi-parser": "2.7.0",
     "@types/express": "^5.0.6",
     "@types/node": "22.20.7",

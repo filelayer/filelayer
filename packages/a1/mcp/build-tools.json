@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 993cf241d39b5e0a). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 ef2d87c6fec0c3e9). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -396,7 +396,7 @@
     },
     {
       "name": "login",
-      "description": "Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned. The account tools (projects_create, keys_create, account_plan and the others) use this session. It lasts 30 days without use and 90 at most; logout ends it.",
+      "description": "Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned. The account tools (projects_create, keys_create, account_plan and the others) use this session. It lasts 30 days without use and 90 at most; logout ends it. Through MCP (npx filelayer mcp) the first call answers status waiting with the page and the code to show the person, and the wait goes on in the server; call login again once they have approved.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -410,11 +410,6 @@
       },
       "outputSchema": {
         "type": "object",
-        "required": [
-          "signedIn",
-          "expiresAt",
-          "credentials"
-        ],
         "properties": {
           "signedIn": {
             "type": "string",
@@ -427,6 +422,19 @@
           "credentials": {
             "type": "string",
             "description": "The file the session is in."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting"
+            ],
+            "description": "MCP only: the person has not approved yet."
+          },
+          "page": {
+            "type": "string"
+          },
+          "userCode": {
+            "type": "string"
           }
         }
       }
