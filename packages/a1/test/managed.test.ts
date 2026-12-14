@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { filelayer, FilelayerError } from '../src/index.ts';
-import { API_KEY_PATTERN, crc32, generateApiKey, keyChecksum, parseApiKey } from '../src/keys.ts';
+import { ACCOUNT_TOKEN_PATTERN, API_KEY_PATTERN, apiKeyFormat, crc32, generateAccountToken, generateApiKey, isAccountToken, keyChecksum, parseApiKey } from '../src/keys.ts';
 import { ManagedCore, settingsHash } from '../src/managed.ts';
 import { startManagedService, type ManagedService } from './support/managed-service.ts';
 
@@ -68,6 +68,38 @@ test('key format: generated keys parse; a changed checksum, prefix or length doe
   assert.equal(keyChecksum('x').length, 6);
 });
 
+test('M4: the account token is fl_acct_, 32 base62 and 6 of checksum, like a key; fixed vectors', () => {
+  // Fixed vectors of the checksum (CRC32 in base62, the same as keys); checked apart with zlib.
+  // Only the 6 characters are written here: no valid token sits in the package.
+  assert.equal(keyChecksum('fl_acct_' + '0'.repeat(32)), '2Y30UZ');
+  assert.equal(keyChecksum('fl_acct_' + 'A'.repeat(32)), '2TDFxp');
+  assert.equal(keyChecksum('fl_live_' + '0'.repeat(32)), '0uXfBw');
+  assert.ok(isAccountToken('fl_acct_' + '0'.repeat(32) + keyChecksum('fl_acct_' + '0'.repeat(32))));
+  const scan = /\bfl_(live|test|acct)_[0-9A-Za-z]{38}\b/;
+  for (let i = 0; i < 50; i++) {
+    const t = generateAccountToken();
+    assert.match(t, ACCOUNT_TOKEN_PATTERN);
+    assert.match(t, scan, 'the one secret scanning pattern finds it');
+    assert.equal(t.length, 46);
+    assert.ok(isAccountToken(t));
+    const last = t.at(-1)!;
+    assert.ok(!isAccountToken(t.slice(0, -1) + (last === 'a' ? 'b' : 'a')), 'checksum changed');
+    assert.ok(!isAccountToken(t + 'a') && !isAccountToken(t.slice(0, -2)), 'length');
+    assert.ok(!isAccountToken(t.replace('fl_acct_', 'fl_test_')), 'a key prefix');
+    // Neither kind passes for the other.
+    assert.equal(parseApiKey(t), null);
+    assert.equal(apiKeyFormat(t), null);
+    assert.ok(!isAccountToken(generateApiKey('live')));
+  }
+});
+
+test('M4: an account token given as apiKey fails every call with config_api_key, and nothing is sent', async () => {
+  let sent = 0;
+  const fl = filelayer({ apiKey: generateAccountToken(), apiUrl: 'https://api.example', publicUrl: APP, resolveActor: actorFrom, fetch: (async () => { sent++; return new Response('{}'); }) as typeof fetch } as Parameters<typeof filelayer>[0]);
+  await assert.rejects(fl.files.list({ actor: { user: 'u', workspace: 'w', role: 'owner' } } as never), (e: unknown) => e instanceof FilelayerError && e.code === 'config_api_key' && /account token/.test(e.message));
+  assert.equal(sent, 0);
+});
+
 test('no key with a valid checksum is written anywhere in the package (06)', () => {
   const root = join(here, '..');
   const found: string[] = [];
@@ -76,7 +108,7 @@ test('no key with a valid checksum is written anywhere in the package (06)', () 
       if (name === 'node_modules' || name === 'dist' || name.startsWith('.')) continue;
       const p = join(d, name);
       if (statSync(p).isDirectory()) walk(p);
-      else for (const m of readFileSync(p, 'utf8').matchAll(new RegExp(API_KEY_PATTERN.source.slice(1, -1), 'g'))) if (parseApiKey(m[0])) found.push(`${p}: ${m[0].slice(0, 12)}...`);
+      else for (const m of readFileSync(p, 'utf8').matchAll(/fl_(?:live|test|acct)_[0-9A-Za-z]{38}/g)) if (parseApiKey(m[0]) || isAccountToken(m[0])) found.push(`${p}: ${m[0].slice(0, 12)}...`);
     }
   };
   walk(root);

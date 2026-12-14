@@ -141,6 +141,11 @@ export function checkSpec(spec) {
     if (routes.has(key)) fail(`${name}: duplicate route ${key}`);
     routes.add(key);
     if (!['required', 'none'].includes(op.actor)) fail(`${name}: actor must be required or none`);
+    // Which credential reaches it: the project key (the default), the account token of filelayer
+    // login, or none (the device flow). Account operations are Managed's alone and take no actor.
+    const credential = op.credential ?? 'projectKey';
+    if (!['projectKey', 'accountToken', 'none'].includes(credential)) fail(`${name}: credential must be projectKey, accountToken or none`);
+    if (credential !== 'projectKey' && (op.actor !== 'none' || String(h.servedBy) !== 'managed')) fail(`${name}: a ${credential} operation takes no actor and is servedBy [managed] only`);
     if (op.audit !== null && !/^[a-z]+\.[a-z]+$/.test(op.audit)) fail(`${name}: audit must be null or resource.action`);
     for (const code of op.errors) {
       if (!(code in errors)) fail(`${name}: lists unknown error ${code}`);

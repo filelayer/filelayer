@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 2089592d76a9193a). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 bc076f23428504c8). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -411,7 +411,7 @@
     "unauthenticated": {
       "status": 401,
       "retry": false,
-      "meaning": "No valid API key, or resolveActor returned nothing for this request.",
+      "meaning": "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation, or an account token on any other, is this too, with details.reason project_key_required or account_token_required.",
       "fix": "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."
     },
     "plan_limit_reached": {
@@ -515,6 +515,30 @@
       "retry": false,
       "meaning": "The Range header asks for bytes the file does not have.",
       "fix": "Ask for a range inside the file's size."
+    },
+    "authorization_pending": {
+      "status": 400,
+      "retry": true,
+      "meaning": "The person has not approved the device yet (RFC 8628).",
+      "fix": "Call auth.deviceToken again after interval seconds."
+    },
+    "slow_down": {
+      "status": 400,
+      "retry": true,
+      "meaning": "Asked before interval had passed (RFC 8628). `details.interval` is the new interval, 5 seconds longer.",
+      "fix": "Wait details.interval seconds between calls from now on."
+    },
+    "expired_token": {
+      "status": 400,
+      "retry": false,
+      "meaning": "The device code expired (10 minutes) or was already used (RFC 8628).",
+      "fix": "Start again with auth.deviceStart."
+    },
+    "access_denied": {
+      "status": 400,
+      "retry": false,
+      "meaning": "The person declined the device on the approval page (RFC 8628).",
+      "fix": "Start again with auth.deviceStart if it was a mistake."
     },
     "rate_limited": {
       "status": 429,

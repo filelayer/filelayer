@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { parse } from 'yaml';
 import { checkSpec, installSpec, loadSpec, SPEC_PATH } from './spec.mjs';
 import { compare, outputs, ROOT, run } from './generate.mjs';
 
@@ -71,6 +72,10 @@ const MUTATIONS = [
   ['a framework and auth pair with no example', "        custom:\n          - *express_install\n", "        nobody:\n          - *express_install\n", /guides\.examples\.setup has nothing for express with custom/],
   ['a value later than A1 offered by init', 'enum: [auto, next, express], laterThanA1: [hono, fastify]', 'enum: [auto, next, express, hono], laterThanA1: [hono, fastify]', /buildTools\.init\.framework: hono is later than A1/],
   ['an example task the tool does not offer', 'task:      {type: string, enum: [setup, setupManaged, upload, list, share, publicAsset, deploy]', 'task:      {type: string, enum: [setup, upload, list, share, publicAsset, deploy]', /buildTools\.example task values differ/],
+  ['an account operation that takes an actor', '    credential: accountToken\n    sdk: {server: null, client: null}\n    http: {method: POST, path: "/auth/logout", success: 204, servedBy: [managed]}\n    actor: none', '    credential: accountToken\n    sdk: {server: null, client: null}\n    http: {method: POST, path: "/auth/logout", success: 204, servedBy: [managed]}\n    actor: required', /auth\.logout: a accountToken operation takes no actor/],
+  ['an account operation the mounted handler would serve', 'http: {method: GET, path: "/projects", success: 200, servedBy: [managed]}', 'http: {method: GET, path: "/projects", success: 200, servedBy: [managed, mountedHandler]}', /projects\.list: a accountToken operation takes no actor and is servedBy \[managed\] only/],
+  ['an unknown credential', '    credential: accountToken\n    sdk: {server: null, client: null}\n    http: {method: GET, path: "/account/plan"', '    credential: password\n    sdk: {server: null, client: null}\n    http: {method: GET, path: "/account/plan"', /account\.plan: credential must be projectKey, accountToken or none/],
+  ['an account token example that is not fl_acct_', 'accountToken: "fl_acct_00000000000000000000000000000000000000"', 'accountToken: "fl_live_00000000000000000000000000000000000000"', /auth\.deviceToken\/waiting: response body/],
   ['a build export for a tool that does not exist', 'proveIsolation: prove_isolation}', 'proveIsolation: prove_isolations}', /sdk\.build exports proveIsolation for unknown build tool prove_isolations/],
 ];
 
@@ -161,4 +166,20 @@ test('the public file type is FileObject', () => {
   const { spec } = loadSpec(text);
   assert.ok('FileObject' in spec.types);
   assert.ok(!('File' in spec.types));
+});
+
+test('M4: the account operations are Managed only, never in the mounted handler, and ask for the account token', async () => {
+  const { ROUTES } = await import('../src/generated/api.ts');
+  const account = ['auth.deviceStart', 'auth.deviceToken', 'auth.logout', 'auth.sessions', 'auth.revokeSession', 'projects.create', 'projects.list', 'keys.create', 'keys.list', 'keys.revoke', 'account.plan'];
+  for (const op of account) {
+    assert.ok(op in ROUTES, op);
+    assert.equal(ROUTES[op].handler, false, `${op}: not in the mounted handler`);
+    assert.equal(ROUTES[op].actor, 'none', op);
+    assert.equal(ROUTES[op].credential, op.startsWith('auth.device') ? 'none' : 'accountToken', op);
+  }
+  for (const [op, r] of Object.entries(ROUTES)) if (!account.includes(op)) assert.equal(r.credential, 'projectKey', op);
+  const oa = parse(readFileSync(join(ROOT, 'openapi.yaml'), 'utf8'));
+  assert.deepEqual(oa.paths['/projects'].post.security, [{ accountToken: [] }]);
+  assert.deepEqual(oa.paths['/auth/device'].post.security, []);
+  assert.deepEqual(oa.paths['/files'].get.security, [{ apiKey: [] }]);
 });

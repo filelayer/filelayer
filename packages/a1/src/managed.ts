@@ -5,7 +5,7 @@
 import type { Core, Delivery } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { ERRORS, ROUTES, type ActorContext, type ErrorCode, type OperationName, type Settings } from './generated/api.ts';
-import { apiKeyFormat } from './keys.ts';
+import { apiKeyFormat, isAccountToken } from './keys.ts';
 import { createHash } from 'node:crypto';
 import { decodeId } from './ids.ts';
 import { resolveSettings } from './settings.ts';
@@ -40,6 +40,10 @@ export class ManagedCore {
 
   constructor(options: ManagedOptions) {
     // Checked here, before any network call. filelayer() turns this into a failure of every call, not of the import.
+    if (isAccountToken(options.apiKey)) {
+      // The token of `filelayer login` reaches the account, not the files: refused here, never sent.
+      throw new FilelayerError('config_api_key', 'This is an account token (fl_acct_), from filelayer login. It creates projects and keys; it does not reach files. Nothing was sent.');
+    }
     if (!apiKeyFormat(options.apiKey)) throw new FilelayerError('config_api_key');
     this.#key = options.apiKey;
     const api = (options.apiUrl ?? 'https://api.filelayer.dev').replace(/\/+$/, '');

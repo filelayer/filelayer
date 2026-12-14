@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 2089592d76a9193a). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 bc076f23428504c8). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -841,6 +841,322 @@ Example, from an event on:
 }
 ```
 
+### `auth.deviceStart`
+
+Start signing in (or signing up) from a terminal or an agent. Show the person verificationUri and userCode; they confirm their email there and approve.
+
+The device flow of RFC 8628. The approval page asks for an email and sends it a one-time code; a new email becomes an account then. Opening the page approves nothing. Each approval sends a notice to the account's email. Then call auth.deviceToken every interval seconds.
+
+- HTTP: `POST /auth/device`
+- Who: anyone; limited per IP
+- Audit event: none
+- Errors: only the common ones
+
+Example, start:
+
+```json
+{
+  "request": {
+    "body": {
+      "client": "filelayer-cli/1.0.0 darwin"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "deviceCode": "dvc_0000000000000000000000000000000000000000",
+      "userCode": "BCDF-GHJK",
+      "verificationUri": "https://filelayer.dev/device",
+      "verificationUriComplete": "https://filelayer.dev/device?code=BCDF-GHJK",
+      "expiresIn": 600,
+      "interval": 5
+    }
+  }
+}
+```
+
+### `auth.deviceToken`
+
+Ask whether the person approved; once they have, get the account token. Call it every interval seconds.
+
+- HTTP: `POST /auth/device/token`
+- Who: whoever holds the device code
+- Audit event: none
+- Errors: `authorization_pending`, `slow_down`, `expired_token`, `access_denied`
+
+Example, waiting:
+
+```json
+{
+  "request": {
+    "body": {
+      "deviceCode": "dvc_0000000000000000000000000000000000000000"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "accountToken": "fl_acct_00000000000000000000000000000000000000",
+      "expiresAt": "2027-03-14T09:00:00Z",
+      "account": {
+        "id": "act_01jdz3v8k5r3y8n0d6v7x1c2bf",
+        "email": "ana@example.com"
+      }
+    }
+  }
+}
+```
+
+### `auth.logout`
+
+Revoke the account token making the call.
+
+- HTTP: `POST /auth/logout`
+- Who: the account token
+- Audit event: none
+- Errors: only the common ones
+
+Example, logout:
+
+```json
+{
+  "request": {},
+  "response": {
+    "status": 204
+  }
+}
+```
+
+### `auth.sessions`
+
+The account tokens alive for this account, with what asked for each and when it was last used.
+
+- HTTP: `GET /auth/sessions`
+- Who: the account token
+- Audit event: none
+- Errors: only the common ones
+
+Example, one:
+
+```json
+{
+  "request": {},
+  "response": {
+    "status": 200,
+    "body": {
+      "sessions": [
+        {
+          "id": "ses_01jdz3v8k5r3y8n0d6v7x1c2bf",
+          "client": "filelayer-cli/1.0.0 darwin",
+          "createdAt": "2026-12-14T09:00:00Z",
+          "lastUsedAt": "2026-12-14T09:05:00Z",
+          "expiresAt": "2027-01-13T09:05:00Z",
+          "current": true
+        }
+      ]
+    }
+  }
+}
+```
+
+### `auth.revokeSession`
+
+Revoke one account token, such as one on a lost laptop. It fails on its next call.
+
+- HTTP: `DELETE /auth/sessions/{sessionId}`
+- Who: the account token
+- Audit event: none
+- Errors: `not_found`
+
+Example, revoke:
+
+```json
+{
+  "request": {
+    "path": {
+      "sessionId": "ses_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}
+```
+
+### `projects.create`
+
+Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects.
+
+- HTTP: `POST /projects`
+- Who: the account token
+- Audit event: none
+- Errors: `plan_limit_reached`
+
+Example, test project:
+
+```json
+{
+  "request": {
+    "body": {
+      "name": "acme app",
+      "region": "eu"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "name": "acme app",
+      "region": "eu",
+      "environment": "test",
+      "createdAt": "2026-12-14T09:00:00Z"
+    }
+  }
+}
+```
+
+### `projects.list`
+
+The account's projects.
+
+- HTTP: `GET /projects`
+- Who: the account token
+- Audit event: none
+- Errors: only the common ones
+
+Example, none yet:
+
+```json
+{
+  "request": {},
+  "response": {
+    "status": 200,
+    "body": {
+      "projects": []
+    }
+  }
+}
+```
+
+### `keys.create`
+
+Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.
+
+- HTTP: `POST /projects/{projectId}/keys`
+- Who: the account token of the project's account
+- Audit event: none
+- Errors: `not_found`, `plan_limit_reached`
+
+Example, create:
+
+```json
+{
+  "request": {
+    "path": {
+      "projectId": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    },
+    "body": {
+      "name": "laptop"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "key_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "projectId": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "name": "laptop",
+      "environment": "test",
+      "key": "fl_test_00000000000000000000000000000000000000",
+      "visible": "00000000",
+      "createdAt": "2026-12-14T09:00:00Z",
+      "lastUsedAt": null,
+      "revokedAt": null
+    }
+  }
+}
+```
+
+### `keys.list`
+
+The project's keys, without the keys themselves.
+
+- HTTP: `GET /projects/{projectId}/keys`
+- Who: the account token of the project's account
+- Audit event: none
+- Errors: `not_found`
+
+Example, none yet:
+
+```json
+{
+  "request": {
+    "path": {
+      "projectId": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "keys": []
+    }
+  }
+}
+```
+
+### `keys.revoke`
+
+Revoke an API key. It is refused from the very next request.
+
+- HTTP: `DELETE /keys/{keyId}`
+- Who: the account token of the key's account
+- Audit event: none
+- Errors: `not_found`
+
+Example, revoke:
+
+```json
+{
+  "request": {
+    "path": {
+      "keyId": "key_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}
+```
+
+### `account.plan`
+
+The account's plan, its limits and what each project used this period.
+
+- HTTP: `GET /account/plan`
+- Who: the account token
+- Audit event: none
+- Errors: only the common ones
+
+Example, free:
+
+```json
+{
+  "request": {},
+  "response": {
+    "status": 200,
+    "body": {
+      "plan": "free",
+      "periodStart": "2026-12-01T00:00:00Z",
+      "periodEnd": "2027-01-01T00:00:00Z",
+      "limits": {
+        "projects": 2,
+        "apiCalls": 100000
+      },
+      "projects": []
+    }
+  }
+}
+```
+
 ## Settings
 
 | Setting | Default | What it does |
@@ -865,7 +1181,7 @@ Example, from an event on:
 |---|---|---|---|---|
 | `invalid_argument` | 400 | no | An argument is missing, malformed or unknown. `param` names it. | Send the argument as its type describes. Nothing was stored. |
 | `bad_cursor` | 400 | no | The cursor is not one this API issued. | Start the listing again without a cursor. |
-| `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
+| `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. A project key on an account operation, or an account token on any other, is this too, with details.reason project_key_required or account_token_required. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
 | `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
 | `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
 | `cross_site_request` | 403 | no | A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. | If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected. |
@@ -883,6 +1199,10 @@ Example, from an event on:
 | `payload_too_large` | 413 | no | The declared size is over maxUploadBytes. `details.limit` is the limit. | Raise maxUploadBytes in the settings, or send a smaller file. |
 | `unsupported_media_type` | 415 | no | The declared content type is not in allowedContentTypes. | Add the type to allowedContentTypes, or declare a type that is allowed. |
 | `range_not_satisfiable` | 416 | no | The Range header asks for bytes the file does not have. | Ask for a range inside the file's size. |
+| `authorization_pending` | 400 | yes | The person has not approved the device yet (RFC 8628). | Call auth.deviceToken again after interval seconds. |
+| `slow_down` | 400 | yes | Asked before interval had passed (RFC 8628). `details.interval` is the new interval, 5 seconds longer. | Wait details.interval seconds between calls from now on. |
+| `expired_token` | 400 | no | The device code expired (10 minutes) or was already used (RFC 8628). | Start again with auth.deviceStart. |
+| `access_denied` | 400 | no | The person declined the device on the approval page (RFC 8628). | Start again with auth.deviceStart if it was a mistake. |
 | `rate_limited` | 429 | yes | Too many requests. Retry-After says when. | Wait for Retry-After and repeat the same request. |
 | `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
 | `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |

@@ -89,6 +89,7 @@ export function emitTypes(spec, hash) {
     path: op.http.path,
     success: op.http.success,
     actor: op.actor,
+    credential: op.credential ?? 'projectKey',
     audit: op.audit,
     errors: op.errors,
     idempotent: op.idempotent === true,
@@ -262,7 +263,7 @@ export function emitOpenApi(spec, hash) {
       ...(parameters.length ? { parameters } : {}),
       ...(input.body ? { requestBody: { required: Boolean(input.body.required?.length), content: { 'application/json': { schema: oaSchema(input.body.$ref ? input.body : { type: 'object', additionalProperties: false, ...input.body }) } } } } : {}),
       responses,
-      security: op.actor === 'none' && !op.internal ? [] : [{ apiKey: [] }],
+      security: op.credential === 'accountToken' ? [{ accountToken: [] }] : op.actor === 'none' && !op.internal ? [] : [{ apiKey: [] }],
       'x-filelayer-actor': op.actor,
       'x-filelayer-allowed': op.allowed,
       'x-filelayer-audit': op.audit,
@@ -282,7 +283,10 @@ export function emitOpenApi(spec, hash) {
     paths,
     components: {
       schemas,
-      securitySchemes: { apiKey: { type: 'http', scheme: 'bearer', description: `Managed: the project API key, server side only. The actor goes in the ${Object.values(spec.conventions.actor.http.managed).join(', ')} headers.` } },
+      securitySchemes: {
+        apiKey: { type: 'http', scheme: 'bearer', description: `Managed: the project API key, server side only. The actor goes in the ${Object.values(spec.conventions.actor.http.managed).join(', ')} headers.` },
+        accountToken: { type: 'http', scheme: 'bearer', description: 'Managed: the account token of filelayer login (fl_acct_). Reaches the account operations (projects, keys, plan, sessions) and never a file.' },
+      },
     },
   };
   return `# ${note(hash)}\n${stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false })}`;

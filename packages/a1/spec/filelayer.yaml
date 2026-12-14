@@ -47,7 +47,7 @@ conventions:
   ids:
     format: "<prefix>_<26 characters>: the Crockford base32 form, lower case, of a UUIDv7"
     pattern: "^[a-z]{3,4}_[0-9a-hjkmnp-tv-z]{26}$"
-    prefixes: {file: file, upload: upl, share: shr, workspace: wsp, collection: col, version: ver, location: loc, project: prj, actor: act, event: evt}
+    prefixes: {file: file, upload: upl, share: shr, workspace: wsp, collection: col, version: ver, location: loc, project: prj, actor: act, event: evt, key: key, session: ses}
     rules:
       - Global, not per project. Time-ordered for everything created by 1.0.
       - Files, uploads and shares are named by Filelayer's ids. People and workspaces are named by the application's own ids, as plain strings; wsp_ and act_ ids exist and are not needed by any A1 call.
@@ -167,6 +167,52 @@ types:
       - {type: integer, minimum: 1}
       - {type: string, pattern: "^[1-9][0-9]{0,8}(s|m|h|d)$"}
   Timestamp: {type: string, format: date-time}
+  ProjectId: {type: string, pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"}
+  KeyId:     {type: string, pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"}
+  SessionId: {type: string, pattern: "^ses_[0-9a-hjkmnp-tv-z]{26}$"}
+  Region:
+    description: Where a project's data and files live. eu and us at launch.
+    type: string
+    pattern: "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+  Environment:
+    description: live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.
+    type: string
+    enum: [live, test]
+  Project:
+    type: object
+    additionalProperties: false
+    required: [id, name, region, environment, createdAt]
+    properties:
+      id:          {$ref: "#/types/ProjectId"}
+      name:        {type: string, minLength: 1, maxLength: 100}
+      region:      {$ref: "#/types/Region"}
+      environment: {$ref: "#/types/Environment"}
+      createdAt:   {$ref: "#/types/Timestamp"}
+  ApiKey:
+    type: object
+    additionalProperties: false
+    required: [id, projectId, name, environment, visible, createdAt, lastUsedAt, revokedAt]
+    properties:
+      id:          {$ref: "#/types/KeyId"}
+      projectId:   {$ref: "#/types/ProjectId"}
+      name:        {type: [string, "null"], maxLength: 100}
+      environment: {$ref: "#/types/Environment"}
+      key:         {type: string, pattern: "^fl_(live|test)_[0-9A-Za-z]{38}$", description: "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash."}
+      visible:     {type: string, pattern: "^[0-9A-Za-z]{8}$", description: "The first 8 random characters, to tell keys apart in a list."}
+      createdAt:   {$ref: "#/types/Timestamp"}
+      lastUsedAt:  {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
+      revokedAt:   {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
+  Session:
+    type: object
+    additionalProperties: false
+    required: [id, client, createdAt, lastUsedAt, expiresAt, current]
+    properties:
+      id:         {$ref: "#/types/SessionId"}
+      client:     {type: string, maxLength: 100, description: "What asked for it, as auth.deviceStart was told."}
+      createdAt:  {$ref: "#/types/Timestamp"}
+      lastUsedAt: {$ref: "#/types/Timestamp"}
+      expiresAt:  {$ref: "#/types/Timestamp", description: "30 days after the last use, and never more than 90 after it was approved."}
+      current:    {type: boolean, description: "The token making this call."}
   TimestampInput: {type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$", description: "An RFC 3339 time, such as 2026-12-14T09:00:00Z."}
   ActorContext:
     type: object
@@ -308,7 +354,7 @@ types:
 errors:
   invalid_argument:       {status: 400, retry: false,  meaning: "An argument is missing, malformed or unknown. `param` names it.", fix: "Send the argument as its type describes. Nothing was stored."}
   bad_cursor:             {status: 400, retry: false,  meaning: "The cursor is not one this API issued.", fix: "Start the listing again without a cursor."}
-  unauthenticated:        {status: 401, retry: false,  meaning: "No valid API key, or resolveActor returned nothing for this request.", fix: "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."}
+  unauthenticated:        {status: 401, retry: false,  meaning: "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation, or an account token on any other, is this too, with details.reason project_key_required or account_token_required.", fix: "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."}
   plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The project is at a limit of its plan. `details` names the limit and the usage.", fix: "Free space, or change plan in the dashboard."}
   public_access_disabled: {status: 403, retry: false, meaning: "The file was asked to be public and the project does not allow public files.", fix: "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."}
   cross_site_request:     {status: 403, retry: false,  meaning: "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.", fix: "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."}
@@ -326,6 +372,10 @@ errors:
   payload_too_large:      {status: 413, retry: false,  meaning: "The declared size is over maxUploadBytes. `details.limit` is the limit.", fix: "Raise maxUploadBytes in the settings, or send a smaller file."}
   unsupported_media_type: {status: 415, retry: false,  meaning: "The declared content type is not in allowedContentTypes.", fix: "Add the type to allowedContentTypes, or declare a type that is allowed."}
   range_not_satisfiable:  {status: 416, retry: false,  meaning: "The Range header asks for bytes the file does not have.", fix: "Ask for a range inside the file's size."}
+  authorization_pending:  {status: 400, retry: true, modes: [managed], meaning: "The person has not approved the device yet (RFC 8628).", fix: "Call auth.deviceToken again after interval seconds."}
+  slow_down:              {status: 400, retry: true, modes: [managed], meaning: "Asked before interval had passed (RFC 8628). `details.interval` is the new interval, 5 seconds longer.", fix: "Wait details.interval seconds between calls from now on."}
+  expired_token:          {status: 400, retry: false, modes: [managed], meaning: "The device code expired (10 minutes) or was already used (RFC 8628).", fix: "Start again with auth.deviceStart."}
+  access_denied:          {status: 400, retry: false, modes: [managed], meaning: "The person declined the device on the approval page (RFC 8628).", fix: "Start again with auth.deviceStart if it was a mistake."}
   rate_limited:           {status: 429, retry: true, modes: [managed], meaning: "Too many requests. Retry-After says when.", fix: "Wait for Retry-After and repeat the same request."}
   internal:               {status: 500, retry: true, meaning: "A fault on our side. Nothing about the request is wrong.", fix: "Repeat the request. Report `requestId` if it keeps happening."}
   storage_unavailable:    {status: 503, retry: true, meaning: "The storage did not answer.", fix: "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."}
@@ -842,6 +892,246 @@ operations:
     errors: []
     examples:
       - {name: register, request: {path: {hash: "sha256-0000000000000000000000000000000000000000000000000000000000000000"}, body: {defaultAccess: workspace, linkLifetimeMax: "7d"}}, response: {status: 204}}
+
+  # Account operations (M4): signup, projects and keys with no dashboard. The one human step is the
+  # approval page: the person types an email, gets a one-time code, enters it and approves the
+  # device. Served only by Managed; the token they need is the account token of filelayer login.
+  auth.deviceStart:
+    summary: Start signing in (or signing up) from a terminal or an agent. Show the person verificationUri and userCode; they confirm their email there and approve.
+    details: >-
+      The device flow of RFC 8628. The approval page asks for an email and sends it a one-time code;
+      a new email becomes an account then. Opening the page approves nothing. Each approval sends a
+      notice to the account's email. Then call auth.deviceToken every interval seconds.
+    modes: [managed]
+    credential: none
+    sdk: {server: null, client: null}
+    http: {method: POST, path: "/auth/device", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "anyone; limited per IP"
+    audit: null
+    input:
+      body: {required: [client], properties: {client: {type: string, minLength: 1, maxLength: 100, pattern: "^[\\x20-\\x7e]+$", description: "What is asking, shown on the approval page: filelayer-cli/1.0.0 darwin."}}}
+    output:
+      type: object
+      additionalProperties: false
+      required: [deviceCode, userCode, verificationUri, verificationUriComplete, expiresIn, interval]
+      properties:
+        deviceCode:              {type: string, minLength: 32, maxLength: 128, description: "Secret. Only for auth.deviceToken; never shown to the person."}
+        userCode:                {type: string, pattern: "^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$", description: "What the person checks on the page."}
+        verificationUri:         {type: string, format: uri}
+        verificationUriComplete: {type: string, format: uri, description: "verificationUri with the userCode already filled in."}
+        expiresIn:               {type: integer, minimum: 1, maximum: 600}
+        interval:                {type: integer, minimum: 1}
+    errors: []
+    examples:
+      - {name: start, request: {body: {client: "filelayer-cli/1.0.0 darwin"}}, response: {status: 200, body: {deviceCode: "dvc_0000000000000000000000000000000000000000", userCode: "BCDF-GHJK", verificationUri: "https://filelayer.dev/device", verificationUriComplete: "https://filelayer.dev/device?code=BCDF-GHJK", expiresIn: 600, interval: 5}}}
+
+  auth.deviceToken:
+    summary: Ask whether the person approved; once they have, get the account token. Call it every interval seconds.
+    modes: [managed]
+    credential: none
+    sdk: {server: null, client: null}
+    http: {method: POST, path: "/auth/device/token", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "whoever holds the device code"
+    audit: null
+    input:
+      body: {required: [deviceCode], properties: {deviceCode: {type: string, minLength: 32, maxLength: 128}}}
+    output:
+      type: object
+      additionalProperties: false
+      required: [accountToken, expiresAt, account]
+      properties:
+        accountToken: {type: string, pattern: "^fl_acct_[0-9A-Za-z]{38}$", description: "Secret. Reaches the account operations only, never files. Kept by the CLI in ~/.config/filelayer/credentials with mode 600."}
+        expiresAt:    {$ref: "#/types/Timestamp"}
+        account:
+          type: object
+          additionalProperties: false
+          required: [id, email]
+          properties:
+            id:    {type: string, pattern: "^act_[0-9a-hjkmnp-tv-z]{26}$"}
+            email: {type: string, minLength: 3, maxLength: 320}
+    errors: [authorization_pending, slow_down, expired_token, access_denied]
+    examples:
+      - {name: waiting, request: {body: {deviceCode: "dvc_0000000000000000000000000000000000000000"}}, response: {status: 200, body: {accountToken: "fl_acct_00000000000000000000000000000000000000", expiresAt: "2027-03-14T09:00:00Z", account: {id: act_01jdz3v8k5r3y8n0d6v7x1c2bf, email: "ana@example.com"}}}}
+
+  auth.logout:
+    summary: Revoke the account token making the call.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: POST, path: "/auth/logout", success: 204, servedBy: [managed]}
+    actor: none
+    allowed: "the account token"
+    audit: null
+    input: {}
+    output: null
+    errors: []
+    examples:
+      - {name: logout, request: {}, response: {status: 204}}
+
+  auth.sessions:
+    summary: The account tokens alive for this account, with what asked for each and when it was last used.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: GET, path: "/auth/sessions", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token"
+    audit: null
+    input: {}
+    output:
+      type: object
+      additionalProperties: false
+      required: [sessions]
+      properties:
+        sessions: {type: array, items: {$ref: "#/types/Session"}}
+    errors: []
+    examples:
+      - {name: one, request: {}, response: {status: 200, body: {sessions: [{id: ses_01jdz3v8k5r3y8n0d6v7x1c2bf, client: "filelayer-cli/1.0.0 darwin", createdAt: "2026-12-14T09:00:00Z", lastUsedAt: "2026-12-14T09:05:00Z", expiresAt: "2027-01-13T09:05:00Z", current: true}]}}}
+
+  auth.revokeSession:
+    summary: Revoke one account token, such as one on a lost laptop. It fails on its next call.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: DELETE, path: "/auth/sessions/{sessionId}", success: 204, servedBy: [managed]}
+    actor: none
+    allowed: "the account token"
+    audit: null
+    input:
+      path: {required: [sessionId], properties: {sessionId: {$ref: "#/types/SessionId"}}}
+    output: null
+    errors: [not_found]
+    examples:
+      - {name: revoke, request: {path: {sessionId: ses_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 204}}
+
+  projects.create:
+    summary: Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: POST, path: "/projects", success: 201, servedBy: [managed]}
+    actor: none
+    allowed: "the account token"
+    audit: null
+    input:
+      body:
+        required: [name, region]
+        properties:
+          name:        {type: string, minLength: 1, maxLength: 100}
+          region:      {$ref: "#/types/Region"}
+          environment: {$ref: "#/types/Environment", default: test}
+    output: {$ref: "#/types/Project"}
+    errors: [plan_limit_reached]
+    examples:
+      - {name: test project, request: {body: {name: "acme app", region: eu}}, response: {status: 201, body: {id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, name: "acme app", region: eu, environment: test, createdAt: "2026-12-14T09:00:00Z"}}}
+
+  projects.list:
+    summary: The account's projects.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: GET, path: "/projects", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token"
+    audit: null
+    input: {}
+    output:
+      type: object
+      additionalProperties: false
+      required: [projects]
+      properties:
+        projects: {type: array, items: {$ref: "#/types/Project"}}
+    errors: []
+    examples:
+      - {name: none yet, request: {}, response: {status: 200, body: {projects: []}}}
+
+  keys.create:
+    summary: Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: POST, path: "/projects/{projectId}/keys", success: 201, servedBy: [managed]}
+    actor: none
+    allowed: "the account token of the project's account"
+    audit: null
+    input:
+      path: {required: [projectId], properties: {projectId: {$ref: "#/types/ProjectId"}}}
+      body: {properties: {name: {type: string, minLength: 1, maxLength: 100}}}
+    output: {$ref: "#/types/ApiKey"}
+    errors: [not_found, plan_limit_reached]
+    examples:
+      - {name: create, request: {path: {projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {name: "laptop"}}, response: {status: 201, body: {id: key_01jdz3v8k5r3y8n0d6v7x1c2bf, projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, name: "laptop", environment: test, key: "fl_test_00000000000000000000000000000000000000", visible: "00000000", createdAt: "2026-12-14T09:00:00Z", lastUsedAt: null, revokedAt: null}}}
+
+  keys.list:
+    summary: The project's keys, without the keys themselves.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: GET, path: "/projects/{projectId}/keys", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token of the project's account"
+    audit: null
+    input:
+      path: {required: [projectId], properties: {projectId: {$ref: "#/types/ProjectId"}}}
+    output:
+      type: object
+      additionalProperties: false
+      required: [keys]
+      properties:
+        keys: {type: array, items: {$ref: "#/types/ApiKey"}}
+    errors: [not_found]
+    examples:
+      - {name: none yet, request: {path: {projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: {keys: []}}}
+
+  keys.revoke:
+    summary: Revoke an API key. It is refused from the very next request.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: DELETE, path: "/keys/{keyId}", success: 204, servedBy: [managed]}
+    actor: none
+    allowed: "the account token of the key's account"
+    audit: null
+    input:
+      path: {required: [keyId], properties: {keyId: {$ref: "#/types/KeyId"}}}
+    output: null
+    errors: [not_found]
+    examples:
+      - {name: revoke, request: {path: {keyId: key_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 204}}
+
+  account.plan:
+    summary: The account's plan, its limits and what each project used this period.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: GET, path: "/account/plan", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token"
+    audit: null
+    input: {}
+    output:
+      type: object
+      additionalProperties: false
+      required: [plan, periodStart, periodEnd, limits, projects]
+      properties:
+        plan:        {type: string, minLength: 1, maxLength: 50}
+        periodStart: {$ref: "#/types/Timestamp"}
+        periodEnd:   {$ref: "#/types/Timestamp"}
+        limits:      {type: object, additionalProperties: {type: [integer, "null"], minimum: 0}, description: "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."}
+        projects:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, usage]
+            properties:
+              id:    {$ref: "#/types/ProjectId"}
+              usage: {type: object, additionalProperties: {type: integer, minimum: 0}, description: "Use this period, by the names of limits."}
+    errors: []
+    examples:
+      - {name: free, request: {}, response: {status: 200, body: {plan: free, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {projects: 2, apiCalls: 100000}, projects: []}}}
 
 # The parts of the SDK that are not operations: how it is set up and mounted. The TypeScript types
 # of these come from here too, so no entry point exists that this file does not describe.
