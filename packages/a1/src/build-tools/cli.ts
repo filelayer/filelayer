@@ -32,6 +32,9 @@ export const TOOLS: readonly string[] = [...BUILD, ...Object.keys(ACCOUNT_TOOLS)
 /** The commands of the CLI: the tools, and mcp, which serves them to an agent over stdio. */
 export const COMMANDS: readonly string[] = [...TOOLS, 'mcp'];
 
+/** A Filelayer project key or account token anywhere in a text. */
+const FILELAYER_SECRET = /fl_(?:acct|live|test)_[0-9A-Za-z]/;
+
 /** The field a bare word fills: npx filelayer keys revoke key_... */
 const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', diagnose: 'code' };
 
@@ -140,6 +143,8 @@ function failed(e: unknown): { output: unknown; ok: false } {
 
 export interface RunOptions extends AccountOptions {
   cwd?: string;
+  /** Who is calling: a person at the CLI (the default) or an agent through npx filelayer mcp. */
+  via?: 'cli' | 'mcp';
   /** Where login shows the page and the code. Default: stderr, so stdout stays JSON. */
   notify?: (page: string, userCode: string) => void;
 }
@@ -207,6 +212,16 @@ export async function run(tool: string | undefined, input: Record<string, unknow
           return { output: { error: { code: 'invalid_argument', message: `--${side} puts a session on the command line, where the shell's history and the process list keep it. It was not read.`, fix: `Write the headers, as JSON such as {"cookie":"..."}, to a file and pass --${side}-file, or set FILELAYER_${side.toUpperCase()}_HEADERS. Delete the file when done.` } }, ok: false };
         }
       }
+      // MCP-1 (06): through MCP only sessions given in the call itself. A file or the environment is
+      // the person's way: an agent steered by an injected instruction could point it at any file,
+      // such as the credentials of filelayer login, and send it to any baseUrl.
+      if (options.via === 'mcp') {
+        for (const side of ['a', 'b'] as const) {
+          if (input[`${side}-file`] !== undefined || input[side] === undefined) {
+            return { output: { error: { code: 'invalid_argument', message: `Through MCP, prove_isolation takes the sessions in the call (${side}.headers); it reads no file and no environment variable.`, fix: 'Pass a and b as {"headers": {...}} with the app\'s session headers of two users, or run npx filelayer prove_isolation in a terminal.' } }, ok: false };
+          }
+        }
+      }
       for (const side of ['a', 'b'] as const) {
         if (input[side] !== undefined) continue;
         const file = input[`${side}-file`];
@@ -225,6 +240,16 @@ export async function run(tool: string | undefined, input: Record<string, unknow
         }
       }
       const session = (v: unknown) => typeof v === 'object' && v !== null && typeof (v as { headers?: unknown }).headers === 'object';
+      // An app's session never carries a Filelayer key or account token: one that does is refused,
+      // whoever sends it, before anything goes out. The error names the header, never the value.
+      for (const side of ['a', 'b'] as const) {
+        const headers = session(input[side]) ? (input[side] as { headers: Record<string, unknown> }).headers : {};
+        for (const [name, value] of Object.entries(headers)) {
+          if (FILELAYER_SECRET.test(String(value))) {
+            return { output: { error: { code: 'invalid_argument', message: `The ${name} header of session ${side} holds a Filelayer key or account token. prove_isolation sends app sessions only; nothing was sent.`, fix: 'Give the session headers of a signed-in user of your app (its cookie or its bearer token), never FILELAYER_API_KEY nor the session of filelayer login.' } }, ok: false };
+          }
+        }
+      }
       if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions of signed-in users in two different workspaces.', fix: 'Sign up two users in two workspaces through the app. Put each one\'s request headers, as JSON such as {"cookie":"..."} or as "Name: value" lines, in a file you pass with --a-file and --b-file, or in FILELAYER_A_HEADERS and FILELAYER_B_HEADERS. Delete the files when done. How to copy them from the browser: docs/PROVE-ISOLATION.md in the package.' } }, ok: false };
       const out = await proveIsolation(input as unknown as Parameters<typeof proveIsolation>[0]);
       return { output: out, ok: out.passed };

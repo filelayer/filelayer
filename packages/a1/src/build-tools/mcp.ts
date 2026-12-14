@@ -17,7 +17,58 @@ interface ToolDef { name: string; description: string; inputSchema: Record<strin
 
 export function mcpTools(): ToolDef[] {
   const file = JSON.parse(readFileSync(new URL('../../mcp/build-tools.json', import.meta.url), 'utf8')) as { tools: ToolDef[] };
-  return file.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+  const tools = file.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+  for (const t of tools) supported(t.inputSchema, t.name); // fail at start, never accept unchecked
+  return tools;
+}
+
+// MCP-1 (06): what an agent sends is checked against the tool's inputSchema before any code runs.
+// A small validator for the keywords build-tools.json uses; a schema with any other keyword stops
+// the server at start, so a new keyword can never be skipped silently.
+const KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'enum', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'items', 'format', 'default', 'description']);
+
+function supported(schema: unknown, where: string): void {
+  if (typeof schema !== 'object' || schema === null) throw new Error(`${where}: the schema is not an object`);
+  const sc = schema as Record<string, unknown>;
+  for (const k of Object.keys(sc)) if (!KEYWORDS.has(k)) throw new Error(`${where}: the MCP server cannot check the schema keyword ${k}`);
+  for (const [k, v] of Object.entries((sc['properties'] ?? {}) as Record<string, unknown>)) supported(v, `${where}.${k}`);
+  if (typeof sc['additionalProperties'] === 'object') supported(sc['additionalProperties'], `${where}[*]`);
+  if (sc['items'] !== undefined) supported(sc['items'], `${where}[]`);
+}
+
+/** The first way value breaks schema, as a path and a reason; null when it holds. */
+export function violation(schema: Record<string, unknown>, value: unknown, path = 'arguments'): string | null {
+  const types = schema['type'] === undefined ? null : ([] as unknown[]).concat(schema['type']);
+  const typeOf = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
+  if (types) {
+    const t = typeOf(value);
+    if (!types.includes(t) && !(t === 'integer' && types.includes('number'))) return `${path} must be ${types.join(' or ')}`;
+  }
+  if (Array.isArray(schema['enum']) && !schema['enum'].includes(value)) return `${path} must be one of ${schema['enum'].join(', ')}`;
+  if (typeof value === 'string') {
+    if (typeof schema['minLength'] === 'number' && value.length < schema['minLength']) return `${path} is too short`;
+    if (typeof schema['maxLength'] === 'number' && value.length > schema['maxLength']) return `${path} is too long`;
+    if (typeof schema['pattern'] === 'string' && !new RegExp(schema['pattern'], 'u').test(value)) return `${path} does not have the expected form`;
+  }
+  if (typeof value === 'number') {
+    if (typeof schema['minimum'] === 'number' && value < schema['minimum']) return `${path} is too small`;
+    if (typeof schema['maximum'] === 'number' && value > schema['maximum']) return `${path} is too large`;
+  }
+  if (Array.isArray(value) && schema['items']) {
+    for (let i = 0; i < value.length; i++) { const v = violation(schema['items'] as Record<string, unknown>, value[i], `${path}[${i}]`); if (v) return v; }
+  }
+  if (typeOf(value) === 'object') {
+    const obj = value as Record<string, unknown>;
+    const props = (schema['properties'] ?? {}) as Record<string, Record<string, unknown>>;
+    for (const r of (schema['required'] ?? []) as string[]) if (!(r in obj)) return `${path}.${r} is required`;
+    for (const [k, v] of Object.entries(obj)) {
+      if (k in props) { const e = violation(props[k]!, v, `${path}.${k}`); if (e) return e; continue; }
+      const extra = schema['additionalProperties'];
+      if (extra === false) return `${path}.${k} is not an argument of this tool`;
+      if (typeof extra === 'object' && extra !== null) { const e = violation(extra as Record<string, unknown>, v, `${path}.${k}`); if (e) return e; }
+    }
+  }
+  return null;
 }
 
 function version(): string {
@@ -81,12 +132,15 @@ export function serveMcp(options: McpServerOptions = {}): { closed: Promise<void
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   const tools = mcpTools();
-  const names = new Set(tools.map((t) => t.name));
+  const byName = new Map(tools.map((t) => [t.name, t] as const));
   const pendingLogin = new PendingLogin();
   const send = (m: Record<string, unknown>) => { output.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`); };
   const reply = (id: Id, result: unknown) => send({ id, result });
   const fail = (id: Id, code: number, message: string) => send({ id, error: { code, message } });
-  const { input: _i, output: _o, ...runOptions } = options;
+  // Through MCP the caller is an agent, which an instruction in a page or a file can steer: run()
+  // knows, and keeps to the CLI what only a person should do (sessions read from files).
+  const { input: _i, output: _o, ...rest } = options;
+  const runOptions: RunOptions = { ...rest, via: 'mcp' };
 
   const handle = async (m: Message): Promise<void> => {
     const id = m.id ?? null;
@@ -103,11 +157,14 @@ export function serveMcp(options: McpServerOptions = {}): { closed: Promise<void
       case 'tools/call': {
         const name = m.params?.['name'];
         const args = m.params?.['arguments'] ?? {};
-        if (typeof name !== 'string' || !names.has(name)) return fail(id, -32602, `Unknown tool: ${String(name)}`);
+        const tool = typeof name === 'string' ? byName.get(name) : undefined;
+        if (!tool) return fail(id, -32602, `Unknown tool: ${String(name)}`);
         if (!args || typeof args !== 'object' || Array.isArray(args)) return fail(id, -32602, 'arguments must be an object');
+        const bad = violation(tool.inputSchema, args);
+        if (bad) return fail(id, -32602, `Invalid arguments for ${tool.name}: ${bad}.`);
         let r: { output: unknown; ok: boolean };
         try {
-          r = name === 'login' ? await pendingLogin.call(runOptions) : await run(name, { ...(args as Record<string, unknown>) }, runOptions);
+          r = tool.name === 'login' ? await pendingLogin.call(runOptions) : await run(tool.name, { ...(args as Record<string, unknown>) }, runOptions);
         } catch (e) {
           r = { output: { error: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }, ok: false };
         }
