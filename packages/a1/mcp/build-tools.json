@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 1f30fc4b10baaf1f). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 993cf241d39b5e0a). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -393,6 +393,629 @@
           }
         }
       }
+    },
+    {
+      "name": "login",
+      "description": "Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned. The account tools (projects_create, keys_create, account_plan and the others) use this session. It lasts 30 days without use and 90 at most; logout ends it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "What to show on the approval page. Default: filelayer-cli and the platform."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "signedIn",
+          "expiresAt",
+          "credentials"
+        ],
+        "properties": {
+          "signedIn": {
+            "type": "string",
+            "description": "The account's email."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "credentials": {
+            "type": "string",
+            "description": "The file the session is in."
+          }
+        }
+      }
+    },
+    {
+      "name": "logout",
+      "description": "Managed: end the session of login, here and at the API.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "loggedOut",
+          "credentials"
+        ],
+        "properties": {
+          "loggedOut": {
+            "type": "boolean"
+          },
+          "credentials": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "keys_create",
+      "description": "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file. Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "envFile": {
+            "type": "string",
+            "default": ".env",
+            "description": "Where to write it, relative to the app's folder. It is listed in .gitignore first."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "environment",
+          "visible",
+          "written"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ]
+          },
+          "visible": {
+            "type": "string",
+            "description": "The first 8 random characters, to tell it apart in keys_list."
+          },
+          "written": {
+            "type": "string",
+            "description": "The file the key is in, as FILELAYER_API_KEY."
+          }
+        }
+      }
+    },
+    {
+      "name": "diagnose",
+      "description": "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and the requestId to give support if it is still unclear. Give it the error as the SDK or the API returned it (code, message, details, requestId), or only a code. It reads the environment and the app's .env files for the key's format, never sends the key anywhere, and never returns it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "findings"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meaning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "To quote to support if the findings do not settle it."
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "severity",
+                "message",
+                "fix"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "error",
+                    "warning",
+                    "ok"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "fix": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sessions",
+      "description": "Managed: The account tokens alive for this account, with what asked for each and when it was last used. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "client",
+                "createdAt",
+                "lastUsedAt",
+                "expiresAt",
+                "current"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "client": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "description": "What asked for it, as auth.deviceStart was told."
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastUsedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "30 days after the last use, and never more than 90 after it was approved."
+                },
+                "current": {
+                  "type": "boolean",
+                  "description": "The token making this call."
+                }
+              }
+            }
+          }
+        }
+      },
+      "operation": "auth.sessions"
+    },
+    {
+      "name": "revoke_session",
+      "description": "Managed: Revoke one account token, such as one on a lost laptop. It fails on its next call. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "operation": "auth.revokeSession"
+    },
+    {
+      "name": "projects_create",
+      "description": "Managed: Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "region": {
+            "description": "Default: the service's default region, said in the answer.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+          },
+          "environment": {
+            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ],
+            "default": "test"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "region",
+          "environment",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "region": {
+            "description": "Where a project's data and files live. eu and us at launch.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+          },
+          "environment": {
+            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "operation": "projects.create"
+    },
+    {
+      "name": "projects_list",
+      "description": "Managed: The account's projects. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projects"
+        ],
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "region",
+                "environment",
+                "createdAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "region": {
+                  "description": "Where a project's data and files live. eu and us at launch.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+                },
+                "environment": {
+                  "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+                  "type": "string",
+                  "enum": [
+                    "live",
+                    "test"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "operation": "projects.list"
+    },
+    {
+      "name": "keys_list",
+      "description": "Managed: The project's keys, without the keys themselves. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "projectId",
+                "name",
+                "environment",
+                "visible",
+                "createdAt",
+                "lastUsedAt",
+                "revokedAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^key_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "projectId": {
+                  "type": "string",
+                  "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 100
+                },
+                "environment": {
+                  "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+                  "type": "string",
+                  "enum": [
+                    "live",
+                    "test"
+                  ]
+                },
+                "key": {
+                  "type": "string",
+                  "pattern": "^fl_(live|test)_[0-9A-Za-z]{38}$",
+                  "description": "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash."
+                },
+                "visible": {
+                  "type": "string",
+                  "pattern": "^[0-9A-Za-z]{8}$",
+                  "description": "The first 8 random characters, to tell keys apart in a list."
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastUsedAt": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "revokedAt": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "operation": "keys.list"
+    },
+    {
+      "name": "keys_revoke",
+      "description": "Managed: Revoke an API key. It is refused from the very next request. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keyId"
+        ],
+        "properties": {
+          "keyId": {
+            "type": "string",
+            "pattern": "^key_[0-9a-hjkmnp-tv-z]{26}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "operation": "keys.revoke"
+    },
+    {
+      "name": "account_plan",
+      "description": "Managed: The account's plan, its limits and what each project used this period. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan",
+          "periodStart",
+          "periodEnd",
+          "limits",
+          "projects"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "description": "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "usage"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "usage": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "description": "Use this period, by the names of limits."
+                }
+              }
+            }
+          }
+        }
+      },
+      "operation": "account.plan"
     }
   ],
   "errors": {

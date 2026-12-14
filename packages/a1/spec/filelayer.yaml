@@ -1315,6 +1315,63 @@ buildTools:
         auth:      {type: string, enum: [clerk, authjs, custom], laterThanA1: [supabase, better-auth], default: custom}
     output: {type: object, required: [files], properties: {files: {type: array, items: {type: object, required: [path, code], properties: {path: {type: string}, code: {type: string}}}}}}
 
+  login:
+    summary: "Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned."
+    details: >-
+      The account tools (projects_create, keys_create, account_plan and the others) use this
+      session. It lasts 30 days without use and 90 at most; logout ends it.
+    input: {type: object, additionalProperties: false, properties: {client: {type: string, maxLength: 100, description: "What to show on the approval page. Default: filelayer-cli and the platform."}}}
+    output: {type: object, required: [signedIn, expiresAt, credentials], properties: {signedIn: {type: string, description: "The account's email."}, expiresAt: {type: string, format: date-time}, credentials: {type: string, description: "The file the session is in."}}}
+  logout:
+    summary: "Managed: end the session of login, here and at the API."
+    input: {type: object, additionalProperties: false, properties: {}}
+    output: {type: object, required: [loggedOut, credentials], properties: {loggedOut: {type: boolean}, credentials: {type: string}}}
+  keys_create:
+    summary: "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file."
+    details: >-
+      Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one.
+      To set the key in a host's environment, read it from .env there.
+    input:
+      type: object
+      additionalProperties: false
+      required: [projectId]
+      properties:
+        projectId: {type: string, pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"}
+        name:      {type: string, minLength: 1, maxLength: 100}
+        envFile:   {type: string, default: .env, description: "Where to write it, relative to the app's folder. It is listed in .gitignore first."}
+    output:
+      type: object
+      required: [id, projectId, environment, visible, written]
+      properties:
+        id:          {type: string}
+        projectId:   {type: string}
+        environment: {type: string, enum: [live, test]}
+        visible:     {type: string, description: "The first 8 random characters, to tell it apart in keys_list."}
+        written:     {type: string, description: "The file the key is in, as FILELAYER_API_KEY."}
+  diagnose:
+    summary: "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and the requestId to give support if it is still unclear."
+    details: >-
+      Give it the error as the SDK or the API returned it (code, message, details, requestId), or
+      only a code. It reads the environment and the app's .env files for the key's format, never
+      sends the key anywhere, and never returns it.
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        code:      {type: string}
+        message:   {type: string}
+        requestId: {type: string}
+        details:   {type: object}
+    output:
+      type: object
+      required: [findings]
+      properties:
+        code:      {type: [string, "null"]}
+        meaning:   {type: [string, "null"]}
+        fix:       {type: [string, "null"]}
+        requestId: {type: [string, "null"], description: "To quote to support if the findings do not settle it."}
+        findings:  {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning, ok]}, message: {type: string}, fix: {type: string}}}}
+
 guides:
   quickstart:
     title: Private files per workspace in three steps

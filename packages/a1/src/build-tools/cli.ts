@@ -8,13 +8,29 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
-import { credentialsPath, login, logout, provisionManaged, readCredentials, type AccountOptions } from './account.ts';
+import { accountTool, createKeyInto, credentialsPath, login, logout, provisionManaged, readCredentials, type AccountOptions } from './account.ts';
+import { diagnose } from './diagnose.ts';
 import { FilelayerError } from '../errors.ts';
 import { DRY_RUN, DRY_RUN_CLI } from './init.ts';
-import { ERRORS, type ErrorCode } from '../generated/api.ts';
+import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
 
-export const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example', 'login', 'logout'] as const;
+const BUILD = ['init', 'check', 'prove_isolation', 'explain_error', 'example', 'login', 'logout', 'keys_create', 'diagnose'] as const;
+
+/** projects.create is projects_create, auth.revokeSession is revoke_session (the generator's toolName). */
+export function toolName(op: string): string {
+  return op.replace(/^auth\./, '').replace('.', '_').replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+}
+
+/** Every account operation as a tool, as in mcp/build-tools.json; a build tool of the same name wins. */
+export const ACCOUNT_TOOLS: Record<string, OperationName> = Object.fromEntries(
+  (Object.keys(ROUTES) as OperationName[]).filter((op) => ROUTES[op].credential === 'accountToken').map((op) => [toolName(op), op] as const).filter(([t]) => !(BUILD as readonly string[]).includes(t)),
+);
+
+export const TOOLS: readonly string[] = [...BUILD, ...Object.keys(ACCOUNT_TOOLS)];
+
+/** The field a bare word fills: npx filelayer keys revoke key_... */
+const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', diagnose: 'code' };
 
 export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON; init a summary, --json for all of it)
 
@@ -30,12 +46,20 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
                     to confirm in the browser, then keeps the session in
                     ~/.config/filelayer/credentials (readable by you only). Never prints it.
   logout            Managed: end the session here and at the API
+  projects create   Managed: a project (--name; a test project unless --environment live)
+  projects list     Managed: the account's projects
+  keys create       Managed: a key for a project, written to .env (FILELAYER_API_KEY), never shown
+  keys list         Managed: a project's keys, without the keys
+  keys revoke       Managed: revoke a key (refused from its next request)
+  account plan      Managed: the plan, its limits and this period's use
+  sessions          Managed: where this account is signed in; revoke session ses_... ends one
+  diagnose          why a call failed: the error's fix and what in this setup causes it
 
 Example:
   npx filelayer init --mode selfHosted --apply
   npx filelayer check --baseUrl http://localhost:3000
 `;
-type Tool = (typeof TOOLS)[number];
+type Tool = (typeof BUILD)[number];
 
 /**
  * Request headers written one per line as "Name: value", as a browser's DevTools copies them. Null
@@ -79,12 +103,15 @@ export function render(tool: string | undefined, output: unknown, json: boolean)
 
 /** --name value pairs; a flag with no value is true; a value that starts with { or [ is JSON. */
 export function parseArgs(argv: string[]): { tool: string | undefined; input: Record<string, unknown> } {
-  const [tool, ...rest] = argv;
+  // Two words name one tool: projects create is projects_create.
+  const joined = argv.length > 1 ? `${argv[0]}_${argv[1]}` : '';
+  const [tool, ...rest] = TOOLS.includes(joined) ? [joined, ...argv.slice(2)] : argv;
   const input: Record<string, unknown> = {};
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
     if (!arg.startsWith('--')) {
-      if (tool === 'explain_error' && input['code'] === undefined) input['code'] = arg;
+      const field = tool ? POSITIONAL[tool] : undefined;
+      if (field && input[field] === undefined) input[field] = arg;
       continue;
     }
     const [name, inline] = arg.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
@@ -123,7 +150,20 @@ export async function run(tool: string | undefined, input: Record<string, unknow
   if (!tool || !(TOOLS as readonly string[]).includes(tool)) {
     return { output: { error: { code: 'invalid_argument', message: `Name a tool: ${TOOLS.join(', ')}.`, fix: 'Run npx filelayer init to start.' } }, ok: false };
   }
+  if (tool in ACCOUNT_TOOLS) {
+    try { return { output: await accountTool(ACCOUNT_TOOLS[tool]!, input, { ...options, env }), ok: true }; } catch (e) { return failed(e); }
+  }
   switch (tool as Tool) {
+    case 'keys_create': {
+      try {
+        const out = await createKeyInto({ cwd, projectId: String(input['projectId'] ?? ''), ...(typeof input['name'] === 'string' ? { name: input['name'] } : {}), ...(typeof input['envFile'] === 'string' ? { envFile: input['envFile'] } : {}) }, { ...options, env });
+        return { output: out, ok: true };
+      } catch (e) { return failed(e); }
+    }
+    case 'diagnose': {
+      const { code, message, requestId, details } = input as { code?: string; message?: string; requestId?: string; details?: Record<string, unknown> };
+      return { output: diagnose({ ...(code ? { code } : {}), ...(message ? { message } : {}), ...(requestId ? { requestId } : {}), ...(details ? { details } : {}) }, { cwd, env }), ok: true };
+    }
     case 'init': {
       // init --managed --apply with no key around: a project and a key first, from the session of
       // filelayer login (signing in here when there is none), written to .env after .gitignore.

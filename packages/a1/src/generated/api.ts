@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 1f30fc4b10baaf1f). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 993cf241d39b5e0a). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1499,6 +1499,68 @@ export type ExampleResult = {
   files: Array<{
     path: string;
     code: string;
+  }>;
+};
+
+/** Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned. */
+
+export type LoginInput = {
+  /** What to show on the approval page. Default: filelayer-cli and the platform. */
+  client?: string;
+};
+export type LoginResult = {
+  /** The account's email. */
+  signedIn: string;
+  expiresAt: string;
+  /** The file the session is in. */
+  credentials: string;
+};
+
+/** Managed: end the session of login, here and at the API. */
+
+export type LogoutInput = Record<string, never>;
+export type LogoutResult = {
+  loggedOut: boolean;
+  credentials: string;
+};
+
+/** Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file. */
+
+export type KeysCreateToolInput = {
+  projectId: string;
+  name?: string;
+  /** Where to write it, relative to the app's folder. It is listed in .gitignore first. */
+  envFile?: string;
+};
+export type KeysCreateToolResult = {
+  id: string;
+  projectId: string;
+  environment: "live" | "test";
+  /** The first 8 random characters, to tell it apart in keys_list. */
+  visible: string;
+  /** The file the key is in, as FILELAYER_API_KEY. */
+  written: string;
+};
+
+/** Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and the requestId to give support if it is still unclear. */
+
+export type DiagnoseInput = {
+  code?: string;
+  message?: string;
+  requestId?: string;
+  details?: Record<string, unknown>;
+};
+export type DiagnoseResult = {
+  code?: string | null;
+  meaning?: string | null;
+  fix?: string | null;
+  /** To quote to support if the findings do not settle it. */
+  requestId?: string | null;
+  findings: Array<{
+    id: string;
+    severity: "error" | "warning" | "ok";
+    message: string;
+    fix: string;
   }>;
 };
 

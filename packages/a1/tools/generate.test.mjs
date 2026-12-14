@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { parse } from 'yaml';
 import { checkSpec, installSpec, loadSpec, SPEC_PATH } from './spec.mjs';
 import { compare, outputs, ROOT, run } from './generate.mjs';
+import { accountTools } from './emit.mjs';
 
 const text = readFileSync(SPEC_PATH, 'utf8');
 const problemsOf = (t) => checkSpec(loadSpec(t).spec);
@@ -144,7 +145,9 @@ test('the generated TypeScript compiles under strict settings', () => {
 test('every build tool is in the MCP list and every error is in it with its fix', () => {
   const { spec } = loadSpec(text);
   const mcp = JSON.parse(readFileSync(join(ROOT, 'mcp/build-tools.json'), 'utf8'));
-  assert.deepEqual(mcp.tools.map((t) => t.name), Object.keys(spec.buildTools));
+  const account = accountTools(spec).map((t) => t.name).filter((n) => !(n in spec.buildTools));
+  assert.deepEqual(mcp.tools.map((t) => t.name), [...Object.keys(spec.buildTools), ...account]);
+  assert.deepEqual(account, ['sessions', 'revoke_session', 'projects_create', 'projects_list', 'keys_list', 'keys_revoke', 'account_plan']);
   for (const [code, e] of Object.entries(spec.errors)) assert.equal(mcp.errors[code].fix, e.fix);
 });
 

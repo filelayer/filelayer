@@ -101,8 +101,10 @@ export function emitTypes(spec, hash) {
   }]));
   out.push('/** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */');
   out.push(`export const ROUTES = ${JSON.stringify(routes, null, 2)} as const satisfies Record<OperationName, unknown>;`, '');
+  const opTypes = new Set(Object.keys(spec.operations).map(pascal));
   for (const [name, t] of Object.entries(spec.buildTools)) {
-    const T = pascal(name);
+    // keys_create the tool and keys.create the operation answer different shapes: the tool's types say Tool.
+    const T = opTypes.has(pascal(name)) ? `${pascal(name)}Tool` : pascal(name);
     out.push(doc(t.summary, ''));
     out.push(`export type ${T}Input = ${tsType(t.input)};`);
     out.push(`export type ${T}Result = ${tsType(t.output)};`, '');
@@ -309,8 +311,44 @@ export function emitMcpTools(spec, hash) {
     outputSchema: toJsonSchema(t.output),
     ...(exportOf[name] ? { import: { module, export: exportOf[name] } } : {}),
   }));
+  tools.push(...accountTools(spec).filter((t) => !(t.name in spec.buildTools)));
   const errors = Object.fromEntries(Object.entries(spec.errors).map(([c, e]) => [c, { status: e.status, retry: e.retry, meaning: e.meaning, fix: e.fix }]));
   return JSON.stringify({ $generated: note(hash), package: spec.info.package, tools, errors, examples: expandExamples(spec) }, null, 2) + '\n';
+}
+
+/** A schema with the spec's types written in place: an MCP tool's schema stands alone. */
+function inline(spec, schema) {
+  const defs = toJsonSchema(spec.types);
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (!v || typeof v !== 'object') return v;
+    if (typeof v.$ref === 'string' && v.$ref.startsWith('#/$defs/')) {
+      const { $ref, ...rest } = v;
+      return { ...walk(defs[$ref.slice('#/$defs/'.length)]), ...walk(rest) };
+    }
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+  };
+  return walk(toJsonSchema(schema));
+}
+
+/** projects.create is projects_create, auth.revokeSession is revoke_session, auth.logout is logout. */
+export function toolName(op) {
+  return op.replace(/^auth\./, '').replace('.', '_').replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+}
+
+export function accountTools(spec) {
+  return Object.entries(spec.operations).filter(([, op]) => op.credential === 'accountToken').map(([name, op]) => {
+    const parts = [op.input?.path, op.input?.body].filter(Boolean);
+    const properties = Object.assign({}, ...parts.map((p) => p.properties ?? {}));
+    const required = parts.flatMap((p) => p.required ?? []);
+    return {
+      name: toolName(name),
+      description: `Managed: ${op.summary} Needs a session (login).`,
+      inputSchema: inline(spec, { type: 'object', additionalProperties: false, ...(required.length ? { required } : {}), properties }),
+      outputSchema: op.output ? inline(spec, op.output) : { type: 'object', properties: {} },
+      operation: name,
+    };
+  });
 }
 
 // --------------------------------------------------------------------------- Markdown surfaces

@@ -1,0 +1,104 @@
+// diagnose (D095-4): why a call failed, from the error the app got and the setup around it, so the
+// customer's agent can fix it without a ticket. Reads the environment and the app's .env files to
+// check the key's form; never sends the key, never returns it, never returns a part of it.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ERRORS, type ErrorCode } from '../generated/api.ts';
+import { apiKeyFormat, isAccountToken, parseApiKey } from '../keys.ts';
+import { DEFAULT_API_URL, readCredentials } from './account.ts';
+
+export interface DiagnoseInput {
+  code?: string;
+  message?: string;
+  requestId?: string;
+  details?: Record<string, unknown>;
+}
+
+export interface Finding { id: string; severity: 'error' | 'warning' | 'ok'; message: string; fix: string }
+
+export interface DiagnoseOutput {
+  code: string | null;
+  meaning: string | null;
+  fix: string | null;
+  requestId: string | null;
+  findings: Finding[];
+}
+
+const ENV_FILES = ['.env', '.env.local', '.env.development.local', '.env.production.local'];
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
+
+/** FILELAYER_API_KEY from the environment, else from the first .env file that sets it, with where it came from. */
+function keyOf(cwd: string, env: Record<string, string | undefined>): { key: string; from: string } | null {
+  if (env['FILELAYER_API_KEY']) return { key: env['FILELAYER_API_KEY'], from: 'the environment' };
+  for (const f of ENV_FILES) {
+    const p = join(cwd, f);
+    if (!existsSync(p)) continue;
+    const m = /^\s*(?:export\s+)?FILELAYER_API_KEY\s*=\s*["']?([^"'\s#]*)/m.exec(readFileSync(p, 'utf8'));
+    if (m && m[1]) return { key: m[1], from: f };
+  }
+  return null;
+}
+
+function gitignored(cwd: string, file: string): boolean {
+  const p = join(cwd, '.gitignore');
+  if (!existsSync(p)) return false;
+  const lines = readFileSync(p, 'utf8').split(/\r?\n/).map((l) => l.trim());
+  return lines.some((l) => l === file || l === `/${file}` || l === '.env*' || l === '*.env' || (file.startsWith('.env') && l === '.env*'));
+}
+
+export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env?: Record<string, string | undefined> } = {}): DiagnoseOutput {
+  const cwd = options.cwd ?? process.cwd();
+  const env = options.env ?? process.env;
+  const code = typeof input.code === 'string' && input.code in ERRORS ? (input.code as ErrorCode) : null;
+  const findings: Finding[] = [];
+  const add = (f: Finding) => findings.push(f);
+
+  if (input.code && !code) add({ id: 'unknown_code', severity: 'warning', message: `${input.code} is not a Filelayer error code.`, fix: 'Pass the error.code field of the answer, as it came.' });
+
+  // The key: its form, its kind and where it sits. Never echoed.
+  const found = keyOf(cwd, env);
+  if (!found) {
+    add({ id: 'key_missing', severity: code && ['unauthenticated', 'config_api_key'].includes(code) ? 'error' : 'warning', message: 'No FILELAYER_API_KEY in the environment nor in the app\'s .env files.', fix: 'Run npx filelayer login, then keys_create (or init --managed --apply), which writes it to .env.' });
+  } else if (isAccountToken(found.key)) {
+    add({ id: 'key_is_account_token', severity: 'error', message: `FILELAYER_API_KEY in ${found.from} is an account token (fl_acct_), the session of login. It reaches projects and keys, not files.`, fix: 'Create a project key with keys_create and put that one in FILELAYER_API_KEY. Then run logout and login again: the token has been where keys go.' });
+  } else if (apiKeyFormat(found.key) === null) {
+    add({ id: 'key_malformed', severity: 'error', message: `FILELAYER_API_KEY in ${found.from} is not a Filelayer key: its prefix, length or checksum is wrong.`, fix: ERRORS.config_api_key.fix });
+  } else {
+    const kind = parseApiKey(found.key)?.environment ?? 'a later format';
+    add({ id: 'key_form', severity: 'ok', message: `FILELAYER_API_KEY in ${found.from} has a valid form (${kind}).`, fix: '' });
+    if (found.from !== 'the environment' && !gitignored(cwd, found.from)) {
+      add({ id: 'key_not_gitignored', severity: 'error', message: `${found.from} holds the key and is not in .gitignore.`, fix: `Add ${found.from} to .gitignore before the next commit. If it was ever committed or pushed, revoke the key (keys_revoke) and create another.` });
+    }
+    if (code === 'unauthenticated' && !input.details?.['reason']) {
+      add({ id: 'key_refused', severity: 'warning', message: 'The key has a valid form, so the API refused it: revoked, of another project, or its project suspended.', fix: 'Check it with keys_list (visible is its first 8 random characters); create another with keys_create if it was revoked.' });
+    }
+  }
+  if (input.details?.['reason'] === 'account_token_required') add({ id: 'needs_account_token', severity: 'error', message: 'A project key was used on an account operation.', fix: 'Account operations use the session of npx filelayer login, not FILELAYER_API_KEY.' });
+  if (input.details?.['reason'] === 'project_key_required') add({ id: 'needs_project_key', severity: 'error', message: 'An account token was used on a file operation.', fix: 'File operations use the project key in FILELAYER_API_KEY (keys_create).' });
+
+  // The API's address.
+  const api = env['FILELAYER_API_URL'];
+  if (api) {
+    const u = URL.canParse(api) ? new URL(api) : null;
+    if (!u || u.search || u.hash || !(u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL.includes(u.hostname)))) {
+      add({ id: 'api_url', severity: 'error', message: 'FILELAYER_API_URL is not an https URL (plain http is for this machine only).', fix: `Remove it to use ${DEFAULT_API_URL}, or give an https URL.` });
+    }
+  }
+
+  // The session of login, for the account tools.
+  if (code && ['unauthenticated', 'authorization_pending', 'expired_token', 'access_denied', 'slow_down'].includes(code) || input.details?.['reason'] === 'account_token_required') {
+    const session = readCredentials(env);
+    add(session
+      ? { id: 'session', severity: 'ok', message: `Signed in as ${session.account.email} until ${session.expiresAt}.`, fix: '' }
+      : { id: 'session', severity: 'warning', message: 'No session of login on this machine, or it expired.', fix: 'Run npx filelayer login.' });
+  }
+
+  const requestId = typeof input.requestId === 'string' && /^[\w.:-]{1,128}$/.test(input.requestId) ? input.requestId : null;
+  return {
+    code,
+    meaning: code ? ERRORS[code].meaning : null,
+    fix: code ? ERRORS[code].fix : null,
+    requestId,
+    findings,
+  };
+}

@@ -168,9 +168,9 @@ export function ensureGitignored(cwd: string, name = '.env'): boolean {
   return true;
 }
 
-/** FILELAYER_API_KEY=<key> in .env: replaces an empty or old line, keeps every other line. Mode 600 when it creates the file. */
-export function writeEnvKey(cwd: string, key: string): void {
-  const path = join(cwd, '.env');
+/** FILELAYER_API_KEY=<key> in .env (or file): replaces an empty or old line, keeps every other line. Mode 600 when it creates the file. */
+export function writeEnvKey(cwd: string, key: string, file = '.env'): void {
+  const path = join(cwd, file);
   const line = `FILELAYER_API_KEY=${key}`;
   if (!existsSync(path)) {
     const fd = openSync(path, 'wx', 0o600);
@@ -210,9 +210,50 @@ export async function provisionManaged(input: { cwd: string; name: string; regio
   if (!c) throw new FilelayerError('unauthenticated', 'No session for this API. Run npx filelayer login first.', { details: { reason: 'account_token_required' } });
   // .env is ignored by git before anything is created: if that fails, no project, no key, no file.
   const added = ensureGitignored(input.cwd);
-  const call = <T>(op: OperationName, req: { path?: Record<string, string>; body?: unknown }) => accountCall<T>(op, req, { ...options, apiUrl, token: c.accountToken });
-  const project = await call<ProvisionResult['project']>('projects.create', { body: { name: input.name.slice(0, 100) || 'app', ...(input.region ? { region: input.region } : {}), environment: input.live ? 'live' : 'test' } });
-  const created = await call<{ id: string; key: string; visible: string }>('keys.create', { path: { projectId: project.id }, body: { name: 'init' } });
-  writeEnvKey(input.cwd, created.key);
-  return { project, key: { id: created.id, visible: created.visible }, gitignore: added ? 'added' : 'already', env: '.env' };
+  const project = await accountCall<ProvisionResult['project']>('projects.create', { body: { name: input.name.slice(0, 100) || 'app', ...(input.region ? { region: input.region } : {}), environment: input.live ? 'live' : 'test' } }, { ...options, apiUrl, token: c.accountToken });
+  const key = await createKeyInto({ cwd: input.cwd, projectId: project.id, name: 'init' }, options);
+  return { project, key: { id: key.id, visible: key.visible }, gitignore: added ? 'added' : 'already', env: '.env' };
+}
+
+/** The session of login for this API, or the error that says to sign in. */
+export function session(options: AccountOptions): Credentials {
+  const apiUrl = apiUrlOf(options);
+  const c = readCredentials(options.env ?? process.env, apiUrl);
+  if (!c) throw new FilelayerError('unauthenticated', 'No session for this API. Run npx filelayer login first.', { details: { reason: 'account_token_required' } });
+  return c;
+}
+
+/** The file stays inside the app's folder: no absolute path, no "..". */
+function envFileOf(file: string | undefined): string {
+  const f = file ?? '.env';
+  if (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(f) || f.split('/').some((p) => p === '..' || p === '.')) throw new FilelayerError('invalid_argument', 'envFile is a path inside the app\'s folder, such as .env or .env.local.', { param: 'envFile' });
+  return f;
+}
+
+/**
+ * keys_create: the file listed in .gitignore first, then the key created and written to it. The key
+ * goes from the API's answer to the file and is not returned.
+ */
+export async function createKeyInto(input: { cwd: string; projectId: string; name?: string; envFile?: string }, options: AccountOptions): Promise<{ id: string; projectId: string; environment: 'live' | 'test'; visible: string; written: string }> {
+  const c = session(options);
+  const file = envFileOf(input.envFile);
+  ensureGitignored(input.cwd, file);
+  const k = await accountCall<{ id: string; projectId: string; environment: 'live' | 'test'; key: string; visible: string }>('keys.create', { path: { projectId: input.projectId }, body: input.name ? { name: input.name } : {} }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
+  writeEnvKey(input.cwd, k.key, file);
+  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file };
+}
+
+/** An account operation by its tool's input: path fields to the path, the rest to the body. */
+export async function accountTool(op: OperationName, input: Record<string, unknown>, options: AccountOptions): Promise<unknown> {
+  const c = session(options);
+  const names = [...ROUTES[op].path.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]!);
+  const path: Record<string, string> = {};
+  const body: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (names.includes(k)) path[k] = String(v);
+    else body[k] = v;
+  }
+  for (const n of names) if (!path[n]) throw new FilelayerError('invalid_argument', `${n} is required.`, { param: n });
+  const out = await accountCall(op, { path, body }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
+  return out === undefined ? { done: true } : out;
 }

@@ -177,3 +177,100 @@ test('M4: ensureGitignored keeps an existing rule and adds .env once', () => {
     assert.equal(ensureGitignored(cwd), false, 'idempotent');
   }
 });
+
+test('M4 without a dashboard: login, projects create, keys create (to .env), keys list, keys revoke, account plan, sessions, logout, all from the CLI', async () => {
+  const { parseArgs } = await import('../src/build-tools/cli.ts');
+  const home = temp();
+  const cwd = temp();
+  const env = { HOME: home };
+  const opts = { cwd, apiUrl: svc.url, env, sleep: shortWait, notify: approver('fay@example.com') };
+  const cli = async (line: string) => {
+    const { tool, input } = parseArgs(line.split(' '));
+    const out = await run(tool, input, opts);
+    assert.equal(out.ok, true, `${line}: ${JSON.stringify(out.output)}`);
+    return out.output as Record<string, unknown>;
+  };
+  await cli('login');
+  const project = await cli('projects create acme');
+  assert.match(String(project['id']), /^prj_/);
+  assert.equal(project['environment'], 'test');
+  const created = await cli(`keys create ${project['id']} --name laptop`);
+  assert.equal(created['written'], '.env');
+  assert.equal(created['key'], undefined, 'the key is not in the output');
+  const key = /^FILELAYER_API_KEY=(\S+)$/m.exec(readFileSync(join(cwd, '.env'), 'utf8'))![1]!;
+  assert.equal(parseApiKey(key)?.environment, 'test');
+  assert.ok(readFileSync(join(cwd, '.gitignore'), 'utf8').split('\n').includes('.env'));
+  assert.equal(created['visible'], key.slice(8, 16));
+  const listed = (await cli(`keys list ${project['id']}`))['keys'] as Array<Record<string, unknown>>;
+  assert.equal(listed.length, 1);
+  assert.ok(!JSON.stringify(listed).includes(key), 'keys list carries no key');
+  assert.deepEqual(await cli(`keys revoke ${created['id']}`), { done: true });
+  assert.ok(((await cli(`keys list ${project['id']}`))['keys'] as Array<{ revokedAt: string | null }>)[0]!.revokedAt);
+  assert.equal((await cli('account plan'))['plan'], 'free');
+  const sessions = (await cli('sessions'))['sessions'] as Array<{ current: boolean }>;
+  assert.ok(sessions.some((s) => s.current));
+  assert.equal((await cli('projects list'))['projects'] instanceof Array, true);
+  await cli('logout');
+  const after = await run('projects_list', {}, opts);
+  assert.equal(after.ok, false);
+  assert.equal((after.output as { error: { code: string } }).error.code, 'unauthenticated');
+});
+
+test('M4: account tools without a session fail before the network and say to sign in; keys create keeps the key inside the app folder', async () => {
+  const home = temp();
+  const cwd = temp();
+  const before = svc.seen.length;
+  const out = await run('projects_create', { name: 'x' }, { cwd, apiUrl: svc.url, env: { HOME: home } });
+  assert.equal(out.ok, false);
+  const e = (out.output as { error: { code: string; message: string; details: { reason: string } } }).error;
+  assert.equal(e.code, 'unauthenticated');
+  assert.equal(e.details.reason, 'account_token_required');
+  assert.match(e.message, /filelayer login/);
+  assert.equal(svc.seen.length, before);
+  await login({ apiUrl: svc.url, env: { HOME: home }, sleep: shortWait, notify: approver('gus@example.com') });
+  for (const envFile of ['../.env', '/tmp/.env', 'a/../../.env', './.env']) {
+    const r = await run('keys_create', { projectId: 'prj_01jdz3v8k5r3y8n0d6v7x1c2bf', envFile }, { cwd, apiUrl: svc.url, env: { HOME: home } });
+    assert.equal(r.ok, false, envFile);
+    assert.equal((r.output as { error: { code: string } }).error.code, 'invalid_argument');
+  }
+});
+
+test('M4: the CLI and the MCP list name the same tools; every account operation has its tool', async () => {
+  const { TOOLS, ACCOUNT_TOOLS } = await import('../src/build-tools/cli.ts');
+  const mcp = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'mcp', 'build-tools.json'), 'utf8')) as { tools: Array<{ name: string; inputSchema: unknown }> };
+  assert.deepEqual([...mcp.tools.map((t) => t.name)].sort(), [...TOOLS].sort());
+  assert.deepEqual(Object.values(ACCOUNT_TOOLS).sort(), ['account.plan', 'auth.revokeSession', 'auth.sessions', 'keys.list', 'keys.revoke', 'projects.create', 'projects.list']);
+  assert.ok(!JSON.stringify(mcp.tools).includes('$ref'), 'each tool schema stands alone');
+});
+
+test('D095-4 diagnose: says what the error means and what in this setup causes it, and never returns the key', async () => {
+  const { diagnose } = await import('../src/build-tools/diagnose.ts');
+  const { generateAccountToken, generateApiKey } = await import('../src/keys.ts');
+  const cwd = temp();
+  const token = generateAccountToken();
+  writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${token}\n`);
+  let out = diagnose({ code: 'config_api_key', requestId: 'req_123' }, { cwd, env: { HOME: temp() } });
+  assert.equal(out.code, 'config_api_key');
+  assert.ok(out.fix && out.meaning);
+  assert.equal(out.requestId, 'req_123');
+  assert.ok(out.findings.some((f) => f.id === 'key_is_account_token' && f.severity === 'error'));
+  assert.ok(out.findings.some((f) => f.id === 'key_not_gitignored') === false, 'an account token is not reported as a key');
+  assert.ok(!JSON.stringify(out).includes(token.slice(8)), 'no part of the token');
+
+  const key = generateApiKey('live');
+  writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${key}\n`);
+  out = diagnose({ code: 'unauthenticated' }, { cwd, env: { HOME: temp() } });
+  assert.deepEqual(out.findings.map((f) => f.id), ['key_form', 'key_not_gitignored', 'key_refused', 'session']);
+  assert.ok(!JSON.stringify(out).includes(key.slice(8)), 'no part of the key');
+  writeFileSync(join(cwd, '.gitignore'), '.env\n');
+  assert.ok(!diagnose({}, { cwd, env: {} }).findings.some((f) => f.id === 'key_not_gitignored'));
+
+  writeFileSync(join(cwd, '.env'), 'FILELAYER_API_KEY=fl_live_short\n');
+  assert.ok(diagnose({}, { cwd, env: {} }).findings.some((f) => f.id === 'key_malformed'));
+  assert.ok(diagnose({}, { cwd, env: { FILELAYER_API_URL: 'http://api.example' } }).findings.some((f) => f.id === 'api_url'));
+  assert.ok(diagnose({ code: 'no_such_code' }, { cwd: temp(), env: {} }).findings.some((f) => f.id === 'unknown_code'));
+  assert.equal(diagnose({ requestId: 'bad id; drop' }, { cwd, env: {} }).requestId, null, 'a requestId is echoed only when it looks like one');
+  const viaCli = await run('diagnose', { code: 'not_found' }, { cwd, env: {} });
+  assert.equal(viaCli.ok, true);
+  assert.equal((viaCli.output as { code: string }).code, 'not_found');
+});

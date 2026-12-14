@@ -907,7 +907,10 @@ test('every "npx filelayer <command>" the package tells people to run is a comma
   }
   const unknown: string[] = [];
   for (const [path, text] of Object.entries(texts)) {
-    for (const m of text.matchAll(/npx filelayer ([a-z_-]+)/g)) if (!(TOOLS as readonly string[]).includes(m[1]!)) unknown.push(`${path}: npx filelayer ${m[1]}`);
+    // Two words name one tool (keys create is keys_create), as parseArgs reads them.
+    for (const m of text.matchAll(/npx filelayer ([a-z_-]+)(?: ([a-z_-]+))?/g)) {
+      if (!(TOOLS as readonly string[]).includes(m[1]!) && !(TOOLS as readonly string[]).includes(`${m[1]}_${m[2]}`)) unknown.push(`${path}: npx filelayer ${m[1]}${m[2] ? ` ${m[2]}` : ''}`);
+    }
   }
   assert.deepEqual(unknown, []);
 });
