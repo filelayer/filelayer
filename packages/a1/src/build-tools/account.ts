@@ -63,6 +63,10 @@ export function readCredentials(env: Record<string, string | undefined> = proces
 export function writeCredentials(c: Credentials, env: Record<string, string | undefined> = process.env): string {
   const path = credentialsPath(env);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  // M4-C (06): mkdir's mode does not change a folder that already exists, such as a 755 one.
+  // Tighten it when it is this user's own; leave anyone else's alone.
+  const dir = statSync(dirname(path));
+  if ((dir.mode & 0o077) !== 0 && typeof process.getuid === 'function' && dir.uid === process.getuid()) chmodSync(dirname(path), 0o700);
   const tmp = `${path}.${process.pid}.tmp`;
   rmSync(tmp, { force: true });
   const fd = openSync(tmp, 'wx', 0o600);
@@ -77,6 +81,11 @@ export function removeCredentials(env: Record<string, string | undefined> = proc
   if (!existsSync(path)) return false;
   rmSync(path);
   return true;
+}
+
+/** The mode bits of a file, or null when it does not exist. */
+export function modeOf(path: string): number | null {
+  return existsSync(path) ? statSync(path).mode & 0o777 : null;
 }
 
 /** The mode bits of the credentials file, for check and for tests. */
@@ -330,5 +339,9 @@ export async function accountTool(op: OperationName, input: Record<string, unkno
   }
   for (const n of names) if (!path[n]) throw new FilelayerError('invalid_argument', `${n} is required.`, { param: n });
   const out = await accountCall(op, { path, body }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
+  // N65 (06): a listed key never carries the key, whatever the service answers.
+  if (op === 'keys.list' && out && typeof out === 'object' && Array.isArray((out as { keys?: unknown }).keys)) {
+    return { ...(out as object), keys: (out as { keys: Array<Record<string, unknown>> }).keys.map(({ key: _key, ...k }) => k) };
+  }
   return out === undefined ? { done: true } : out;
 }

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ef2d87c6fec0c3e9). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 bab6ba65a3e9246d). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -112,6 +112,7 @@ export const SCHEMAS = {
       }
     },
     "ApiKey": {
+      "description": "An API key as listed. The key itself is never in it; Filelayer keeps a hash.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -119,6 +120,68 @@ export const SCHEMAS = {
         "projectId",
         "name",
         "environment",
+        "visible",
+        "createdAt",
+        "lastUsedAt",
+        "revokedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/KeyId"
+        },
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "environment": {
+          "$ref": "#/$defs/Environment"
+        },
+        "visible": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z]{8}$",
+          "description": "The first 8 random characters, to tell keys apart in a list."
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "lastUsedAt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revokedAt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "NewApiKey": {
+      "description": "An API key as keys.create answers it, the only time the whole key is shown.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "projectId",
+        "name",
+        "environment",
+        "key",
         "visible",
         "createdAt",
         "lastUsedAt",
@@ -1736,7 +1799,7 @@ export const SCHEMAS = {
         }
       },
       "output": {
-        "$ref": "#/$defs/ApiKey"
+        "$ref": "#/$defs/NewApiKey"
       }
     },
     "keys.list": {

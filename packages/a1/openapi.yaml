@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 ef2d87c6fec0c3e9). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 bab6ba65a3e9246d). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -2542,7 +2542,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiKey"
+                $ref: "#/components/schemas/NewApiKey"
         "400":
           description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
           content:
@@ -2959,6 +2959,7 @@ components:
         createdAt:
           $ref: "#/components/schemas/Timestamp"
     ApiKey:
+      description: An API key as listed. The key itself is never in it; Filelayer keeps a hash.
       type: object
       additionalProperties: false
       required:
@@ -2966,6 +2967,46 @@ components:
         - projectId
         - name
         - environment
+        - visible
+        - createdAt
+        - lastUsedAt
+        - revokedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/KeyId"
+        projectId:
+          $ref: "#/components/schemas/ProjectId"
+        name:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+        environment:
+          $ref: "#/components/schemas/Environment"
+        visible:
+          type: string
+          pattern: ^[0-9A-Za-z]{8}$
+          description: The first 8 random characters, to tell keys apart in a list.
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        lastUsedAt:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        revokedAt:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+    NewApiKey:
+      description: An API key as keys.create answers it, the only time the whole key is shown.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - projectId
+        - name
+        - environment
+        - key
         - visible
         - createdAt
         - lastUsedAt

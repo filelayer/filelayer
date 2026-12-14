@@ -262,7 +262,7 @@ test('D095-4 diagnose: says what the error means and what in this setup causes i
   const key = generateApiKey('live');
   writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${key}\n`);
   out = diagnose({ code: 'unauthenticated' }, { cwd, env: { HOME: temp() } });
-  assert.deepEqual(out.findings.map((f) => f.id), ['key_form', 'key_not_gitignored', 'key_refused', 'session']);
+  assert.deepEqual(out.findings.map((f) => f.id), ['key_form', 'key_file_readable', 'key_not_gitignored', 'key_refused', 'session'], 'written as 644 by the umask');
   assert.ok(!JSON.stringify(out).includes(key.slice(8)), 'no part of the key');
   writeFileSync(join(cwd, '.gitignore'), '.env\n');
   assert.ok(!diagnose({}, { cwd, env: {} }).findings.some((f) => f.id === 'key_not_gitignored'));
@@ -401,4 +401,48 @@ test('N69: a missing folder in envFile is refused before keys.create: no key is 
   assert.match((out.output as { error: { message: string } }).error.message, /config does not exist/);
   assert.equal(svc.keys.size, keys);
   assert.equal(existsSync(join(cwd, '.gitignore')), false);
+});
+
+test('M4-C: login tightens an existing ~/.config/filelayer of this user to 700; diagnose warns when the session or the key\'s .env can be read by others', async () => {
+  const { chmodSync } = await import('node:fs');
+  const { diagnose } = await import('../src/build-tools/diagnose.ts');
+  const { generateApiKey } = await import('../src/keys.ts');
+  const home = temp();
+  mkdirSync(join(home, '.config', 'filelayer'), { recursive: true, mode: 0o755 });
+  chmodSync(join(home, '.config', 'filelayer'), 0o755);
+  const env = { HOME: home };
+  await login({ apiUrl: svc.url, env, sleep: shortWait, notify: approver('ola@example.com') });
+  assert.equal(statSync(join(home, '.config', 'filelayer')).mode & 0o777, 0o700);
+  assert.ok(!diagnose({}, { cwd: temp(), env }).findings.some((f) => f.id === 'session_file_readable'));
+  chmodSync(credentialsPath(env), 0o644);
+  const found = diagnose({}, { cwd: temp(), env }).findings.find((f) => f.id === 'session_file_readable');
+  assert.equal(found?.severity, 'error');
+  const cwd = temp();
+  writeFileSync(join(cwd, '.gitignore'), '.env\n');
+  writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${generateApiKey('test')}\n`, { mode: 0o644 });
+  chmodSync(join(cwd, '.env'), 0o644);
+  assert.ok(diagnose({}, { cwd, env: {} }).findings.some((f) => f.id === 'key_file_readable'));
+  chmodSync(join(cwd, '.env'), 0o600);
+  assert.ok(!diagnose({}, { cwd, env: {} }).findings.some((f) => f.id === 'key_file_readable'));
+});
+
+test('N65: keys list never carries a key, even if the service sent one; the spec\'s listed key has no key field', async () => {
+  const { env } = await signedIn('pia@example.com');
+  const cwd = temp();
+  const project = (await run('projects_create', { name: 'n65' }, { cwd, apiUrl: svc.url, env })).output as { id: string };
+  await run('keys_create', { projectId: project.id }, { cwd, apiUrl: svc.url, env });
+  // A service that answers the key in a list (it should never): the client drops it.
+  const leaky = (async (url: string, init?: RequestInit) => {
+    const res = await fetch(url, init);
+    if (!url.endsWith('/keys') || init?.method !== 'GET') return res;
+    const body = (await res.json()) as { keys: Array<Record<string, unknown>> };
+    return Response.json({ keys: body.keys.map((k) => ({ ...k, key: 'fl_test_' + '0'.repeat(38) })) });
+  }) as typeof fetch;
+  const out = await run('keys_list', { projectId: project.id }, { cwd, apiUrl: svc.url, env, fetch: leaky });
+  assert.equal(out.ok, true);
+  assert.ok(!JSON.stringify(out.output).includes('fl_test_'));
+  const { parse } = await import('yaml');
+  const spec = parse(readFileSync(join(import.meta.dirname, '..', 'spec', 'filelayer.yaml'), 'utf8')) as { types: Record<string, { properties: Record<string, unknown>; required: string[] }> };
+  assert.equal('key' in spec.types['ApiKey']!.properties, false);
+  assert.ok(spec.types['NewApiKey']!.required.includes('key'));
 });

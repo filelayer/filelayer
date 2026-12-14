@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ef2d87c6fec0c3e9). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 bab6ba65a3e9246d). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -40,13 +40,27 @@ export type Project = {
   createdAt: Timestamp;
 };
 
+/** An API key as listed. The key itself is never in it; Filelayer keeps a hash. */
 export type ApiKey = {
   id: KeyId;
   projectId: ProjectId;
   name: string | null;
   environment: Environment;
+  /** The first 8 random characters, to tell keys apart in a list. */
+  visible: string;
+  createdAt: Timestamp;
+  lastUsedAt: Timestamp | null;
+  revokedAt: Timestamp | null;
+};
+
+/** An API key as keys.create answers it, the only time the whole key is shown. */
+export type NewApiKey = {
+  id: KeyId;
+  projectId: ProjectId;
+  name: string | null;
+  environment: Environment;
   /** The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. */
-  key?: string;
+  key: string;
   /** The first 8 random characters, to tell keys apart in a list. */
   visible: string;
   createdAt: Timestamp;
@@ -862,7 +876,7 @@ export type KeysCreatePath = {
 export type KeysCreateOptions = {
   name?: string;
 };
-export type KeysCreateResult = ApiKey;
+export type KeysCreateResult = NewApiKey;
 
 /** The project's keys, without the keys themselves. */
 

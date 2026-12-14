@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { apiKeyFormat, isAccountToken, parseApiKey } from '../keys.ts';
-import { DEFAULT_API_URL, gitIgnores, listedInGitignore, readCredentials } from './account.ts';
+import { credentialsPath, DEFAULT_API_URL, gitIgnores, listedInGitignore, modeOf, readCredentials } from './account.ts';
 
 export interface DiagnoseInput {
   code?: string;
@@ -64,6 +64,11 @@ export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env
   } else {
     const kind = parseApiKey(found.key)?.environment ?? 'a later format';
     add({ id: 'key_form', severity: 'ok', message: `FILELAYER_API_KEY in ${found.from} has a valid form (${kind}).`, fix: '' });
+    // M4-C (06): a key's file that others on this machine can read.
+    const mode = found.from !== 'the environment' ? modeOf(join(cwd, found.from)) : null;
+    if (mode !== null && (mode & 0o077) !== 0) {
+      add({ id: 'key_file_readable', severity: 'warning', message: `${found.from} holds the key and other users of this machine can read it (mode ${mode.toString(8)}).`, fix: `chmod 600 ${found.from}` });
+    }
     if (found.from !== 'the environment' && !gitignored(cwd, found.from)) {
       add({ id: 'key_not_gitignored', severity: 'error', message: `${found.from} holds the key and is not in .gitignore.`, fix: `Add ${found.from} to .gitignore before the next commit. If it was ever committed or pushed, revoke the key (keys_revoke) and create another.` });
     }
@@ -73,6 +78,12 @@ export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env
   }
   if (input.details?.['reason'] === 'account_token_required') add({ id: 'needs_account_token', severity: 'error', message: 'A project key was used on an account operation.', fix: 'Account operations use the session of npx filelayer login, not FILELAYER_API_KEY.' });
   if (input.details?.['reason'] === 'project_key_required') add({ id: 'needs_project_key', severity: 'error', message: 'An account token was used on a file operation.', fix: 'File operations use the project key in FILELAYER_API_KEY (keys_create).' });
+
+  // M4-C (06): the session of login, readable by others.
+  const sessionMode = modeOf(credentialsPath(env));
+  if (sessionMode !== null && (sessionMode & 0o077) !== 0) {
+    add({ id: 'session_file_readable', severity: 'error', message: `The session of filelayer login (${credentialsPath(env)}) can be read by other users of this machine (mode ${sessionMode.toString(8)}).`, fix: `chmod 600 ${credentialsPath(env)}, or run npx filelayer logout and login again, which writes it as 600.` });
+  }
 
   // The API's address.
   const api = env['FILELAYER_API_URL'];

@@ -189,9 +189,24 @@ types:
       environment: {$ref: "#/types/Environment"}
       createdAt:   {$ref: "#/types/Timestamp"}
   ApiKey:
+    description: An API key as listed. The key itself is never in it; Filelayer keeps a hash.
     type: object
     additionalProperties: false
     required: [id, projectId, name, environment, visible, createdAt, lastUsedAt, revokedAt]
+    properties:
+      id:          {$ref: "#/types/KeyId"}
+      projectId:   {$ref: "#/types/ProjectId"}
+      name:        {type: [string, "null"], maxLength: 100}
+      environment: {$ref: "#/types/Environment"}
+      visible:     {type: string, pattern: "^[0-9A-Za-z]{8}$", description: "The first 8 random characters, to tell keys apart in a list."}
+      createdAt:   {$ref: "#/types/Timestamp"}
+      lastUsedAt:  {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
+      revokedAt:   {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
+  NewApiKey:
+    description: An API key as keys.create answers it, the only time the whole key is shown.
+    type: object
+    additionalProperties: false
+    required: [id, projectId, name, environment, key, visible, createdAt, lastUsedAt, revokedAt]
     properties:
       id:          {$ref: "#/types/KeyId"}
       projectId:   {$ref: "#/types/ProjectId"}
@@ -1059,7 +1074,7 @@ operations:
     input:
       path: {required: [projectId], properties: {projectId: {$ref: "#/types/ProjectId"}}}
       body: {properties: {name: {type: string, minLength: 1, maxLength: 100}}}
-    output: {$ref: "#/types/ApiKey"}
+    output: {$ref: "#/types/NewApiKey"}
     errors: [not_found, plan_limit_reached]
     examples:
       - {name: create, request: {path: {projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {name: "laptop"}}, response: {status: 201, body: {id: key_01jdz3v8k5r3y8n0d6v7x1c2bf, projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, name: "laptop", environment: test, key: "fl_test_00000000000000000000000000000000000000", visible: "00000000", createdAt: "2026-12-14T09:00:00Z", lastUsedAt: null, revokedAt: null}}}
