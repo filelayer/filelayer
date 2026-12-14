@@ -446,3 +446,26 @@ test('N65: keys list never carries a key, even if the service sent one; the spec
   assert.equal('key' in spec.types['ApiKey']!.properties, false);
   assert.ok(spec.types['NewApiKey']!.required.includes('key'));
 });
+
+test('deviceStart client: 1 to 60 of A-Z a-z 0-9 space . _ ( ) + / -, in the spec, in login before the network, and in the MCP schema', async () => {
+  const { VALIDATORS } = await import('../src/generated/validators.js');
+  const { CLIENT } = await import('../src/build-tools/account.ts');
+  const { violation, mcpTools } = await import('../src/build-tools/mcp.ts');
+  const check = VALIDATORS['auth.deviceStart.body'];
+  const loginTool = mcpTools().find((t) => t.name === 'login')!;
+  const good = [`filelayer-cli ${process.platform}`, 'filelayer-cli/1.0.0 (darwin)', 'my-agent_2.1 +ci', 'a', 'x'.repeat(60)];
+  const bad = ['', 'x'.repeat(61), '<b>hi</b>', 'line\nbreak', 'naïve', 'a;b', '"quoted"', 'tab\there', 'emoji 😀', 'https://x.example?y=1'];
+  for (const c of good) {
+    assert.ok(check({ client: c }), `spec accepts ${JSON.stringify(c)}`);
+    assert.ok(CLIENT.test(c));
+    assert.equal(violation(loginTool.inputSchema, { client: c }), null);
+  }
+  for (const c of bad) {
+    assert.equal(check({ client: c }), false, `spec refuses ${JSON.stringify(c)}`);
+    assert.equal(CLIENT.test(c), false);
+    assert.notEqual(violation(loginTool.inputSchema, { client: c }), null);
+  }
+  let sent = 0;
+  await assert.rejects(login({ apiUrl: 'https://api.example', env: { HOME: temp() }, client: '<b>', fetch: (async () => { sent++; return new Response(); }) as unknown as typeof fetch, sleep: noWait, notify: () => {} }), (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === 'client');
+  assert.equal(sent, 0);
+});

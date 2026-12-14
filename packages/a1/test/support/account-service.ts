@@ -53,7 +53,7 @@ export async function startAccountService(options: { interval?: number; expiresI
     const route = `${req.method} ${url.pathname}`;
 
     if (route === 'POST /v1/auth/device') {
-      if (typeof body.client !== 'string' || !body.client) return error(res, 400, 'invalid_argument');
+      if (typeof body.client !== 'string' || !/^[A-Za-z0-9 ._()+/-]{1,60}$/.test(body.client)) return error(res, 400, 'invalid_argument');
       const deviceCode = `dvc_${randomBytes(30).toString('base64url')}`;
       let userCode = '';
       for (const b of randomBytes(8)) userCode += LETTERS[b % LETTERS.length];

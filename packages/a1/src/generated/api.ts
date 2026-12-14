@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 bab6ba65a3e9246d). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 c2833442f4bb396d). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -796,7 +796,7 @@ export type SettingsRegisterResult = void;
 
 export type AuthDeviceStartPath = Record<string, unknown>;
 export type AuthDeviceStartOptions = {
-  /** What is asking, shown on the approval page: filelayer-cli/1.0.0 darwin. */
+  /** What is asking, shown on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -, such as filelayer-cli/1.0.0 (darwin). */
   client: string;
 };
 export type AuthDeviceStartResult = {
@@ -1519,7 +1519,7 @@ export type ExampleResult = {
 /** Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned. */
 
 export type LoginInput = {
-  /** What to show on the approval page. Default: filelayer-cli and the platform. */
+  /** What to show on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -. Default: filelayer-cli and the platform. */
   client?: string;
 };
 export type LoginResult = {

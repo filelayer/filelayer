@@ -223,7 +223,7 @@ types:
     required: [id, client, createdAt, lastUsedAt, expiresAt, current]
     properties:
       id:         {$ref: "#/types/SessionId"}
-      client:     {type: string, maxLength: 100, description: "What asked for it, as auth.deviceStart was told."}
+      client:     {type: string, minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9 ._()+/-]+$", description: "What asked for it, as auth.deviceStart was told."}
       createdAt:  {$ref: "#/types/Timestamp"}
       lastUsedAt: {$ref: "#/types/Timestamp"}
       expiresAt:  {$ref: "#/types/Timestamp", description: "30 days after the last use, and never more than 90 after it was approved."}
@@ -925,7 +925,7 @@ operations:
     allowed: "anyone; limited per IP"
     audit: null
     input:
-      body: {required: [client], properties: {client: {type: string, minLength: 1, maxLength: 100, pattern: "^[\\x20-\\x7e]+$", description: "What is asking, shown on the approval page: filelayer-cli/1.0.0 darwin."}}}
+      body: {required: [client], properties: {client: {type: string, minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9 ._()+/-]+$", description: "What is asking, shown on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -, such as filelayer-cli/1.0.0 (darwin)."}}}
     output:
       type: object
       additionalProperties: false
@@ -1337,7 +1337,7 @@ buildTools:
       session. It lasts 30 days without use and 90 at most; logout ends it. Through MCP (npx
       filelayer mcp) the first call answers status waiting with the page and the code to show the
       person, and the wait goes on in the server; call login again once they have approved.
-    input: {type: object, additionalProperties: false, properties: {client: {type: string, maxLength: 100, description: "What to show on the approval page. Default: filelayer-cli and the platform."}}}
+    input: {type: object, additionalProperties: false, properties: {client: {type: string, minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9 ._()+/-]+$", description: "What to show on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -. Default: filelayer-cli and the platform."}}}
     output: {type: object, properties: {signedIn: {type: string, description: "The account's email."}, expiresAt: {type: string, format: date-time}, credentials: {type: string, description: "The file the session is in."}, status: {type: string, enum: [waiting], description: "MCP only: the person has not approved yet."}, page: {type: string}, userCode: {type: string}}}
   logout:
     summary: "Managed: end the session of login, here and at the API."

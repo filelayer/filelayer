@@ -13,6 +13,9 @@ import { isAccountToken } from '../keys.ts';
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 export const DEFAULT_API_URL = 'https://api.filelayer.dev';
 
+/** auth.deviceStart's client, as the spec has it (Director and 06, 14 Dec). */
+export const CLIENT = /^[A-Za-z0-9 ._()+/-]{1,60}$/;
+
 export interface AccountOptions {
   /** Default: FILELAYER_API_URL, else https://api.filelayer.dev. */
   apiUrl?: string;
@@ -128,7 +131,10 @@ export async function login(options: AccountOptions & { client?: string; notify:
   const apiUrl = apiUrlOf(options);
   const env = options.env ?? process.env;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const start = await accountCall<{ deviceCode: string; userCode: string; verificationUriComplete: string; expiresIn: number; interval: number }>('auth.deviceStart', { body: { client: options.client ?? `filelayer-cli ${process.platform}` } }, { ...options, apiUrl });
+  const client = options.client ?? `filelayer-cli ${process.platform}`;
+  // What the approval page shows: checked here as the contract says, before anything is sent.
+  if (!CLIENT.test(client)) throw new FilelayerError('invalid_argument', 'client is 1 to 60 letters, digits, spaces and . _ ( ) + / -, such as filelayer-cli/1.0.0 (darwin).', { param: 'client' });
+  const start = await accountCall<{ deviceCode: string; userCode: string; verificationUriComplete: string; expiresIn: number; interval: number }>('auth.deviceStart', { body: { client } }, { ...options, apiUrl });
   options.notify(start.verificationUriComplete, start.userCode);
   let interval = Math.max(1, start.interval);
   const deadline = Date.now() + start.expiresIn * 1000;

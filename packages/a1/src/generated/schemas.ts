@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 bab6ba65a3e9246d). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 c2833442f4bb396d). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -256,7 +256,9 @@ export const SCHEMAS = {
         },
         "client": {
           "type": "string",
-          "maxLength": 100,
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[A-Za-z0-9 ._()+/-]+$",
           "description": "What asked for it, as auth.deviceStart was told."
         },
         "createdAt": {
@@ -1575,9 +1577,9 @@ export const SCHEMAS = {
           "client": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100,
-            "pattern": "^[\\x20-\\x7e]+$",
-            "description": "What is asking, shown on the approval page: filelayer-cli/1.0.0 darwin."
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+            "description": "What is asking, shown on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -, such as filelayer-cli/1.0.0 (darwin)."
           }
         }
       },
