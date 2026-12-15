@@ -31,7 +31,8 @@
     "intro": "A unit is how operations are counted. Reading costs one; an upload costs more as the file gets bigger, because storing it costs more.",
     "downloadText": "A download",
     "metadataText": "A metadata call",
-    "uploadText": "An upload, for each started block"
+    "uploadText": "An upload, for each started block",
+    "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted."
   },
   "calculator": {
     "intro": "An estimate of one month, from the figures you enter and the prices in /pricing.json. It is not a bill.",

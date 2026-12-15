@@ -83,7 +83,7 @@ export function render(p, c, proofs) {
     `  <li>${esc(c.units.downloadText)}: ${num(p.units.download)} unit.</li>`,
     `  <li>${esc(c.units.metadataText)}: ${num(p.units.metadata_call)} unit.</li>`,
     `  <li>${esc(c.units.uploadText)} of ${num(p.units.upload.block_bytes / MIB)} MiB: ${num(p.units.upload.units_per_block)} units. A file smaller than a block counts as one block.</li>`,
-    '</ul>', '');
+    '</ul>', `<p>${esc(c.units.countsText)}</p>`, '');
   h.push('<div class="table-scroll">', '<table>', '  <thead>', '    <tr><th>An upload of</th><th>Units</th></tr>', '  </thead>', '  <tbody>');
   for (const e of p.examples) h.push(`    <tr><td>${esc(e.file)}</td><td>${num(e.upload_units)}</td></tr>`);
   h.push('  </tbody>', '</table>', '</div>', '');
@@ -224,6 +224,9 @@ export function problems({ pricingText, copy, calcSource, html, proofs }) {
   // The words carry no figure of their own.
   const words = JSON.stringify({ ...copy, about: '' });
   for (const m of words.matchAll(/\$\s?\d|\d[\d,.]*\s*(?:USD|EUR|units?\b|GB\b|MiB\b|KB\b|per cent|%)/g)) out.push(`${COPY} carries a figure of its own ("${m[0]}"); figures come from ${PRICING}`);
+  // Which operations count is said in the open, beside the units (D105).
+  const counts = copy.units?.countsText ?? '';
+  for (const code of ['400', '403', '404', '401', '429', '5xx']) if (!counts.includes(code)) out.push(`${COPY}: units.countsText does not say how a ${code} answer counts`);
   if (copy.charging !== false) out.push(`${COPY}: charging is ${JSON.stringify(copy.charging)}; it stays false until card payments are switched on (chg1), and this page has no words for after that yet`);
   // Every figure on the page comes from the pricing file.
   const want = render(p, copy, proofs);
@@ -262,6 +265,7 @@ function selfTest() {
     ['a pricing file with another rounding', (b) => { b.pricingText = b.pricingText.replace('ceil, minimum 1 block', 'nearest block'); }],
     ['a price written into the calculator', (b) => { b.calcSource += '\nexport const PRO = 49;\n'; }],
     ['a figure in the words', (b) => { b.copy = { ...b.copy, managed: { ...b.copy.managed, orderText: 'The first 5 GB are free.' } }; }],
+    ['the line on which answers count, without 429', (b) => { b.copy.units.countsText = b.copy.units.countsText.replace('429', 'rate-limited'); }],
     ['charging switched on with no words for it', (b) => { b.copy = { ...b.copy, charging: true }; }],
   ];
   for (const [what, change] of cases) {

@@ -110,6 +110,7 @@
   <li>A metadata call: 1 unit.</li>
   <li>An upload, for each started block of 8 MiB: 12 units. A file smaller than a block counts as one block.</li>
 </ul>
+<p>Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted.</p>
 
 <div class="table-scroll">
 <table>
