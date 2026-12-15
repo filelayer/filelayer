@@ -112,7 +112,13 @@ function checkPage(page, html) {
   }
 
   // Content must not depend on JavaScript: AI crawlers do not reliably run it.
+  // ONE EXCEPTION, the price calculator (D105): /pricing loads its own
+  // /pricing-calculator.js, which only adds the estimate form. Every price and
+  // unit example is in the HTML, the page says what works without it in a
+  // <noscript>, and tools/build-pricing.mjs keeps the script free of figures.
+  const CALCULATOR = '<script type="module" src="/pricing-calculator.js"></script>';
   for (const m of html.matchAll(/<script\b(?![^>]*type="application\/ld\+json")[^>]*>/gi)) {
+  if (page === 'web/pricing.html' && html.slice(m.index, m.index + CALCULATOR.length) === CALCULATOR && /<noscript>/.test(html) && existsSync(join(ROOT, 'web/pricing-calculator.js'))) continue;
   fail(`${page}:${lineOf(m.index)}`, 'a <script> other than JSON-LD — content must render without JavaScript');
   }
   for (const m of html.matchAll(/\son(click|load|error|mouseover)=/gi)) {

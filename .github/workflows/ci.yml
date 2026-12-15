@@ -433,10 +433,10 @@ jobs:
       - name: The Managed legal pages are the reviewed texts, changed only as declared
         run: npm run check:managed-legal
 
-      # D101: the pricing page is generated from docs/pricing/pricing.json, and
-      # only once every figure and choice in it is decided. Until then
-      # web/pricing.html stays the D053 page.
-      - name: The pricing page is written only with every figure decided
+      # D105: the pricing page and its calculator come from web/pricing.json,
+      # the frozen pricing file billing reads (pinned by sha256 and version).
+      # A figure of the page or the calculator that is not in it fails.
+      - name: Every figure of the pricing page and its calculator comes from the pricing file
         run: npm run check:pricing
 
       # A page stamped softwareVersion X may only call API that X's PUBLISHED

@@ -1,0 +1,102 @@
+// The Filelayer Managed price calculator on filelayer.dev/pricing.
+//
+// Every price, allowance and unit weight comes from /pricing.json, the frozen
+// pricing definition that billing reads too. This file holds the formulas and
+// no figure: tools/build-pricing.mjs refuses it if a number from the pricing
+// file appears here, and it computes the unit examples on the page with these
+// same functions, so the page, the calculator and billing cannot disagree.
+//
+// The result is an estimate from the assumptions the reader enters. It is
+// never a bill.
+
+const MIB = 1024 * 1024;
+const MILLION = 1000000;
+
+/** Bytes from a size written as on the pricing page: "100 KB", "8 MiB", "1.5 GB". */
+export function parseSize(text) {
+  const m = /^\s*([\d.]+)\s*(B|KB|MB|GB|KiB|MiB|GiB)\s*$/i.exec(String(text));
+  if (!m) return NaN;
+  const n = Number(m[1]);
+  const unit = m[2].toLowerCase();
+  const factor = { b: 1, kb: 1000, mb: 1000 * 1000, gb: 1000 * 1000 * 1000, kib: 1024, mib: MIB, gib: MIB * 1024 }[unit];
+  return n * factor;
+}
+
+/**
+ * The units one upload counts: a number of units for each started block of
+ * the pricing file's block size, and at least one block ("ceil, minimum 1
+ * block", which tools/build-pricing.mjs requires the pricing file to say).
+ */
+export function uploadUnits(bytes, pricing) {
+  const u = pricing.units.upload;
+  const blocks = Math.max(1, Math.ceil(bytes / u.block_bytes));
+  return blocks * u.units_per_block;
+}
+
+/**
+ * An estimate of one month on a plan. usage: uploads, uploadBytes (a typical
+ * file), downloads, metadataCalls, storageGb, and for a plan with overage an
+ * optional spendingLimit (the most extra the reader allows a month).
+ */
+export function estimate(pricing, planId, usage) {
+  const plan = pricing.plans[planId];
+  const w = pricing.units;
+  const units =
+    usage.uploads * uploadUnits(usage.uploadBytes, pricing) +
+    usage.downloads * w.download +
+    usage.metadataCalls * w.metadata_call;
+  const extraUnits = Math.max(0, units - plan.included_units);
+  const extraGb = Math.max(0, usage.storageGb - plan.included_storage_gb);
+  const out = { plan: planId, units, includedUnits: plan.included_units, extraUnits, extraGb, price: plan.price_month, extra: 0, capped: false, refused: false };
+  if (!plan.overage) {
+    out.refused = extraUnits > 0 || extraGb > 0;
+    out.total = plan.price_month;
+    return out;
+  }
+  const extra = (extraUnits / MILLION) * pricing.overage.per_million_units + extraGb * pricing.overage.per_gb_month;
+  const limit = Number.isFinite(usage.spendingLimit) && usage.spendingLimit >= 0 ? usage.spendingLimit : Infinity;
+  out.extra = Math.min(extra, limit);
+  out.capped = extra > limit;
+  out.total = plan.price_month + out.extra;
+  return out;
+}
+
+// --- the form on the page (only in a browser) --------------------------------
+
+if (typeof document !== 'undefined') {
+  const form = document.getElementById('calculator');
+  const result = document.getElementById('calculator-result');
+  if (form && result) {
+    fetch('/pricing.json')
+      .then((r) => r.json())
+      .then((pricing) => {
+        const money = (n) => `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${pricing.currency}`;
+        const num = (n) => n.toLocaleString('en-US');
+        const read = () => {
+          const v = (id) => Number(form.elements[id].value || 0);
+          const limit = form.elements.limit.value === '' ? NaN : Number(form.elements.limit.value);
+          return {
+            plan: form.elements.plan.value,
+            usage: { uploads: v('uploads'), uploadBytes: v('size') * MIB, downloads: v('downloads'), metadataCalls: v('metadata'), storageGb: v('storage'), spendingLimit: limit },
+          };
+        };
+        const show = () => {
+          const { plan, usage } = read();
+          const e = estimate(pricing, plan, usage);
+          const lines = [`${num(e.units)} units a month, ${num(e.includedUnits)} included.`];
+          if (e.refused) lines.push('Over what Free includes. Free never charges: requests past the limit are refused until the next month, or until you move to Pro.');
+          else if (pricing.plans[plan].overage) {
+            lines.push(`Extra: ${num(e.extraUnits)} units and ${num(e.extraGb)} GB of storage, ${money(e.extra)}${e.capped ? ', stopped at your spending limit; requests past it are refused' : ''}.`);
+          }
+          lines.push(`Estimated month: ${money(e.total)}. An estimate from the figures above, with prices ${pricing.version}. Not a bill.`);
+          result.textContent = lines.join(' ');
+        };
+        form.addEventListener('input', show);
+        form.hidden = false;
+        show();
+      })
+      .catch(() => {
+        result.textContent = 'The calculator could not load /pricing.json. The prices above are complete without it.';
+      });
+  }
+}
