@@ -256,11 +256,11 @@ for (const doc of DOCS) {
 
       if (/^(https?:|mailto:)/.test(target)) continue; // not our problem offline
 
-      // THE A1 PAGES ARE SITE PAGES. A link in docs/a1-guides/ that starts with
+      // THE A1 PAGES AND THE CLIMB ARE SITE PAGES. A link in docs/a1-guides/ or climb/ that starts with
       // "/" is a path on filelayer.dev (/stability, /guides/<slug>), not in this
       // repository: tools/build-guides.mjs refuses one it does not build and
       // tools/check-web.mjs resolves every link of the rendered page.
-      if (doc.startsWith('docs/a1-guides/') && /^\/(?!\/)/.test(target)) continue;
+      if ((doc.startsWith('docs/a1-guides/') || doc.startsWith('climb/')) && /^\/(?!\/)/.test(target)) continue;
 
       if (target.startsWith('#')) {
         const a = target.slice(1).toLowerCase();

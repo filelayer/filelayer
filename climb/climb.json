@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-01",
+  "asOf": "2026-12-15",
   "current": 1,
   "camps": [
     {
@@ -9,9 +9,14 @@
       "criterion": "Secure, stable and measurable.",
       "why": "Without it, everything above falls.",
       "state": "passed",
-      "reading": "{{A1 release}}",
-      "detail": "{{state at release; the stability policy for the 1.0 alphas is at /stability}}",
-      "sources": []
+      "reading": "Passed",
+      "detail": "The stability policy for the 1.0 alphas is public.",
+      "sources": [
+        {
+          "label": "Stability policy for the 1.0 alphas",
+          "url": "/stability"
+        }
+      ]
     },
     {
       "id": "c1",
