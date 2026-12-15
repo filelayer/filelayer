@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.1"
+    "softwareVersion": "1.0.0-alpha.2"
   },
   "author": {
     "@type": "Organization",
@@ -87,7 +87,7 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Public files and avatars</h1>
-<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.2</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
 <p>Avatars, workspace logos and product images are meant to be seen by anyone. This page shows how to make a file public, and when a different tool is the better choice.</p>
 <h2 id="when-to-use-something-else">When to use something else</h2>
 <p>If public images are all you need, with no private files and no permissions, a public bucket behind a CDN or an upload service is simpler and faster to serve. See &quot;Where another option wins&quot; below.</p>
@@ -147,7 +147,7 @@ content-type: application/json
 <li><strong>Self-hosted Filelayer has no CDN of its own.</strong> Every public URL goes through your app first, even when it ends in a redirect. Put a CDN in front if the images are hot.</li>
 <li><strong>Resizing and thumbnails are not part of this release.</strong></li></ul>
 <h2 id="sources">Sources</h2>
-<ul><li>Filelayer 1.0.0-alpha.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/spec/filelayer.yaml</li>
+<ul><li>Filelayer 1.0.0-alpha.2 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/spec/filelayer.yaml</li>
 <li>AWS, Blocking public access to your Amazon S3 storage: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html (read 10 Dec 2026)</li>
 <li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)</li>
 <li>Supabase, Image transformations: https://supabase.com/docs/guides/storage/serving/image-transformations (updated 26 Nov 2026)</li></ul>
@@ -157,7 +157,7 @@ content-type: application/json
   <p>
     This page is generated from
     <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/public-files-avatars.md" rel="noopener"><code>docs/a1-guides/public-files-avatars.md</code></a>
-    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.1 and is not edited by hand. Every file is type-checked against that version from npm on every commit. Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.
+    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.2 and is not edited by hand. Every file is type-checked against that version from npm on every commit. Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.
   </p>
   <p>
     <a href="/quickstart">Quickstart</a> ·
@@ -166,7 +166,7 @@ content-type: application/json
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.1, alpha. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.2, alpha. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·

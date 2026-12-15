@@ -6,7 +6,7 @@ description: Keep each customer's files inside their workspace. Private to the u
 
 # Private files per customer workspace
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.2`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 In a B2B SaaS app, each customer has a workspace, and a file uploaded in one workspace must never be readable, listable or downloadable from another. This page explains how Filelayer decides who sees a file, and how to check it in your own app.
 
@@ -70,7 +70,7 @@ You give it two real sessions, user A in workspace A and user B in workspace B. 
 
 ## Sources
 
-- Filelayer 1.0.0-alpha.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/spec/filelayer.yaml
-- Filelayer 1.0.0-alpha.1, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/src/core.ts
+- Filelayer 1.0.0-alpha.2 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/spec/filelayer.yaml
+- Filelayer 1.0.0-alpha.2, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/src/core.ts
 - UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)
 - Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026)

@@ -94,7 +94,7 @@ const NOT_SCANNED = [
   {
     path: 'docs/a1-guides/vendor/README.md',
     why:
-      'the README of filelayer@1.0.0-alpha.1 exactly as npm ships it, pinned by sha256 in ' +
+      'the README of filelayer@1.0.0-alpha.2 exactly as npm ships it, pinned by sha256 in ' +
       'tools/a1-spec.mjs and compared byte for byte with the package. Its relative links ' +
       '(docs/REFERENCE.md, skills/filelayer/SKILL.md) are paths inside that package, which ' +
       'resolve for anyone reading it on npm and not in this repository. Only its Stability ' +
