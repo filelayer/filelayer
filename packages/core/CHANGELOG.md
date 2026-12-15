@@ -19,6 +19,32 @@ library is entitled to know what has already moved underneath it.
 
 ---
 
+## [0.37.3] - 2026-12-15
+
+The README only, plus what the documentation on `main` already said since
+0.37.2. No code, behaviour or schema change (still version 16); nothing to do
+when upgrading.
+
+### Changed
+
+- **A notice at the top of the README.** New projects: `npm install filelayer`.
+  [`filelayer`](https://www.npmjs.com/package/filelayer) is the next version of
+  Filelayer, with a new API, documented at [filelayer.dev](https://filelayer.dev).
+  `@filelayer/core` 0.37 receives security fixes only.
+- **The figures of the five-ways comparison are gone from the README.** That
+  section compared this library with hand-written alternatives (about 2.9 times
+  as many lines, and the other ratios of the same measurement). We retired those
+  figures, and the README the npm page shows still carried them; it no longer
+  does.
+
+### Also in this package since 0.37.2
+
+- `llms.txt` lists the pages for the next version, `filelayer`, in a section of
+  its own.
+- The guide on SOC 2 evidence for file access is no longer shipped in `docs/`.
+  Its address on filelayer.dev redirects to
+  [Who accessed this file?](https://filelayer.dev/guides/who-accessed-this-file).
+
 ## [0.37.2] — 2026-11-27
 
 Documentation and seven tests. No behaviour change and no schema change (still
