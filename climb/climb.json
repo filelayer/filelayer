@@ -10,7 +10,7 @@
       "why": "Without it, everything above falls.",
       "state": "passed",
       "reading": "{{A1 release}}",
-      "detail": "{{Passed, with one item still open: stability policy (<date>), linked to /climb/stability when it exists}}",
+      "detail": "{{state at release; the stability policy for the 1.0 alphas is at /stability}}",
       "sources": []
     },
     {
