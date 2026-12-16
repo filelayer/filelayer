@@ -21,10 +21,12 @@ export interface AccountService {
   /** Every request: method, path and the Authorization header's scheme and kind, never its value. */
   seen: { method: string; path: string; auth: string; query: string }[];
   keys: Map<string, Key>;
+  /** A request as the service would have recorded it, for diagnostics.request. */
+  record(projectId: string, r: { requestId: string; operation: string | null; status: number; code: string | null }): void;
   close(): Promise<void>;
 }
 
-export async function startAccountService(options: { interval?: number; expiresIn?: number; liveProjects?: number } = {}): Promise<AccountService> {
+export async function startAccountService(options: { interval?: number; expiresIn?: number; liveProjects?: number; liveKeys?: number } = {}): Promise<AccountService> {
   if (process.env['NODE_ENV'] === 'production') throw new Error('the account stand-in is for tests');
   const interval = options.interval ?? 5;
   const devices = new Map<string, Device>();
@@ -34,6 +36,7 @@ export async function startAccountService(options: { interval?: number; expiresI
   const projects = new Map<string, Project>();
   const keys = new Map<string, Key>();
   const seen: AccountService['seen'] = [];
+  const requests = new Map<string, { projectId: string; requestId: string; operation: string | null; status: number; code: string | null; region: string; at: string }>();
   const now = () => new Date().toISOString();
 
   const send = (res: ServerResponse, status: number, body?: unknown) => {
@@ -83,6 +86,16 @@ export async function startAccountService(options: { interval?: number; expiresI
       return send(res, 200, { accountToken: token, expiresAt: expires, account: { id: account, email: d.email } });
     }
 
+    // diagnostics.request: the project key, that project's requests only; another's is not_found.
+    const dm = /^GET \/v1\/requests\/([^/]+)$/.exec(route);
+    if (dm) {
+      const k = [...keys.values()].find((x) => x.key === bearer && !x.revokedAt);
+      if (!k) return error(res, 401, 'unauthenticated');
+      const rec = requests.get(decodeURIComponent(dm[1]!));
+      if (!rec || rec.projectId !== k.projectId) return error(res, 404, 'not_found');
+      const { projectId: _p, ...out } = rec;
+      return send(res, 200, out);
+    }
     // Every other route is an account operation: the account token, in Authorization only.
     if (!isAccountToken(bearer)) return error(res, 401, 'unauthenticated', { reason: 'account_token_required' });
     const s = tokens.get(bearer);
@@ -104,7 +117,7 @@ export async function startAccountService(options: { interval?: number; expiresI
     if (route === 'POST /v1/projects') {
       const environment = body.environment ?? 'test';
       const live = [...projects.values()].filter((p) => p.account === s.account && p.environment === 'live').length;
-      if (environment === 'live' && live >= (options.liveProjects ?? 2)) return error(res, 402, 'plan_limit_reached', { limit: 'projects' });
+      if (environment === 'live' && live >= (options.liveProjects ?? 2)) return error(res, 402, 'plan_limit_reached', { limit: 'projects', used: live, max: options.liveProjects ?? 2 });
       const p: Project = { id: encodeId('prj', uuidv7()), account: s.account, name: body.name, region: body.region ?? 'standin', environment, createdAt: now() };
       projects.set(p.id, p);
       const { account: _a, ...out } = p;
@@ -116,6 +129,8 @@ export async function startAccountService(options: { interval?: number; expiresI
       const p = own(projects.get(m[2]!));
       if (!p) return error(res, 404, 'not_found');
       if (m[1] === 'GET') return send(res, 200, { keys: [...keys.values()].filter((k) => k.projectId === p.id).map(({ key: _k, ...k }) => k) });
+      const alive = [...keys.values()].filter((k) => k.projectId === p.id && !k.revokedAt).length;
+      if (alive >= (options.liveKeys ?? 10)) return error(res, 402, 'plan_limit_reached', { limit: 'keys', used: alive, max: options.liveKeys ?? 10 });
       const key = generateApiKey(p.environment);
       const k: Key = { id: encodeId('key', uuidv7()), projectId: p.id, name: body.name ?? null, environment: p.environment, key, visible: key.slice(8, 16), createdAt: now(), lastUsedAt: null, revokedAt: null };
       keys.set(k.id, k);
@@ -139,6 +154,7 @@ export async function startAccountService(options: { interval?: number; expiresI
     deny(userCode) { const d = devices.get(byUserCode.get(userCode) ?? ''); if (d) d.state = 'denied'; },
     seen,
     keys,
+    record(projectId, r) { requests.set(r.requestId, { projectId, ...r, region: 'standin', at: new Date().toISOString() }); },
     close: () => new Promise<void>((r) => server.close(() => r())),
   };
 }

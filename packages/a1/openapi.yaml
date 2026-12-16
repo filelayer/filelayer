@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 c2833442f4bb396d). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -72,7 +72,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "402":
-          description: "plan_limit_reached: The project is at a limit of its plan. `details` names the limit and the usage."
+          description: "plan_limit_reached: The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this."
           content:
             application/json:
               schema:
@@ -1889,6 +1889,83 @@ paths:
       x-filelayer-served-by:
         - managed
       x-filelayer-internal: true
+  /requests/{requestId}:
+    get:
+      operationId: diagnostics.request
+      summary: What happened to one request of this project in the last 7 days, by the requestId of its answer. The operation, status, error code, region and time; never its body nor who made it.
+      description: "For an agent that got an error it cannot explain: the requestId is in every error body. A request of another project, or older than 7 days, is not_found, the same answer either way."
+      tags:
+        - diagnostics
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/RequestId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestRecord"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security: []
+      x-filelayer-actor: none
+      x-filelayer-allowed: the project's API key, for that project's requests only
+      x-filelayer-audit: null
+      x-filelayer-sdk:
+        server: null
+        client: null
+      x-filelayer-served-by:
+        - managed
   /auth/device:
     post:
       operationId: auth.deviceStart
@@ -2383,7 +2460,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "402":
-          description: "plan_limit_reached: The project is at a limit of its plan. `details` names the limit and the usage."
+          description: "plan_limit_reached: The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this."
           content:
             application/json:
               schema:
@@ -2556,7 +2633,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "402":
-          description: "plan_limit_reached: The project is at a limit of its plan. `details` names the limit and the usage."
+          description: "plan_limit_reached: The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this."
           content:
             application/json:
               schema:
@@ -2920,6 +2997,75 @@ components:
     ProjectId:
       type: string
       pattern: ^prj_[0-9a-hjkmnp-tv-z]{26}$
+    PlanLimitDetails:
+      description: The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle.
+      type: object
+      additionalProperties: false
+      required:
+        - limit
+        - used
+        - max
+      properties:
+        limit:
+          type: string
+          enum:
+            - units
+            - storage
+            - spend
+            - projects
+            - keys
+            - members
+          description: units, storage and spend are metered; projects, keys and members are counts.
+        used:
+          type: integer
+          minimum: 0
+          description: "Where the account or project is now, in the limit's own unit: units, bytes, cents, or a count."
+        max:
+          type: integer
+          minimum: 0
+          description: The limit, in the same unit.
+        periodEnd:
+          $ref: "#/components/schemas/Timestamp"
+          description: When a limit that renews by period (units, spend) starts again. Absent for the others.
+    RequestId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: ^[A-Za-z0-9._:-]+$
+    RequestRecord:
+      description: A request as diagnostics.request tells it. Never its body, nor who made it.
+      type: object
+      additionalProperties: false
+      required:
+        - requestId
+        - operation
+        - status
+        - code
+        - region
+        - at
+      properties:
+        requestId:
+          $ref: "#/components/schemas/RequestId"
+        operation:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+          description: The operation, such as files.get; null when the request named none.
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+        code:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+          description: The error code it answered, or null for a success.
+        region:
+          $ref: "#/components/schemas/Region"
+        at:
+          $ref: "#/components/schemas/Timestamp"
     KeyId:
       type: string
       pattern: ^key_[0-9a-hjkmnp-tv-z]{26}$

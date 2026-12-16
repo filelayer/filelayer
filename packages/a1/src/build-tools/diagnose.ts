@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { apiKeyFormat, isAccountToken, parseApiKey } from '../keys.ts';
-import { credentialsPath, DEFAULT_API_URL, gitIgnores, listedInGitignore, modeOf, readCredentials } from './account.ts';
+import { accountCallWithKey, apiUrlOf, credentialsPath, DEFAULT_API_URL, gitIgnores, listedInGitignore, modeOf, readCredentials } from './account.ts';
+import { FilelayerError } from '../errors.ts';
 
 export interface DiagnoseInput {
   code?: string;
@@ -110,4 +111,27 @@ export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env
     requestId,
     findings,
   };
+}
+
+export interface RequestRecord { requestId: string; operation: string | null; status: number; code: string | null; region: string; at: string }
+
+/**
+ * diagnostics.request for the requestId of an error (Managed): what the service recorded about it.
+ * The project key goes only to the API of FILELAYER_API_URL (or the default), never to an address an
+ * argument names, and only in Authorization. Null with a finding when there is nothing to ask with.
+ */
+export async function lookupRequest(requestId: string, options: { cwd?: string; env?: Record<string, string | undefined>; fetch?: typeof fetch } = {}): Promise<{ request: RequestRecord | null; finding: Finding }> {
+  const cwd = options.cwd ?? process.cwd();
+  const env = options.env ?? process.env;
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(requestId)) return { request: null, finding: { id: 'request_id', severity: 'warning', message: 'The requestId does not look like one this API gives.', fix: 'Pass error.requestId as it came in the answer.' } };
+  const found = keyOf(cwd, env);
+  if (!found || apiKeyFormat(found.key) === null) return { request: null, finding: { id: 'request_not_looked_up', severity: 'warning', message: 'No valid FILELAYER_API_KEY here, so the request was not looked up.', fix: 'Run diagnose where the app\'s key is set, or give support the requestId.' } };
+  try {
+    const request = await accountCallWithKey<RequestRecord>('diagnostics.request', { path: { requestId } }, found.key, { env, ...(options.fetch ? { fetch: options.fetch } : {}) });
+    return { request, finding: { id: 'request', severity: request.code ? 'error' : 'ok', message: `${request.operation ?? 'The request'} answered ${request.status}${request.code ? ` ${request.code}` : ''} in ${request.region} at ${request.at}.`, fix: request.code && request.code in ERRORS ? ERRORS[request.code as ErrorCode].fix : '' } };
+  } catch (e) {
+    if (e instanceof FilelayerError && e.code === 'not_found') return { request: null, finding: { id: 'request_not_found', severity: 'warning', message: `No request ${requestId} for this key's project in the last 7 days.`, fix: 'Check that the key is the one of the app that got the error; requests are kept 7 days.' } };
+    const why = e instanceof FilelayerError ? e.code : 'the API could not be reached';
+    return { request: null, finding: { id: 'request_lookup_failed', severity: 'warning', message: `The request could not be looked up (${why}) at ${apiUrlOf({ env })}.`, fix: 'Give support the requestId.' } };
+  }
 }

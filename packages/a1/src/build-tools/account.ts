@@ -97,6 +97,23 @@ export function credentialsMode(env: Record<string, string | undefined> = proces
   return existsSync(path) ? statSync(path).mode & 0o777 : null;
 }
 
+/**
+ * An operation of the project key that is not a file operation (diagnostics.request), over HTTPS to
+ * the API of the environment, the key only in Authorization. Errors keep the spec's code.
+ */
+export async function accountCallWithKey<T = unknown>(op: OperationName, request: { path?: Record<string, string> }, key: string, options: AccountOptions): Promise<T> {
+  const r = ROUTES[op];
+  if (r.credential !== 'projectKey' || r.handler !== false || r.method !== 'GET') throw new Error(`${op} is not a Managed read with the project key`);
+  const path = r.path.replace(/\{([a-zA-Z]+)\}/g, (_m, name: string) => encodeURIComponent(request.path?.[name] ?? ''));
+  const res = await (options.fetch ?? fetch)(`${apiUrlOf(options)}/v1${path}`, { method: 'GET', headers: { accept: 'application/json', authorization: `Bearer ${key}` }, redirect: 'manual' });
+  if (res.status === r.success) return (await res.json()) as T;
+  let body: { error?: { code?: string; message?: string; details?: Record<string, unknown> } } = {};
+  try { body = await res.json(); } catch { /* not JSON */ }
+  const code = body.error?.code;
+  if (code && code in ERRORS) throw new FilelayerError(code as ErrorCode, body.error?.message, { details: body.error?.details ?? {} });
+  throw new FilelayerError('internal', `${op}: the API answered ${res.status}.`);
+}
+
 /** One account operation over HTTPS. A token is sent only in Authorization. Errors keep the spec's code. */
 export async function accountCall<T = unknown>(op: OperationName, request: { path?: Record<string, string>; body?: unknown }, options: AccountOptions & { token?: string }): Promise<T> {
   const r = ROUTES[op];

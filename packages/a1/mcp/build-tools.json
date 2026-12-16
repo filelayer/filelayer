@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 c2833442f4bb396d). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -527,7 +527,7 @@
     },
     {
       "name": "diagnose",
-      "description": "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and the requestId to give support if it is still unclear. Give it the error as the SDK or the API returned it (code, message, details, requestId), or only a code. It reads the environment and the app's .env files for the key's format, never sends the key anywhere, and never returns it.",
+      "description": "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request. Give it the error as the SDK or the API returned it (code, message, details, requestId), or only a code. It reads the environment and the app's .env files for the key's format and never returns the key. With a requestId it asks diagnostics.request, sending the key only to the API of FILELAYER_API_URL (or api.filelayer.dev), never to an address given in the call.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -576,6 +576,13 @@
               "null"
             ],
             "description": "To quote to support if the findings do not settle it."
+          },
+          "request": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked."
           },
           "findings": {
             "type": "array",
@@ -1048,8 +1055,8 @@
     "plan_limit_reached": {
       "status": 402,
       "retry": false,
-      "meaning": "The project is at a limit of its plan. `details` names the limit and the usage.",
-      "fix": "Free space, or change plan in the dashboard."
+      "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
+      "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
     },
     "public_access_disabled": {
       "status": 403,

@@ -469,3 +469,57 @@ test('deviceStart client: 1 to 60 of A-Z a-z 0-9 space . _ ( ) + / -, in the spe
   await assert.rejects(login({ apiUrl: 'https://api.example', env: { HOME: temp() }, client: '<b>', fetch: (async () => { sent++; return new Response(); }) as unknown as typeof fetch, sleep: noWait, notify: () => {} }), (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === 'client');
   assert.equal(sent, 0);
 });
+
+test('402 plan_limit_reached: one error for every plan limit, with details.limit, used and max as PlanLimitDetails says', async () => {
+  const { matches } = await import('./support/matches.ts');
+  const { ERRORS } = await import('../src/generated/api.ts');
+  const checkDetails = (v: unknown) => matches({ $ref: '#/$defs/PlanLimitDetails' }, v).ok;
+  assert.equal(ERRORS.plan_limit_reached.status, 402);
+  for (const ok of [{ limit: 'units', used: 10, max: 10, periodEnd: '2027-01-01T00:00:00Z' }, { limit: 'keys', used: 10, max: 10 }, { limit: 'members', used: 3, max: 3 }]) assert.ok(checkDetails(ok), JSON.stringify(ok));
+  for (const bad of [{ limit: 'links', used: 1, max: 1 }, { limit: 'keys', used: 1 }, { limit: 'keys', used: -1, max: 1 }, { limit: 'keys', used: 1, max: 1, extra: true }]) assert.equal(checkDetails(bad), false, JSON.stringify(bad));
+  // The stand-in answers projects and keys with that shape; the CLI passes the details through.
+  const small = await startAccountService({ interval: 1, liveProjects: 0, liveKeys: 1 });
+  try {
+    const home = temp();
+    await login({ apiUrl: small.url, env: { HOME: home }, sleep: shortWait, notify: (_p, code) => { setTimeout(() => small.approve(code, 'quo@example.com'), 5); } });
+    const live = await run('projects_create', { name: 'live', environment: 'live' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } });
+    const e1 = (live.output as { error: { code: string; details: Record<string, unknown> } }).error;
+    assert.equal(e1.code, 'plan_limit_reached');
+    assert.ok(checkDetails(e1.details) && e1.details['limit'] === 'projects', JSON.stringify(e1.details));
+    const p = (await run('projects_create', { name: 'test' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } })).output as { id: string };
+    const cwd = temp();
+    assert.equal((await run('keys_create', { projectId: p.id }, { cwd, apiUrl: small.url, env: { HOME: home } })).ok, true);
+    const second = await run('keys_create', { projectId: p.id, envFile: '.env.second' }, { cwd, apiUrl: small.url, env: { HOME: home } });
+    const e2 = (second.output as { error: { code: string; details: Record<string, unknown> } }).error;
+    assert.equal(e2.code, 'plan_limit_reached');
+    assert.deepEqual(e2.details, { limit: 'keys', used: 1, max: 1 });
+  } finally { await small.close(); }
+});
+
+test('diagnose with a requestId asks diagnostics.request with the app\'s key, only of the configured API, and says what the service recorded', async () => {
+  const { env } = await signedIn('rex@example.com');
+  const cwd = temp();
+  writeFileSync(join(cwd, '.gitignore'), '.env\n');
+  const project = (await run('projects_create', { name: 'diag' }, { cwd, apiUrl: svc.url, env })).output as { id: string };
+  await run('keys_create', { projectId: project.id }, { cwd, apiUrl: svc.url, env });
+  svc.record(project.id, { requestId: 'req-ours-1', operation: 'uploads.create', status: 402, code: 'plan_limit_reached' });
+  svc.record('prj_someone_else', { requestId: 'req-theirs-1', operation: 'files.get', status: 404, code: 'not_found' });
+  const appEnv = { FILELAYER_API_URL: svc.url };
+  const ours = await run('diagnose', { requestId: 'req-ours-1' }, { cwd, env: appEnv });
+  const out = ours.output as { request: { operation: string; code: string } | null; findings: Array<{ id: string; fix: string }> };
+  assert.deepEqual({ operation: out.request?.operation, code: out.request?.code }, { operation: 'uploads.create', code: 'plan_limit_reached' });
+  assert.match(out.findings.find((f) => f.id === 'request')!.fix, /Pro/);
+  const theirs = (await run('diagnose', { requestId: 'req-theirs-1' }, { cwd, env: appEnv })).output as { request: unknown; findings: Array<{ id: string }> };
+  assert.equal(theirs.request, null);
+  assert.ok(theirs.findings.some((f) => f.id === 'request_not_found'), 'another project\'s request is not_found');
+  const key = /^FILELAYER_API_KEY=(\S+)$/m.exec(readFileSync(join(cwd, '.env'), 'utf8'))![1]!;
+  assert.ok(!JSON.stringify(ours.output).includes(key), 'the key is never in the output');
+  const looked = svc.seen.filter((s) => s.path.startsWith('/v1/requests/'));
+  assert.ok(looked.length >= 2 && looked.every((s) => s.auth === 'key' && !s.query), 'the key only in Authorization');
+  // Without a key here: no lookup, a finding that says so, nothing sent.
+  const before = svc.seen.length;
+  const none = (await run('diagnose', { requestId: 'req-ours-1' }, { cwd: temp(), env: appEnv })).output as { request: unknown; findings: Array<{ id: string }> };
+  assert.equal(none.request, null);
+  assert.ok(none.findings.some((f) => f.id === 'request_not_looked_up'));
+  assert.equal(svc.seen.length, before);
+});

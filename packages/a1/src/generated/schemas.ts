@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 c2833442f4bb396d). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -59,6 +59,95 @@ export const SCHEMAS = {
     "ProjectId": {
       "type": "string",
       "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+    },
+    "PlanLimitDetails": {
+      "description": "The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit",
+        "used",
+        "max"
+      ],
+      "properties": {
+        "limit": {
+          "type": "string",
+          "enum": [
+            "units",
+            "storage",
+            "spend",
+            "projects",
+            "keys",
+            "members"
+          ],
+          "description": "units, storage and spend are metered; projects, keys and members are counts."
+        },
+        "used": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Where the account or project is now, in the limit's own unit: units, bytes, cents, or a count."
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The limit, in the same unit."
+        },
+        "periodEnd": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "When a limit that renews by period (units, spend) starts again. Absent for the others."
+        }
+      }
+    },
+    "RequestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "RequestRecord": {
+      "description": "A request as diagnostics.request tells it. Never its body, nor who made it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "operation",
+        "status",
+        "code",
+        "region",
+        "at"
+      ],
+      "properties": {
+        "requestId": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100,
+          "description": "The operation, such as files.get; null when the request named none."
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100,
+          "description": "The error code it answered, or null for a success."
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      }
     },
     "KeyId": {
       "type": "string",
@@ -1563,6 +1652,25 @@ export const SCHEMAS = {
         "$ref": "#/$defs/__Settings"
       },
       "output": null
+    },
+    "diagnostics.request": {
+      "path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/$defs/RequestId"
+          }
+        }
+      },
+      "query": null,
+      "body": null,
+      "output": {
+        "$ref": "#/$defs/RequestRecord"
+      }
     },
     "auth.deviceStart": {
       "path": null,

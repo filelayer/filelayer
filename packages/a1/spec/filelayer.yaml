@@ -168,6 +168,29 @@ types:
       - {type: string, pattern: "^[1-9][0-9]{0,8}(s|m|h|d)$"}
   Timestamp: {type: string, format: date-time}
   ProjectId: {type: string, pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"}
+  PlanLimitDetails:
+    description: The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle.
+    type: object
+    additionalProperties: false
+    required: [limit, used, max]
+    properties:
+      limit:     {type: string, enum: [units, storage, spend, projects, keys, members], description: "units, storage and spend are metered; projects, keys and members are counts."}
+      used:      {type: integer, minimum: 0, description: "Where the account or project is now, in the limit's own unit: units, bytes, cents, or a count."}
+      max:       {type: integer, minimum: 0, description: "The limit, in the same unit."}
+      periodEnd: {$ref: "#/types/Timestamp", description: "When a limit that renews by period (units, spend) starts again. Absent for the others."}
+  RequestId: {type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$"}
+  RequestRecord:
+    description: A request as diagnostics.request tells it. Never its body, nor who made it.
+    type: object
+    additionalProperties: false
+    required: [requestId, operation, status, code, region, at]
+    properties:
+      requestId: {$ref: "#/types/RequestId"}
+      operation: {type: [string, "null"], maxLength: 100, description: "The operation, such as files.get; null when the request named none."}
+      status:    {type: integer, minimum: 100, maximum: 599}
+      code:      {type: [string, "null"], maxLength: 100, description: "The error code it answered, or null for a success."}
+      region:    {$ref: "#/types/Region"}
+      at:        {$ref: "#/types/Timestamp"}
   KeyId:     {type: string, pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"}
   SessionId: {type: string, pattern: "^ses_[0-9a-hjkmnp-tv-z]{26}$"}
   Region:
@@ -370,7 +393,7 @@ errors:
   invalid_argument:       {status: 400, retry: false,  meaning: "An argument is missing, malformed or unknown. `param` names it.", fix: "Send the argument as its type describes. Nothing was stored."}
   bad_cursor:             {status: 400, retry: false,  meaning: "The cursor is not one this API issued.", fix: "Start the listing again without a cursor."}
   unauthenticated:        {status: 401, retry: false,  meaning: "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required.", fix: "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."}
-  plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The project is at a limit of its plan. `details` names the limit and the usage.", fix: "Free space, or change plan in the dashboard."}
+  plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.", fix: "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."}
   public_access_disabled: {status: 403, retry: false, meaning: "The file was asked to be public and the project does not allow public files.", fix: "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."}
   cross_site_request:     {status: 403, retry: false,  meaning: "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.", fix: "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."}
   config_allowed_origins: {status: null, retry: false, meaning: "An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL.", fix: "List origins only, such as https://www.example.com or http://localhost:3000."}
@@ -908,6 +931,24 @@ operations:
     examples:
       - {name: register, request: {path: {hash: "sha256-0000000000000000000000000000000000000000000000000000000000000000"}, body: {defaultAccess: workspace, linkLifetimeMax: "7d"}}, response: {status: 204}}
 
+  diagnostics.request:
+    summary: What happened to one request of this project in the last 7 days, by the requestId of its answer. The operation, status, error code, region and time; never its body nor who made it.
+    details: >-
+      For an agent that got an error it cannot explain: the requestId is in every error body. A
+      request of another project, or older than 7 days, is not_found, the same answer either way.
+    modes: [managed]
+    sdk: {server: null, client: null}
+    http: {method: GET, path: "/requests/{requestId}", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the project's API key, for that project's requests only"
+    audit: null
+    input:
+      path: {required: [requestId], properties: {requestId: {$ref: "#/types/RequestId"}}}
+    output: {$ref: "#/types/RequestRecord"}
+    errors: [not_found]
+    examples:
+      - {name: a refused upload, request: {path: {requestId: "aab32306-7d1e-4a3b-80bf-67be609f9385"}}, response: {status: 200, body: {requestId: "aab32306-7d1e-4a3b-80bf-67be609f9385", operation: uploads.create, status: 402, code: plan_limit_reached, region: eu, at: "2026-12-16T09:00:00Z"}}}
+
   # Account operations (M4): signup, projects and keys with no dashboard. The one human step is the
   # approval page: the person types an email, gets a one-time code, enters it and approves the
   # device. Served only by Managed; the token they need is the account token of filelayer login.
@@ -1366,11 +1407,12 @@ buildTools:
         visible:     {type: string, description: "The first 8 random characters, to tell it apart in keys_list."}
         written:     {type: string, description: "The file the key is in, as FILELAYER_API_KEY."}
   diagnose:
-    summary: "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and the requestId to give support if it is still unclear."
+    summary: "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request."
     details: >-
       Give it the error as the SDK or the API returned it (code, message, details, requestId), or
-      only a code. It reads the environment and the app's .env files for the key's format, never
-      sends the key anywhere, and never returns it.
+      only a code. It reads the environment and the app's .env files for the key's format and never
+      returns the key. With a requestId it asks diagnostics.request, sending the key only to the API
+      of FILELAYER_API_URL (or api.filelayer.dev), never to an address given in the call.
     input:
       type: object
       additionalProperties: false
@@ -1387,6 +1429,7 @@ buildTools:
         meaning:   {type: [string, "null"]}
         fix:       {type: [string, "null"]}
         requestId: {type: [string, "null"], description: "To quote to support if the findings do not settle it."}
+        request:   {type: [object, "null"], description: "What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked."}
         findings:  {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning, ok]}, message: {type: string}, fix: {type: string}}}}
 
 guides:

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 c2833442f4bb396d). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -21,6 +21,32 @@ export type Duration = number | string;
 export type Timestamp = string;
 
 export type ProjectId = string;
+
+/** The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle. */
+export type PlanLimitDetails = {
+  /** units, storage and spend are metered; projects, keys and members are counts. */
+  limit: "units" | "storage" | "spend" | "projects" | "keys" | "members";
+  /** Where the account or project is now, in the limit's own unit: units, bytes, cents, or a count. */
+  used: number;
+  /** The limit, in the same unit. */
+  max: number;
+  /** When a limit that renews by period (units, spend) starts again. Absent for the others. */
+  periodEnd?: Timestamp;
+};
+
+export type RequestId = string;
+
+/** A request as diagnostics.request tells it. Never its body, nor who made it. */
+export type RequestRecord = {
+  requestId: RequestId;
+  /** The operation, such as files.get; null when the request named none. */
+  operation: string | null;
+  status: number;
+  /** The error code it answered, or null for a success. */
+  code: string | null;
+  region: Region;
+  at: Timestamp;
+};
 
 export type KeyId = string;
 
@@ -325,8 +351,8 @@ export const ERRORS = {
   "plan_limit_reached": {
     "status": 402,
     "retry": false,
-    "meaning": "The project is at a limit of its plan. `details` names the limit and the usage.",
-    "fix": "Free space, or change plan in the dashboard."
+    "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
+    "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
   },
   "public_access_disabled": {
     "status": 403,
@@ -527,6 +553,7 @@ export type OperationName =
   | "audit.list"
   | "audit.export"
   | "settings.register"
+  | "diagnostics.request"
   | "auth.deviceStart"
   | "auth.deviceToken"
   | "auth.logout"
@@ -791,6 +818,14 @@ export type SettingsRegisterPath = {
 };
 export type SettingsRegisterOptions = Record<string, unknown>;
 export type SettingsRegisterResult = void;
+
+/** What happened to one request of this project in the last 7 days, by the requestId of its answer. The operation, status, error code, region and time; never its body nor who made it. */
+
+export type DiagnosticsRequestPath = {
+  requestId: RequestId;
+};
+export type DiagnosticsRequestOptions = Record<string, unknown>;
+export type DiagnosticsRequestResult = RequestRecord;
 
 /** Start signing in (or signing up) from a terminal or an agent. Show the person verificationUri and userCode; they confirm their email there and approve. */
 
@@ -1254,6 +1289,21 @@ export const ROUTES = {
     "internal": true,
     "handler": false
   },
+  "diagnostics.request": {
+    "method": "GET",
+    "path": "/requests/{requestId}",
+    "success": 200,
+    "actor": "none",
+    "credential": "projectKey",
+    "audit": null,
+    "errors": [
+      "not_found"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
   "auth.deviceStart": {
     "method": "POST",
     "path": "/auth/device",
@@ -1560,7 +1610,7 @@ export type KeysCreateToolResult = {
   written: string;
 };
 
-/** Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and the requestId to give support if it is still unclear. */
+/** Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request. */
 
 export type DiagnoseInput = {
   code?: string;
@@ -1574,6 +1624,8 @@ export type DiagnoseResult = {
   fix?: string | null;
   /** To quote to support if the findings do not settle it. */
   requestId?: string | null;
+  /** What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked. */
+  request?: Record<string, unknown> | null;
   findings: Array<{
     id: string;
     severity: "error" | "warning" | "ok";

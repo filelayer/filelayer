@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
 import { accountTool, createKeyInto, credentialsPath, login, logout, provisionManaged, readCredentials, type AccountOptions } from './account.ts';
-import { diagnose } from './diagnose.ts';
+import { diagnose, lookupRequest } from './diagnose.ts';
 import { FilelayerError } from '../errors.ts';
 import { DRY_RUN, DRY_RUN_CLI } from './init.ts';
 import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
@@ -171,7 +171,11 @@ export async function run(tool: string | undefined, input: Record<string, unknow
     }
     case 'diagnose': {
       const { code, message, requestId, details } = input as { code?: string; message?: string; requestId?: string; details?: Record<string, unknown> };
-      return { output: diagnose({ ...(code ? { code } : {}), ...(message ? { message } : {}), ...(requestId ? { requestId } : {}), ...(details ? { details } : {}) }, { cwd, env }), ok: true };
+      const local = diagnose({ ...(code ? { code } : {}), ...(message ? { message } : {}), ...(requestId ? { requestId } : {}), ...(details ? { details } : {}) }, { cwd, env });
+      // With a requestId, what the service recorded about it (diagnostics.request, Managed).
+      if (!local.requestId) return { output: local, ok: true };
+      const looked = await lookupRequest(local.requestId, { cwd, env, ...(options.fetch ? { fetch: options.fetch } : {}) });
+      return { output: { ...local, request: looked.request, findings: [...local.findings, looked.finding] }, ok: true };
     }
     case 'init': {
       // init --managed --apply with no key around: a project and a key first, from the session of
