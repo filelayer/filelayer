@@ -42,7 +42,7 @@
       "why": "A pilot starts because someone or something chose it.",
       "state": "ahead",
       "reading": "not measured",
-      "detail": "weekly from the A1 release, on one request, \"add file uploads to my app\", with the reason when it picks something else",
+      "detail": "weekly, once the cold method gives a valid reading (the first is planned for 18 December), on one request, \"add file uploads to my app\", with the reason when it picks something else",
       "sources": []
     },
     {
@@ -86,7 +86,7 @@
     ],
     [
       "Every week",
-      "From Filelayer Managed: time from a new project to the first completed upload, and the errors on the way"
+      "When Filelayer Managed opens: time from a new project to the first completed upload, and the errors on the way."
     ],
     [
       "Every month",

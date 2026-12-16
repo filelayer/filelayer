@@ -907,7 +907,7 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    ${software ? `${software.name} ${software.version}` : `Filelayer ${VERSION}`}, alpha. Apache-2.0, with a patent grant.
+    ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · @filelayer/core ${VERSION}`}` : `@filelayer/core ${VERSION}`}. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -1338,6 +1338,8 @@ if (MANAGED_LEGAL.length) {
   const lede = 'The terms, privacy policy, data processing agreement, sub-processors and acceptable use policy of Filelayer Managed, sold by Technology Pro Bono S.L. The Spanish text prevails.';
   const body = [
     '<h1 id="filelayer-managed-legal">Filelayer Managed legal</h1>',
+    // Not part of any approved text: a line about when the texts apply.
+    '<p><strong>Filelayer Managed is not open yet. These terms apply from the day it opens.</strong></p>',
     `<p>${esc(lede)}</p>`,
     '<h2 id="english">English</h2>',
     '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'en').map(item), '</ul>',

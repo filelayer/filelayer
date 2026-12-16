@@ -37,6 +37,9 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// The versions a page footer names (see "the footer names the current version").
+const A1_VERSION = JSON.parse(readFileSync(join(ROOT, 'docs/a1-guides/spec/filelayer.json'), 'utf8')).version;
+const CORE_VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8')).version;
 const WEB = join(ROOT, 'web');
 const PAGE = join(WEB, 'index.html');
 
@@ -109,6 +112,20 @@ function checkPage(page, html) {
   // Every image needs alt text. (None today; this is the guard for the first one added.)
   for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
   if (!/\balt=/.test(m[0])) fail(`${page}:${lineOf(m.index)}`, `<img> without alt: ${m[0].slice(0, 70)}`);
+  }
+
+  // THE FOOTER NAMES THE CURRENT VERSION. A page footer that states the licence
+  // names filelayer at the version the A1 pages are pinned to
+  // (docs/a1-guides/spec/filelayer.json), and @filelayer/core, if it names it,
+  // at the version in packages/core/package.json. "0.37.3, alpha" stood on
+  // every page after filelayer 1.0.0-alpha.2 was the current release.
+  for (const m of html.matchAll(/<p class="fine">\s*([^<]*?)\. Apache-2\.0, with a patent grant\./g)) {
+    const names = m[1];
+    const want = `filelayer ${A1_VERSION}`;
+    if (!names.startsWith(want)) fail(`${page}:${lineOf(m.index)}`, `the footer says "${names}"; it must name ${want} first`);
+    const core = /@filelayer\/core ([\w.-]+)/.exec(names);
+    if (core && core[1] !== CORE_VERSION) fail(`${page}:${lineOf(m.index)}`, `the footer names @filelayer/core ${core[1]}, not ${CORE_VERSION}`);
+    if (/,\s*alpha\b/.test(names)) fail(`${page}:${lineOf(m.index)}`, 'the footer calls a version "alpha" on its own; the version string says what it is');
   }
 
   // Content must not depend on JavaScript: AI crawlers do not reliably run it.
