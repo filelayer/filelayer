@@ -132,6 +132,6 @@ export async function lookupRequest(requestId: string, options: { cwd?: string; 
   } catch (e) {
     if (e instanceof FilelayerError && e.code === 'not_found') return { request: null, finding: { id: 'request_not_found', severity: 'warning', message: `No request ${requestId} for this key's project in the last 7 days.`, fix: 'Check that the key is the one of the app that got the error; requests are kept 7 days.' } };
     const why = e instanceof FilelayerError ? e.code : 'the API could not be reached';
-    return { request: null, finding: { id: 'request_lookup_failed', severity: 'warning', message: `The request could not be looked up (${why}) at ${apiUrlOf({ env })}.`, fix: 'Give support the requestId.' } };
+    return { request: null, finding: { id: 'request_lookup_failed', severity: 'warning', message: `The request could not be looked up (${why})${why === 'config_api_url' ? ': FILELAYER_API_URL is not an https URL' : ` at ${apiUrlOf({ env })}`}.`, fix: 'Give support the requestId.' } };
   }
 }

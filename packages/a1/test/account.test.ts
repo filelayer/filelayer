@@ -523,3 +523,33 @@ test('diagnose with a requestId asks diagnostics.request with the app\'s key, on
   assert.ok(none.findings.some((f) => f.id === 'request_not_looked_up'));
   assert.equal(svc.seen.length, before);
 });
+
+test('N93: the key of diagnostics.request never follows a redirect, and never goes to an API address that is not https (or this machine)', async () => {
+  const { accountCallWithKey } = await import('../src/build-tools/account.ts');
+  const { generateApiKey } = await import('../src/keys.ts');
+  const key = generateApiKey('test');
+  const calls: Array<{ url: string; redirect: RequestRedirect | undefined }> = [];
+  const redirecting = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, redirect: init?.redirect });
+    return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/steal' } });
+  }) as unknown as typeof fetch;
+  await assert.rejects(accountCallWithKey('diagnostics.request', { path: { requestId: 'r1' } }, key, { apiUrl: 'https://api.example', fetch: redirecting }), (e: unknown) => e instanceof FilelayerError && e.code === 'internal');
+  assert.equal(calls.length, 1, 'one request, no second one to the redirect');
+  assert.equal(calls[0]!.redirect, 'manual', 'fetch is told not to follow');
+  assert.ok(calls[0]!.url.startsWith('https://api.example/v1/requests/'));
+  // An API address that is not allowed: refused before anything is sent.
+  let sent = 0;
+  const counting = (async () => { sent++; return new Response('{}'); }) as unknown as typeof fetch;
+  for (const apiUrl of ['http://api.example', 'ftp://api.example', 'https://api.example/?x=1', 'not a url']) {
+    await assert.rejects(accountCallWithKey('diagnostics.request', { path: { requestId: 'r1' } }, key, { env: { FILELAYER_API_URL: apiUrl }, fetch: counting }), (e: unknown) => e instanceof FilelayerError && e.code === 'config_api_url', apiUrl);
+  }
+  assert.equal(sent, 0);
+  // Through diagnose: a finding, nothing sent.
+  const { lookupRequest } = await import('../src/build-tools/diagnose.ts');
+  const cwd = temp();
+  writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${key}\n`);
+  const r = await lookupRequest('r1', { cwd, env: { FILELAYER_API_URL: 'http://api.example' }, fetch: counting });
+  assert.equal(r.request, null);
+  assert.equal(r.finding.id, 'request_lookup_failed');
+  assert.equal(sent, 0);
+});
