@@ -940,6 +940,14 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
 // The markdown stays the single source: this renders it, `npm run check:guides`
 // re-renders in memory and fails on a one-byte difference, and there is no
 // second copy to drift.
+// THE LINE ABOVE EVERY MANAGED LEGAL TEXT, outside it: the texts are approved
+// as they are and pinned, so when they apply is said by the page, not by them.
+// Every Managed legal page and its index must carry it (checked below).
+const MANAGED_NOT_OPEN = {
+  en: 'Filelayer Managed is not open yet. These terms apply from the day it opens.',
+  es: 'Filelayer Managed todavía no está abierto. Estas condiciones se aplican desde el día en que abra.',
+};
+const managedNotice = (lang) => `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}</strong></p>`;
 // The Filelayer Managed legal pages (tools/managed-legal.mjs), from their manifest.
 const MANAGED_LEGAL = existsSync(join(ROOT, 'legal/managed/manifest.json'))
   ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({ ...p, route: p.route ?? `/managed/${p.slug}` }))
@@ -1265,7 +1273,9 @@ const built = [];
 for (const s of [...sources, ...a1Sources]) {
   const raw = readFileSync(join(ROOT, s.src), 'utf8');
   const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
-  const { html, title, lede, ids } = render(md, s.src);
+  const rendered = render(md, s.src);
+  const { title, lede, ids } = rendered;
+  const html = s.src.startsWith('legal/managed/') ? `${managedNotice(s.lang ?? 'en')}\n${rendered.html}` : rendered.html;
   built.push({
     ...s,
     title,
@@ -1339,7 +1349,7 @@ if (MANAGED_LEGAL.length) {
   const body = [
     '<h1 id="filelayer-managed-legal">Filelayer Managed legal</h1>',
     // Not part of any approved text: a line about when the texts apply.
-    '<p><strong>Filelayer Managed is not open yet. These terms apply from the day it opens.</strong></p>',
+    managedNotice('en'),
     `<p>${esc(lede)}</p>`,
     '<h2 id="english">English</h2>',
     '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'en').map(item), '</ul>',
@@ -1592,6 +1602,10 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
 {
   const problems = [];
   for (const b of built) {
+    // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN).
+    if (b.src.startsWith('legal/managed/') && !b.text.includes(managedNotice(b.lang ?? 'en'))) {
+      problems.push(`web/${b.out}: a Filelayer Managed legal page without the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
+    }
     if (b.isBlogIndex || b.isGeneratedIndex) continue; // generated from the posts, or the manifest, which are checked themselves
     if (b.isClimbFeed) continue; // XML, not a page; its links are absolute
     const f = b.src;
