@@ -32,10 +32,9 @@ when upgrading.
   Filelayer, with a new API, documented at [filelayer.dev](https://filelayer.dev).
   `@filelayer/core` 0.37 receives security fixes only.
 - **The figures of the five-ways comparison are gone from the README.** That
-  section compared this library with hand-written alternatives (about 2.9 times
-  as many lines, and the other ratios of the same measurement). We retired those
-  figures, and the README the npm page shows still carried them; it no longer
-  does.
+  section compared this library with hand-written alternatives by lines of code.
+  We retired those figures, and the README the npm page shows still carried
+  them; it no longer does.
 
 ### Also in this package since 0.37.2
 
