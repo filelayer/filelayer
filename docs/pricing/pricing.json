@@ -15,17 +15,33 @@
       "Your files stay in your bucket (S3, R2, B2 or any S3-compatible store) and your metadata in your Postgres.",
       "Set up with npx filelayer init."
     ],
-    "cta": { "label": "Start with the quickstart", "href": "/guides/add-file-uploads" }
+    "cta": {
+      "label": "Start with the quickstart",
+      "href": "/guides/add-file-uploads"
+    },
+    "for": "Inside your app",
+    "badge": "Open source"
   },
   "managed": {
     "name": "Filelayer Managed",
-    "statusNotCharging": "Filelayer Managed is not open yet. These are the prices it opens with. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
+    "statusNotCharging": "These are the prices it opens with. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
     "plans": {
-      "free": { "name": "Free", "for": "Trying it, and small apps", "over": "Never charged. Past what is included, requests that would need more are refused until the next month." },
-      "pro": { "name": "Pro", "for": "Apps in production", "over": "Billed at the prices below, up to a monthly spending limit you set." }
+      "free": {
+        "name": "Free",
+        "for": "Trying it, and small apps",
+        "over": "Never charged. Past what is included, requests that would need more are refused until the next month."
+      },
+      "pro": {
+        "name": "Pro",
+        "for": "Apps in production",
+        "over": "Billed at the prices below, up to a monthly spending limit you set."
+      }
     },
     "orderText": "What a plan includes is used first. Only what goes past it is billed, and only on Pro.",
-    "limitText": "On Pro you set a monthly spending limit. Past it, requests that would cost more are refused with an error your app can read, and nothing is deleted. Free has no extra charges at all."
+    "limitText": "On Pro you set a monthly spending limit. Past it, requests that would cost more are refused with an error your app can read, and nothing is deleted. Free has no extra charges at all.",
+    "preview": "Preview (not yet open to sign-ups)",
+    "previewLine": "Filelayer Managed is in preview (not yet open to sign-ups).",
+    "notOpen": "Not open yet"
   },
   "units": {
     "intro": "A unit is how operations are counted. Reading costs one; an upload costs more as the file gets bigger, because storing it costs more.",
@@ -38,10 +54,128 @@
     "intro": "An estimate of one month, from the figures you enter and the prices in /pricing.json. It is not a bill.",
     "noscript": "The calculator needs JavaScript. The prices and the unit examples above are complete without it."
   },
+  "compare": {
+    "title": "How Filelayer compares",
+    "intro": "Every cell is quoted from the comparison page it links to.",
+    "columns": [
+      "Who may get which file",
+      "Taking back one share link",
+      "Where the files live",
+      "Where it wins"
+    ],
+    "filelayer": {
+      "name": "Filelayer",
+      "cells": [
+        {
+          "text": "Four roles per workspace, per-file access",
+          "source": "/compare/box-egnyte"
+        },
+        {
+          "text": "`shares.revoke` stops the link on the next request",
+          "source": "/compare/vercel-blob"
+        },
+        {
+          "text": "Your app's files, in your bucket, with records in your Postgres",
+          "source": "/compare/box-egnyte"
+        },
+        {
+          "text": "Filelayer is an alpha.",
+          "source": "/compare/build-it-yourself-on-s3"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "name": "UploadThing",
+        "href": "/compare/uploadthing",
+        "cells": [
+          "Your app's code, before it generates the signed URL",
+          "Your app's code",
+          "Hosted by UploadThing",
+          "Nothing to run."
+        ]
+      },
+      {
+        "name": "Vercel Blob",
+        "href": "/compare/vercel-blob",
+        "cells": [
+          "Membership and role checks in every route that lists, downloads or deletes",
+          "A share table, a redemption route that checks expiry, a download cap and revocation on each request",
+          "It is already in your platform.",
+          "Vercel's CDN caches every blob"
+        ]
+      },
+      {
+        "name": "Supabase Storage",
+        "href": "/compare/supabase-storage",
+        "cells": [
+          "SQL policies on `storage.objects` that you write",
+          "You can't revoke a single signed URL.",
+          "It is a hosted platform.",
+          "A CDN, and image transformations on the Pro Plan and above."
+        ]
+      },
+      {
+        "name": "Uploadcare, Filestack, Cloudinary",
+        "href": "/compare/upload-pipelines",
+        "cells": [
+          "Your backend's code",
+          "Your app's code",
+          "Nothing to run.",
+          "Resizing, format conversion and global CDN delivery"
+        ]
+      },
+      {
+        "name": "WorkOS FGA",
+        "href": "/compare/workos-fga",
+        "cells": [
+          "Yes, with your resource hierarchy and inherited roles",
+          "Elsewhere",
+          "Elsewhere: your bucket and your code",
+          "One authorization model for the whole app."
+        ]
+      },
+      {
+        "name": "Box, Egnyte",
+        "href": "/compare/box-egnyte",
+        "cells": [
+          "The platform's own, rich",
+          "The platform's own, rich",
+          "Content in the vendor's cloud",
+          "Enterprise content management out of the box"
+        ]
+      },
+      {
+        "name": "Build it yourself on S3",
+        "href": "/compare/build-it-yourself-on-s3",
+        "cells": [
+          "A check you write in every route that touches files",
+          "The presigned URL itself can't be revoked",
+          "Yours",
+          "Nothing new to depend on."
+        ]
+      }
+    ],
+    "notCompared": "Access logs, self-hosting and licences are not compared yet: no comparison page covers them.",
+    "link": "Comparison"
+  },
   "faq": [
-    { "q": "What happens if I go over what my plan includes?", "a": "On Free, nothing is charged: requests that would need more than the plan includes are refused until the next month, or until you move to Pro. On Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set." },
-    { "q": "How am I billed?", "a": "Monthly, in US dollars, by Technology Pro Bono S.L., with payments processed by Stripe. Card payments are not switched on yet; until they are, no account is charged." },
-    { "q": "Can I move between self-hosted and Managed?", "a": "The two modes share one API and one export format, so the same app moves either way by changing its configuration.", "proof": "Portable" },
-    { "q": "Where are the terms?", "a": "Filelayer Managed has its own terms, privacy policy, data processing agreement and acceptable use policy, in English and Spanish, all listed at [filelayer.dev/managed](/managed/). The support plans for self-hosted keep their terms at [filelayer.dev/terms](/terms)." }
+    {
+      "q": "What happens if I go over what my plan includes?",
+      "a": "On Free, nothing is charged: requests that would need more than the plan includes are refused until the next month, or until you move to Pro. On Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
+    },
+    {
+      "q": "How am I billed?",
+      "a": "Monthly, in US dollars, by Technology Pro Bono S.L., with payments processed by Stripe. Card payments are not switched on yet; until they are, no account is charged."
+    },
+    {
+      "q": "Can I move between self-hosted and Managed?",
+      "a": "The two modes share one API and one export format, so the same app moves either way by changing its configuration.",
+      "proof": "Portable"
+    },
+    {
+      "q": "Where are the terms?",
+      "a": "Filelayer Managed has its own terms, privacy policy, data processing agreement and acceptable use policy, in English and Spanish, all listed at [filelayer.dev/managed](/managed/). The support plans for self-hosted keep their terms at [filelayer.dev/terms](/terms)."
+    }
   ]
 }

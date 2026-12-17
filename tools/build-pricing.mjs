@@ -28,7 +28,7 @@
  * "Portable") is left out until web/proofs.json carries that word's proof.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -61,21 +61,37 @@ const proven = (proofs, word) => {
   return Boolean(w && w.href && w.evidence.length);
 };
 
-/** The page. */
+/** Backticks in copy are code, and nothing else is markup. */
+const cell = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>');
+
+/** The page: the plans as cards above the article, the rest of it below. */
 export function render(p, c, proofs) {
   const plans = Object.entries(p.plans);
-  const h = [];
-  h.push(`<h1 id="pricing">${esc(c.page.title)}</h1>`, '', `<p>${esc(c.page.intro)}</p>`, '');
-  h.push(`<h2 id="self-hosted">${esc(c.selfHosted.name)}</h2>`, '', `<p><strong>${esc(c.selfHosted.price)}</strong>, ${esc(c.selfHosted.license)}.</p>`, '<ul>', ...c.selfHosted.points.map((x) => `  <li>${esc(x)}</li>`), '</ul>', '');
-  h.push(`<p class="cta-row"><a class="btn btn-secondary" href="${esc(c.selfHosted.cta.href)}">${esc(c.selfHosted.cta.label)}</a></p>`, '');
-  h.push(`<h2 id="managed">${esc(c.managed.name)}</h2>`, '', `<p><strong>${esc(c.managed.statusNotCharging)}</strong></p>`, '');
-  h.push('<div class="table-scroll">', '<table>', '  <thead>', '    <tr><th>Plan</th><th>Price a month</th><th>Units included a month</th><th>Storage included</th><th>Past what is included</th></tr>', '  </thead>', '  <tbody>');
+  const top = [];
+  top.push('<section class="pr-hero"><div class="wrap">', `<h1 id="pricing">${esc(c.page.title)}</h1>`, `<p>${esc(c.page.intro)}</p>`, '</div></section>', '');
+  top.push('<div class="wrap">', '<div class="pr-cards">');
+  top.push('  <section class="pr-card" aria-labelledby="self-hosted">',
+    `    <span class="pr-badge">${esc(c.selfHosted.badge)} · ${esc(c.selfHosted.license)}</span>`,
+    `    <h2 id="self-hosted">${esc(c.selfHosted.name)}</h2>`, `    <p class="for">${esc(c.selfHosted.for)}</p>`,
+    `    <p class="pr-price">${esc(c.selfHosted.price)}</p>`,
+    '    <ul class="pr-list">', ...c.selfHosted.points.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
+    `    <a class="pr-cta" href="${esc(c.selfHosted.cta.href)}">${esc(c.selfHosted.cta.label)}</a>`, '  </section>');
   for (const [id, plan] of plans) {
     const w = c.managed.plans[id];
-    h.push(`    <tr><td>${esc(w.name)}<br><span class="fine">${esc(w.for)}</span></td><td>${usd(p, plan.price_month)}</td><td>${num(plan.included_units)}</td><td>${num(plan.included_storage_gb)} GB</td><td>${esc(w.over)}</td></tr>`);
+    const items = [`${num(plan.included_units)} units included a month`, `${num(plan.included_storage_gb)} GB of storage included`];
+    if (plan.overage) items.push(`Past it: ${usd(p, p.overage.per_million_units)} per million units, ${usd(p, p.overage.per_gb_month)} per GB-month`);
+    items.push(w.over);
+    top.push(`  <section class="pr-card${id === plans[plans.length - 1][0] ? ' featured' : ''}" aria-labelledby="plan-${id}">`,
+      `    <span class="pr-badge soon">${esc(c.managed.preview)}</span>`,
+      `    <h2 id="plan-${id}">${esc(c.managed.name.replace(/^Filelayer /, ''))} ${esc(w.name)}</h2>`, `    <p class="for">${esc(w.for)}</p>`,
+      `    <p class="pr-price">${usd(p, plan.price_month)}<small> a month</small></p>`,
+      '    <ul class="pr-list">', ...items.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
+      `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`, '  </section>');
   }
-  h.push('  </tbody>', '</table>', '</div>', '');
-  h.push(`<h3 id="past-included">Past what is included</h3>`, '<ul>',
+  top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.previewLine)}</strong> ${esc(c.managed.statusNotCharging)}</p>`, '</div>', '');
+
+  const h = [];
+  h.push(`<h2 id="managed">${esc(c.managed.name)}, past what is included</h2>`, '<ul>',
     `  <li>Storage: ${usd(p, p.overage.per_gb_month)} per GB-month.</li>`,
     `  <li>Operations: ${usd(p, p.overage.per_million_units)} per million units.</li>`,
     '</ul>', `<p>${esc(c.managed.orderText)}</p>`, `<p>${esc(c.managed.limitText)}</p>`, '');
@@ -87,7 +103,7 @@ export function render(p, c, proofs) {
   h.push('<div class="table-scroll">', '<table>', '  <thead>', '    <tr><th>An upload of</th><th>Units</th></tr>', '  </thead>', '  <tbody>');
   for (const e of p.examples) h.push(`    <tr><td>${esc(e.file)}</td><td>${num(e.upload_units)}</td></tr>`);
   h.push('  </tbody>', '</table>', '</div>', '');
-  h.push(`<h3 id="calculator-heading">Estimate a month</h3>`, `<p>${esc(c.calculator.intro)}</p>`,
+  h.push('<section class="pr-calc">', `<h3 id="calculator-heading">Estimate a month</h3>`, `<p>${esc(c.calculator.intro)}</p>`,
     `<noscript><p>${esc(c.calculator.noscript)}</p></noscript>`,
     '<form id="calculator" hidden>',
     `  <p><label>Plan <select name="plan">${plans.map(([id]) => `<option value="${id}"${id === plans[plans.length - 1][0] ? ' selected' : ''}>${esc(c.managed.plans[id].name)}</option>`).join('')}</select></label></p>`,
@@ -97,15 +113,25 @@ export function render(p, c, proofs) {
     '  <p><label>Metadata calls a month <input name="metadata" type="number" min="0" step="1" value="0"></label></p>',
     '  <p><label>Storage, GB <input name="storage" type="number" min="0" step="any" value="0"></label></p>',
     `  <p><label>Spending limit a month, ${esc(p.currency)} (Pro; empty for none) <input name="limit" type="number" min="0" step="any"></label></p>`,
-    '</form>', '<p id="calculator-result" aria-live="polite"></p>', '');
+    '</form>', '<p id="calculator-result" aria-live="polite"></p>', '</section>', '');
   const faq = c.faq.filter((f) => !f.proof || proven(proofs, f.proof));
-  h.push('<h2 id="questions">Questions</h2>', '');
-  for (const f of faq) h.push(`<h3>${esc(f.q)}</h3>`, `<p>${prose(f.a)}</p>`, '');
+  h.push('<h2 id="questions">Questions</h2>', '<div class="pr-faq">');
+  for (const f of faq) h.push(`<h3>${esc(f.q)}</h3>`, `<p>${prose(f.a)}</p>`);
+  h.push('</div>', '');
   h.push(`<p class="fine">Prices: version <code>${esc(p.version)}</code>, approved ${esc(p.approved.slice(0, 10))}. The same file, as billing reads it: <a href="/pricing.json">filelayer.dev/pricing.json</a>. The calculator's formulas: <a href="https://github.com/filelayer/filelayer/blob/main/web/pricing-calculator.js">web/pricing-calculator.js</a>.</p>`);
-  return page(c, h.join('\n'));
+
+  // THE COMPARISON, every cell quoted from the comparison page it links to.
+  const k = c.compare;
+  const after = [];
+  after.push('<section class="pr-compare" aria-labelledby="compare"><div class="wrap">', `<h2 id="compare">${esc(k.title)}</h2>`, `<p class="sub">${esc(k.intro)}</p>`,
+    '<div class="pr-compare-scroll"><table>', `<thead><tr><th scope="col"><span class="vh">Option</span></th>${k.columns.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead>`, '<tbody>');
+  after.push(`<tr class="us"><th scope="row">${esc(k.filelayer.name)}</th>${k.filelayer.cells.map((x, i) => `<td data-label="${esc(k.columns[i])}">${cell(x.text)}</td>`).join('')}</tr>`);
+  for (const r of k.rows) after.push(`<tr><th scope="row">${esc(r.name)}<a href="${esc(r.href)}">${esc(k.link)}</a></th>${r.cells.map((x, i) => `<td data-label="${esc(k.columns[i])}">${cell(x)}</td>`).join('')}</tr>`);
+  after.push('</tbody>', '</table></div>', `<p class="note">${esc(k.notCompared)}</p>`, '</div></section>');
+  return page(c, top.join('\n'), h.join('\n'), after.join('\n'));
 }
 
-function page(c, body) {
+function page(c, top, body, after) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -116,9 +142,8 @@ ${MARK}
 <meta name="description" content="${esc(c.page.description)}">
 <link rel="canonical" href="${SITE}/pricing">
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
-<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${SITE}/pricing">
 <meta property="og:title" content="${esc(c.page.title)} · Filelayer">
@@ -159,10 +184,20 @@ ${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: '
   </header>
 </div>
 
-<main id="main" class="wrap">
-<article class="guide">
+<main id="main">
+${top}
+<div class="wrap">
+<article class="guide pr-rest">
 
 ${body}
+
+</article>
+</div>
+
+${after}
+
+<div class="wrap">
+<article class="guide pr-foot">
 
 <footer class="guide-foot">
   <p>
@@ -180,6 +215,7 @@ ${body}
 </footer>
 
 </article>
+</div>
 </main>
 
 </body>
@@ -201,7 +237,7 @@ function allowedFigures(p) {
 }
 
 /** What is wrong, as sentences. Empty when the page, the files and the calculator agree. */
-export function problems({ pricingText, copy, calcSource, html, proofs }) {
+export function problems({ pricingText, copy, calcSource, html, proofs, compareSources }) {
   const out = [];
   if (sha(pricingText) !== PRICING_SHA) out.push(`${PRICING} is not the approved pricing file (sha256 ${sha(pricingText).slice(0, 12)}, pinned ${PRICING_SHA.slice(0, 12)}): a new price is a new version, approved, with a new pin in tools/build-pricing.mjs`);
   let p;
@@ -230,6 +266,33 @@ export function problems({ pricingText, copy, calcSource, html, proofs }) {
   const counts = copy.units?.countsText ?? '';
   for (const code of ['400', '403', '404', '401', '429', '5xx']) if (!counts.includes(code)) out.push(`${COPY}: units.countsText does not say how a ${code} answer counts`);
   if (copy.charging !== false) out.push(`${COPY}: charging is ${JSON.stringify(copy.charging)}; it stays false until card payments are switched on (chg1), and this page has no words for after that yet`);
+  // EVERY CELL OF THE COMPARISON IS QUOTED FROM THE COMPARISON PAGE IT CITES
+  // (18 December 2026). The table sets Filelayer against seven alternatives,
+  // and a cell that says more than its page verified is a claim about someone
+  // else's product with nothing behind it. A cell is found, word for word, in
+  // the markdown of its /compare page (bold markers removed; the first letter
+  // may be capitalised); a row's page is its link, a Filelayer cell names its own.
+  const k = copy.compare;
+  const pages = compareSources ?? {};
+  const quoted = (text, href, where) => {
+    const md = pages[href];
+    if (md === undefined) return out.push(`${COPY}: ${where} cites ${href}, which is not a page under /compare`);
+    const flat = md.replace(/\*\*/g, '').replace(/\s+/g, ' ');
+    const t = text.replace(/\s+/g, ' ');
+    const lower = t.charAt(0).toLowerCase() + t.slice(1);
+    if (!flat.includes(t) && !flat.includes(lower)) out.push(`${COPY}: ${where} says "${text}", and ${href} does not`);
+  };
+  if (!k) out.push(`${COPY} has no comparison`);
+  else {
+    if (k.filelayer.cells.length !== k.columns.length) out.push(`${COPY}: the Filelayer row has ${k.filelayer.cells.length} cells for ${k.columns.length} columns`);
+    k.filelayer.cells.forEach((x, i) => quoted(x.text, x.source, `the Filelayer cell under "${k.columns[i]}"`));
+    for (const r of k.rows) {
+      if (r.cells.length !== k.columns.length) out.push(`${COPY}: the row ${r.name} has ${r.cells.length} cells for ${k.columns.length} columns`);
+      r.cells.forEach((x, i) => quoted(x, r.href, `the ${r.name} cell under "${k.columns[i]}"`));
+    }
+    // Every comparison page has its row, so a new page cannot be left out.
+    for (const href of Object.keys(pages)) if (!k.rows.some((r) => r.href === href)) out.push(`${COPY}: ${href} is a comparison page with no row in the table`);
+  }
   // Every figure on the page comes from the pricing file.
   const want = render(p, copy, proofs);
   const text = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
@@ -242,8 +305,20 @@ export function problems({ pricingText, copy, calcSource, html, proofs }) {
   return out;
 }
 
+/** The comparison pages, by the address they are served at, read from their markdown. */
+function compareSources() {
+  const out = {};
+  for (const f of readdirSync(join(ROOT, 'docs/a1-guides'))) {
+    if (!f.endsWith('.md')) continue;
+    const md = read(`docs/a1-guides/${f}`);
+    const path = /^path:\s*(\/compare\/[a-z0-9-]+)\s*$/m.exec(md.split(/\n---\n/)[0] ?? '')?.[1];
+    if (path) out[path] = md;
+  }
+  return out;
+}
+
 function current() {
-  return { pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), proofs: JSON.parse(read('web/proofs.json')) };
+  return { pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
 }
 
 function selfTest() {
@@ -269,11 +344,18 @@ function selfTest() {
     ['a figure in the words', (b) => { b.copy = { ...b.copy, managed: { ...b.copy.managed, orderText: 'The first 5 GB are free.' } }; }],
     ['the line on which answers count, without 429', (b) => { b.copy.units.countsText = b.copy.units.countsText.replace('429', 'rate-limited'); }],
     ['charging switched on with no words for it', (b) => { b.copy = { ...b.copy, charging: true }; }],
+    ['a comparison cell with a word its page does not have', (b) => { b.copy.compare.rows[0].cells[0] = b.copy.compare.rows[0].cells[0].replace('code', 'own code'); }],
+    ['a comparison cell quoted from another page', (b) => { b.copy.compare.rows[1].cells[2] = b.copy.compare.rows[0].cells[2]; }],
+    ['a Filelayer cell citing a page that does not say it', (b) => { b.copy.compare.filelayer.cells[0].source = '/compare/uploadthing'; }],
+    ['a comparison row citing no comparison page', (b) => { b.copy.compare.rows[0].href = '/compare/nope'; }],
+    ['a comparison page with no row', (b) => { b.copy.compare.rows.pop(); }],
   ];
   for (const [what, change] of cases) {
     const b = { ...base, copy: JSON.parse(JSON.stringify(base.copy)) };
     change(b);
-    if (!problems(b).length) bad.push(`${what} was accepted`);
+    // Refused for its own reason: any change to the words also makes the page
+    // differ from what they render, and that alone proves nothing about the rule.
+    if (!problems(b).filter((x) => !x.includes(' is not what ')).length) bad.push(`${what} was accepted`);
   }
   const withoutProof = { ...base.proofs, words: base.proofs.words.map((w) => (w.word === 'Portable' ? { ...w, href: null, evidence: [] } : w)) };
   const withProof = { ...base.proofs, words: base.proofs.words.map((w) => (w.word === 'Portable' ? { ...w, href: '/x', evidence: [{ url: '/x' }] } : w)) };
@@ -281,7 +363,7 @@ function selfTest() {
   if (q && render(p, base.copy, withoutProof).includes(esc(q))) bad.push('a question resting on Portable is shown without its proof');
   if (q && !render(p, base.copy, withProof).includes(esc(q))) bad.push('a question resting on Portable is not shown with its proof');
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
-  console.log(`build-pricing --self-test: the page, the calculator and ${PRICING} agree; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
+  console.log(`build-pricing --self-test: the page, the calculator and ${PRICING} agree; every comparison cell is quoted from its page; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
 }
 
 const args = process.argv.slice(2);

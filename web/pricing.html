@@ -8,9 +8,8 @@
 <meta name="description" content="Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with public prices for what goes past it, and a spending limit you set.">
 <link rel="canonical" href="https://filelayer.dev/pricing">
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
-<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://filelayer.dev/pricing">
 <meta property="og:title" content="Pricing · Filelayer">
@@ -63,41 +62,59 @@
   </header>
 </div>
 
-<main id="main" class="wrap">
-<article class="guide">
-
+<main id="main">
+<section class="pr-hero"><div class="wrap">
 <h1 id="pricing">Pricing</h1>
-
 <p>Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. You always know what you are paying: the prices below are the ones billing reads, and the calculator uses the same file.</p>
+</div></section>
 
-<h2 id="self-hosted">Self-hosted</h2>
-
-<p><strong>Free</strong>, Apache-2.0.</p>
-<ul>
-  <li>Every feature of the API, in production, with no limit on files, users or applications.</li>
-  <li>Your files stay in your bucket (S3, R2, B2 or any S3-compatible store) and your metadata in your Postgres.</li>
-  <li>Set up with npx filelayer init.</li>
-</ul>
-
-<p class="cta-row"><a class="btn btn-secondary" href="/guides/add-file-uploads">Start with the quickstart</a></p>
-
-<h2 id="managed">Filelayer Managed</h2>
-
-<p><strong>Filelayer Managed is not open yet. These are the prices it opens with. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.</strong></p>
-
-<div class="table-scroll">
-<table>
-  <thead>
-    <tr><th>Plan</th><th>Price a month</th><th>Units included a month</th><th>Storage included</th><th>Past what is included</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Free<br><span class="fine">Trying it, and small apps</span></td><td>0 USD</td><td>100,000</td><td>5 GB</td><td>Never charged. Past what is included, requests that would need more are refused until the next month.</td></tr>
-    <tr><td>Pro<br><span class="fine">Apps in production</span></td><td>49 USD</td><td>2,000,000</td><td>50 GB</td><td>Billed at the prices below, up to a monthly spending limit you set.</td></tr>
-  </tbody>
-</table>
+<div class="wrap">
+<div class="pr-cards">
+  <section class="pr-card" aria-labelledby="self-hosted">
+    <span class="pr-badge">Open source · Apache-2.0</span>
+    <h2 id="self-hosted">Self-hosted</h2>
+    <p class="for">Inside your app</p>
+    <p class="pr-price">Free</p>
+    <ul class="pr-list">
+      <li>Every feature of the API, in production, with no limit on files, users or applications.</li>
+      <li>Your files stay in your bucket (S3, R2, B2 or any S3-compatible store) and your metadata in your Postgres.</li>
+      <li>Set up with npx filelayer init.</li>
+    </ul>
+    <a class="pr-cta" href="/guides/add-file-uploads">Start with the quickstart</a>
+  </section>
+  <section class="pr-card" aria-labelledby="plan-free">
+    <span class="pr-badge soon">Preview (not yet open to sign-ups)</span>
+    <h2 id="plan-free">Managed Free</h2>
+    <p class="for">Trying it, and small apps</p>
+    <p class="pr-price">0 USD<small> a month</small></p>
+    <ul class="pr-list">
+      <li>100,000 units included a month</li>
+      <li>5 GB of storage included</li>
+      <li>Never charged. Past what is included, requests that would need more are refused until the next month.</li>
+    </ul>
+    <span class="pr-cta" aria-disabled="true">Not open yet</span>
+  </section>
+  <section class="pr-card featured" aria-labelledby="plan-pro">
+    <span class="pr-badge soon">Preview (not yet open to sign-ups)</span>
+    <h2 id="plan-pro">Managed Pro</h2>
+    <p class="for">Apps in production</p>
+    <p class="pr-price">49 USD<small> a month</small></p>
+    <ul class="pr-list">
+      <li>2,000,000 units included a month</li>
+      <li>50 GB of storage included</li>
+      <li>Past it: 10 USD per million units, 0.20 USD per GB-month</li>
+      <li>Billed at the prices below, up to a monthly spending limit you set.</li>
+    </ul>
+    <span class="pr-cta" aria-disabled="true">Not open yet</span>
+  </section>
+</div>
+<p class="pr-notice"><strong>Filelayer Managed is in preview (not yet open to sign-ups).</strong> These are the prices it opens with. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.</p>
 </div>
 
-<h3 id="past-included">Past what is included</h3>
+<div class="wrap">
+<article class="guide pr-rest">
+
+<h2 id="managed">Filelayer Managed, past what is included</h2>
 <ul>
   <li>Storage: 0.20 USD per GB-month.</li>
   <li>Operations: 10 USD per million units.</li>
@@ -129,6 +146,7 @@
 </table>
 </div>
 
+<section class="pr-calc">
 <h3 id="calculator-heading">Estimate a month</h3>
 <p>An estimate of one month, from the figures you enter and the prices in /pricing.json. It is not a bill.</p>
 <noscript><p>The calculator needs JavaScript. The prices and the unit examples above are complete without it.</p></noscript>
@@ -142,19 +160,44 @@
   <p><label>Spending limit a month, USD (Pro; empty for none) <input name="limit" type="number" min="0" step="any"></label></p>
 </form>
 <p id="calculator-result" aria-live="polite"></p>
+</section>
 
 <h2 id="questions">Questions</h2>
-
+<div class="pr-faq">
 <h3>What happens if I go over what my plan includes?</h3>
 <p>On Free, nothing is charged: requests that would need more than the plan includes are refused until the next month, or until you move to Pro. On Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set.</p>
-
 <h3>How am I billed?</h3>
 <p>Monthly, in US dollars, by Technology Pro Bono S.L., with payments processed by Stripe. Card payments are not switched on yet; until they are, no account is charged.</p>
-
 <h3>Where are the terms?</h3>
 <p>Filelayer Managed has its own terms, privacy policy, data processing agreement and acceptable use policy, in English and Spanish, all listed at <a href="/managed/">filelayer.dev/managed</a>. The support plans for self-hosted keep their terms at <a href="/terms">filelayer.dev/terms</a>.</p>
+</div>
 
 <p class="fine">Prices: version <code>pricing-2026-12-15</code>, approved 2026-12-15. The same file, as billing reads it: <a href="/pricing.json">filelayer.dev/pricing.json</a>. The calculator's formulas: <a href="https://github.com/filelayer/filelayer/blob/main/web/pricing-calculator.js">web/pricing-calculator.js</a>.</p>
+
+</article>
+</div>
+
+<section class="pr-compare" aria-labelledby="compare"><div class="wrap">
+<h2 id="compare">How Filelayer compares</h2>
+<p class="sub">Every cell is quoted from the comparison page it links to.</p>
+<div class="pr-compare-scroll"><table>
+<thead><tr><th scope="col"><span class="vh">Option</span></th><th scope="col">Who may get which file</th><th scope="col">Taking back one share link</th><th scope="col">Where the files live</th><th scope="col">Where it wins</th></tr></thead>
+<tbody>
+<tr class="us"><th scope="row">Filelayer</th><td data-label="Who may get which file">Four roles per workspace, per-file access</td><td data-label="Taking back one share link"><code>shares.revoke</code> stops the link on the next request</td><td data-label="Where the files live">Your app's files, in your bucket, with records in your Postgres</td><td data-label="Where it wins">Filelayer is an alpha.</td></tr>
+<tr><th scope="row">UploadThing<a href="/compare/uploadthing">Comparison</a></th><td data-label="Who may get which file">Your app's code, before it generates the signed URL</td><td data-label="Taking back one share link">Your app's code</td><td data-label="Where the files live">Hosted by UploadThing</td><td data-label="Where it wins">Nothing to run.</td></tr>
+<tr><th scope="row">Vercel Blob<a href="/compare/vercel-blob">Comparison</a></th><td data-label="Who may get which file">Membership and role checks in every route that lists, downloads or deletes</td><td data-label="Taking back one share link">A share table, a redemption route that checks expiry, a download cap and revocation on each request</td><td data-label="Where the files live">It is already in your platform.</td><td data-label="Where it wins">Vercel's CDN caches every blob</td></tr>
+<tr><th scope="row">Supabase Storage<a href="/compare/supabase-storage">Comparison</a></th><td data-label="Who may get which file">SQL policies on <code>storage.objects</code> that you write</td><td data-label="Taking back one share link">You can't revoke a single signed URL.</td><td data-label="Where the files live">It is a hosted platform.</td><td data-label="Where it wins">A CDN, and image transformations on the Pro Plan and above.</td></tr>
+<tr><th scope="row">Uploadcare, Filestack, Cloudinary<a href="/compare/upload-pipelines">Comparison</a></th><td data-label="Who may get which file">Your backend's code</td><td data-label="Taking back one share link">Your app's code</td><td data-label="Where the files live">Nothing to run.</td><td data-label="Where it wins">Resizing, format conversion and global CDN delivery</td></tr>
+<tr><th scope="row">WorkOS FGA<a href="/compare/workos-fga">Comparison</a></th><td data-label="Who may get which file">Yes, with your resource hierarchy and inherited roles</td><td data-label="Taking back one share link">Elsewhere</td><td data-label="Where the files live">Elsewhere: your bucket and your code</td><td data-label="Where it wins">One authorization model for the whole app.</td></tr>
+<tr><th scope="row">Box, Egnyte<a href="/compare/box-egnyte">Comparison</a></th><td data-label="Who may get which file">The platform's own, rich</td><td data-label="Taking back one share link">The platform's own, rich</td><td data-label="Where the files live">Content in the vendor's cloud</td><td data-label="Where it wins">Enterprise content management out of the box</td></tr>
+<tr><th scope="row">Build it yourself on S3<a href="/compare/build-it-yourself-on-s3">Comparison</a></th><td data-label="Who may get which file">A check you write in every route that touches files</td><td data-label="Taking back one share link">The presigned URL itself can't be revoked</td><td data-label="Where the files live">Yours</td><td data-label="Where it wins">Nothing new to depend on.</td></tr>
+</tbody>
+</table></div>
+<p class="note">Access logs, self-hosting and licences are not compared yet: no comparison page covers them.</p>
+</div></section>
+
+<div class="wrap">
+<article class="guide pr-foot">
 
 <footer class="guide-foot">
   <p>
@@ -172,6 +215,7 @@
 </footer>
 
 </article>
+</div>
 </main>
 
 </body>
