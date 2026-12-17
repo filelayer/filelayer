@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue. main takes changes only through a pull request, and the
+  # queue builds each one on top of what is ahead of it, then waits for the
+  # required checks on THAT commit. Without this trigger they never start there,
+  # and every queued pull request waits until it times out.
+  # `check:ci-coverage` fails if it goes.
+  merge_group:
   workflow_dispatch:
   # Nightly. Three things behave differently on a schedule, and this comment
   # claimed one of them until 11 October:

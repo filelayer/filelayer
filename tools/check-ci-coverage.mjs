@@ -190,6 +190,27 @@ if (floating.length > 0) {
   );
 }
 
+// --- THE MERGE QUEUE CAN RUN IT ---------------------------------------------
+//
+// main takes changes only through a pull request and the merge queue (ruleset
+// "main", 17 December 2026). The queue tests each pull request on a commit of
+// its own and waits for the required checks there, and those checks start only
+// if the workflow listens for `merge_group`. Take the trigger out and nothing
+// fails: the queue just waits, every pull request in it times out, and the
+// cause is a line that is no longer there. So the trigger is checked here, with
+// `pull_request` beside it, which is where the same checks run first.
+const onBlock = (workflow.match(/^on:\n((?:[ \t]+.*\n|[ \t]*\n)*)/m) ?? [])[1] ?? '';
+for (const trigger of ['pull_request', 'merge_group']) {
+  if (!new RegExp(`^  ${trigger}:`, 'm').test(onBlock)) {
+    problems.push(
+      `${WORKFLOW} does not run on \`${trigger}\`. ` +
+        (trigger === 'merge_group'
+          ? 'The merge queue waits for the required checks on the commit it builds, and without this trigger they never start there: every queued pull request waits until it times out.'
+          : 'The required checks run first on the pull request; without this trigger a pull request shows none of them.'),
+    );
+  }
+}
+
 if (problems.length) {
   console.error(`\ncheck-ci-coverage: FAILED\n\n${problems.map((p) => `  - ${p}`).join('\n\n')}\n`);
   process.exit(1);
