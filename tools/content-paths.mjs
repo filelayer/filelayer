@@ -18,8 +18,9 @@
  *     request could hide a path);
  *   - no path holds a control character (a newline would split one name into
  *     two lines that each look allowed);
- *   - every file that is added or changed is a plain file at the head, not a
- *     symbolic link or a submodule;
+ *   - every file that is added or changed is a plain file at the head (mode
+ *     100644 in the head's git tree), not a symbolic link (120000), a
+ *     submodule (160000) or an executable;
  *   - the text agents copy is known: every package an npm, npx, pnpm, yarn or
  *     bun command in code installs or runs is in PACKAGES, and every absolute
  *     link points at a host in HOSTS.
@@ -112,8 +113,8 @@ export function hostsIn(text) {
 
 /**
  * The verdict on one head. `files` are the API's entries, each with filename,
- * status, previous_filename, and, for a file that is not removed, `type`
- * ("file", "symlink", "submodule") and `text` from the head.
+ * status, previous_filename, and, for a file that is not removed, `mode`
+ * (its entry in the head's git tree) and `text` from the head.
  * Returns the list of problems; empty means it may merge itself.
  */
 export function judge({ changedFiles, files }) {
@@ -127,7 +128,7 @@ export function judge({ changedFiles, files }) {
     if (names.some((n) => typeof n !== 'string' || CONTROL.test(n))) return problems.push(`${at}: a control character in its name`);
     if (outside(names).length) return problems.push(`${at}: not a content path`);
     if (f.status === 'removed') return;
-    if (f.type !== 'file') return problems.push(`${at}: a ${f.type ?? 'missing entry'} at the head, not a plain file`);
+    if (f.mode !== '100644') return problems.push(`${at}: mode ${f.mode ?? 'missing'} at the head, not a plain file`);
     if (typeof f.text !== 'string') return problems.push(`${at}: its text could not be read`);
     const pk = packagesIn(f.text).filter((p) => !PACKAGES.some((re) => re.test(p)));
     if (pk.length) problems.push(`${at}: a command installs or runs ${pk.length} package(s) not on the list`);
@@ -165,15 +166,21 @@ async function readPullRequest(repo, pr, head) {
     if (batch.length < 100) break;
   }
   if (files.length <= MAX_FILES && files.length === meta.changed_files) {
+    // The mode comes from the head's git tree: the contents API answers a
+    // symbolic link to a file in the repository with that file's text and
+    // type "file", so it cannot tell the two apart.
+    const tree = await api(`repos/${repo}/git/trees/${head}?recursive=1`);
+    const modes = tree.truncated ? new Map() : new Map(tree.tree.map((e) => [e.path, e.mode]));
     for (const f of files) {
       if (f.status === 'removed' || CONTROL.test(f.filename) || !isContent(f.filename)) continue;
+      f.mode = modes.get(f.filename);
+      if (f.mode !== '100644') continue;
       const path = f.filename.split('/').map(encodeURIComponent).join('/');
       try {
         const c = await api(`repos/${repo}/contents/${path}?ref=${head}`);
-        f.type = Array.isArray(c) ? 'dir' : c.type;
         if (c.type === 'file' && c.encoding === 'base64') f.text = Buffer.from(c.content, 'base64').toString('utf8');
       } catch {
-        f.type = undefined;
+        // no text: judged as unreadable
       }
     }
   }
@@ -215,13 +222,13 @@ export async function main(argv) {
 
 // -----------------------------------------------------------------------------
 function selfTest() {
-  const f = (filename, extra = {}) => ({ filename, status: 'modified', type: 'file', text: 'ok', ...extra });
+  const f = (filename, extra = {}) => ({ filename, status: 'modified', mode: '100644', text: 'ok', ...extra });
   const pass = (files, changedFiles = files.length) => ({ changedFiles, files });
   const cases = [
     ['a new guide and its page', pass([f('docs/a1-guides/upload-limits.md', { status: 'added' }), f('web/guides/upload-limits.html'), f('web/sitemap.xml'), f('web/guides/index.html'), f('llms.txt'), f('packages/core/llms.txt')]), true],
     ['a Climb update', pass([f('climb/update-2026-12-18.md'), f('climb/climb.json'), f('web/climb/update-2026-12-18.html'), f('web/climb/index.html'), f('web/climb/feed.xml'), f('web/sitemap.xml')]), true],
     ['a blog post with known commands and links', pass([f('blog/a-post.md', { text: '```sh\nnpm install filelayer pg @types/pg\nnpx filelayer@next init\n```\nSee https://filelayer.dev/guides and https://github.com/filelayer/filelayer.' })]), true],
-    ['a removed guide', pass([f('docs/a1-guides/old.md', { status: 'removed', type: undefined, text: undefined })]), true],
+    ['a removed guide', pass([f('docs/a1-guides/old.md', { status: 'removed', mode: undefined, text: undefined })]), true],
     ['a script', pass([f('docs/a1-guides/x.md'), f('web/pricing-calculator.js')]), false],
     ['a workflow', pass([f('climb/climb.json'), f('.github/workflows/ci.yml')]), false],
     ['a tool', pass([f('tools/build-guides.mjs')]), false],
@@ -243,9 +250,12 @@ function selfTest() {
     ['CA-1: no file at all', pass([]), false],
     ['CA-4: a newline in a name', pass([f('blog/x.md\n.github/workflows/ci.yml')]), false],
     ['CA-4: a control character in a name', pass([f('blog/x\u0007.md')]), false],
-    ['CA-5: a symbolic link', pass([f('blog/x.md', { type: 'symlink', text: undefined })]), false],
-    ['CA-5: a submodule', pass([f('blog/x.md', { type: 'submodule', text: undefined })]), false],
-    ['CA-5: a file the head does not have', pass([f('blog/x.md', { type: undefined, text: undefined })]), false],
+    // Each with readable text, so only the mode can refuse it (N117).
+    ['CA-5: a symbolic link', pass([f('blog/x.md', { mode: '120000' })]), false],
+    ['CA-5: a submodule', pass([f('blog/x.md', { mode: '160000' })]), false],
+    ['CA-5: an executable', pass([f('blog/x.md', { mode: '100755' })]), false],
+    ['CA-5: a file the head does not have', pass([f('blog/x.md', { mode: undefined })]), false],
+    ['a plain file whose text could not be read', pass([f('blog/x.md', { text: undefined })]), false],
     ['CA-3: an unknown package in npm install', pass([f('blog/x.md', { text: '`npm install filelayr`' })]), false],
     ['CA-3: an unknown package in npx', pass([f('docs/a1-guides/x.md', { text: '```\nnpx file-layer init\n```' })]), false],
     ['CA-3: an unknown package in an HTML code block', pass([f('web/guides/x.html', { text: '<pre><code>pnpm add evil-pkg</code></pre>' })]), false],
