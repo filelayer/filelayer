@@ -53,7 +53,7 @@ jobs:
       unavailable: ${{ steps.probe.outputs.unavailable }}
       ran: ${{ steps.battery.outcome == 'success' || steps.battery.outcome == 'failure' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: a1-core
           persist-credentials: false
@@ -64,7 +64,7 @@ jobs:
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=$(node -p "require('./packages/a1/package.json').version")" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.x'
           cache: npm
@@ -105,9 +105,14 @@ jobs:
           FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_S3_SESSION_TOKEN }}
           FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_S3_PATH_STYLE }}
           FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_S3_PREFIX }}
+        # The runner's output goes to a file, never to the log: the log of a public
+        # repository is public, and an assertion message can carry a signed URL. The
+        # log gets only the tally.
         run: |
-          set -o pipefail
-          node --test --test-reporter=tap "test/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/runner.tap"
+          status=0
+          node --test --test-reporter=tap "test/*.test.ts" > "$RUNNER_TEMP/runner.tap" 2>&1 || status=$?
+          grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$' "$RUNNER_TEMP/runner.tap" || true
+          exit $status
 
       # Only the tally leaves this job. The artifact of a public repository is public
       # and is not masked like the log, and an assertion message can carry a signed
@@ -119,7 +124,7 @@ jobs:
           touch "$RUNNER_TEMP/runner.tap"
           grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$' "$RUNNER_TEMP/runner.tap" > tally.txt || true
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: tally
@@ -135,13 +140,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           path: main
           persist-credentials: false
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         continue-on-error: true
         with:
           name: tally
@@ -149,7 +154,7 @@ jobs:
 
       # No token is kept in history/.git: proof-record.mjs reads an artifact the
       # code under test produced, so the write token appears only in the push step.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: history
           fetch-depth: 0

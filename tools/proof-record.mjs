@@ -157,6 +157,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     expect('proof.yml writes tally.txt only with the TALLY_LINE filter', writes.length === 1 && writes[0].trim() === `grep -E '${TALLY_LINE}' "$RUNNER_TEMP/runner.tap" > tally.txt || true`, JSON.stringify(writes));
     // Only a battery that ran to a result counts as run (N136): a cancelled or skipped one is an error.
     expect('proof.yml counts the battery as run only on success or failure', wf.includes("ran: ${{ steps.battery.outcome == 'success' || steps.battery.outcome == 'failure' }}") && (wf.match(/^\s+ran: /gm) ?? []).length === 1);
+    // The runner's output never reaches the public log (N143), and every action is pinned by commit (N138).
+    const battery = wf.slice(wf.indexOf('- name: Conformance battery'), wf.indexOf('- name: Hand the tally on'));
+    expect('the battery writes its output to a file and logs only the tally', !/\btee\b/.test(battery) && battery.includes('> "$RUNNER_TEMP/runner.tap" 2>&1') && battery.includes(`grep -E '${TALLY_LINE}' "$RUNNER_TEMP/runner.tap"`));
+    const uses = [...wf.matchAll(/^\s*- uses: (\S+)/gm)].map((m) => m[1]);
+    expect('every action in proof.yml is pinned by commit', uses.length > 0 && uses.every((u) => /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(u)), uses.join(' '));
     expect('TALLY_LINE keeps a tally line and drops an assertion', new RegExp(TALLY_LINE).test('# pass 205') && !new RegExp(TALLY_LINE).test('#   actual: https://b.r2.cloudflarestorage.com/x?X-Amz-Credential=AKIA'));
     expect('another target does not count as the previous run', recordsFor({ ...run, target: 's3-aws', runnerLog: tap(10, 0, 1), history: [p1, f1] }).length === 1);
     // The schema refuses, each on its own.
@@ -170,7 +175,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     refuse('a log outside GitHub', (r) => { r.log = 'https://example.com/run'; });
     refuse('a wrong version of the format', (r) => { r.v = 2; });
     if (bad) process.exit(1);
-    console.log('proof-record --self-test: 31 cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.');
+    console.log('proof-record --self-test: 33 cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.');
     process.exit(0);
   }
 
