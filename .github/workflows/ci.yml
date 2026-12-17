@@ -437,6 +437,13 @@ jobs:
       - name: The content auto-merge never runs the pull request
         run: npm run check:content-automerge
 
+      # The record each run of proof.yml appends to the public history on /trust:
+      # the tally read from the runner, the statuses (a failure is always a line),
+      # the warnings, the amendment of a fixed failure, and every refusal of the
+      # record's schema, each seen on its own.
+      - name: The proof history record is the schema's, and a failure is always a line
+        run: npm run check:proof-record
+
       # The Filelayer Managed legal pages are the reviewed texts with only the
       # declared changes (opening comment, draft line, reviewer notes removed;
       # gaps filled from legal/managed/fills.json), written only from approved

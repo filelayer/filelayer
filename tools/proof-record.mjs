@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/**
+ * ONE LINE OF THE PUBLIC PROOF HISTORY PER RUN (the /trust history, approved 8 Dec).
+ *
+ *     node tools/proof-record.mjs --runner-log F --history H --source a1 --kind conformance \
+ *          --target r2 --ref a1-core --commit SHA --version V --log URL [--unavailable]
+ *     node tools/proof-record.mjs --check H      # every line of a history file is a valid record
+ *     node tools/proof-record.mjs --self-test    # every refusal and every warning, seen on its own
+ *
+ * Record mode reads the output of `node --test` (TAP or spec, the tally is read the same way
+ * from both) and prints the record of this run as one JSON line, plus, when this run passes
+ * and the last record of the same check failed, a second line that amends the failure with
+ * `fixed`. The workflow appends what it prints to records.ndjson on the proof-history branch;
+ * nothing here edits a line that is already there.
+ *
+ * A failure is always recorded. A run with no tally (the runner crashed, or ran nothing) is a
+ * failure with counts null, never a missing line. `--unavailable` (the store did not answer the
+ * probe before the run) is recorded as unavailable: neither a pass nor a fail.
+ *
+ * Warnings on the line: fewer tests than the last record of the same check, or more skipped.
+ *
+ * Every record is checked against docs/proof-history/record.schema.json before it is printed;
+ * one that does not meet it is not printed and the command fails. The validator below reads
+ * the schema itself, so the schema is the only statement of the format.
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const SCHEMA = JSON.parse(readFileSync(join(ROOT, 'docs/proof-history/record.schema.json'), 'utf8'));
+
+/** The problems of `value` against `schema` (the subset of JSON Schema the record schema uses). */
+export function problemsOf(value, schema = SCHEMA, path = 'record') {
+  const out = [];
+  const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
+  if ('const' in schema && value !== schema.const) return [`${path} must be ${JSON.stringify(schema.const)}`];
+  if (schema.enum && !schema.enum.includes(value)) return [`${path} must be one of ${schema.enum.join(', ')}; it is ${JSON.stringify(value)}`];
+  if (schema.type) {
+    const types = [].concat(schema.type);
+    const t = typeOf(value);
+    if (!types.includes(t) && !(t === 'integer' && types.includes('number'))) return [`${path} must be ${types.join(' or ')}; it is ${t}`];
+    if (t === 'null') return [];
+  }
+  if (typeof value === 'string') {
+    if (schema.pattern && !new RegExp(schema.pattern).test(value)) out.push(`${path} does not match ${schema.pattern}`);
+    if (schema.minLength && value.length < schema.minLength) out.push(`${path} is empty`);
+  }
+  if (typeof value === 'number') {
+    if ('minimum' in schema && value < schema.minimum) out.push(`${path} is below ${schema.minimum}`);
+    if ('maximum' in schema && value > schema.maximum) out.push(`${path} is above ${schema.maximum}`);
+  }
+  if (Array.isArray(value) && schema.items) value.forEach((v, i) => out.push(...problemsOf(v, schema.items, `${path}[${i}]`)));
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const k of schema.required ?? []) if (!Object.hasOwn(value, k)) out.push(`${path}.${k} is missing (a field that does not apply is null, never left out)`);
+    for (const [k, v] of Object.entries(value)) {
+      const sub = schema.properties && Object.hasOwn(schema.properties, k) ? schema.properties[k] : null;
+      if (!sub) { if (schema.additionalProperties === false) out.push(`${path}.${k} is not a field of the record`); continue; }
+      out.push(...problemsOf(v, sub, `${path}.${k}`));
+    }
+  }
+  return out;
+}
+
+/** The tally of a `node --test` run, from TAP ("# pass 3") or spec ("ℹ pass 3") output; null if none. */
+export function tallyOf(text) {
+  const last = {};
+  for (const line of text.split('\n')) {
+    const f = line.trim().split(/\s+/);
+    if (f.length >= 2 && /^\d+$/.test(f[f.length - 1])) last[f[f.length - 2]] = Number(f[f.length - 1]);
+  }
+  if (!('pass' in last)) return null;
+  return { pass: last.pass, fail: (last.fail ?? 0) + (last.cancelled ?? 0), skip: (last.skipped ?? 0) + (last.todo ?? 0) };
+}
+
+const sameCheck = (a, b) => a.source === b.source && a.ref === b.ref && a.target === b.target && a.kind === b.kind;
+
+/** The records this run adds: its own, and an amendment of the last failure it fixes. */
+export function recordsFor({ runnerLog, history, unavailable = false, at, ...run }) {
+  const base = { v: 1, id: randomUUID(), amends: null, at, ...run, counts: null, isolation: null, template: null, uptime: null, warnings: [], fixed: null, incident: null, disclosed: null };
+  const previous = history.filter((r) => sameCheck(r, base) && r.amends === null && r.status !== 'unavailable').at(-1) ?? null;
+  if (unavailable) return [{ ...base, status: 'unavailable' }];
+  const counts = tallyOf(runnerLog);
+  const own = { ...base, counts, status: counts && counts.pass > 0 && counts.fail === 0 ? 'pass' : 'fail' };
+  if (!counts) own.warnings.push('the runner printed no tally: it crashed or ran nothing');
+  else if (counts.pass === 0) own.warnings.push('the runner passed no test');
+  if (counts && previous?.counts) {
+    const total = (c) => c.pass + c.fail + c.skip;
+    if (total(counts) < total(previous.counts)) own.warnings.push(`fewer tests than the previous run (${total(previous.counts)} -> ${total(counts)})`);
+    if (counts.skip > previous.counts.skip) own.warnings.push(`more tests skipped than the previous run (${previous.counts.skip} -> ${counts.skip})`);
+  }
+  const out = [own];
+  const amended = new Set(history.filter((r) => r.amends).map((r) => r.amends));
+  if (own.status === 'pass' && previous?.status === 'fail' && !amended.has(previous.id)) {
+    out.push({ ...previous, id: randomUUID(), amends: previous.id, fixed: { at, commit: run.commit, version: run.version } });
+  }
+  return out;
+}
+
+function arg(name) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+}
+const readHistory = (file) => (file && existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--self-test')) {
+    const run = { source: 'a1', ref: 'a1-core', commit: 'a'.repeat(40), version: '1.0.0-alpha.2', target: 'r2', kind: 'conformance', log: 'https://github.com/filelayer/filelayer/actions/runs/1', at: '2026-12-17T03:41:00Z' };
+    const tap = (p, f, s) => `TAP version 13\n# tests ${p + f + s}\n# pass ${p}\n# fail ${f}\n# skipped ${s}\n`;
+    const spec = (p, f, s) => `\u2139 tests ${p + f + s}\n\u2139 pass ${p}\n\u2139 fail ${f}\n\u2139 skipped ${s}\n`;
+    let bad = 0;
+    const expect = (name, ok, detail = '') => { if (!ok) { bad++; console.error(`  self-test FAILED: ${name} ${detail}`); } };
+    const [p1] = recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [] });
+    expect('a clean TAP run is a pass', p1.status === 'pass' && p1.counts.pass === 10 && p1.counts.skip === 1);
+    expect('the record meets the schema', problemsOf(p1).length === 0, problemsOf(p1).join('; '));
+    expect('spec output is read the same way', recordsFor({ ...run, runnerLog: spec(10, 0, 1), history: [] })[0].counts.pass === 10);
+    const [f1] = recordsFor({ ...run, runnerLog: tap(9, 1, 1), history: [p1] });
+    expect('a failing test makes a fail', f1.status === 'fail');
+    const [c1] = recordsFor({ ...run, runnerLog: 'Error: cannot find module\n', history: [] });
+    expect('no tally is a fail, never a missing line', c1.status === 'fail' && c1.counts === null && c1.warnings.length === 1);
+    const [z1] = recordsFor({ ...run, runnerLog: tap(0, 0, 3), history: [] });
+    expect('a run that passed nothing is a fail', z1.status === 'fail');
+    const [u1] = recordsFor({ ...run, runnerLog: '', unavailable: true, history: [] });
+    expect('an unanswered store is unavailable', u1.status === 'unavailable' && problemsOf(u1).length === 0);
+    const [w1] = recordsFor({ ...run, runnerLog: tap(8, 0, 2), history: [p1] });
+    expect('fewer tests and more skips are warned', w1.warnings.length === 2, JSON.stringify(w1.warnings));
+    const fixedRun = recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1, f1] });
+    expect('a pass after a fail amends the fail', fixedRun.length === 2 && fixedRun[1].amends === f1.id && fixedRun[1].fixed.commit === run.commit && problemsOf(fixedRun[1]).length === 0);
+    expect('an amended fail is not amended twice', recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1, f1, fixedRun[1], fixedRun[0]] }).length === 1);
+    expect('another target does not count as the previous run', recordsFor({ ...run, target: 's3-aws', runnerLog: tap(10, 0, 1), history: [p1, f1] }).length === 1);
+    // The schema refuses, each on its own.
+    const refuse = (name, mutate) => { const r = structuredClone(p1); mutate(r); expect(`refuses ${name}`, problemsOf(r).length > 0); };
+    refuse('a missing field', (r) => delete r.template);
+    refuse('an extra field', (r) => { r.note = 'x'; });
+    refuse('an unknown status', (r) => { r.status = 'flaky'; });
+    refuse('a short commit', (r) => { r.commit = 'abc1234'; });
+    refuse('a local time', (r) => { r.at = '2026-12-17 04:41'; });
+    refuse('a negative count', (r) => { r.counts.fail = -1; });
+    refuse('a log outside GitHub', (r) => { r.log = 'https://example.com/run'; });
+    refuse('a wrong version of the format', (r) => { r.v = 2; });
+    if (bad) process.exit(1);
+    console.log('proof-record --self-test: 19 cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.');
+    process.exit(0);
+  }
+
+  if (arg('check') !== undefined) {
+    const lines = readFileSync(arg('check'), 'utf8').split('\n').filter(Boolean);
+    const problems = [];
+    const ids = new Set();
+    lines.forEach((l, i) => {
+      let r;
+      try { r = JSON.parse(l); } catch { problems.push(`line ${i + 1} is not JSON`); return; }
+      problems.push(...problemsOf(r).map((p) => `line ${i + 1}: ${p}`));
+      if (ids.has(r.id)) problems.push(`line ${i + 1}: id ${r.id} is used twice`);
+      ids.add(r.id);
+      if (r.amends && !ids.has(r.amends)) problems.push(`line ${i + 1}: amends ${r.amends}, which no earlier line is`);
+    });
+    if (problems.length) { console.error(`proof-record: FAILED\n${problems.map((p) => `  - ${p}`).join('\n')}`); process.exit(1); }
+    console.log(`proof-record: ${lines.length} record(s), all valid.`);
+    process.exit(0);
+  }
+
+  const run = { source: arg('source'), ref: arg('ref'), commit: arg('commit') ?? null, version: arg('version') ?? null, target: arg('target'), kind: arg('kind'), log: arg('log') ?? null, at: arg('at') ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z') };
+  const runnerLog = arg('runner-log') && existsSync(arg('runner-log')) ? readFileSync(arg('runner-log'), 'utf8') : '';
+  const records = recordsFor({ ...run, runnerLog, history: readHistory(arg('history')), unavailable: process.argv.includes('--unavailable') });
+  for (const r of records) {
+    const p = problemsOf(r);
+    if (p.length) { console.error(`proof-record: refusing to write a record that does not meet the schema:\n${p.map((x) => `  - ${x}`).join('\n')}`); process.exit(1); }
+  }
+  for (const r of records) console.log(JSON.stringify(r));
+}

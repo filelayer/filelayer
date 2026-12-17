@@ -1,0 +1,197 @@
+name: proof
+
+# -----------------------------------------------------------------------------
+# THE PUBLIC PROOF HISTORY (/trust, approved 8 December 2026)
+# -----------------------------------------------------------------------------
+#
+# Every night, the conformance battery of the A1 package (packages/a1 on the
+# a1-core branch, the source of the published filelayer package) runs against a
+# real Cloudflare R2 bucket, and one line per run is appended to
+# records.ndjson on the proof-history branch. Only this workflow writes that
+# branch, and it only appends: a failure is a line like a pass, and a later pass
+# adds a line that amends the failure with `fixed`, never an edit of it.
+#
+# The format is docs/proof-history/record.schema.json on main. A record that
+# does not meet it is not written and the job fails.
+#
+# Two jobs, so that the code under test never holds a token that can write:
+# `run` has read access only and hands the runner's output on as an artifact;
+# `record` has write access, runs nothing but tools/proof-record.mjs from main,
+# and runs whether `run` passed or failed.
+#
+# A store that does not answer the probe before the battery is recorded as
+# "unavailable": neither a pass nor a fail of Filelayer.
+#
+# Scheduled workflows run from the default branch, so this file lives on main
+# and checks a1-core out. Runs on each change of a1-core come when this file is
+# on a1-core too.
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-history
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  run:
+    name: A1 battery against live R2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      commit: ${{ steps.what.outputs.commit }}
+      version: ${{ steps.what.outputs.version }}
+      unavailable: ${{ steps.probe.outputs.unavailable }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: a1-core
+          persist-credentials: false
+
+      - name: What is under test
+        id: what
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./packages/a1/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          cache: npm
+          cache-dependency-path: packages/a1/package-lock.json
+
+      - name: Install packages/a1
+        working-directory: packages/a1
+        run: npm ci
+
+      # Any HTTP answer, an error status included, means the store is there. Only
+      # no answer at all (DNS, connection, timeout) makes the run "unavailable".
+      - name: Does the store answer
+        id: probe
+        env:
+          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_S3_ENDPOINT }}
+        run: |
+          if [ -z "$FILELAYER_TEST_S3_ENDPOINT" ]; then
+            echo "::error title=No store configured::FILELAYER_TEST_S3_ENDPOINT is not set; see docs/LIVE-S3-TESTS.md."
+            exit 1
+          fi
+          if curl -sS -o /dev/null --max-time 20 "$FILELAYER_TEST_S3_ENDPOINT"; then
+            echo "unavailable=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "unavailable=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Conformance battery
+        if: steps.probe.outputs.unavailable == 'false'
+        working-directory: packages/a1
+        env:
+          FILELAYER_A1_STORAGE: live
+          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_S3_ENDPOINT }}
+          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_S3_BUCKET }}
+          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_S3_REGION }}
+          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_S3_ACCESS_KEY_ID }}
+          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_S3_SECRET_ACCESS_KEY }}
+          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_S3_SESSION_TOKEN }}
+          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_S3_PATH_STYLE }}
+          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_S3_PREFIX }}
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap "test/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/runner.tap"
+
+      - name: Hand the runner's output on
+        if: always()
+        run: |
+          touch "$RUNNER_TEMP/runner.tap"
+          cp "$RUNNER_TEMP/runner.tap" runner.tap
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runner
+          path: runner.tap
+          retention-days: 7
+
+  record:
+    name: Append the record
+    needs: run
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: runner
+          path: runner
+
+      - uses: actions/checkout@v7
+        with:
+          path: history
+          fetch-depth: 0
+
+      - name: The proof-history branch
+        working-directory: history
+        run: |
+          if git ls-remote --exit-code --heads origin proof-history >/dev/null; then
+            git checkout -q proof-history
+          else
+            git checkout -q --orphan proof-history
+            git rm -rq --cached . && git clean -fdq
+          fi
+          touch records.ndjson
+
+      - name: Write the record
+        id: write
+        env:
+          COMMIT: ${{ needs.run.outputs.commit }}
+          VERSION: ${{ needs.run.outputs.version }}
+          UNAVAILABLE: ${{ needs.run.outputs.unavailable }}
+          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -o pipefail
+          flags=()
+          [ "$UNAVAILABLE" = "true" ] && flags+=(--unavailable)
+          [ -n "$COMMIT" ] && flags+=(--commit "$COMMIT")
+          [ -n "$VERSION" ] && flags+=(--version "$VERSION")
+          node main/tools/proof-record.mjs --runner-log runner/runner.tap --history history/records.ndjson \
+            --source a1 --kind conformance --target r2 --ref a1-core --log "$LOG" "${flags[@]}" > "$RUNNER_TEMP/new.ndjson"
+          cat "$RUNNER_TEMP/new.ndjson" >> history/records.ndjson
+          node main/tools/proof-record.mjs --check history/records.ndjson
+          cp main/docs/proof-history/record.schema.json history/record.schema.json
+          status=$(head -1 "$RUNNER_TEMP/new.ndjson" | node -e "process.stdin.on('data', d => console.log(JSON.parse(d).status))")
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "A1 conformance on R2: **$status**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Append to proof-history
+        working-directory: history
+        run: |
+          git config user.name "filelayer proof"
+          git config user.email "proof@filelayer.dev"
+          git add records.ndjson record.schema.json
+          git commit -q -m "proof: a1 conformance r2 ${{ steps.write.outputs.status }}"
+          git push -q origin HEAD:refs/heads/proof-history
+
+      # The record is written first, so a failure is published before the job
+      # goes red for it.
+      - name: A failed battery fails the job
+        if: steps.write.outputs.status == 'fail'
+        run: |
+          echo "::error title=A1 conformance failed on R2::recorded on proof-history; see the run's 'run' job."
+          exit 1

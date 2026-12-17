@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://filelayer.dev/trust/record.schema.json",
+  "title": "Filelayer proof history record, version 1",
+  "description": "One run of one check against one target. Records are only appended, never edited: a later record completes an earlier one through amends. Every field is present; a field that does not apply is null.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "id", "amends", "at", "source", "ref", "commit", "version", "target", "kind", "status", "counts", "isolation", "template", "uptime", "warnings", "fixed", "incident", "disclosed", "log"],
+  "properties": {
+    "v": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "amends": { "type": ["string", "null"] },
+    "at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$", "description": "When the run ended, UTC." },
+    "source": { "enum": ["a1", "managed"] },
+    "ref": { "type": "string", "minLength": 1 },
+    "commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+    "version": { "type": ["string", "null"] },
+    "target": { "enum": ["r2", "s3-aws", "disk", "s3-local", "eu", "us"] },
+    "kind": { "enum": ["conformance", "isolation", "template", "uptime", "incident"] },
+    "status": { "enum": ["pass", "fail", "unavailable"], "description": "unavailable: the store or the service did not answer. It counts as neither a pass nor a fail." },
+    "counts": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["pass", "fail", "skip"],
+      "properties": { "pass": { "type": "integer", "minimum": 0 }, "fail": { "type": "integer", "minimum": 0 }, "skip": { "type": "integer", "minimum": 0 } }
+    },
+    "isolation": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["attacks", "cross", "unproven"],
+      "properties": { "attacks": { "type": "integer", "minimum": 0 }, "cross": { "type": "integer", "minimum": 0 }, "unproven": { "type": "integer", "minimum": 0 } }
+    },
+    "template": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["name", "passed"],
+      "properties": { "name": { "type": "string" }, "passed": { "type": "boolean" } }
+    },
+    "uptime": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["window", "ratio", "probes"],
+      "properties": { "window": { "type": "string" }, "ratio": { "type": "number", "minimum": 0, "maximum": 1 }, "probes": { "type": "integer", "minimum": 0 } }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "fixed": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["at", "commit", "version"],
+      "properties": { "at": { "type": "string" }, "commit": { "type": "string" }, "version": { "type": ["string", "null"] } }
+    },
+    "incident": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["opened_at"],
+      "properties": { "opened_at": { "type": "string" } }
+    },
+    "disclosed": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["at", "reason"],
+      "properties": { "at": { "type": "string" }, "reason": { "enum": ["fixed", "deadline"] } }
+    },
+    "log": { "type": ["string", "null"], "pattern": "^https://github\\.com/filelayer/" }
+  }
+}
