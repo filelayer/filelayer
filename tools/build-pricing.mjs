@@ -46,6 +46,12 @@ export const PRICING_SHA = 'd195d4e5e1814dad55e1ee97a463a7ae014028f81c95c782a9b4
 const ROUNDING = 'ceil, minimum 1 block';
 const MIB = 1024 * 1024;
 
+/** The site footer: the home page's columns, read from web/index.html (as build-guides does). */
+const siteFooter = () => {
+  const m = /(    <div class="fgrid">[\s\S]*?\n    <\/div>)\n\n    <div class="colophon">/.exec(read('web/index.html'));
+  if (!m) throw new Error('build-pricing: web/index.html has no footer grid');
+  return `<footer class="site-foot">\n  <div class="wrap">\n${m[1].replace(/<(\/?)h3>/g, '<$1h2>')}\n  </div>\n</footer>\n`;
+};
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -219,6 +225,7 @@ ${after}
 </div>
 </main>
 
+${siteFooter()}
 </body>
 </html>
 `;
