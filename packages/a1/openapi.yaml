@@ -1,10 +1,10 @@
-# Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
   version: v1
   summary: The file layer for SaaS applications.
-  description: "Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. One API, two ways to run it: Managed (one API key, nothing to provision) or self-hosted (your Postgres and your bucket)."
+  description: "Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Managed (one API key, nothing to provision) is not open yet."
 servers:
   - url: https://api.filelayer.dev/v1
     description: Managed. The server SDK calls this with the API key and the actor headers.
@@ -14,7 +14,7 @@ paths:
   /uploads:
     post:
       operationId: uploads.create
-      summary: Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+      summary: "Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes."
       description: The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.
       tags:
         - uploads
@@ -78,7 +78,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
           content:
             application/json:
               schema:
@@ -90,7 +90,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "idempotency_key_reused: This Idempotency-Key was already used with different input."
+          description: "idempotency_key_reused: This Idempotency-Key was already used with different input. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -114,7 +114,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -164,8 +164,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: "upload_lost: Storage no longer holds this upload: it was removed outside Filelayer before it was completed."
           content:
             application/json:
               schema:
@@ -177,7 +195,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -222,6 +240,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -229,7 +253,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "upload_closed: The upload is already completed or aborted."
+          description: "upload_closed: The upload is already completed or aborted. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -241,7 +265,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -318,6 +342,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -325,7 +355,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "upload_closed: The upload is already completed or aborted."
+          description: "upload_closed: The upload is already completed or aborted. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -343,7 +373,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -394,6 +424,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
           content:
@@ -401,13 +437,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "upload_incomplete: The storage does not hold every byte yet. `details.missingParts` lists the part numbers. upload_size_mismatch: What arrived is not the size that was declared. upload_closed: The upload is already completed or aborted."
+          description: "upload_incomplete: The storage does not hold every byte yet. `details.missingParts` lists the part numbers. upload_size_mismatch: What arrived is not the size that was declared. upload_closed: The upload is already completed or aborted. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "410":
-          description: "upload_expired: The upload was not completed in time and its parts were removed."
+          description: "upload_expired: The upload was not completed in time and its parts were removed. upload_lost: Storage no longer holds this upload: it was removed outside Filelayer before it was completed."
           content:
             application/json:
               schema:
@@ -419,7 +455,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -510,8 +546,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -523,7 +571,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -573,8 +621,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -586,7 +646,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -633,7 +693,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
           content:
             application/json:
               schema:
@@ -645,7 +705,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "retention_hold: The file is under retention and cannot be trashed until `details.retainUntil`."
+          description: "retention_hold: The file is under retention and cannot be trashed until `details.retainUntil`. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -657,7 +717,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -680,7 +740,7 @@ paths:
     post:
       operationId: files.downloadUrl
       summary: A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
-      description: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+      description: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued.
       tags:
         - files
       parameters:
@@ -703,7 +763,7 @@ paths:
                     - attachment
                     - inline
                   default: attachment
-                  description: Types that can run in a browser are always sent as attachment.
+                  description: Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is sent as attachment.
       responses:
         "200":
           description: OK
@@ -733,8 +793,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -746,7 +818,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -821,8 +893,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -840,7 +924,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -893,13 +977,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -911,7 +1001,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -974,13 +1064,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. public_access_disabled: The file was asked to be public and the project does not allow public files. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -992,7 +1088,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1014,8 +1110,8 @@ paths:
   /p/{fileId}/{name}:
     get:
       operationId: public.content
-      summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
-      description: "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are."
+      summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
+      description: "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature."
       tags:
         - public
       parameters:
@@ -1052,6 +1148,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        "302":
+          description: Redirect to a signed URL
         "400":
           description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
           content:
@@ -1064,8 +1162,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1083,7 +1193,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1108,7 +1218,7 @@ paths:
     post:
       operationId: shares.link
       summary: Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
-      description: "The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept."
+      description: "The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept. This version shares by link, with the workspace (access workspace) or publicly; sharing with specific people comes in a later version."
       tags:
         - shares
       parameters:
@@ -1161,7 +1271,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
           content:
             application/json:
               schema:
@@ -1173,7 +1283,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: "idempotency_key_reused: This Idempotency-Key was already used with different input."
+          description: "idempotency_key_reused: This Idempotency-Key was already used with different input. settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1185,7 +1295,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1243,13 +1353,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1261,7 +1377,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1308,13 +1424,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner."
+          description: "forbidden: The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1326,7 +1448,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1349,7 +1471,7 @@ paths:
     get:
       operationId: links.content
       summary: What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
-      description: "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one."
+      description: "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked."
       tags:
         - links
       parameters:
@@ -1394,8 +1516,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1413,7 +1547,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1446,7 +1580,9 @@ paths:
           required: true
           schema:
             type: string
-            pattern: ^[0-9a-f]{64}$
+            pattern: ^sha256-[0-9a-f]{64}$
+            description: sha256- and the hex SHA-256 of the JSON {publicBase, settings} with sorted keys. Every other call names it in Filelayer-Settings-Hash.
+          description: sha256- and the hex SHA-256 of the JSON {publicBase, settings} with sorted keys. Every other call names it in Filelayer-Settings-Hash.
       requestBody:
         required: false
         content:
@@ -1468,8 +1604,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
           content:
             application/json:
               schema:
@@ -1481,7 +1629,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong."
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -1550,13 +1698,14 @@ components:
       required:
         - user
         - workspace
+        - role
       properties:
         user:
           $ref: "#/components/schemas/AppId"
         workspace:
           $ref: "#/components/schemas/AppId"
         role:
-          description: Omitted means member. Null means "signed in, asking about this workspace, and not a member of it".
+          description: "Required: the user's role in this workspace, from the app's own records. Null means \"signed in, asking about this workspace, and not a member of it\". There is no default: an actor without role is refused with actor_role_missing, from the SDK and from the handler alike."
           oneOf:
             - $ref: "#/components/schemas/Role"
             - type: "null"
@@ -1726,7 +1875,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SignedPart"
-          description: Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest.
+          description: Multipart, in the answer to uploads.create only. Signed requests for the first parts; ask uploads.signParts for the rest.
     Share:
       type: object
       additionalProperties: false
@@ -1857,6 +2006,8 @@ components:
                 - unauthenticated
                 - plan_limit_reached
                 - public_access_disabled
+                - cross_site_request
+                - config_allowed_origins
                 - forbidden
                 - not_found
                 - idempotency_key_reused
@@ -1864,14 +2015,19 @@ components:
                 - upload_size_mismatch
                 - upload_closed
                 - retention_hold
+                - settings_not_registered
                 - upload_expired
+                - upload_lost
                 - payload_too_large
                 - unsupported_media_type
                 - range_not_satisfiable
                 - rate_limited
                 - internal
                 - storage_unavailable
+                - config_api_key
+                - config_api_url
                 - config_no_backend
+                - actor_role_missing
                 - config_no_resolve_actor
                 - config_public_url
             message:

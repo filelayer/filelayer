@@ -46,6 +46,13 @@ export const VENDORED = [
   { file: 'docs/a1-guides/vendor/PROVE-ISOLATION.md', inPackage: 'docs/PROVE-ISOLATION.md', sha256: 'e1df0dc0fad573b15e1b60d844be9018ecf8f1afe8210028a69ce659eb05bc5d' },
 ];
 
+// packages/a1 on main is the published package's specification and what it generates, as at TAG
+// (08, 17 Dec: its llms.txt had drifted to @filelayer/core and a Managed that is not open). The
+// specification must be the pinned file, so check:a1 (check:generated) holds every generated file
+// to it; --published also compares these with the files filelayer@VERSION ships.
+export const MIRRORED = ['llms.txt', 'llms-full.txt', 'README.md', 'openapi.yaml', 'skills/filelayer/SKILL.md', 'docs/REFERENCE.md', 'mcp/build-tools.json'];
+export const A1_SPEC = 'packages/a1/spec/filelayer.yaml';
+
 // The YAML parser packages/a1 already depends on (installed for check:a1).
 const { parse } = createRequire(join(ROOT, 'packages/a1/package.json'))('yaml');
 
@@ -136,6 +143,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
 
   const problems = problemsOf(read(YAML_PATH), read(JSON_PATH));
+  const a1Spec = hashOf(read(A1_SPEC)).slice(0, 16);
+  if (a1Spec !== PIN) problems.push(`${A1_SPEC} has sha256 ${a1Spec}; filelayer@${VERSION} was built from ${PIN}. Copy ${YAML_PATH} over it and run npm run --prefix packages/a1 generate.`);
   for (const v of VENDORED) {
     const got = hashOf(readFileSync(join(ROOT, v.file)));
     if (got !== v.sha256) problems.push(`${v.file} has sha256 ${got.slice(0, 16)}; the one filelayer@${VERSION} ships is ${v.sha256.slice(0, 16)}. It is served verbatim, so it is not edited here.`);
@@ -164,6 +173,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (!head.includes(`sha256 ${PIN}`)) problems.push(`filelayer@${VERSION} on npm names another specification: ${head}`);
       for (const v of VENDORED) {
         if (!readFileSync(join(dir, 'package', v.inPackage)).equals(readFileSync(join(ROOT, v.file)))) problems.push(`${v.file} is not byte for byte the ${v.inPackage} that filelayer@${VERSION} ships`);
+      }
+      for (const f of MIRRORED) {
+        if (!readFileSync(join(dir, 'package', f)).equals(readFileSync(join(ROOT, 'packages/a1', f)))) problems.push(`packages/a1/${f} is not byte for byte the ${f} that filelayer@${VERSION} ships`);
       }
       const { EXAMPLES } = await import(pathToFileURL(file).href);
       const { guides } = JSON.parse(read(JSON_PATH)).spec;

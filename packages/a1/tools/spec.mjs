@@ -15,20 +15,32 @@ const SECTIONS = ['spec', 'slice', 'info', 'conventions', 'settings', 'types', '
 const OP_KEYS = ['summary', 'sdk', 'http', 'actor', 'allowed', 'audit', 'input', 'output', 'errors', 'examples'];
 const DOC_ONLY = new Set(['what', 'laterThanA1']);
 
-/** The spec as text and as data, with every {{package}} replaced by info.package. */
-export function loadSpec(text = readFileSync(SPEC_PATH, 'utf8')) {
+/** The package's own version, from package.json beside the spec. */
+export const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+/**
+ * What to type after `npm i`: the package name for a final version, name@next for a pre-release.
+ * A pre-release is published under the next dist-tag, so a bare `npm i <name>` would install
+ * whatever latest is, not this version.
+ */
+export function installSpec(pkg, version = PACKAGE_VERSION) {
+  return /^\d+\.\d+\.\d+-/.test(version) ? `${pkg}@next` : pkg;
+}
+
+/** The spec as text and as data, with every {{package}} replaced by info.package and every {{install}} by installSpec(). */
+export function loadSpec(text = readFileSync(SPEC_PATH, 'utf8'), version = PACKAGE_VERSION) {
   const hash = createHash('sha256').update(text).digest('hex');
   const raw = parse(text, { maxAliasCount: 1000 });
   const pkg = raw?.info?.package;
-  const spec = typeof pkg === 'string' ? substitute(raw, pkg) : raw;
+  const spec = typeof pkg === 'string' ? substitute(raw, pkg, installSpec(pkg, version)) : raw;
   return { text, hash, spec };
 }
 
-function substitute(value, pkg) {
-  if (typeof value === 'string') return value.replaceAll('{{package}}', pkg);
-  if (Array.isArray(value)) return value.map((v) => substitute(v, pkg));
+function substitute(value, pkg, install) {
+  if (typeof value === 'string') return value.replaceAll('{{package}}', pkg).replaceAll('{{install}}', install);
+  if (Array.isArray(value)) return value.map((v) => substitute(v, pkg, install));
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, pkg)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, pkg, install)]));
   }
   return value;
 }

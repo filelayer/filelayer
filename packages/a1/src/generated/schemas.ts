@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -61,7 +61,8 @@ export const SCHEMAS = {
       "additionalProperties": false,
       "required": [
         "user",
-        "workspace"
+        "workspace",
+        "role"
       ],
       "properties": {
         "user": {
@@ -71,7 +72,7 @@ export const SCHEMAS = {
           "$ref": "#/$defs/AppId"
         },
         "role": {
-          "description": "Omitted means member. Null means \"signed in, asking about this workspace, and not a member of it\".",
+          "description": "Required: the user's role in this workspace, from the app's own records. Null means \"signed in, asking about this workspace, and not a member of it\". There is no default: an actor without role is refused with actor_role_missing, from the SDK and from the handler alike.",
           "oneOf": [
             {
               "$ref": "#/$defs/Role"
@@ -307,7 +308,7 @@ export const SCHEMAS = {
           "items": {
             "$ref": "#/$defs/SignedPart"
           },
-          "description": "Multipart only. Signed requests for the first parts; ask uploads.signParts for the rest."
+          "description": "Multipart, in the answer to uploads.create only. Signed requests for the first parts; ask uploads.signParts for the rest."
         }
       }
     },
@@ -716,7 +717,7 @@ export const SCHEMAS = {
               "inline"
             ],
             "default": "attachment",
-            "description": "Types that can run in a browser are always sent as attachment."
+            "description": "Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is sent as attachment."
           }
         }
       },
@@ -973,7 +974,8 @@ export const SCHEMAS = {
         "properties": {
           "hash": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "pattern": "^sha256-[0-9a-f]{64}$",
+            "description": "sha256- and the hex SHA-256 of the JSON {publicBase, settings} with sorted keys. Every other call names it in Filelayer-Settings-Hash."
           }
         }
       },

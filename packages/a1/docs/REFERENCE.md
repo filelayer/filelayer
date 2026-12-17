@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 6dc68886905c168c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -18,11 +18,42 @@ Roles: viewer, member, admin, owner. A file is visible to its uploader, and to e
 - 403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner.
 - 401 unauthenticated when there is no valid API key (managed) or resolveActor returned nothing (mounted handler).
 
+## Storage (self-hosted)
+
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+
+```ts
+import { s3 } from "filelayer";
+
+const storage = s3({
+  endpoint: process.env.S3_ENDPOINT!,          // no path
+  bucket: process.env.S3_BUCKET!,
+  region: process.env.S3_REGION ?? "auto",     // "auto" for R2
+  accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  pathStyle: true,                             // the default; false for <bucket>.host
+});
+```
+
+s3() options:
+
+| Option | Required | What it is |
+|---|---|---|
+| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com. |
+| `bucket` | yes |  |
+| `region` | yes | auto for R2; the bucket's region elsewhere. |
+| `accessKeyId` | yes |  |
+| `secretAccessKey` | yes |  |
+| `sessionToken` | no | For temporary credentials. |
+| `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
+| `provider` | no | What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3. |
+| `prefix` | no | Put every object under this prefix, for a bucket shared with other uses. |
+
 ## Operations
 
 ### `uploads.create`
 
-Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.
+Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes.
 
 The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.
 
@@ -32,6 +63,12 @@ The size and content type are signed into each request, so storage refuses anyth
 - Who: member, admin, owner
 - Audit event: `upload.create`
 - Errors: `forbidden`, `public_access_disabled`, `payload_too_large`, `unsupported_media_type`, `plan_limit_reached`, `idempotency_key_reused`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.create({ actor, name: "contract.pdf", size: 48213, contentType: "application/pdf" })
+```
 
 Example, a small file:
 
@@ -76,7 +113,13 @@ The state of an upload and, for a multipart upload, which parts storage already 
 - Browser: `files.resume(uploadId, file)`
 - Who: the user who created the upload
 - Audit event: none
-- Errors: `not_found`
+- Errors: `not_found`, `upload_lost`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.get("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
 
 Example, three of five parts arrived:
 
@@ -117,6 +160,12 @@ Signed requests for parts of a multipart upload. Call it for the parts still mis
 - Who: the user who created the upload
 - Audit event: none
 - Errors: `not_found`, `upload_closed`, `upload_expired`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.signParts("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor, partNumbers: [3] })
+```
 
 Example, sign part 3:
 
@@ -164,7 +213,13 @@ The client sends nothing about the parts: they are read from storage, never from
 - Server: `fl.uploads.complete`
 - Who: the user who created the upload
 - Audit event: `upload.complete`
-- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`
+- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`, `upload_lost`
+
+Server call, with the example's values:
+
+```ts
+await fl.uploads.complete("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
 
 Example, done:
 
@@ -206,6 +261,12 @@ Give up an upload. The parts already sent are removed and the file never appears
 - Audit event: `upload.abort`
 - Errors: `not_found`, `upload_closed`
 
+Server call, with the example's values:
+
+```ts
+await fl.uploads.abort("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })
+```
+
 Example, abort:
 
 ```json
@@ -231,6 +292,12 @@ The files of the actor's workspace that the actor may read, newest first. The pe
 - Who: any member
 - Audit event: `file.list`
 - Errors: `bad_cursor`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.list({ actor, limit: 2 })
+```
 
 Example, first page:
 
@@ -277,6 +344,12 @@ One file's metadata.
 - Audit event: `file.get`
 - Errors: `not_found`
 
+Server call, with the example's values:
+
+```ts
+await fl.files.get("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, get:
 
 ```json
@@ -310,7 +383,7 @@ Example, get:
 
 A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
 
-The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range.
+The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued.
 
 - HTTP: `POST /files/{fileId}/download-url`
 - Server: `fl.files.downloadUrl`
@@ -318,6 +391,12 @@ The access decision is taken and recorded when the URL is issued. The URL works 
 - Who: whoever may read the file
 - Audit event: `file.download`
 - Errors: `not_found`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.downloadUrl("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
 
 Example, a download URL:
 
@@ -377,6 +456,12 @@ Links of a trashed file are revoked for good and a public file stops being serve
 - Audit event: `file.trash`
 - Errors: `not_found`, `forbidden`, `retention_hold`
 
+Server call, with the example's values:
+
+```ts
+await fl.files.delete("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, trash:
 
 ```json
@@ -402,6 +487,12 @@ Bring a file back from the trash, as it was, until its purgeAfter time.
 - Who: the uploader; admins and owners for files they can see
 - Audit event: `file.restore`
 - Errors: `not_found`, `forbidden`
+
+Server call, with the example's values:
+
+```ts
+await fl.files.restore("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
 
 Example, restore:
 
@@ -443,6 +534,12 @@ Change who may read a file. Making it public needs allowPublic and returns its p
 - Audit event: `file.access`
 - Errors: `not_found`, `forbidden`, `public_access_disabled`
 
+Server call, with the example's values:
+
+```ts
+await fl.files.setAccess("file_01jdz3v8k7t5a0q2f8x9z3e4dh", { actor, access: "public" })
+```
+
 Example, make a logo public:
 
 ```json
@@ -478,9 +575,9 @@ Example, make a logo public:
 
 ### `public.content`
 
-The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler.
+The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
 
-Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Types that can run in a browser are served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are.
+Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.
 
 - HTTP: `GET /p/{fileId}/{name}`
 - Who: anyone, while the file is public
@@ -507,7 +604,7 @@ Example, a logo:
 
 Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
 
-The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept.
+The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept. This version shares by link, with the workspace (access workspace) or publicly; sharing with specific people comes in a later version.
 
 - HTTP: `POST /files/{fileId}/shares`
 - Server: `fl.shares.link`
@@ -515,6 +612,12 @@ The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. 
 - Who: the uploader; admins and owners for files they can see; any member who is not a viewer when linkSharing is members and the file's access is workspace
 - Audit event: `share.create`
 - Errors: `not_found`, `forbidden`, `idempotency_key_reused`
+
+Server call, with the example's values:
+
+```ts
+await fl.shares.link("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor, expiresIn: "7d", maxDownloads: 3 })
+```
 
 Example, three downloads within a week:
 
@@ -559,6 +662,12 @@ The shares of a file, without their secrets.
 - Audit event: `share.list`
 - Errors: `not_found`, `forbidden`
 
+Server call, with the example's values:
+
+```ts
+await fl.shares.list("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })
+```
+
 Example, none yet:
 
 ```json
@@ -588,6 +697,12 @@ Revoke a share. A link stops working on the very next request.
 - Audit event: `share.revoke`
 - Errors: `not_found`, `forbidden`
 
+Server call, with the example's values:
+
+```ts
+await fl.shares.revoke("shr_01jdz3v8k6s4z9p1e7w8y2d3cg", { actor })
+```
+
 Example, revoke:
 
 ```json
@@ -607,7 +722,7 @@ Example, revoke:
 
 What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
 
-An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one.
+An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked.
 
 - HTTP: `GET /l/{secret}`
 - Server: `fl.links.resolve`
@@ -643,7 +758,7 @@ Example, redirect:
 | `multipartThresholdBytes` | `16777216` | Uploads larger than this are resumable multipart uploads. Default 16 MiB. |
 | `linkLifetimeDefault` | `"7d"` | Lifetime of a link when the call does not say. |
 | `linkLifetimeMax` | `"30d"` | Longest lifetime a link may ask for. A link never lives forever. |
-| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. |
+| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. |
 | `trashRetention` | `"30d"` | How long a trashed file is kept before its bytes are removed. It can be restored until then. |
 | `delivery` | `"redirect"` | Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). |
 
@@ -656,6 +771,8 @@ Example, redirect:
 | `unauthenticated` | 401 | no | No valid API key, or resolveActor returned nothing for this request. | Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in. |
 | `plan_limit_reached` | 402 | no | The project is at a limit of its plan. `details` names the limit and the usage. | Free space, or change plan in the dashboard. |
 | `public_access_disabled` | 403 | no | The file was asked to be public and the project does not allow public files. | Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace. |
+| `cross_site_request` | 403 | no | A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. | If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected. |
+| `config_allowed_origins` | at startup | no | An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL. | List origins only, such as https://www.example.com or http://localhost:3000. |
 | `forbidden` | 403 | no | The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. | Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. |
 | `not_found` | 404 | no | It does not exist, or this actor may not see it. The two are not told apart. | Check the id and the actor's workspace. A file of another workspace always answers this. |
 | `idempotency_key_reused` | 409 | no | This Idempotency-Key was already used with different input. | Use a new key for a new request. |
@@ -663,13 +780,18 @@ Example, redirect:
 | `upload_size_mismatch` | 409 | no | What arrived is not the size that was declared. | Abort and create the upload again with the real size. |
 | `upload_closed` | 409 | no | The upload is already completed or aborted. | Completed: use the file. Aborted: create a new upload. |
 | `retention_hold` | 409 | no | The file is under retention and cannot be trashed until `details.retainUntil`. | Wait, or lift the hold. |
+| `settings_not_registered` | 409 | no | The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done. | The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/sha256-<hex> first, then repeat the request with that value in Filelayer-Settings-Hash. |
 | `upload_expired` | 410 | no | The upload was not completed in time and its parts were removed. | Create a new upload. |
+| `upload_lost` | 410 | no | Storage no longer holds this upload: it was removed outside Filelayer before it was completed. | Create a new upload. If it keeps happening, check for a bucket lifecycle rule that aborts incomplete multipart uploads. |
 | `payload_too_large` | 413 | no | The declared size is over maxUploadBytes. `details.limit` is the limit. | Raise maxUploadBytes in the settings, or send a smaller file. |
 | `unsupported_media_type` | 415 | no | The declared content type is not in allowedContentTypes. | Add the type to allowedContentTypes, or declare a type that is allowed. |
 | `range_not_satisfiable` | 416 | no | The Range header asks for bytes the file does not have. | Ask for a range inside the file's size. |
 | `rate_limited` | 429 | yes | Too many requests. Retry-After says when. | Wait for Retry-After and repeat the same request. |
 | `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
 | `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
-| `config_no_backend` | at startup | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `config_api_key` | on each call | no | The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent. | Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long. |
+| `config_api_url` | on each call | no | apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it. | Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]. |
+| `config_no_backend` | on each call | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |
+| `actor_role_missing` | 500 | no | resolveActor answered an actor without role. | Return role from resolveActor: the user's role in that workspace from your own membership records, or null when they are not a member of it. Never a default value. |
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
-| `config_public_url` | at startup | no | Share links need the public address of the app. | Set publicUrl to the URL people reach the app at. |
+| `config_public_url` | at startup | no | Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL. | Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request. |

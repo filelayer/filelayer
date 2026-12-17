@@ -100,6 +100,46 @@ const NOT_SCANNED = [
       'resolve for anyone reading it on npm and not in this repository. Only its Stability ' +
       'section is served, at /stability, and check:web checks the links of that page.',
   },
+  {
+    path: 'packages/a1/README.md',
+    why:
+      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
+      'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
+      'not this repository\'s.',
+  },
+  {
+    path: 'packages/a1/docs/REFERENCE.md',
+    why:
+      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
+      'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
+      'not this repository\'s.',
+  },
+  {
+    path: 'packages/a1/llms-full.txt',
+    why:
+      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
+      'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
+      'not this repository\'s.',
+  },
+  {
+    path: 'packages/a1/llms.txt',
+    why:
+      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
+      'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
+      'not this repository\'s.',
+  },
+  {
+    path: 'packages/a1/skills/filelayer/SKILL.md',
+    why:
+      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
+      'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
+      'not this repository\'s.',
+  },
 ];
 
 const DOCS = (() => {
