@@ -733,6 +733,11 @@ const clip = (s, n) => {
 // carry lang="en" themselves, so a screen reader switches voice correctly.
 function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null }) {
   const chromeLang = lang === 'en' ? '' : ' lang="en"';
+  // A page about the 1.0 package starts readers where the home page does, and
+  // answers "should you depend on this?" with the stability policy of 1.0,
+  // not with the 0.37 quickstart and trust pages (TRUST.md describes 0.x).
+  const quickstart = software ? '/guides/add-file-uploads' : '/quickstart';
+  const trust = software ? '/stability' : '/trust';
   const desc = clip(lede ?? '', 185);
 
   // THE FOOTER CLAIM IS DERIVED FROM THE PAGE, NOT ASSERTED ABOUT IT.
@@ -882,7 +887,7 @@ ${JSON.stringify(ld, null, 2)}
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
-      <a href="/quickstart">Quickstart</a>
+      <a href="${quickstart}">Quickstart</a>
       <a href="/guides/">Guides</a>
       <a href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
@@ -901,10 +906,10 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
     in a public repository.${samples}
   </p>
   <p>
-    <a href="/quickstart">Quickstart</a> ·
+    <a href="${quickstart}">Quickstart</a> ·
     <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : '/guides/'}">${climb ? 'The Climb' : post || blogIndex ? 'All articles' : 'All guides'}</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="/trust">Should you depend on this?</a>
+    <a href="${trust}">Should you depend on this?</a>
   </p>
   <p class="fine">
     ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · @filelayer/core ${VERSION}`}` : `@filelayer/core ${VERSION}`}. Apache-2.0, with a patent grant.
