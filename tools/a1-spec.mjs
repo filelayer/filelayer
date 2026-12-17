@@ -68,6 +68,20 @@ export function toJson(text, version = VERSION) {
   return `${JSON.stringify({ $generated: `From ${YAML_PATH} (sha256 ${hashOf(text).slice(0, 16)}, tag ${TAG}) by tools/a1-spec.mjs. Do not edit.`, version, spec }, null, 2)}\n`;
 }
 
+/** What is wrong with npm's dist-tags answer for the version the guides cite, or null. Only latest counts: it is what "npm install filelayer" installs. */
+export function latestProblem(distTagsJson, version = VERSION) {
+  let tags;
+  try {
+    tags = JSON.parse(distTagsJson);
+  } catch {
+    return `npm's dist-tags answer for filelayer is not JSON: ${String(distTagsJson).slice(0, 80)}`;
+  }
+  const latest = tags && typeof tags === 'object' ? tags.latest : undefined;
+  if (typeof latest !== 'string') return 'npm names no latest version of filelayer';
+  if (latest !== version) return `the guides cite filelayer@${version}, and npm's latest is ${latest}. Pin the guides to ${latest} (VERSION, TAG and PIN here, the YAML, the vendored files, then build-guides).`;
+  return null;
+}
+
 export function problemsOf(yamlText, jsonText) {
   const p = [];
   const got = hashOf(yamlText).slice(0, 16);
@@ -89,6 +103,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ['the JSON left from another YAML', yamlText.replace('Private user files', 'Private user filez'), json, false],
     ];
     let bad = 0;
+    // The latest rule, on dist-tags given here rather than asked of npm (N109).
+    const latestCases = [
+      ['latest is the cited version', { latest: VERSION, next: VERSION }, true],
+      ['latest moved on, next still cited', { latest: '9.9.9', next: VERSION }, false],
+      ['no latest at all', { next: VERSION }, false],
+    ];
+    for (const [name, tags, ok] of latestCases) {
+      if ((latestProblem(JSON.stringify(tags)) === null) !== ok) { bad++; console.error(`  self-test FAILED: dist-tags with ${name} was ${ok ? 'refused' : 'accepted'}`); }
+    }
+    if (latestProblem('npm ERR! 503') === null) { bad++; console.error('  self-test FAILED: an answer that is not JSON was accepted'); }
     for (const [name, y, j, ok] of cases) {
       const clean = problemsOf(y, j).length === 0;
       if (clean !== ok) {
@@ -101,7 +125,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error('  self-test FAILED: a {{package}} or {{install}} was left in the JSON');
     }
     if (bad) process.exit(1);
-    console.log(`a1-spec --self-test: ${cases.length} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
+    console.log(`a1-spec --self-test: ${cases.length + latestCases.length + 1} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
     process.exit(0);
   }
 
@@ -121,8 +145,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // The guides cite the version npm installs by default (08, 17 Dec): a reader who runs
     // "npm install filelayer" must get the version the pages describe. A new release to latest
     // fails here until the guides are pinned to it.
-    const latest = JSON.parse(execFileSync('npm', ['view', 'filelayer', 'dist-tags', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })).latest;
-    if (latest !== VERSION) problems.push(`the guides cite filelayer@${VERSION}, and npm's latest is ${latest}. Pin the guides to ${latest} (VERSION, TAG and PIN here, the YAML, the vendored files, then build-guides).`);
+    let answer = '';
+    try {
+      answer = execFileSync('npm', ['view', 'filelayer', 'dist-tags', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) {
+      problems.push(`could not ask npm for filelayer's dist-tags: ${String(e.stderr || e.message).trim().split('\n')[0]}`);
+    }
+    const p = answer ? latestProblem(answer) : null;
+    if (p) problems.push(p);
   }
   if (process.argv.includes('--published') && !problems.length) {
     const dir = mkdtempSync(join(tmpdir(), 'fl-a1-spec-'));
