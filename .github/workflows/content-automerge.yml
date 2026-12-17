@@ -63,12 +63,23 @@ jobs:
       - name: Every path is content
         run: node tools/content-paths.mjs < "$RUNNER_TEMP/paths.txt"
 
+      # --match-head-commit pins the merge to the head whose paths were just
+      # judged. A later push gets its own run of this job. Known race: GitHub
+      # keeps auto-merge on after a push, so a push that adds a path outside
+      # the list could merge if CI finishes on the new head before the run
+      # below turns auto-merge off. The ruleset of main closes it by also
+      # requiring this job ("Every changed path is content"); whether a
+      # pull_request_target run counts as that check on the new head is
+      # confirmed by a test pull request once the ruleset is set, and until
+      # then nothing merges itself. tools/check-content-automerge.mjs keeps this file to
+      # running only the base branch's rule.
       - name: Merge when the required checks are green
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
-        run: gh pr merge "$PR" --repo "$REPO" --auto --squash
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge "$PR" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"
 
       - name: Not content, so it waits for a review by hand
         if: failure()

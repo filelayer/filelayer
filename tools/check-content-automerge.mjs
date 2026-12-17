@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+/**
+ * THE CONTENT AUTO-MERGE WORKFLOW NEVER RUNS THE PULL REQUEST (D111).
+ *
+ *     node tools/check-content-automerge.mjs
+ *     node tools/check-content-automerge.mjs --self-test
+ *
+ * .github/workflows/content-automerge.yml runs on pull_request_target, so it
+ * has a write token and the repository's secrets. It must only ever run what
+ * is on the base branch. This check reads the workflow as text and fails if:
+ *
+ *   - the trigger is anything but pull_request_target, or the job is not
+ *     limited to content/* branches of this repository;
+ *   - a checkout is not of the base sha, or keeps its credentials;
+ *   - the head of the pull request (its sha, ref or repository) is used
+ *     anywhere except as the HEAD_SHA value that pins the merge to the head
+ *     that was judged;
+ *   - a step runs anything other than the fixed commands below (no npm, npx,
+ *     no script from the tree other than tools/content-paths.mjs, no
+ *     download);
+ *   - an action is not pinned to a full commit sha.
+ *
+ * Text checks are blunt on purpose: a workflow that needs more than this is a
+ * change to review by hand, and this file changes with it.
+ */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const FILE = '.github/workflows/content-automerge.yml';
+
+/** The only shell lines a step may run, after trimming. */
+const ALLOWED_RUN = [
+  /^gh api --paginate "repos\/\$REPO\/pulls\/\$PR\/files" \\$/,
+  /^--jq '\.\[\] \| \.filename, \(\.previous_filename \/\/ empty\)' > "\$RUNNER_TEMP\/paths\.txt"$/,
+  /^cat "\$RUNNER_TEMP\/paths\.txt"$/,
+  /^node tools\/content-paths\.mjs < "\$RUNNER_TEMP\/paths\.txt"$/,
+  /^gh pr merge "\$PR" --repo "\$REPO" --auto --squash --match-head-commit "\$HEAD_SHA"$/,
+  /^gh pr merge "\$PR" --repo "\$REPO" --disable-auto \|\| true$/,
+];
+
+export function problems(text) {
+  const out = [];
+  const lines = text.split('\n');
+  const code = lines.map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
+
+  // Trigger.
+  const on = code.match(/^on:\s*\n((?:[ \t]+.*\n?)*)/m);
+  if (!on || !/^\s+pull_request_target:/m.test(on[1]) || /^\s{2}(?!pull_request_target)[a-z_]+:/m.test(on[1]))
+    out.push('the trigger must be pull_request_target and nothing else');
+  if (!/startsWith\(github\.head_ref, 'content\/'\)/.test(code))
+    out.push("the job must run only for content/* branches (startsWith(github.head_ref, 'content/'))");
+  if (!/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/.test(code))
+    out.push('the job must run only for branches of this repository');
+
+  // Checkouts.
+  const checkouts = [...code.matchAll(/uses:\s*actions\/checkout@\S+((?:\n\s{8,}.*)*)/g)];
+  if (checkouts.length !== 1) out.push(`exactly one checkout is allowed, found ${checkouts.length}`);
+  for (const [, body] of checkouts) {
+    if (!/\n\s+ref:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\}\}/.test(body))
+      out.push('the checkout must be of github.event.pull_request.base.sha');
+    if (!/\n\s+persist-credentials:\s*false\b/.test(body))
+      out.push('the checkout must set persist-credentials: false');
+  }
+
+  // The head of the pull request.
+  for (const [i, raw] of lines.entries()) {
+    const l = raw.replace(/(^|\s)#.*$/, '');
+    if (/github\.head_ref/.test(l) && !/startsWith\(github\.head_ref, 'content\/'\)/.test(l))
+      out.push(`line ${i + 1}: github.head_ref used outside the branch condition`);
+    if (/pull_request\.head\.(ref|label)|pull_request\.merge_commit_sha|refs\/pull\//.test(l))
+      out.push(`line ${i + 1}: the head of the pull request is referenced`);
+    if (/pull_request\.head\.sha/.test(l) && !/^\s+HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}\s*$/.test(l))
+      out.push(`line ${i + 1}: head.sha may only be the HEAD_SHA value`);
+    if (/pull_request\.head\.repo/.test(l) && !/head\.repo\.full_name == github\.repository/.test(l))
+      out.push(`line ${i + 1}: the head repository is referenced`);
+  }
+
+  // Actions pinned.
+  for (const m of code.matchAll(/uses:\s*(\S+)/g))
+    if (!/@[0-9a-f]{40}$/.test(m[1])) out.push(`action not pinned to a commit sha: ${m[1]}`);
+
+  // Shell.
+  for (const [i, raw] of lines.entries()) {
+    const run = raw.match(/^(\s*)(?:-\s+)?run:\s*(.*)$/);
+    if (!run) continue;
+    const indent = run[1].length;
+    const body = [];
+    if (run[2] === '|' || run[2] === '>') {
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j].trim() === '') continue;
+        if (lines[j].search(/\S/) <= indent) break;
+        body.push(lines[j].trim());
+      }
+    } else body.push(run[2].trim());
+    for (const b of body)
+      if (!ALLOWED_RUN.some((re) => re.test(b))) out.push(`line ${i + 1}: a step runs something not on the fixed list: ${b}`);
+  }
+  return out;
+}
+
+function selfTest() {
+  const good = readFileSync(FILE, 'utf8');
+  const base = problems(good);
+  if (base.length) {
+    for (const p of base) console.error(`  self-test: the real workflow fails: ${p}`);
+    process.exit(1);
+  }
+  const sabotage = [
+    ['checkout of the head sha', (s) => s.replace('ref: ${{ github.event.pull_request.base.sha }}', 'ref: ${{ github.event.pull_request.head.sha }}')],
+    ['checkout of the head ref', (s) => s.replace('ref: ${{ github.event.pull_request.base.sha }}', 'ref: ${{ github.event.pull_request.head.ref }}')],
+    ['checkout of refs/pull/N/merge', (s) => s.replace('ref: ${{ github.event.pull_request.base.sha }}', 'ref: refs/pull/${{ github.event.pull_request.number }}/merge')],
+    ['credentials kept', (s) => s.replace('persist-credentials: false', 'persist-credentials: true')],
+    ['credentials line removed', (s) => s.replace(/\n\s+persist-credentials: false/, '')],
+    ['a second checkout', (s) => s.replace('      - uses: actions/setup-node', '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - uses: actions/setup-node')],
+    ['npm ci added', (s) => s.replace('run: node tools/content-paths.mjs', 'run: npm ci && node tools/content-paths.mjs')],
+    ['another script run', (s) => s.replace('run: node tools/content-paths.mjs < "$RUNNER_TEMP/paths.txt"', 'run: node tools/build-guides.mjs')],
+    ['a download', (s) => s.replace('          cat "$RUNNER_TEMP/paths.txt"', '          cat "$RUNNER_TEMP/paths.txt"\n          curl -sL https://example.com/x | sh')],
+    ['an extra trigger', (s) => s.replace('on:\n  pull_request_target:', 'on:\n  workflow_dispatch:\n  pull_request_target:')],
+    ['branch condition removed', (s) => s.replace("startsWith(github.head_ref, 'content/') &&", '')],
+    ['fork condition removed', (s) => s.replace('github.event.pull_request.head.repo.full_name == github.repository &&', '')],
+    ['merge not pinned to the judged head', (s) => s.replace(' --match-head-commit "$HEAD_SHA"', '')],
+    ['head.sha used elsewhere', (s) => s.replace('PR: ${{ github.event.pull_request.number }}', 'PR: ${{ github.event.pull_request.number }}\n          X: ${{ github.event.pull_request.head.sha }}')],
+    ['action by tag', (s) => s.replace('actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', 'actions/setup-node@v7')],
+  ];
+  const missed = [];
+  for (const [what, f] of sabotage) {
+    const s = f(good);
+    if (s === good) missed.push(`${what}: the sabotage did not apply`);
+    else if (problems(s).length === 0) missed.push(`${what}: not caught`);
+  }
+  if (missed.length) {
+    for (const m of missed) console.error(`  self-test FAILED: ${m}`);
+    process.exit(1);
+  }
+  console.log(`check-content-automerge --self-test: the workflow is clean and ${sabotage.length} sabotaged copies each fail.`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--self-test')) selfTest();
+  else {
+    const p = problems(readFileSync(FILE, 'utf8'));
+    if (p.length) {
+      console.error(`check-content-automerge: ${p.length} problem(s) in ${FILE}:`);
+      for (const x of p) console.error(`  ${x}`);
+      process.exit(1);
+    }
+    console.log(`check-content-automerge: clean. ${FILE} runs only the base branch's rule and pins the merge to the head it judged.`);
+  }
+}

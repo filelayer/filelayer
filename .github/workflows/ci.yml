@@ -431,6 +431,12 @@ jobs:
       - name: Only content merges itself
         run: npm run check:content-paths
 
+      # D111: the auto-merge workflow runs with a write token, so it may only
+      # run the base branch's rule. Fails on a checkout of the pull request,
+      # kept credentials, any other command, or an unpinned action.
+      - name: The content auto-merge never runs the pull request
+        run: npm run check:content-automerge
+
       # The Filelayer Managed legal pages are the reviewed texts with only the
       # declared changes (opening comment, draft line, reviewer notes removed;
       # gaps filled from legal/managed/fills.json), written only from approved
