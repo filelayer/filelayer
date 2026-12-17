@@ -63,6 +63,7 @@ const proven = (proofs, word) => {
 
 /** Backticks in copy are code, and nothing else is markup. */
 const cell = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>');
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** The page: the plans as cards above the article, the rest of it below. */
 export function render(p, c, proofs) {
@@ -125,9 +126,9 @@ export function render(p, c, proofs) {
   const after = [];
   after.push('<section class="pr-compare" aria-labelledby="compare"><div class="wrap">', `<h2 id="compare">${esc(k.title)}</h2>`, `<p class="sub">${esc(k.intro)}</p>`,
     '<div class="pr-compare-scroll"><table>', `<thead><tr><th scope="col"><span class="vh">Option</span></th>${k.columns.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead>`, '<tbody>');
-  after.push(`<tr class="us"><th scope="row">${esc(k.filelayer.name)}</th>${k.filelayer.cells.map((x, i) => `<td data-label="${esc(k.columns[i])}">${cell(x.text)}</td>`).join('')}</tr>`);
+  after.push(`<tr class="us"><th scope="row">${esc(k.filelayer.name)}</th>${k.filelayer.cells.map((x, i) => `<td data-label="${esc(k.columns[i])}">${cell(x.text)}${x.caveat ? `<span class="caveat">${cell(cap(x.caveat.text))}.</span>` : ''}</td>`).join('')}</tr>`);
   for (const r of k.rows) after.push(`<tr><th scope="row">${esc(r.name)}<a href="${esc(r.href)}">${esc(k.link)}</a></th>${r.cells.map((x, i) => `<td data-label="${esc(k.columns[i])}">${cell(x)}</td>`).join('')}</tr>`);
-  after.push('</tbody>', '</table></div>', `<p class="note">${esc(k.notCompared)}</p>`, '</div></section>');
+  after.push('</tbody>', '</table></div>', ...(k.notes ?? []).map((x) => `<p class="note"><strong>${cell(x.text)}</strong></p>`), `<p class="note">${esc(k.notCompared)}</p>`, '</div></section>');
   return page(c, top.join('\n'), h.join('\n'), after.join('\n'));
 }
 
@@ -285,7 +286,14 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   if (!k) out.push(`${COPY} has no comparison`);
   else {
     if (k.filelayer.cells.length !== k.columns.length) out.push(`${COPY}: the Filelayer row has ${k.filelayer.cells.length} cells for ${k.columns.length} columns`);
-    k.filelayer.cells.forEach((x, i) => quoted(x.text, x.source, `the Filelayer cell under "${k.columns[i]}"`));
+    // A Filelayer cell may be empty ("—"): the last column is where the
+    // alternatives win, and no comparison page says where Filelayer does.
+    k.filelayer.cells.forEach((x, i) => {
+      if (x.source === null) { if (x.text !== '—') out.push(`${COPY}: the Filelayer cell under "${k.columns[i]}" cites no page, and only an empty cell ("—") may do that`); }
+      else quoted(x.text, x.source, `the Filelayer cell under "${k.columns[i]}"`);
+      if (x.caveat) quoted(x.caveat.text, x.caveat.source, `the caveat of the Filelayer cell under "${k.columns[i]}"`);
+    });
+    for (const x of k.notes ?? []) quoted(x.text, x.source, `the note "${x.text}"`);
     for (const r of k.rows) {
       if (r.cells.length !== k.columns.length) out.push(`${COPY}: the row ${r.name} has ${r.cells.length} cells for ${k.columns.length} columns`);
       r.cells.forEach((x, i) => quoted(x, r.href, `the ${r.name} cell under "${k.columns[i]}"`));
@@ -349,6 +357,9 @@ function selfTest() {
     ['a Filelayer cell citing a page that does not say it', (b) => { b.copy.compare.filelayer.cells[0].source = '/compare/uploadthing'; }],
     ['a comparison row citing no comparison page', (b) => { b.copy.compare.rows[0].href = '/compare/nope'; }],
     ['a comparison page with no row', (b) => { b.copy.compare.rows.pop(); }],
+    ['a caveat its page does not give', (b) => { b.copy.compare.filelayer.cells[1].caveat.text = 'revoking a link stops every URL'; }],
+    ['a note its page does not give', (b) => { b.copy.compare.notes[0].text = 'Filelayer is a beta.'; }],
+    ['a Filelayer cell with words and no page', (b) => { b.copy.compare.filelayer.cells[3].text = 'Everything'; }],
   ];
   for (const [what, change] of cases) {
     const b = { ...base, copy: JSON.parse(JSON.stringify(base.copy)) };

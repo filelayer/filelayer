@@ -72,15 +72,19 @@
         },
         {
           "text": "`shares.revoke` stops the link on the next request",
-          "source": "/compare/vercel-blob"
+          "source": "/compare/vercel-blob",
+          "caveat": {
+            "text": "revoking a link stops the next request, not a URL issued a moment before",
+            "source": "/compare/build-it-yourself-on-s3"
+          }
         },
         {
           "text": "Your app's files, in your bucket, with records in your Postgres",
           "source": "/compare/box-egnyte"
         },
         {
-          "text": "Filelayer is an alpha.",
-          "source": "/compare/build-it-yourself-on-s3"
+          "text": "—",
+          "source": null
         }
       ]
     },
@@ -101,7 +105,7 @@
         "cells": [
           "Membership and role checks in every route that lists, downloads or deletes",
           "A share table, a redemption route that checks expiry, a download cap and revocation on each request",
-          "It is already in your platform.",
+          "Vercel Blob is the storage already in your platform",
           "Vercel's CDN caches every blob"
         ]
       },
@@ -156,8 +160,14 @@
         ]
       }
     ],
-    "notCompared": "Access logs, self-hosting and licences are not compared yet: no comparison page covers them.",
-    "link": "Comparison"
+    "notCompared": "Licences and access logs have no column in this table yet.",
+    "link": "Comparison",
+    "notes": [
+      {
+        "text": "Filelayer is an alpha.",
+        "source": "/compare/build-it-yourself-on-s3"
+      }
+    ]
   },
   "faq": [
     {

@@ -572,3 +572,4 @@ body.home .nw { white-space: nowrap; }
   .pr-compare td::before { content: attr(data-label); display: block; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); margin-bottom: 0.15rem; }
   .pr-compare tbody tr:last-child th { border-bottom: 1px solid var(--rule); }
 }
+.pr-compare .caveat { display: block; margin-top: 0.35rem; font-size: 0.8125rem; color: var(--ink-3); }
