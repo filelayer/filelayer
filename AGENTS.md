@@ -141,7 +141,8 @@ another way.
 
 ### How a release happens
 
-A release is a tag, and the tag is what publishes. Show the maintainer the
+A release starts with a tag, and publishes only when the maintainer approves
+it in GitHub. Show the maintainer the
 version, the CHANGELOG headline and the tarball's file count
 (`npm pack --dry-run` in `packages/core`), wait for **ok publish** for that
 version, then push the tag `vX.Y.Z` with the same credential helper as a
@@ -154,7 +155,10 @@ git -c credential.helper= -c credential.helper='!f() { echo username=x-access-to
 
 `.github/workflows/publish.yml` refuses a tag that does not name the version in
 `packages/core/package.json` or does not point at a commit on `main`, runs both
-verification chains, and publishes with npm trusted publishing. Its
+verification chains, and publishes with npm trusted publishing. Both of its
+jobs run in the `npm-publish` environment, which waits, after the gates, for
+the maintainer to approve the deployment in GitHub, with no bypass for
+administrators: a pushed tag on its own publishes nothing. Its
 `mcp-registry` job then publishes the MCP registry entry for the same version,
 only if the npm publish succeeded. To publish the entry alone for the version
 `main` carries (a catch-up), run the workflow by hand on `main`, after an
