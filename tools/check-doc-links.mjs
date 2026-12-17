@@ -94,7 +94,7 @@ const NOT_SCANNED = [
   {
     path: 'docs/a1-guides/vendor/README.md',
     why:
-      'the README of filelayer@1.0.0-alpha.1 exactly as npm ships it, pinned by sha256 in ' +
+      'the README of filelayer@1.0.0-alpha.2 exactly as npm ships it, pinned by sha256 in ' +
       'tools/a1-spec.mjs and compared byte for byte with the package. Its relative links ' +
       '(docs/REFERENCE.md, skills/filelayer/SKILL.md) are paths inside that package, which ' +
       'resolve for anyone reading it on npm and not in this repository. Only its Stability ' +
@@ -256,11 +256,11 @@ for (const doc of DOCS) {
 
       if (/^(https?:|mailto:)/.test(target)) continue; // not our problem offline
 
-      // THE A1 PAGES ARE SITE PAGES. A link in docs/a1-guides/ that starts with
+      // THE A1 PAGES AND THE CLIMB ARE SITE PAGES. A link in docs/a1-guides/ or climb/ that starts with
       // "/" is a path on filelayer.dev (/stability, /guides/<slug>), not in this
       // repository: tools/build-guides.mjs refuses one it does not build and
       // tools/check-web.mjs resolves every link of the rendered page.
-      if (doc.startsWith('docs/a1-guides/') && /^\/(?!\/)/.test(target)) continue;
+      if ((doc.startsWith('docs/a1-guides/') || doc.startsWith('climb/')) && /^\/(?!\/)/.test(target)) continue;
 
       if (target.startsWith('#')) {
         const a = target.slice(1).toLowerCase();

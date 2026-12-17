@@ -11,6 +11,11 @@
      package: that one is relative, so a reader of an install opens the copy
      on disk. -->
 
+> **New projects: `npm install filelayer`.** [`filelayer`](https://www.npmjs.com/package/filelayer)
+> is the next version of Filelayer, in alpha, with a new API, documented at
+> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.37 receives security
+> fixes only.
+
 Per-file permissions, links you can take back, and an audit trail of every
 allowed and denied access, for the files your users upload. A Node library on
 your own Postgres and your own S3 or R2 bucket.
@@ -84,6 +89,8 @@ own.
 > [should you depend on this?](https://github.com/filelayer/filelayer/blob/main/TRUST.md) ·
 > [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md) ·
 > [roadmap to 1.0](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md)
+> Whether it is reaching the developers it is for, measured every week:
+> [The Filelayer Climb](https://filelayer.dev/climb/).
 
 <!-- doccheck-setup
 import { Filelayer } from '@filelayer/core';

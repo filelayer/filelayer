@@ -1,6 +1,6 @@
 {
-  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.1 on npm. Do not edit: run node tools/a1-init.mjs --write.",
-  "version": "1.0.0-alpha.1",
+  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.2 on npm. Do not edit: run node tools/a1-init.mjs --write.",
+  "version": "1.0.0-alpha.2",
   "command": "npx filelayer init --mode selfHosted --apply",
   "fixture": {
     "package.json": "{\n  \"name\": \"app\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"dependencies\": {\n    \"express\": \"^5\",\n    \"typescript\": \"^5\"\n  }\n}\n",
@@ -32,8 +32,8 @@
       "FILELAYER_PUBLIC_URL: the URL people reach the app at."
     ],
     "next": [
-      "Install: npm i filelayer@next pg",
-      "Set the environment variables listed in env.",
+      "Install: npm i filelayer@next pg && npm i -D @types/pg",
+      "Set the environment variables listed above.",
       "In the setup file, replace getSession with your app's own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.",
       "On one long-running server the defaults migrate and clean up by themselves. With several instances: set migrations: \"deploy\", run migrate(database) in the deploy step, and call fl.jobs.run() on a schedule (npx filelayer example --task deploy --framework express).",
       "Start the app and run npx filelayer check."

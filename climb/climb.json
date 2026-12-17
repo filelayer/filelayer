@@ -1,0 +1,96 @@
+{
+  "asOf": "2026-12-15",
+  "current": 1,
+  "camps": [
+    {
+      "id": "base",
+      "name": "Base camp",
+      "tag": "Product",
+      "criterion": "Secure, stable and measurable.",
+      "why": "Without it, everything above falls.",
+      "state": "passed",
+      "reading": "Passed",
+      "detail": "The stability policy for the 1.0 alphas is public.",
+      "sources": [
+        {
+          "label": "Stability policy for the 1.0 alphas",
+          "url": "/stability"
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "name": "Camp 1",
+      "tag": "Discovery",
+      "criterion": "Filelayer shows up when an agent searches for the problem without the product's name.",
+      "why": "Nobody can choose you if they cannot find you.",
+      "state": "climbing",
+      "reading": "0 of 10",
+      "detail": "1 Dec: 0 of 10 public questions, 0 of 10 held-out · 1 cold agent, 1 search provider; estimate",
+      "sources": [
+        {
+          "label": "The public questions and the 1 Dec reading",
+          "url": "/climb/prompts-2026-11-19"
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "name": "Camp 2",
+      "tag": "Selection",
+      "criterion": "An agent asked to add file uploads picks Filelayer over S3, UploadThing and Supabase Storage. Per agent, never averaged.",
+      "why": "A pilot starts because someone or something chose it.",
+      "state": "ahead",
+      "reading": "not measured",
+      "detail": "weekly, once the cold method gives a valid reading (the first is planned for 18 December), on one request, \"add file uploads to my app\", with the reason when it picks something else",
+      "sources": []
+    },
+    {
+      "id": "c3",
+      "name": "Camp 3",
+      "tag": "Implementation",
+      "criterion": "Three independent pilots integrate it, the third without asking us for help.",
+      "why": "If integrating it needs the founder, it never reaches production without outreach.",
+      "state": "ahead",
+      "reading": "0 pilots",
+      "detail": "Our targets: 1 pilot by 31 January, 2 by 28 February, 3 by 31 March 2027. Missing one means a review, reported here. · 5 pilot places, until 31 March 2027",
+      "sources": []
+    },
+    {
+      "id": "c4",
+      "name": "Camp 4",
+      "tag": "Adoption",
+      "criterion": "At least 1 independent team in production, verified.",
+      "why": "The proof that it is really useful.",
+      "state": "ahead",
+      "reading": "0",
+      "detail": "by 31 March 2027",
+      "sources": []
+    },
+    {
+      "id": "top",
+      "name": "Summit",
+      "tag": "Default choice",
+      "criterion": "Agents recommend Filelayer by default, and customers pay without us looking for them.",
+      "why": "",
+      "state": "ahead",
+      "reading": "not yet",
+      "detail": "",
+      "sources": []
+    }
+  ],
+  "next": [
+    [
+      "Every week",
+      "Selection reading per agent, against S3, UploadThing and Supabase Storage"
+    ],
+    [
+      "Every week",
+      "When Filelayer Managed opens: time from a new project to the first completed upload, and the errors on the way."
+    ],
+    [
+      "Every month",
+      "Discovery gate: same method, on held-out questions that are never published"
+    ]
+  ]
+}

@@ -1097,7 +1097,8 @@ function sweepVersions(entries) {
 // current version, so cutting a release cannot leave it behind.
 {
   const changelog = readFileSync(join(ROOT, 'packages/core/CHANGELOG.md'), 'utf8');
-  const entry = new RegExp(`^## \\[${VERSION.replace(/\./g, '\\.')}\\] — (\\d{4}-\\d\\d-\\d\\d)`, 'm');
+  // The heading's separator: an em dash up to 0.37.2, a hyphen from 0.37.3 (no long dashes in new text).
+  const entry = new RegExp(`^## \\[${VERSION.replace(/\./g, '\\.')}\\] (?:—|-) (\\d{4}-\\d\\d-\\d\\d)`, 'm');
   const released = (changelog.match(entry) ?? [])[1];
   if (!released) {
     violations.push(

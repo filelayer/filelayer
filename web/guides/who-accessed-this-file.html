@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.1"
+    "softwareVersion": "1.0.0-alpha.2"
   },
   "author": {
     "@type": "Organization",
@@ -87,7 +87,7 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Who accessed this file?</h1>
-<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.2</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
 <p>A customer asks who opened one of their documents, or whether someone outside their workspace tried to. This page shows what Filelayer records for each file, and what it doesn't.</p>
 <h2 id="what-is-recorded">What is recorded</h2>
 <p>Each call that reaches an access decision writes exactly one audit event, allowed or refused, named after the operation, with the acting user, the workspace and the file.</p>
@@ -112,13 +112,13 @@
 <li>A download URL already issued keeps working for its lifetime (60 seconds by default), even if the file is trashed or its link revoked after that. The <code>file.download</code> event is written when the URL is issued, not each time it is used.</li></ul>
 <h2 id="reading-the-trail">Reading the trail</h2>
 <p><strong>In this release, the audit trail is written but there is no operation to read it.</strong></p>
-<p>Self-hosted, the events are rows in your own Postgres, in the <code>filelayer</code> schema (<a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/src/schema.ts" rel="noopener">schema at alpha.1</a>). Their table layout is not part of the API and can change before 1.0.</p>
+<p>Self-hosted, the events are rows in your own Postgres, in the <code>filelayer</code> schema (<a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/src/schema.ts" rel="noopener">schema at alpha.2</a>). Their table layout is not part of the API and can change before 1.0.</p>
 <h2 id="where-another-option-wins">Where another option wins</h2>
 <ul><li><strong>S3 server access logs</strong><ul><li>Win: they exist today, need nothing in your app, and record requests to the bucket.</li><li>Lose: records are delivered on a best-effort basis, most within a few hours, and a record might not be delivered at all (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html" rel="noopener">Amazon S3 server access logging</a>). They record the request to the bucket; which user of your app made it, and why your app allowed it, is not in them.</li></ul></li>
 <li><strong>Anything you need to read today.</strong> If a customer needs the answer this month, the option above gives you something to query now. This release writes the trail but cannot show it yet.</li></ul>
 <h2 id="sources">Sources</h2>
-<ul><li>Filelayer 1.0.0-alpha.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/spec/filelayer.yaml</li>
-<li>Filelayer 1.0.0-alpha.1, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.1/packages/a1/src/core.ts</li>
+<ul><li>Filelayer 1.0.0-alpha.2 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/spec/filelayer.yaml</li>
+<li>Filelayer 1.0.0-alpha.2, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/src/core.ts</li>
 <li>AWS, Amazon S3 server access logging: https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html (read 10 Dec 2026)</li></ul>
 </article>
 
@@ -135,11 +135,12 @@
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.1, alpha. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.2. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
-    <a href="/terms">Terms</a>
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
   </p>
 </footer>
 </main>

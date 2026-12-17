@@ -1,6 +1,6 @@
 {
-  "$generated": "From docs/a1-guides/spec/filelayer.yaml (sha256 7b297dd9ba5da926, tag filelayer-v1.0.0-alpha.1) by tools/a1-spec.mjs. Do not edit.",
-  "version": "1.0.0-alpha.1",
+  "$generated": "From docs/a1-guides/spec/filelayer.yaml (sha256 a70df1a82bf9d80e, tag filelayer-v1.0.0-alpha.2) by tools/a1-spec.mjs. Do not edit.",
+  "version": "1.0.0-alpha.2",
   "spec": {
     "spec": "filelayer/1.0",
     "slice": "A1",
@@ -155,7 +155,7 @@
         "rule": "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours."
       },
       "audit": {
-        "rule": "Exactly one event per call that reaches an access decision, allowed or refused, named by the operation's `audit` field, with the acting user, the workspace and the file. Internal checks are never events. A1 writes the trail; reading it is a later slice."
+        "rule": "Exactly one event per call that reaches an access decision, allowed or refused, named by the operation's `audit` field, with the acting user, the workspace, the file and the request's id (x-request-id). A refusal is kept even though the call fails: in Managed it is written after the request's transaction ends, in one of its own. The app's database role can add events, never change or remove them. Internal checks are never events. A1 writes the trail; reading it is a later slice."
       },
       "sdkCalls": "A path parameter is a positional argument; everything else is one options object that also carries `actor`: fl.shares.link(fileId, { actor, expiresIn }).",
       "input": "Unknown fields are invalid_argument. Strings are checked (length, no control characters) before anything is stored or written to the bucket.",
@@ -164,7 +164,7 @@
       "sizes": "Integers, in bytes."
     },
     "settings": {
-      "what": "Project settings, declared in code next to resolveActor and identical in both modes. In managed mode the SDK registers them by content hash (settings.register) and names the hash on each call, so the settings in force are always the ones in the deployed code.",
+      "what": "Project settings, declared in code next to resolveActor and identical in both modes. In managed mode the SDK registers them by content hash (settings.register) and names the hash on each call (Filelayer-Settings-Hash: sha256-<hex>), so the settings in force are always the ones in the deployed code.",
       "fields": {
         "defaultAccess": {
           "type": "string",
@@ -742,7 +742,7 @@
           "managed"
         ],
         "meaning": "The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done.",
-        "fix": "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/{hash} first, then repeat the request."
+        "fix": "The SDK registers the settings declared in code (settings.register) and repeats the call once, on its own. Calling the API directly: send the settings with PUT /v1/settings/sha256-<hex> first, then repeat the request with that value in Filelayer-Settings-Hash."
       },
       "upload_expired": {
         "status": 410,
@@ -854,7 +854,7 @@
     ],
     "operations": {
       "uploads.create": {
-        "summary": "Start an upload. Returns signed requests the browser sends straight to storage; the app's server never receives the bytes.",
+        "summary": "Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes.",
         "details": "The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.",
         "sdk": {
           "server": "fl.uploads.create",
@@ -2055,7 +2055,8 @@
             "properties": {
               "hash": {
                 "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
+                "pattern": "^sha256-[0-9a-f]{64}$",
+                "description": "sha256- and the hex SHA-256 of the JSON {publicBase, settings} with sorted keys. Every other call names it in Filelayer-Settings-Hash."
               }
             }
           },
@@ -2070,7 +2071,7 @@
             "name": "register",
             "request": {
               "path": {
-                "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+                "hash": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
               },
               "body": {
                 "defaultAccess": "workspace",
@@ -2103,7 +2104,7 @@
               "description": "Self-hosted. A Postgres pool or client (pg), or a PGlite instance."
             },
             "storage": {
-              "description": "Self-hosted. A storage adapter: s3(), r2(), b2() or disk()."
+              "description": "Self-hosted. A storage adapter: s3() for any S3-compatible bucket (AWS S3, R2, B2, MinIO), r2() for an R2 binding in a Worker, or disk(). See storage."
             },
             "publicUrl": {
               "type": "string",
@@ -2174,6 +2175,58 @@
           }
         },
         "rule": "apiKey, or database and storage: giving both or neither is config_no_backend."
+      },
+      "storage": {
+        "summary": "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.",
+        "import": "import { s3, r2, disk } from 'filelayer'",
+        "s3": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "endpoint",
+            "bucket",
+            "region",
+            "accessKeyId",
+            "secretAccessKey"
+          ],
+          "properties": {
+            "endpoint": {
+              "type": "string",
+              "description": "The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com."
+            },
+            "bucket": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string",
+              "description": "auto for R2; the bucket's region elsewhere."
+            },
+            "accessKeyId": {
+              "type": "string"
+            },
+            "secretAccessKey": {
+              "type": "string"
+            },
+            "sessionToken": {
+              "type": "string",
+              "description": "For temporary credentials."
+            },
+            "pathStyle": {
+              "type": "boolean",
+              "default": true,
+              "description": "https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.)"
+            },
+            "provider": {
+              "type": "string",
+              "description": "What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3."
+            },
+            "prefix": {
+              "type": "string",
+              "description": "Put every object under this prefix, for a bucket shared with other uses."
+            }
+          }
+        },
+        "example": "import { s3 } from \"filelayer\";\n\nconst storage = s3({\n  endpoint: process.env.S3_ENDPOINT!,          // no path\n  bucket: process.env.S3_BUCKET!,\n  region: process.env.S3_REGION ?? \"auto\",     // \"auto\" for R2\n  accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  pathStyle: true,                             // the default; false for <bucket>.host\n});\n"
       },
       "handler": {
         "summary": "The routes of the mounted handler, as the framework wants them. init writes this file.",
@@ -2331,7 +2384,7 @@
         }
       },
       "check": {
-        "summary": "Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key in managed; the database schema, the bucket and its CORS in self-hosted).",
+        "summary": "Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key's format and checksum in managed; the database schema, a signed read of the bucket with the app's keys, and its CORS in self-hosted). It reads the process environment over the project's .env, .env.local and .env.development.local. ok is false whenever something could not be checked, and config_missing then lists what and why.",
         "input": {
           "type": "object",
           "additionalProperties": false,
@@ -2339,7 +2392,7 @@
             "baseUrl": {
               "type": "string",
               "format": "uri",
-              "description": "Where the app is running. Default http://localhost:3000."
+              "description": "Where the app is running. Default http://localhost:<PORT>, or port 3000 when PORT is not set."
             }
           }
         },
@@ -2544,7 +2597,7 @@
         }
       },
       "example": {
-        "summary": "The working code for one task (setup is the whole quickstart) for a given framework and auth library. Generated from guides.examples.",
+        "summary": "The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed, not open yet) for a given framework and auth library. Generated from guides.examples.",
         "input": {
           "type": "object",
           "additionalProperties": false,
@@ -2553,6 +2606,7 @@
               "type": "string",
               "enum": [
                 "setup",
+                "setupManaged",
                 "upload",
                 "list",
                 "share",
@@ -2629,9 +2683,9 @@
           },
           {
             "title": "Say who is asking",
-            "text": "One function. Take the user and the workspace from your session, never from the request's parameters.",
+            "text": "Your Postgres, your bucket, and one function: take the user and the workspace from your session, never from the request's parameters.",
             "code": {
-              "ts": "// filelayer.ts\nimport { filelayer } from \"filelayer\";\nimport { getSession } from \"./auth\";\n\nexport const fl = filelayer({\n  resolveActor: async (request) => {\n    const session = await getSession(request);\n    return session && { user: session.userId, workspace: session.orgId, role: session.role };\n  },\n  settings: { maxUploadBytes: 100 * 1024 * 1024, linkLifetimeMax: \"7d\" },\n});\n"
+              "ts": "// filelayer.ts (init writes it for your framework and auth library)\nimport { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getSession } from \"./auth\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: async (request) => {\n    const session = await getSession(request);\n    return session && { user: session.userId, workspace: session.orgId, role: session.role };\n  },\n  settings: { maxUploadBytes: 100 * 1024 * 1024, linkLifetimeMax: \"7d\" },\n});\n"
             }
           },
           {
@@ -2676,7 +2730,86 @@
       },
       "examples": {
         "setup": {
-          "summary": "Install, say who is asking, mount the handler. The whole quickstart for one framework and one auth library.",
+          "summary": "Install, say who is asking, mount the handler, on your own Postgres and S3-compatible bucket. The whole quickstart for one framework and one auth library; init writes exactly this.",
+          "next": {
+            "clerk": [
+              {
+                "path": "(shell)",
+                "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+              },
+              {
+                "path": "lib/filelayer.ts",
+                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+              },
+              {
+                "path": "app/api/filelayer/[...path]/route.ts",
+                "code": "import { fl } from \"@/lib/filelayer\";\n\nexport const { GET, POST, PUT, DELETE } = fl.handlers.next;\n"
+              }
+            ],
+            "authjs": [
+              {
+                "path": "(shell)",
+                "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+              },
+              {
+                "path": "lib/filelayer.ts",
+                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@/auth\";\nimport { currentWorkspace } from \"@/lib/workspaces\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const session = await auth();\n    const userId = session?.user?.id;\n    if (!userId) return null;\n    // Your app's own record of the workspace this user is working in, and their role in it.\n    // If the workspace comes from the request (URL, cookie, header), check the user is a\n    // member and take the role from that membership.\n    const workspace = await currentWorkspace(userId);\n    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };\n  },\n});\n"
+              },
+              {
+                "path": "app/api/filelayer/[...path]/route.ts",
+                "code": "import { fl } from \"@/lib/filelayer\";\n\nexport const { GET, POST, PUT, DELETE } = fl.handlers.next;\n"
+              }
+            ],
+            "custom": [
+              {
+                "path": "(shell)",
+                "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+              },
+              {
+                "path": "lib/filelayer.ts",
+                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getSession } from \"@/lib/session\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async (request: Request) => {\n    const session = await getSession(request);\n    // The session's workspace and the user's role in it. If the workspace comes from the\n    // request (URL, cookie, header), check the user is a member and take the role from\n    // that membership.\n    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };\n  },\n});\n"
+              },
+              {
+                "path": "app/api/filelayer/[...path]/route.ts",
+                "code": "import { fl } from \"@/lib/filelayer\";\n\nexport const { GET, POST, PUT, DELETE } = fl.handlers.next;\n"
+              }
+            ]
+          },
+          "express": {
+            "clerk": [
+              {
+                "path": "(shell)",
+                "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+              },
+              {
+                "path": "src/filelayer.ts",
+                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+              }
+            ],
+            "authjs": [
+              {
+                "path": "(shell)",
+                "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+              },
+              {
+                "path": "src/filelayer.ts",
+                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getSession } from \"@auth/express\";\nimport type { Request } from \"express\";\nimport { authConfig } from \"./auth\";\nimport { currentWorkspace } from \"./workspaces\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: async (req: Request) => {\n    const session = await getSession(req, authConfig);\n    const userId = session?.user?.id;\n    if (!userId) return null;\n    // Your app's own record of the workspace this user is working in, and their role in it.\n    // If the workspace comes from the request (URL, cookie, header), check the user is a\n    // member and take the role from that membership.\n    const workspace = await currentWorkspace(userId);\n    return workspace && { user: userId, workspace: workspace.id, role: workspace.role };\n  },\n});\n"
+              }
+            ],
+            "custom": [
+              {
+                "path": "(shell)",
+                "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+              },
+              {
+                "path": "src/filelayer.ts",
+                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport type { Request } from \"express\";\nimport { getSession } from \"./session\";\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: async (req: Request) => {\n    const session = await getSession(req);\n    // The session's workspace and the user's role in it. If the workspace comes from the\n    // request (URL, cookie, header), check the user is a member and take the role from\n    // that membership.\n    return session && { user: session.userId, workspace: session.workspaceId, role: session.role };\n  },\n});\n"
+              }
+            ]
+          }
+        },
+        "setupManaged": {
+          "summary": "Managed, which is not open yet: the same setup with FILELAYER_API_KEY in place of a database and a bucket. Use setup until Managed opens.",
           "next": {
             "clerk": [
               {
@@ -2859,8 +2992,8 @@
                 "code": "// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.\nmigrations: \"deploy\"\n"
               },
               {
-                "path": "scripts/filelayer-migrate.ts",
-                "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+                "path": "scripts/filelayer-migrate.mts",
+                "code": "// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).\n// .mts: Node runs it as a module, with no warning, whatever package.json's \"type\" is.\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
               },
               {
                 "path": "app/api/cron/filelayer-jobs/route.ts",
@@ -2879,8 +3012,8 @@
                 "code": "// Only with several instances. In the filelayer({ ... }) call:\nmigrations: \"deploy\"\n"
               },
               {
-                "path": "scripts/filelayer-migrate.ts",
-                "code": "// Run in the deploy step, before the app starts: node scripts/filelayer-migrate.ts\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
+                "path": "scripts/filelayer-migrate.mts",
+                "code": "// Run in the deploy step, before the app starts: npm run migrate (node scripts/filelayer-migrate.mts).\n// .mts: Node runs it as a module, with no warning, whatever package.json's \"type\" is.\nimport { migrate } from \"filelayer\";\nimport { Pool } from \"pg\";\n\n// A Vercel preview build shares the production database unless you give previews\n// their own: it migrates only in production, or with FILELAYER_MIGRATE_PREVIEW=1\n// once DATABASE_URL points at a database of the previews' own.\nconst env = process.env.VERCEL_ENV;\nif (env && env !== \"production\" && process.env.FILELAYER_MIGRATE_PREVIEW !== \"1\") {\n  console.log(`filelayer: not migrating a ${env} build`);\n} else {\n  const database = new Pool({ connectionString: process.env.DATABASE_URL });\n  await migrate(database);\n  await database.end();\n}\n"
               },
               {
                 "path": "scripts/filelayer-jobs.ts",

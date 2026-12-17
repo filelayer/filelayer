@@ -1,0 +1,47 @@
+{
+  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition billing reads; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging stays false until card payments are switched on (chg1).",
+  "charging": false,
+  "page": {
+    "title": "Pricing",
+    "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with public prices for what goes past it, and a spending limit you set.",
+    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. You always know what you are paying: the prices below are the ones billing reads, and the calculator uses the same file."
+  },
+  "selfHosted": {
+    "name": "Self-hosted",
+    "price": "Free",
+    "license": "Apache-2.0",
+    "points": [
+      "Every feature of the API, in production, with no limit on files, users or applications.",
+      "Your files stay in your bucket (S3, R2, B2 or any S3-compatible store) and your metadata in your Postgres.",
+      "Set up with npx filelayer init."
+    ],
+    "cta": { "label": "Start with the quickstart", "href": "/quickstart" }
+  },
+  "managed": {
+    "name": "Filelayer Managed",
+    "statusNotCharging": "Filelayer Managed is not open yet. These are the prices it opens with. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
+    "plans": {
+      "free": { "name": "Free", "for": "Trying it, and small apps", "over": "Never charged. Past what is included, requests that would need more are refused until the next month." },
+      "pro": { "name": "Pro", "for": "Apps in production", "over": "Billed at the prices below, up to a monthly spending limit you set." }
+    },
+    "orderText": "What a plan includes is used first. Only what goes past it is billed, and only on Pro.",
+    "limitText": "On Pro you set a monthly spending limit. Past it, requests that would cost more are refused with an error your app can read, and nothing is deleted. Free has no extra charges at all."
+  },
+  "units": {
+    "intro": "A unit is how operations are counted. Reading costs one; an upload costs more as the file gets bigger, because storing it costs more.",
+    "downloadText": "A download",
+    "metadataText": "A metadata call",
+    "uploadText": "An upload, for each started block",
+    "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted."
+  },
+  "calculator": {
+    "intro": "An estimate of one month, from the figures you enter and the prices in /pricing.json. It is not a bill.",
+    "noscript": "The calculator needs JavaScript. The prices and the unit examples above are complete without it."
+  },
+  "faq": [
+    { "q": "What happens if I go over what my plan includes?", "a": "On Free, nothing is charged: requests that would need more than the plan includes are refused until the next month, or until you move to Pro. On Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set." },
+    { "q": "How am I billed?", "a": "Monthly, in US dollars, by Technology Pro Bono S.L., with payments processed by Stripe. Card payments are not switched on yet; until they are, no account is charged." },
+    { "q": "Can I move between self-hosted and Managed?", "a": "The two modes share one API and one export format, so the same app moves either way by changing its configuration.", "proof": "Portable" },
+    { "q": "Where are the terms?", "a": "Filelayer Managed has its own terms, privacy policy, data processing agreement and acceptable use policy, in English and Spanish, all listed at [filelayer.dev/managed](/managed/). The support plans for self-hosted keep their terms at [filelayer.dev/terms](/terms)." }
+  ]
+}

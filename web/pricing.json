@@ -1,0 +1,24 @@
+{
+  "version": "pricing-2026-12-15",
+  "approved": "2026-12-15T18:46+01:00",
+  "decision": "D105 option B",
+  "currency": "USD",
+  "plans": {
+    "free": { "price_month": 0, "included_units": 100000, "included_storage_gb": 5, "overage": false, "card_required": false },
+    "pro": { "price_month": 49, "included_units": 2000000, "included_storage_gb": 50, "overage": true, "spending_limit": "configurable" }
+  },
+  "overage": { "per_million_units": 10, "per_gb_month": 0.20 },
+  "units": {
+    "download": 1,
+    "metadata_call": 1,
+    "upload": { "units_per_block": 12, "block_bytes": 8388608, "rounding": "ceil, minimum 1 block" }
+  },
+  "order": "included resources are consumed before overage is billed",
+  "examples": [
+    { "file": "100 KB", "upload_units": 12 },
+    { "file": "8 MiB", "upload_units": 12 },
+    { "file": "9 MiB", "upload_units": 24 },
+    { "file": "50 MiB", "upload_units": 84 },
+    { "file": "500 MiB", "upload_units": 756 }
+  ]
+}

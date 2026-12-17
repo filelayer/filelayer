@@ -101,7 +101,8 @@ function capture(mod, files) {
     }
     const env = { ...process.env };
     delete env.FILELAYER_API_KEY;
-    const out = execFileSync(process.execPath, [mod.cli, ...COMMAND.split(' ').slice(2)], { cwd: app, env, encoding: 'utf8' });
+    // From alpha.2 the CLI prints text for people and JSON with --json; the capture reads the JSON.
+    const out = execFileSync(process.execPath, [mod.cli, ...COMMAND.split(' ').slice(2), '--json'], { cwd: app, env, encoding: 'utf8' });
     const answer = JSON.parse(out);
     if (answer.applied !== true) throw new Error('init --apply wrote nothing');
     const written = {};
