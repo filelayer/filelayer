@@ -132,8 +132,10 @@ way:
    a workflow change is the one way a change could expose them. Without that
    line, the pull request is not ready for review.
 5. Stop there. Never push to `main`, never run `gh pr merge`, never turn on
-   auto-merge and never add a pull request to the merge queue. The maintainer
-   merges, or asks for changes, in GitHub.
+   auto-merge and never add a pull request to the merge queue. Never approve a
+   pending deployment of `npm-publish` (in GitHub, with `gh run` or `gh api`):
+   only the maintainer approves; an agent's `gh` session is the maintainer's
+   account. The maintainer merges, or asks for changes, in GitHub.
 
 Never force-push, and never push to a branch other than your own or to another
 repository. A rejected push stops the work and is reported, not retried
@@ -158,8 +160,10 @@ git -c credential.helper= -c credential.helper='!f() { echo username=x-access-to
 verification chains, and publishes with npm trusted publishing. Both of its
 jobs run in the `npm-publish` environment, which waits, after the gates, for
 the maintainer to approve the deployment in GitHub, with no bypass for
-administrators: a pushed tag on its own publishes nothing. Its
-`mcp-registry` job then publishes the MCP registry entry for the same version,
+administrators: a pushed tag on its own publishes nothing. Never approve a
+pending deployment of `npm-publish` (in GitHub, with `gh run` or `gh api`):
+only the maintainer approves, and an agent's `gh` session is the maintainer's
+account. Its `mcp-registry` job then publishes the MCP registry entry for the same version,
 only if the npm publish succeeded. To publish the entry alone for the version
 `main` carries (a catch-up), run the workflow by hand on `main`, after an
 "ok publish" for that:
@@ -332,6 +336,9 @@ Do not do these on your own initiative: ask.
 - merging into `main`: only the maintainer merges, in GitHub (no
   `gh pr merge`, no auto-merge, no merge queue)
 - pushing to `main`, or to any branch that is not your own
+- approving a pending deployment of `npm-publish`, in GitHub, with `gh run`
+  or with `gh api`: only the maintainer approves, and an agent's `gh` session
+  is the maintainer's account
 - a pull request touching `.github/workflows/` without a `this PR changes CI:`
   line
 - creating or rotating a credential of any kind
