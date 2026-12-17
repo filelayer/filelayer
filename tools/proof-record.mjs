@@ -128,6 +128,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const fixedRun = recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1, f1] });
     expect('a pass after a fail amends the fail', fixedRun.length === 2 && fixedRun[1].amends === f1.id && fixedRun[1].fixed.commit === run.commit && problemsOf(fixedRun[1]).length === 0);
     expect('an amended fail is not amended twice', recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1, f1, fixedRun[1], fixedRun[0]] }).length === 1);
+    // The guard itself (N112): the last own record is still the amended fail, as when the
+    // amendment was written and the pass that wrote it is not the last line.
+    expect('the guard holds when the fail is still the last own record', recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1, f1, fixedRun[1]] }).length === 1);
     expect('another target does not count as the previous run', recordsFor({ ...run, target: 's3-aws', runnerLog: tap(10, 0, 1), history: [p1, f1] }).length === 1);
     // The schema refuses, each on its own.
     const refuse = (name, mutate) => { const r = structuredClone(p1); mutate(r); expect(`refuses ${name}`, problemsOf(r).length > 0); };
@@ -140,7 +143,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     refuse('a log outside GitHub', (r) => { r.log = 'https://example.com/run'; });
     refuse('a wrong version of the format', (r) => { r.v = 2; });
     if (bad) process.exit(1);
-    console.log('proof-record --self-test: 19 cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.');
+    console.log('proof-record --self-test: 20 cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.');
     process.exit(0);
   }
 

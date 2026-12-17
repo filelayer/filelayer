@@ -141,15 +141,19 @@ jobs:
           name: runner
           path: runner
 
+      # No token is kept in history/.git: proof-record.mjs reads an artifact the
+      # code under test produced, so the write token appears only in the push step.
       - uses: actions/checkout@v7
         with:
           path: history
           fetch-depth: 0
+          persist-credentials: false
 
       - name: The proof-history branch
         working-directory: history
         run: |
           if git ls-remote --exit-code --heads origin proof-history >/dev/null; then
+            git fetch -q origin proof-history:proof-history
             git checkout -q proof-history
           else
             git checkout -q --orphan proof-history
@@ -181,12 +185,17 @@ jobs:
 
       - name: Append to proof-history
         working-directory: history
+        env:
+          STATUS: ${{ steps.write.outputs.status }}
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           git config user.name "filelayer proof"
           git config user.email "proof@filelayer.dev"
           git add records.ndjson record.schema.json
-          git commit -q -m "proof: a1 conformance r2 ${{ steps.write.outputs.status }}"
-          git push -q origin HEAD:refs/heads/proof-history
+          git commit -q -m "proof: a1 conformance r2 $STATUS"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q "https://github.com/$REPO.git" HEAD:refs/heads/proof-history
 
       # The record is written first, so a failure is published before the job
       # goes red for it.
