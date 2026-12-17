@@ -15,7 +15,7 @@ name: proof
 # does not meet it is not written and the job fails.
 #
 # Two jobs, so that the code under test never holds a token that can write:
-# `run` has read access only and hands the runner's output on as an artifact;
+# `run` has read access only and hands on only the runner's tally, as an artifact;
 # `record` has write access, runs nothing but tools/proof-record.mjs from main,
 # and runs whether `run` passed or failed.
 #
@@ -51,6 +51,7 @@ jobs:
       commit: ${{ steps.what.outputs.commit }}
       version: ${{ steps.what.outputs.version }}
       unavailable: ${{ steps.probe.outputs.unavailable }}
+      ran: ${{ steps.battery.outcome == 'success' || steps.battery.outcome == 'failure' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,6 +92,7 @@ jobs:
           fi
 
       - name: Conformance battery
+        id: battery
         if: steps.probe.outputs.unavailable == 'false'
         working-directory: packages/a1
         env:
@@ -107,17 +109,21 @@ jobs:
           set -o pipefail
           node --test --test-reporter=tap "test/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/runner.tap"
 
-      - name: Hand the runner's output on
+      # Only the tally leaves this job. The artifact of a public repository is public
+      # and is not masked like the log, and an assertion message can carry a signed
+      # URL or the bucket's name. The pattern is TALLY_LINE in tools/proof-record.mjs,
+      # whose self-test holds this step to it.
+      - name: Hand the tally on
         if: always()
         run: |
           touch "$RUNNER_TEMP/runner.tap"
-          cp "$RUNNER_TEMP/runner.tap" runner.tap
+          grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$' "$RUNNER_TEMP/runner.tap" > tally.txt || true
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: runner
-          path: runner.tap
+          name: tally
+          path: tally.txt
           retention-days: 7
 
   record:
@@ -138,8 +144,8 @@ jobs:
       - uses: actions/download-artifact@v7
         continue-on-error: true
         with:
-          name: runner
-          path: runner
+          name: tally
+          path: tally
 
       # No token is kept in history/.git: proof-record.mjs reads an artifact the
       # code under test produced, so the write token appears only in the push step.
@@ -167,14 +173,17 @@ jobs:
           COMMIT: ${{ needs.run.outputs.commit }}
           VERSION: ${{ needs.run.outputs.version }}
           UNAVAILABLE: ${{ needs.run.outputs.unavailable }}
+          RAN: ${{ needs.run.outputs.ran }}
           LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -o pipefail
           flags=()
-          [ "$UNAVAILABLE" = "true" ] && flags+=(--unavailable)
+          # A run that never reached the battery (a missing secret, a failed install, a
+          # cancellation) is an error of ours, not a fail of Filelayer.
+          if [ "$UNAVAILABLE" = "true" ]; then flags+=(--unavailable); elif [ "$RAN" != "true" ]; then flags+=(--not-run); fi
           [ -n "$COMMIT" ] && flags+=(--commit "$COMMIT")
           [ -n "$VERSION" ] && flags+=(--version "$VERSION")
-          node main/tools/proof-record.mjs --runner-log runner/runner.tap --history history/records.ndjson \
+          node main/tools/proof-record.mjs --runner-log tally/tally.txt --history history/records.ndjson \
             --source a1 --kind conformance --target r2 --ref a1-core --log "$LOG" "${flags[@]}" > "$RUNNER_TEMP/new.ndjson"
           cat "$RUNNER_TEMP/new.ndjson" >> history/records.ndjson
           node main/tools/proof-record.mjs --check history/records.ndjson

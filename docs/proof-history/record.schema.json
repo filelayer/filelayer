@@ -17,7 +17,7 @@
     "version": { "type": ["string", "null"] },
     "target": { "enum": ["r2", "s3-aws", "disk", "s3-local", "eu", "us"] },
     "kind": { "enum": ["conformance", "isolation", "template", "uptime", "incident"] },
-    "status": { "enum": ["pass", "fail", "unavailable"], "description": "unavailable: the store or the service did not answer. It counts as neither a pass nor a fail." },
+    "status": { "enum": ["pass", "fail", "unavailable", "error"], "description": "unavailable: the store or the service did not answer. error: the run did not reach the battery (our configuration, the install, a cancellation). Neither counts as a pass or a fail of Filelayer." },
     "counts": {
       "type": ["object", "null"],
       "additionalProperties": false,

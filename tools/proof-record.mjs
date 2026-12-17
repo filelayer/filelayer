@@ -15,7 +15,13 @@
  *
  * A failure is always recorded. A run with no tally (the runner crashed, or ran nothing) is a
  * failure with counts null, never a missing line. `--unavailable` (the store did not answer the
- * probe before the run) is recorded as unavailable: neither a pass nor a fail.
+ * probe before the run) is recorded as unavailable, and `--not-run` (the run never reached the
+ * battery: a missing secret, a failed install, a cancellation) as error. Neither is a pass or a
+ * fail of Filelayer, and neither is the run a later one compares itself with.
+ *
+ * Only the tally lines of the runner's output leave the job that ran the code: the workflow keeps
+ * the lines TALLY_LINE matches and nothing else, so an assertion message that carries a signed URL
+ * or a bucket name never reaches the public artifact. The self-test reads proof.yml to hold that.
  *
  * Warnings on the line: fewer tests than the last record of the same check, or more skipped.
  *
@@ -63,6 +69,9 @@ export function problemsOf(value, schema = SCHEMA, path = 'record') {
   return out;
 }
 
+/** The lines of a `node --test` run's output that leave the job; proof.yml greps with this exact pattern. */
+export const TALLY_LINE = '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$';
+
 /** The tally of a `node --test` run, from TAP ("# pass 3") or spec ("ℹ pass 3") output; null if none. */
 export function tallyOf(text) {
   const last = {};
@@ -77,10 +86,11 @@ export function tallyOf(text) {
 const sameCheck = (a, b) => a.source === b.source && a.ref === b.ref && a.target === b.target && a.kind === b.kind;
 
 /** The records this run adds: its own, and an amendment of the last failure it fixes. */
-export function recordsFor({ runnerLog, history, unavailable = false, at, ...run }) {
+export function recordsFor({ runnerLog, history, unavailable = false, notRun = false, at, ...run }) {
   const base = { v: 1, id: randomUUID(), amends: null, at, ...run, counts: null, isolation: null, template: null, uptime: null, warnings: [], fixed: null, incident: null, disclosed: null };
-  const previous = history.filter((r) => sameCheck(r, base) && r.amends === null && r.status !== 'unavailable').at(-1) ?? null;
+  const previous = history.filter((r) => sameCheck(r, base) && r.amends === null && (r.status === 'pass' || r.status === 'fail')).at(-1) ?? null;
   if (unavailable) return [{ ...base, status: 'unavailable' }];
+  if (notRun) return [{ ...base, status: 'error', warnings: ['the run did not reach the battery'] }];
   const counts = tallyOf(runnerLog);
   const own = { ...base, counts, status: counts && counts.pass > 0 && counts.fail === 0 ? 'pass' : 'fail' };
   if (!counts) own.warnings.push('the runner printed no tally: it crashed or ran nothing');
@@ -131,6 +141,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // The guard itself (N112): the last own record is still the amended fail, as when the
     // amendment was written and the pass that wrote it is not the last line.
     expect('the guard holds when the fail is still the last own record', recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1, f1, fixedRun[1]] }).length === 1);
+    expect('a fail after a fail amends nothing', recordsFor({ ...run, runnerLog: tap(9, 1, 1), history: [p1, f1] }).length === 1);
+    expect('unavailable after a fail amends nothing', recordsFor({ ...run, runnerLog: '', unavailable: true, history: [p1, f1] }).length === 1);
+    expect('a pass after a fail and then an unavailable still amends the fail', recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1, f1, u1] }).length === 2);
+    const [e1] = recordsFor({ ...run, runnerLog: '', notRun: true, history: [p1] });
+    expect('a run that never reached the battery is an error, not a fail', e1.status === 'error' && problemsOf(e1).length === 0);
+    expect('a pass after an error amends nothing', recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1, e1] }).length === 1);
+    expect('a cancelled test makes a fail', recordsFor({ ...run, runnerLog: tap(10, 0, 0) + '# cancelled 1\n', history: [] })[0].status === 'fail');
+    expect('as many skips as before is not warned', recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [p1] })[0].warnings.length === 0);
+    // Only the tally leaves the job that ran the code (N125).
+    const wf = readFileSync(join(ROOT, '.github/workflows/proof.yml'), 'utf8');
+    expect('proof.yml uploads the tally, not the runner output', /\n {10}path: tally\.txt\n/.test(wf) && !/path: runner\.tap/.test(wf));
+    const runJob = wf.slice(wf.indexOf('\n  run:\n'), wf.indexOf('\n  record:\n'));
+    const writes = runJob.split('\n').filter((l) => /tally\.txt/.test(l) && !/^\s*(path:|#)/.test(l));
+    expect('proof.yml writes tally.txt only with the TALLY_LINE filter', writes.length === 1 && writes[0].trim() === `grep -E '${TALLY_LINE}' "$RUNNER_TEMP/runner.tap" > tally.txt || true`, JSON.stringify(writes));
+    expect('TALLY_LINE keeps a tally line and drops an assertion', new RegExp(TALLY_LINE).test('# pass 205') && !new RegExp(TALLY_LINE).test('#   actual: https://b.r2.cloudflarestorage.com/x?X-Amz-Credential=AKIA'));
     expect('another target does not count as the previous run', recordsFor({ ...run, target: 's3-aws', runnerLog: tap(10, 0, 1), history: [p1, f1] }).length === 1);
     // The schema refuses, each on its own.
     const refuse = (name, mutate) => { const r = structuredClone(p1); mutate(r); expect(`refuses ${name}`, problemsOf(r).length > 0); };
@@ -143,7 +168,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     refuse('a log outside GitHub', (r) => { r.log = 'https://example.com/run'; });
     refuse('a wrong version of the format', (r) => { r.v = 2; });
     if (bad) process.exit(1);
-    console.log('proof-record --self-test: 20 cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.');
+    console.log('proof-record --self-test: 30 cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.');
     process.exit(0);
   }
 
@@ -166,7 +191,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   const run = { source: arg('source'), ref: arg('ref'), commit: arg('commit') ?? null, version: arg('version') ?? null, target: arg('target'), kind: arg('kind'), log: arg('log') ?? null, at: arg('at') ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z') };
   const runnerLog = arg('runner-log') && existsSync(arg('runner-log')) ? readFileSync(arg('runner-log'), 'utf8') : '';
-  const records = recordsFor({ ...run, runnerLog, history: readHistory(arg('history')), unavailable: process.argv.includes('--unavailable') });
+  const records = recordsFor({ ...run, runnerLog, history: readHistory(arg('history')), unavailable: process.argv.includes('--unavailable'), notRun: process.argv.includes('--not-run') });
   for (const r of records) {
     const p = problemsOf(r);
     if (p.length) { console.error(`proof-record: refusing to write a record that does not meet the schema:\n${p.map((x) => `  - ${x}`).join('\n')}`); process.exit(1); }
