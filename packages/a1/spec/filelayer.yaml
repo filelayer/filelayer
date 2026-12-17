@@ -186,9 +186,9 @@ types:
     required: [requestId, operation, status, code, region, at]
     properties:
       requestId: {$ref: "#/types/RequestId"}
-      operation: {type: [string, "null"], maxLength: 100, description: "The operation, such as files.get; null when the request named none."}
+      operation: {type: [string, "null"], pattern: "^[a-z][a-zA-Z]{0,30}\\.[a-z][a-zA-Z]{0,40}$", description: "The operation, such as files.get; null when the request named none."}
       status:    {type: integer, minimum: 100, maximum: 599}
-      code:      {type: [string, "null"], maxLength: 100, description: "The error code it answered, or null for a success."}
+      code:      {type: [string, "null"], maxLength: 100, description: "The error code it answered, one of this API's error codes, or null for a success."}
       region:    {$ref: "#/types/Region"}
       at:        {$ref: "#/types/Timestamp"}
   KeyId:     {type: string, pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"}

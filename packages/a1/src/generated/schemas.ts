@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 18e8c8777899ff6d). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a76dc3ec1fbdf3c3). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -126,7 +126,7 @@ export const SCHEMAS = {
             "string",
             "null"
           ],
-          "maxLength": 100,
+          "pattern": "^[a-z][a-zA-Z]{0,30}\\.[a-z][a-zA-Z]{0,40}$",
           "description": "The operation, such as files.get; null when the request named none."
         },
         "status": {
@@ -140,7 +140,7 @@ export const SCHEMAS = {
             "null"
           ],
           "maxLength": 100,
-          "description": "The error code it answered, or null for a success."
+          "description": "The error code it answered, one of this API's error codes, or null for a success."
         },
         "region": {
           "$ref": "#/$defs/Region"

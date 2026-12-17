@@ -142,6 +142,9 @@ export async function lookupRequest(requestId: string, options: { cwd?: string; 
   }
 }
 
+const OPERATION = /^[a-z][a-zA-Z]{0,30}\.[a-z][a-zA-Z]{0,40}$/;
+const UTC_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/;
+
 /** RequestRecord as the spec has it, closed, for the requestId that was asked; anything else is null. */
 function asRequestRecord(v: unknown, requestId: string): RequestRecord | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -150,9 +153,13 @@ function asRequestRecord(v: unknown, requestId: string): RequestRecord | null {
   if (Object.keys(r).some((k) => !keys.includes(k)) || keys.some((k) => !(k in r))) return null;
   const nullableText = (x: unknown, max: number) => x === null || (typeof x === 'string' && x.length <= max);
   if (r['requestId'] !== requestId) return null;
-  if (!nullableText(r['operation'], 100) || !nullableText(r['code'], 100)) return null;
+  // N97: an operation name as the spec writes them, an ISO 8601 UTC time of bounded length, and a
+  // code only when it is one of ERRORS (another is shown as null, never echoed).
+  if (!(r['operation'] === null || (typeof r['operation'] === 'string' && OPERATION.test(r['operation'])))) return null;
+  if (!nullableText(r['code'], 100)) return null;
   if (!Number.isInteger(r['status']) || (r['status'] as number) < 100 || (r['status'] as number) > 599) return null;
   if (typeof r['region'] !== 'string' || !/^[a-z][a-z0-9-]{0,30}[a-z0-9]$/.test(r['region'])) return null;
-  if (typeof r['at'] !== 'string' || Number.isNaN(Date.parse(r['at']))) return null;
-  return r as unknown as RequestRecord;
+  if (typeof r['at'] !== 'string' || r['at'].length > 30 || !UTC_TIME.test(r['at']) || Number.isNaN(Date.parse(r['at']))) return null;
+  const code = typeof r['code'] === 'string' && r['code'] in ERRORS ? r['code'] : null;
+  return { ...(r as unknown as RequestRecord), code };
 }

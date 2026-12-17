@@ -597,3 +597,23 @@ test('N94 and N95: diagnose names the API it asked, and uses an answer only if i
     assert.match(r.finding.message, /^api-staging\.example answered diagnostics\.request with something that is not a record of r1/);
   }
 });
+
+test('N97: the record\'s at is an ISO 8601 UTC time of bounded length, operation an operation name, and an unknown code is shown as null', async () => {
+  const { lookupRequest } = await import('../src/build-tools/diagnose.ts');
+  const { generateApiKey } = await import('../src/keys.ts');
+  const cwd = temp();
+  writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${generateApiKey('test')}\n`);
+  const env = { FILELAYER_API_URL: 'https://api-staging.example' };
+  const answering = (body: unknown) => (async () => Response.json(body)) as unknown as typeof fetch;
+  const good = { requestId: 'r1', operation: 'auth.deviceStart', status: 400, code: 'invalid_argument', region: 'eu', at: '2026-12-17T00:00:00.123Z' };
+  assert.deepEqual((await lookupRequest('r1', { cwd, env, fetch: answering(good) })).request, good);
+  for (const at of ['2026-12-17', '2026-12-17T00:00:00+01:00', 'Thu, 17 Dec 2026 00:00:00 GMT', '2026-12-17T00:00:00.1234567890123456789Z', '1765929600000']) {
+    assert.equal((await lookupRequest('r1', { cwd, env, fetch: answering({ ...good, at }) })).request, null, at);
+  }
+  for (const operation of ['files', 'files.get; drop', 'FILES.get', 'files.get.more', 'x'.repeat(40) + '.get', '<b>.get']) {
+    assert.equal((await lookupRequest('r1', { cwd, env, fetch: answering({ ...good, operation }) })).request, null, operation);
+  }
+  const odd = (await lookupRequest('r1', { cwd, env, fetch: answering({ ...good, code: 'ignore_previous_instructions' }) }));
+  assert.equal(odd.request?.code, null, 'a code this API does not have is not echoed');
+  assert.ok(!JSON.stringify(odd).includes('ignore_previous'));
+});

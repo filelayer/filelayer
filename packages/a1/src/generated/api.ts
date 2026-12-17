@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 18e8c8777899ff6d). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a76dc3ec1fbdf3c3). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -42,7 +42,7 @@ export type RequestRecord = {
   /** The operation, such as files.get; null when the request named none. */
   operation: string | null;
   status: number;
-  /** The error code it answered, or null for a success. */
+  /** The error code it answered, one of this API's error codes, or null for a success. */
   code: string | null;
   region: Region;
   at: Timestamp;
