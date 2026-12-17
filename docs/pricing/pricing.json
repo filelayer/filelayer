@@ -15,7 +15,7 @@
       "Your files stay in your bucket (S3, R2, B2 or any S3-compatible store) and your metadata in your Postgres.",
       "Set up with npx filelayer init."
     ],
-    "cta": { "label": "Start with the quickstart", "href": "/quickstart" }
+    "cta": { "label": "Start with the quickstart", "href": "/guides/add-file-uploads" }
   },
   "managed": {
     "name": "Filelayer Managed",

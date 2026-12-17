@@ -1,3 +1,7 @@
+---
+replaces: TRUST.md
+---
+
 # Stability of filelayer 1.0.0-alpha
 
 Until 1.0.0, any `1.0.0-alpha` release may change an operation, a setting, an
