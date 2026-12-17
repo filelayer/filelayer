@@ -6,6 +6,9 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.3 (unreleased)
 
+- The README no longer calls `@filelayer/core` (0.x) the stable library: it
+  is an alpha too. The README inside the 1.0.0-alpha.2 tarball still says
+  "stable".
 - Signed URLs show nothing of the file. The handler's upload and download
   URLs (`/_put/`, `/_get/`) carry their claims encrypted: format `f2`,
   `f2.A256GCM.<kid>.<iv>.<ct>`, AES-256-GCM with a key per project derived
