@@ -103,48 +103,49 @@ This is not an instruction to market in a changelog. It is an instruction to
 stop assuming context the reader does not have, which is the same rule the rest
 of this file applies to everything else.
 
-## How a push happens
+## How a change reaches `main`
 
-A push is what makes a commit public, so it is the step a human approves. An
-agent working in this repository may push its own commits to `main`, and only
-this way:
+`main` accepts no push. A ruleset on it requires a pull request and the CI
+checks, and allows no bypass, no force-push and no deletion. Merging is what
+makes a commit public, so it is the step a human takes: only the maintainer
+merges, in GitHub. An agent working in this repository proposes a change this
+way:
 
-1. `npm run verify` is green on the tree being pushed.
-2. Refresh what the remote has, and show exactly what would go out, one line
-   per commit saying what it changes publicly:
-
-   ```
-   git fetch https://github.com/filelayer/filelayer.git main:refs/remotes/origin/main
-   git log --oneline origin/main..HEAD
-   ```
-
-   If any of those commits touches `.github/workflows/`, say so on its own
-   line: `this push changes CI: <what>`. CI holds the live-storage secrets,
-   and a workflow change is the one way a push could expose them. Without
-   that line, no push.
-3. Wait for the maintainer to write **ok push** for that list. No "ok push",
-   no push. A new commit after the approval needs a new approval.
-4. Push over HTTPS with the token in `.env.github-push` at the repository root
-   (the token alone, ignored by git). It goes to git through a credential
-   helper that reads the file, so it never appears in a URL, a command line,
-   an environment listing or any output:
+1. Commit on a branch of your own, named `<who>/<topic>` (an agent working in
+   a named role uses its role as `<who>`).
+2. `npm run verify` is green in a clean clone of that branch's head. Say which
+   sha it ran on and its exit code.
+3. Push the branch over HTTPS with the token in `.env.github-push` at the
+   repository root (the token alone, ignored by git). It goes to git through a
+   credential helper that reads the file, so it never appears in a URL, a
+   command line, an environment listing or any output:
 
    ```
-   git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; printf "password=%s\n" "$(tr -d "\r\n" < .env.github-push)"; }; f' push https://github.com/filelayer/filelayer.git HEAD:main
+   git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; printf "password=%s\n" "$(tr -d "\r\n" < .env.github-push)"; }; f' push https://github.com/filelayer/filelayer.git "HEAD:refs/heads/<who>/<topic>"
    ```
 
    Never print, copy, log, commit or move that file or any part of it. Not
    its first characters either: a prefix is part of the secret.
+4. Open a pull request against `main` with `gh pr create`. If any of its
+   commits touches `.github/workflows/`, the description says so on its own
+   line: `this PR changes CI: <what>`. CI holds the live-storage secrets, and
+   a workflow change is the one way a change could expose them. Without that
+   line, the pull request is not ready for review.
+5. Stop there. Never push to `main`, never run `gh pr merge`, never turn on
+   auto-merge and never add a pull request to the merge queue. The maintainer
+   merges, or asks for changes, in GitHub.
 
-Never force-push and never push another branch or repository. A rejected push
-stops the work and is reported, not retried another way.
+Never force-push, and never push to a branch other than your own or to another
+repository. A rejected push stops the work and is reported, not retried
+another way.
 
 ### How a release happens
 
 A release is a tag, and the tag is what publishes. Show the maintainer the
 version, the CHANGELOG headline and the tarball's file count
 (`npm pack --dry-run` in `packages/core`), wait for **ok publish** for that
-version, then push the tag `vX.Y.Z` the same way as a commit:
+version, then push the tag `vX.Y.Z` with the same credential helper as a
+branch:
 
 ```
 git tag -a vX.Y.Z -m "@filelayer/core X.Y.Z"
@@ -324,8 +325,11 @@ Do not do these on your own initiative: ask.
 - `npm publish` by hand, `npm deprecate`, or moving a dist-tag
 - anything that changes the published version number
 - rewriting git history, or force-pushing
-- pushing without an "ok push" for exactly the commits being pushed
-- a push touching `.github/workflows/` without a `this push changes CI:` line
+- merging into `main`: only the maintainer merges, in GitHub (no
+  `gh pr merge`, no auto-merge, no merge queue)
+- pushing to `main`, or to any branch that is not your own
+- a pull request touching `.github/workflows/` without a `this PR changes CI:`
+  line
 - creating or rotating a credential of any kind
 - posting anywhere public under the project's name
 
