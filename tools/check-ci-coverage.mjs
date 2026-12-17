@@ -211,6 +211,42 @@ for (const trigger of ['pull_request', 'merge_group']) {
   }
 }
 
+// --- NO SECRET ON A PULL REQUEST --------------------------------------------
+//
+// A pull request's CI runs the branch's code, before anyone has reviewed it.
+// The jobs that read the live-storage secrets ran there too, so a change that
+// printed them, or sent them somewhere, would have done it on being opened
+// (N180, 17 December 2026). Every job that reads `secrets.` must therefore carry
+// a job-level `if:` that excludes `pull_request`; skipped by its condition it
+// reports success, and it runs in the merge queue and on main instead. A secret
+// read outside any job would reach every job, so that fails too.
+{
+  const code = workflow.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const jobsAt = code.search(/^jobs:\s*$/m);
+  const readsSecret = (t) => /\$\{\{[^}]*\bsecrets\./.test(t);
+  if (jobsAt < 0) {
+    problems.push('no `jobs:` key found, so no job could be checked for secrets read on a pull request.');
+  } else {
+    if (readsSecret(code.slice(0, jobsAt))) {
+      problems.push(`${WORKFLOW} reads a secret outside any job, which reaches every job, pull requests included.`);
+    }
+    const jobsText = code.slice(jobsAt);
+    const heads = [...jobsText.matchAll(/^  ([A-Za-z0-9_-]+):\s*$/gm)];
+    heads.forEach((h, i) => {
+      const body = jobsText.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : undefined);
+      if (!readsSecret(body)) return;
+      const cond = (body.match(/^    if:\s*(.+)$/m) ?? [])[1] ?? '';
+      if (!/github\.event_name\s*!=\s*'pull_request'/.test(cond) || /\|\|/.test(cond)) {
+        problems.push(
+          `job \`${h[1]}\` reads a secret and can run on a pull request. Give it ` +
+            "`if: github.event_name != 'pull_request'` at job level: a pull request's CI runs " +
+            'code nobody has reviewed yet.',
+        );
+      }
+    });
+  }
+}
+
 if (problems.length) {
   console.error(`\ncheck-ci-coverage: FAILED\n\n${problems.map((p) => `  - ${p}`).join('\n\n')}\n`);
   process.exit(1);

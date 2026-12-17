@@ -1156,6 +1156,14 @@ jobs:
   # ---------------------------------------------------------------------------
   s3-live:
     name: live S3/R2 integration
+    # Not on a pull request (N180). This job reads the live-storage secrets, and
+    # a pull request's CI runs the branch's code: a change that printed them, or
+    # sent them somewhere, would do it before anyone had reviewed it. Skipped by
+    # this condition, the check reports success, so it does not hold a pull
+    # request back; it runs in the merge queue and on main, after the
+    # maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
+    # can run on a pull request.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -1297,6 +1305,14 @@ jobs:
   # ---------------------------------------------------------------------------
   s3-live-aws:
     name: the storage adapter against live AWS S3
+    # Not on a pull request (N180). This job reads the live-storage secrets, and
+    # a pull request's CI runs the branch's code: a change that printed them, or
+    # sent them somewhere, would do it before anyone had reviewed it. Skipped by
+    # this condition, the check reports success, so it does not hold a pull
+    # request back; it runs in the merge queue and on main, after the
+    # maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
+    # can run on a pull request.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
