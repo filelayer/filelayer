@@ -101,6 +101,19 @@ export function problems(text) {
   }
   if ((code.match(/secrets\.CONTENT_PR_TOKEN/g) || []).length !== 2) out.push('CONTENT_PR_TOKEN must appear exactly twice, once per gh step');
 
+  // When each step runs (N122): the merge only after the judge said content,
+  // the switch-off only on failure, the judge always and with its id.
+  const ifOf = (st) => { const m = st.match(/^\s*if:\s*(.*)$/m); return m ? m[1].trim() : null; };
+  const judgeStep = steps.filter((st) => /run:\s*node tools\/content-paths\.mjs/.test(st));
+  const mergeStep = steps.filter((st) => /--auto --squash/.test(st));
+  const offStep = steps.filter((st) => /--disable-auto/.test(st));
+  if (judgeStep.length !== 1 || !/^\s*id:\s*judge\s*$/m.test(judgeStep[0]) || ifOf(judgeStep[0]) !== null)
+    out.push('the judge must be one step with id: judge and no if');
+  if (mergeStep.length !== 1 || ifOf(mergeStep[0]) !== "steps.judge.outputs.judged == 'content'")
+    out.push("the merge step must run only if: steps.judge.outputs.judged == 'content'");
+  if (offStep.length !== 1 || ifOf(offStep[0]) !== 'failure()')
+    out.push('the step that turns auto-merge off must run only if: failure()');
+
   // Actions pinned.
   for (const m of code.matchAll(/(?<![\w-])uses:\s*(\S+)/g))
     if (!/@[0-9a-f]{40}$/.test(m[1])) out.push(`action not pinned to a commit sha: ${m[1]}`);
@@ -149,6 +162,13 @@ function selfTest() {
     ['the secret given to the judge', (s) => s.replace('          GH_TOKEN: ${{ github.token }}\n          PR: ${{ github.event.pull_request.number }}\n          REPO: ${{ github.repository }}\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: node', '          GH_TOKEN: ${{ secrets.CONTENT_PR_TOKEN }}\n          PR: ${{ github.event.pull_request.number }}\n          REPO: ${{ github.repository }}\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: node')],
     ['another secret', (s) => s.replace('secrets.CONTENT_PR_TOKEN }}\n          PR', 'secrets.NPM_TOKEN }}\n          PR')],
     ['the secret to checkout', (s) => s.replace('          persist-credentials: false', '          persist-credentials: false\n          token: ${{ secrets.CONTENT_PR_TOKEN }}')],
+    ['N122: merge if always()', (s) => s.replace("if: steps.judge.outputs.judged == 'content'", 'if: always()')],
+    ['N122: merge if success()', (s) => s.replace("if: steps.judge.outputs.judged == 'content'", 'if: success()')],
+    ['N122: merge if removed', (s) => s.replace("        if: steps.judge.outputs.judged == 'content'\n", '')],
+    ['N122: merge if widened', (s) => s.replace("if: steps.judge.outputs.judged == 'content'", "if: steps.judge.outputs.judged == 'content' || always()")],
+    ['N122: switch-off if always()', (s) => s.replace('if: failure()', 'if: always()')],
+    ['N122: judge skippable', (s) => s.replace('        id: judge\n', "        id: judge\n        if: github.actor == 'x'\n")],
+    ['N122: judge id renamed', (s) => s.replace('id: judge', 'id: judged')],
     ['permissions on the job', (s) => s.replace('    runs-on: ubuntu-24.04', '    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04')],
     ['an extra trigger', (s) => s.replace('on:\n  pull_request_target:', 'on:\n  workflow_dispatch:\n  pull_request_target:')],
     ['branch condition removed', (s) => s.replace("startsWith(github.head_ref, 'content/') &&", '')],

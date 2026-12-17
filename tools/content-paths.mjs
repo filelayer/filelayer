@@ -78,6 +78,8 @@ export const MAX_FILES = 300;
 const isContent = (path) => CONTENT.some((re) => re.test(path));
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f\u0085\u2028\u2029]/;
+/** The site's favicon, as build-guides writes it into every page head. */
+const FAVICON = /<link rel="icon" href="data:image\/svg\+xml,[^"<>]*">/g;
 const NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(@[\w.^~<>=*|-]+)?$/;
 
 /** The paths that are not content. Empty means every path is content. */
@@ -92,8 +94,8 @@ export function packagesIn(text) {
     .map((m) => m[0].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#64;|&commat;/g, '@'));
   for (const s of spans) {
     for (const line of s.split('\n')) {
-      for (const m of line.matchAll(/(?:^|[\s;&|`(])(npm\s+(?:install|i|add)|npx|pnpm\s+(?:add|dlx|install|i)|yarn\s+(?:add|dlx)|bunx|bun\s+add)\b([^;&|`\n]*)/g)) {
-        const one = /npx|dlx|bunx/.test(m[1]);
+      for (const m of line.matchAll(/(?:^|[\s;&|`(])(npm\s+(?:install|i|add|exec|x)|npx|pnpx|pnpm\s+(?:add|dlx|install|i)|yarn\s+(?:global\s+)?(?:add|dlx)|bunx|bun\s+add)\b([^;&|`\n]*)/g)) {
+        const one = /npx|pnpx|dlx|bunx|exec|npm\s+x/.test(m[1]);
         for (const w of m[2].trim().split(/\s+/)) {
           if (!w || w.startsWith('-')) continue;
           if (!NAME.test(w)) break;
@@ -108,7 +110,24 @@ export function packagesIn(text) {
 
 /** Hosts of absolute links. */
 export function hostsIn(text) {
-  return [...text.matchAll(/\bhttps?:\/\/([^/\s"'<>)\]`#?]+)/g)].map((m) => m[1].toLowerCase().replace(/:\d+$/, ''));
+  text = text.replace(FAVICON, '');
+  const abs = [...text.matchAll(/\bhttps?:\/\/([^/\s"'<>)\]`#?]+)/gi)].map((m) => m[1]);
+  // Protocol-relative: href="//host", src='//host', or a Markdown link ](//host).
+  const rel = [...text.matchAll(/(?:\b(?:href|src|action|formaction|poster|srcset)\s*=\s*["']?|\]\(\s*)\/\/([^/\s"'<>)\]`#?]+)/gi)].map((m) => m[1]);
+  return [...abs, ...rel].map((h) => h.toLowerCase().replace(/:\d+$/, ''));
+}
+
+/** Markup that runs code or leaves the page in a way the lists cannot judge. */
+export function activeIn(text) {
+  const out = [];
+  // The one data: URL the generator writes: the inline SVG favicon. Its
+  // xmlns is not a link either, so hostsIn() skips it the same way.
+  text = text.replace(FAVICON, '');
+  if (/(?:\b(?:href|src|action|formaction|poster|xlink:href)\s*=\s*["']?|\]\(\s*|<\s*)\s*(?:javascript|data|vbscript)\s*:/i.test(text)) out.push('a javascript:, data: or vbscript: link');
+  const tags = [...text.matchAll(/<\s*(iframe|object|embed|form|frame|frameset|base|applet|portal)\b/gi)].map((m) => m[1].toLowerCase());
+  if (tags.length) out.push(`<${[...new Set(tags)].join('>, <')}>`);
+  if (/<\s*meta\b[^>]*http-equiv/i.test(text)) out.push('a <meta http-equiv>');
+  return out;
 }
 
 /**
@@ -132,6 +151,8 @@ export function judge({ changedFiles, files }) {
     if (typeof f.text !== 'string') return problems.push(`${at}: its text could not be read`);
     const pk = packagesIn(f.text).filter((p) => !PACKAGES.some((re) => re.test(p)));
     if (pk.length) problems.push(`${at}: a command installs or runs ${pk.length} package(s) not on the list`);
+    const act = activeIn(f.text);
+    if (act.length) problems.push(`${at}: ${act.join('; ')}`);
     const hs = hostsIn(f.text).filter((h) => !HOSTS.has(h));
     if (hs.length) problems.push(`${at}: ${hs.length} link(s) to a host not on the list`);
   });
@@ -247,6 +268,8 @@ function selfTest() {
     ['a rename from outside the list', pass([f('blog/x.md', { status: 'renamed', previous_filename: 'tools/x.mjs' })]), false],
     ['CA-1: a list shorter than the pull request', pass([f('blog/x.md')], 2), false],
     ['CA-1: more files than the limit', pass(Array.from({ length: MAX_FILES + 1 }, (_, i) => f(`blog/p${i}.md`))), false],
+    // A literal count, so raising MAX_FILES cannot also move the test (R3-2).
+    ['CA-1: 301 files', pass(Array.from({ length: 301 }, (_, i) => f(`blog/p${i}.md`))), false],
     ['CA-1: no file at all', pass([]), false],
     ['CA-4: a newline in a name', pass([f('blog/x.md\n.github/workflows/ci.yml')]), false],
     ['CA-4: a control character in a name', pass([f('blog/x\u0007.md')]), false],
@@ -259,6 +282,24 @@ function selfTest() {
     ['CA-3: an unknown package in npm install', pass([f('blog/x.md', { text: '`npm install filelayr`' })]), false],
     ['CA-3: an unknown package in npx', pass([f('docs/a1-guides/x.md', { text: '```\nnpx file-layer init\n```' })]), false],
     ['CA-3: an unknown package in an HTML code block', pass([f('web/guides/x.html', { text: '<pre><code>pnpm add evil-pkg</code></pre>' })]), false],
+    ['N126: a javascript: link', pass([f('web/guides/x.html', { text: '<a href="javascript:alert(1)">x</a>' })]), false],
+    ['N126: a javascript: link in Markdown', pass([f('blog/x.md', { text: '[x](javascript:alert(1))' })]), false],
+    ['N126: a data: source', pass([f('web/blog/x.html', { text: '<img alt="" src="data:image/svg+xml,x">' })]), false],
+    ['the generated favicon', pass([f('web/guides/x.html', { text: '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'%3E%3C/svg%3E">' })]), true],
+    ['N126: a data: link dressed as a favicon in the body', pass([f('web/guides/x.html', { text: '<a href="data:text/html,x">favicon</a>' })]), false],
+    ['N126: an iframe', pass([f('web/guides/x.html', { text: '<iframe src="https://filelayer.dev/"></iframe>' })]), false],
+    ['N126: an object', pass([f('web/guides/x.html', { text: '<object data="x"></object>' })]), false],
+    ['N126: an embed', pass([f('web/guides/x.html', { text: '<embed src="x">' })]), false],
+    ['N126: a form', pass([f('web/guides/x.html', { text: '<form action="/x"></form>' })]), false],
+    ['N126: a meta refresh', pass([f('web/guides/x.html', { text: '<meta http-equiv="refresh" content="0;url=/x">' })]), false],
+    ['N126: an upper-case scheme', pass([f('llms.txt', { text: 'See HTTPS://evil.example/x' })]), false],
+    ['N126: a protocol-relative link', pass([f('web/guides/x.html', { text: '<a href="//evil.example/x">x</a>' })]), false],
+    ['N126: a protocol-relative Markdown link', pass([f('blog/x.md', { text: '[x](//evil.example/x)' })]), false],
+    ['N126: npm exec', pass([f('blog/x.md', { text: '`npm exec evil-pkg`' })]), false],
+    ['N126: npm x', pass([f('blog/x.md', { text: '`npm x evil-pkg`' })]), false],
+    ['N126: pnpx', pass([f('blog/x.md', { text: '`pnpx evil-pkg`' })]), false],
+    ['N126: yarn global add', pass([f('blog/x.md', { text: '`yarn global add evil-pkg`' })]), false],
+    ['a known package through npm exec', pass([f('blog/x.md', { text: '`npm exec filelayer -- init`' })]), true],
     ['CA-3: a link to an unknown host', pass([f('llms.txt', { text: 'Docs: https://filelayer.dev.evil.example/x' })]), false],
   ];
   const bad = [];
