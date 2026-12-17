@@ -1614,6 +1614,15 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
     if (b.src.startsWith('legal/managed/') && !b.text.includes(managedNotice(b.lang ?? 'en'))) {
       problems.push(`web/${b.out}: a Filelayer Managed legal page without the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
     }
+    // A page about filelayer 1.0 never sends its reader to a page about
+    // @filelayer/core 0.37 as if it were the next step: the template sent
+    // every 1.0 page's Quickstart and trust links to /quickstart and /trust
+    // until 17 December 2026, and no check noticed (N176).
+    if (b.a1) {
+      for (const m of b.text.matchAll(/href="(\/quickstart|\/trust)(?:[#?][^"]*)?"/g)) {
+        problems.push(`web/${b.out}: a page about ${A1.spec.info.package} ${A1.version} links to ${m[1]}, a page about @filelayer/core ${VERSION}`);
+      }
+    }
     if (b.isBlogIndex || b.isGeneratedIndex) continue; // generated from the posts, or the manifest, which are checked themselves
     if (b.isClimbFeed) continue; // XML, not a page; its links are absolute
     const f = b.src;
