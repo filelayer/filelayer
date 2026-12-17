@@ -1,0 +1,79 @@
+name: Content auto-merge
+
+# D111: a pull request from a content/* branch of this repository merges
+# itself once every path it changes is content (tools/content-paths.mjs) and
+# the checks that the branch protection of main requires are green. Anything
+# else waits for a review by hand.
+#
+# The guard is here, in GitHub, not in the agent that opens the pull request:
+#
+#   - pull_request_target runs this workflow and tools/content-paths.mjs as
+#     they are on the BASE branch. A pull request cannot change the rule that
+#     judges it: a change to this file, to the list or to anything under
+#     .github is itself outside the list.
+#   - Nothing from the pull request is checked out or executed. The list of
+#     changed paths comes from the GitHub API.
+#   - Auto-merge waits for the required checks. A red check, or a required
+#     check that has not run, leaves the pull request open.
+#   - A new push to the pull request runs this again. If it adds a path
+#     outside the list, auto-merge is turned off.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: content-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  content-paths:
+    name: Every changed path is content
+    if: >-
+      startsWith(github.head_ref, 'content/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: The rule, from the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.x'
+
+      - name: The paths this pull request changes, from the API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$REPO/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/paths.txt"
+          cat "$RUNNER_TEMP/paths.txt"
+
+      - name: Every path is content
+        run: node tools/content-paths.mjs < "$RUNNER_TEMP/paths.txt"
+
+      - name: Merge when the required checks are green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: gh pr merge "$PR" --repo "$REPO" --auto --squash
+
+      - name: Not content, so it waits for a review by hand
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: gh pr merge "$PR" --repo "$REPO" --disable-auto || true

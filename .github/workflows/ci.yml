@@ -425,6 +425,12 @@ jobs:
       - name: Each of the four words is shown only with its proof
         run: npm run check:proofs
 
+      # D111: the closed list of paths a content/* pull request may change and
+      # still merge itself (.github/workflows/content-automerge.yml reads it
+      # from the base branch). Every kind of path outside it is refused.
+      - name: Only content merges itself
+        run: npm run check:content-paths
+
       # The Filelayer Managed legal pages are the reviewed texts with only the
       # declared changes (opening comment, draft line, reviewer notes removed;
       # gaps filled from legal/managed/fills.json), written only from approved
