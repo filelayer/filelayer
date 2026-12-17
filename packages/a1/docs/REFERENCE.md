@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 18e8c8777899ff6d). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -1019,7 +1019,7 @@ Example, revoke:
 
 ### `projects.create`
 
-Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects.
+Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them.
 
 - HTTP: `POST /projects`
 - Who: the account token

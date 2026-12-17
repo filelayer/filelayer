@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 18e8c8777899ff6d). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -117,7 +117,7 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 - `auth.logout` (`POST /auth/logout`): Revoke the account token making the call.
 - `auth.sessions` (`GET /auth/sessions`): The account tokens alive for this account, with what asked for each and when it was last used.
 - `auth.revokeSession` (`DELETE /auth/sessions/{sessionId}`): Revoke one account token, such as one on a lost laptop. It fails on its next call.
-- `projects.create` (`POST /projects`): Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects.
+- `projects.create` (`POST /projects`): Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them.
 - `projects.list` (`GET /projects`): The account's projects.
 - `keys.create` (`POST /projects/{projectId}/keys`): Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.
 - `keys.list` (`GET /projects/{projectId}/keys`): The project's keys, without the keys themselves.

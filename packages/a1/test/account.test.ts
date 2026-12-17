@@ -553,3 +553,47 @@ test('N93: the key of diagnostics.request never follows a redirect, and never go
   assert.equal(r.finding.id, 'request_lookup_failed');
   assert.equal(sent, 0);
 });
+
+test('testProjects: an account has up to 20 test projects, refused past that with plan_limit_reached and its details', async () => {
+  const { matches } = await import('./support/matches.ts');
+  assert.ok(matches({ $ref: '#/$defs/PlanLimitDetails' }, { limit: 'testProjects', used: 20, max: 20 }).ok);
+  const small = await startAccountService({ interval: 1, testProjects: 1 });
+  try {
+    const home = temp();
+    await login({ apiUrl: small.url, env: { HOME: home }, sleep: shortWait, notify: (_p, code) => { setTimeout(() => small.approve(code, 'sam@example.com'), 5); } });
+    assert.equal((await run('projects_create', { name: 'one' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } })).ok, true);
+    const two = await run('projects_create', { name: 'two' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } });
+    const e = (two.output as { error: { code: string; details: Record<string, unknown> } }).error;
+    assert.equal(e.code, 'plan_limit_reached');
+    assert.deepEqual(e.details, { limit: 'testProjects', used: 1, max: 1 });
+    assert.ok(matches({ $ref: '#/$defs/PlanLimitDetails' }, e.details).ok);
+  } finally { await small.close(); }
+});
+
+test('N96: the spec says for each limit whether used and max are of the account or of the project', async () => {
+  const { SCHEMAS } = await import('../src/generated/schemas.ts');
+  const limit = (SCHEMAS as unknown as { $defs: Record<string, { properties: Record<string, { enum?: string[]; description?: string }> }> }).$defs['PlanLimitDetails']!.properties['limit']!;
+  assert.deepEqual(limit.enum, ['units', 'storage', 'spend', 'projects', 'testProjects', 'keys', 'members']);
+  assert.match(limit.description!, /Every limit is of the account except keys, which is of the project/);
+});
+
+test('N94 and N95: diagnose names the API it asked, and uses an answer only if it is the RequestRecord of the requestId asked', async () => {
+  const { lookupRequest } = await import('../src/build-tools/diagnose.ts');
+  const { generateApiKey } = await import('../src/keys.ts');
+  const cwd = temp();
+  writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${generateApiKey('test')}\n`);
+  const env = { FILELAYER_API_URL: 'https://api-staging.example' };
+  const good = { requestId: 'r1', operation: 'files.get', status: 404, code: 'not_found', region: 'eu', at: '2026-12-17T00:00:00Z' };
+  const answering = (body: unknown, status = 200) => (async () => Response.json(body, { status })) as unknown as typeof fetch;
+  const ok = await lookupRequest('r1', { cwd, env, fetch: answering(good) });
+  assert.deepEqual(ok.request, good);
+  assert.match(ok.finding.message, /^api-staging\.example: files\.get answered 404 not_found/);
+  const missing = await lookupRequest('r1', { cwd, env, fetch: answering({ error: { code: 'not_found' } }, 404) });
+  assert.match(missing.finding.message, /^api-staging\.example has no request r1/);
+  for (const bad of [{ ...good, requestId: 'r2' }, { ...good, extra: 1 }, { ...good, status: '404' }, { ...good, status: 99 }, (({ at: _a, ...x }) => x)(good), { ...good, region: 'EU!' }, { ...good, at: 'yesterday' }, [good], 'text']) {
+    const r = await lookupRequest('r1', { cwd, env, fetch: answering(bad) });
+    assert.equal(r.request, null, JSON.stringify(bad));
+    assert.equal(r.finding.id, 'request_lookup_failed');
+    assert.match(r.finding.message, /^api-staging\.example answered diagnostics\.request with something that is not a record of r1/);
+  }
+});

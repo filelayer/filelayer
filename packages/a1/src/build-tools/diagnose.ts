@@ -126,12 +126,33 @@ export async function lookupRequest(requestId: string, options: { cwd?: string; 
   if (!/^[A-Za-z0-9._:-]{1,128}$/.test(requestId)) return { request: null, finding: { id: 'request_id', severity: 'warning', message: 'The requestId does not look like one this API gives.', fix: 'Pass error.requestId as it came in the answer.' } };
   const found = keyOf(cwd, env);
   if (!found || apiKeyFormat(found.key) === null) return { request: null, finding: { id: 'request_not_looked_up', severity: 'warning', message: 'No valid FILELAYER_API_KEY here, so the request was not looked up.', fix: 'Run diagnose where the app\'s key is set, or give support the requestId.' } };
+  // N94: every finding names the API it asked, so a wrong FILELAYER_API_URL shows.
+  let host = '';
+  try { host = new URL(apiUrlOf({ env })).host; } catch { /* reported below */ }
   try {
-    const request = await accountCallWithKey<RequestRecord>('diagnostics.request', { path: { requestId } }, found.key, { env, ...(options.fetch ? { fetch: options.fetch } : {}) });
-    return { request, finding: { id: 'request', severity: request.code ? 'error' : 'ok', message: `${request.operation ?? 'The request'} answered ${request.status}${request.code ? ` ${request.code}` : ''} in ${request.region} at ${request.at}.`, fix: request.code && request.code in ERRORS ? ERRORS[request.code as ErrorCode].fix : '' } };
+    const answer = await accountCallWithKey<unknown>('diagnostics.request', { path: { requestId } }, found.key, { env, ...(options.fetch ? { fetch: options.fetch } : {}) });
+    // N95: the answer is used only when it is a RequestRecord, for the requestId asked.
+    const request = asRequestRecord(answer, requestId);
+    if (!request) return { request: null, finding: { id: 'request_lookup_failed', severity: 'warning', message: `${host} answered diagnostics.request with something that is not a record of ${requestId}.`, fix: 'Check FILELAYER_API_URL, or give support the requestId.' } };
+    return { request, finding: { id: 'request', severity: request.code ? 'error' : 'ok', message: `${host}: ${request.operation ?? 'the request'} answered ${request.status}${request.code ? ` ${request.code}` : ''} in ${request.region} at ${request.at}.`, fix: request.code && request.code in ERRORS ? ERRORS[request.code as ErrorCode].fix : '' } };
   } catch (e) {
-    if (e instanceof FilelayerError && e.code === 'not_found') return { request: null, finding: { id: 'request_not_found', severity: 'warning', message: `No request ${requestId} for this key's project in the last 7 days.`, fix: 'Check that the key is the one of the app that got the error; requests are kept 7 days.' } };
+    if (e instanceof FilelayerError && e.code === 'not_found') return { request: null, finding: { id: 'request_not_found', severity: 'warning', message: `${host} has no request ${requestId} for this key's project in the last 7 days.`, fix: 'Check that the key is the one of the app that got the error, and FILELAYER_API_URL; requests are kept 7 days.' } };
     const why = e instanceof FilelayerError ? e.code : 'the API could not be reached';
     return { request: null, finding: { id: 'request_lookup_failed', severity: 'warning', message: `The request could not be looked up (${why})${why === 'config_api_url' ? ': FILELAYER_API_URL is not an https URL' : ` at ${apiUrlOf({ env })}`}.`, fix: 'Give support the requestId.' } };
   }
+}
+
+/** RequestRecord as the spec has it, closed, for the requestId that was asked; anything else is null. */
+function asRequestRecord(v: unknown, requestId: string): RequestRecord | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  const keys = ['requestId', 'operation', 'status', 'code', 'region', 'at'];
+  if (Object.keys(r).some((k) => !keys.includes(k)) || keys.some((k) => !(k in r))) return null;
+  const nullableText = (x: unknown, max: number) => x === null || (typeof x === 'string' && x.length <= max);
+  if (r['requestId'] !== requestId) return null;
+  if (!nullableText(r['operation'], 100) || !nullableText(r['code'], 100)) return null;
+  if (!Number.isInteger(r['status']) || (r['status'] as number) < 100 || (r['status'] as number) > 599) return null;
+  if (typeof r['region'] !== 'string' || !/^[a-z][a-z0-9-]{0,30}[a-z0-9]$/.test(r['region'])) return null;
+  if (typeof r['at'] !== 'string' || Number.isNaN(Date.parse(r['at']))) return null;
+  return r as unknown as RequestRecord;
 }

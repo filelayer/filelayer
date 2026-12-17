@@ -174,8 +174,8 @@ types:
     additionalProperties: false
     required: [limit, used, max]
     properties:
-      limit:     {type: string, enum: [units, storage, spend, projects, keys, members], description: "units, storage and spend are metered; projects, keys and members are counts."}
-      used:      {type: integer, minimum: 0, description: "Where the account or project is now, in the limit's own unit: units, bytes, cents, or a count."}
+      limit:     {type: string, enum: [units, storage, spend, projects, testProjects, keys, members], description: "units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named)."}
+      used:      {type: integer, minimum: 0, description: "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count."}
       max:       {type: integer, minimum: 0, description: "The limit, in the same unit."}
       periodEnd: {$ref: "#/types/Timestamp", description: "When a limit that renews by period (units, spend) starts again. Absent for the others."}
   RequestId: {type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$"}
@@ -198,7 +198,7 @@ types:
     type: string
     pattern: "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
   Environment:
-    description: live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.
+    description: live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).
     type: string
     enum: [live, test]
   Project:
@@ -1063,7 +1063,7 @@ operations:
       - {name: revoke, request: {path: {sessionId: ses_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 204}}
 
   projects.create:
-    summary: Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects.
+    summary: Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them.
     modes: [managed]
     credential: accountToken
     sdk: {server: null, client: null}

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 18e8c8777899ff6d). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -77,15 +77,16 @@ export const SCHEMAS = {
             "storage",
             "spend",
             "projects",
+            "testProjects",
             "keys",
             "members"
           ],
-          "description": "units, storage and spend are metered; projects, keys and members are counts."
+          "description": "units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named)."
         },
         "used": {
           "type": "integer",
           "minimum": 0,
-          "description": "Where the account or project is now, in the limit's own unit: units, bytes, cents, or a count."
+          "description": "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count."
         },
         "max": {
           "type": "integer",
@@ -163,7 +164,7 @@ export const SCHEMAS = {
       "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
     },
     "Environment": {
-      "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+      "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
       "type": "string",
       "enum": [
         "live",

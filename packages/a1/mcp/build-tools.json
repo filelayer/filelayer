@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 18e8c8777899ff6d). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -706,7 +706,7 @@
     },
     {
       "name": "projects_create",
-      "description": "Managed: Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects. Needs a session (login).",
+      "description": "Managed: Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them. Needs a session (login).",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -725,7 +725,7 @@
             "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
           },
           "environment": {
-            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
             "type": "string",
             "enum": [
               "live",
@@ -761,7 +761,7 @@
             "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
           },
           "environment": {
-            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
             "type": "string",
             "enum": [
               "live",
@@ -819,7 +819,7 @@
                   "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
                 },
                 "environment": {
-                  "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+                  "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
                   "type": "string",
                   "enum": [
                     "live",
@@ -893,7 +893,7 @@
                   "maxLength": 100
                 },
                 "environment": {
-                  "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects.",
+                  "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
                   "type": "string",
                   "enum": [
                     "live",

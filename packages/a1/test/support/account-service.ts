@@ -26,7 +26,7 @@ export interface AccountService {
   close(): Promise<void>;
 }
 
-export async function startAccountService(options: { interval?: number; expiresIn?: number; liveProjects?: number; liveKeys?: number } = {}): Promise<AccountService> {
+export async function startAccountService(options: { interval?: number; expiresIn?: number; liveProjects?: number; liveKeys?: number; testProjects?: number } = {}): Promise<AccountService> {
   if (process.env['NODE_ENV'] === 'production') throw new Error('the account stand-in is for tests');
   const interval = options.interval ?? 5;
   const devices = new Map<string, Device>();
@@ -118,6 +118,8 @@ export async function startAccountService(options: { interval?: number; expiresI
       const environment = body.environment ?? 'test';
       const live = [...projects.values()].filter((p) => p.account === s.account && p.environment === 'live').length;
       if (environment === 'live' && live >= (options.liveProjects ?? 2)) return error(res, 402, 'plan_limit_reached', { limit: 'projects', used: live, max: options.liveProjects ?? 2 });
+      const tests = [...projects.values()].filter((p) => p.account === s.account && p.environment === 'test').length;
+      if (environment === 'test' && tests >= (options.testProjects ?? 20)) return error(res, 402, 'plan_limit_reached', { limit: 'testProjects', used: tests, max: options.testProjects ?? 20 });
       const p: Project = { id: encodeId('prj', uuidv7()), account: s.account, name: body.name, region: body.region ?? 'standin', environment, createdAt: now() };
       projects.set(p.id, p);
       const { account: _a, ...out } = p;

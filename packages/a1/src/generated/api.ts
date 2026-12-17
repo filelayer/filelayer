@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 1e797e0711bb863f). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 18e8c8777899ff6d). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -24,9 +24,9 @@ export type ProjectId = string;
 
 /** The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle. */
 export type PlanLimitDetails = {
-  /** units, storage and spend are metered; projects, keys and members are counts. */
-  limit: "units" | "storage" | "spend" | "projects" | "keys" | "members";
-  /** Where the account or project is now, in the limit's own unit: units, bytes, cents, or a count. */
+  /** units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). */
+  limit: "units" | "storage" | "spend" | "projects" | "testProjects" | "keys" | "members";
+  /** Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count. */
   used: number;
   /** The limit, in the same unit. */
   max: number;
@@ -55,7 +55,7 @@ export type SessionId = string;
 /** Where a project's data and files live. eu and us at launch. */
 export type Region = string;
 
-/** live for production, test for everything else. A test project is a project of its own, with fl_test_ keys, and does not count toward the plan's projects. */
+/** live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects). */
 export type Environment = "live" | "test";
 
 export type Project = {
@@ -884,7 +884,7 @@ export type AuthRevokeSessionPath = {
 export type AuthRevokeSessionOptions = Record<string, unknown>;
 export type AuthRevokeSessionResult = void;
 
-/** Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects. */
+/** Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them. */
 
 export type ProjectsCreatePath = Record<string, unknown>;
 export type ProjectsCreateOptions = {
