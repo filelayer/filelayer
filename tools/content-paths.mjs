@@ -27,8 +27,8 @@
  *     subcommands and flags listed below, and code may not configure where a
  *     package manager fetches from (a registry, a config file or variable);
  *   - no line the pull request adds or changes is code: inside a fenced
- *     block (``` or ~~~), an indented block, <pre>, <code>, <kbd>, <samp>,
- *     <tt> or a span in backticks (written as ` or as an entity), whatever
+ *     block (``` or ~~~), an indented block, also inside a quote or a list
+ *     item, <pre>, <code>, <kbd>, <samp>, <tt>, <textarea> or a span in backticks (written as ` or as an entity), whatever
  *     it says (N163, N165);
  *   - and no line it adds or changes in prose holds a word of COMMAND_WORDS
  *     (npm, node, curl, sh, pip, docker, registry...), read after the
@@ -134,7 +134,7 @@ export function addedLines(base, text) {
 /**
  * The indexes of the lines of `text` that are code, or may be: inside a fence
  * of ``` or ~~~ (the fences too), indented by four spaces or a tab, holding a
- * backtick, or touched by a <pre>, <code>, <kbd>, <samp> or <tt> element, which may
+ * backtick, or touched by a <pre>, <code>, <kbd>, <samp>, <tt> or <textarea> element, which may
  * span lines (N163). A list item continued with four spaces counts too: the
  * rule may send prose to a person, never code past one.
  */
@@ -147,7 +147,13 @@ export function codeRegions(text) {
   const lines = text.split('\n');
   const code = new Set();
   let fence = null;
-  lines.forEach((l, i) => {
+  let doubt = false;
+  lines.forEach((raw, i) => {
+    // A block quote or a list item holds fences and indented code too, so
+    // their markers come off before either is looked for (N166):
+    // "> ```", ">     go install" and "-     go install" are code.
+    let l = raw;
+    for (let prev; prev !== l;) { prev = l; l = l.replace(/^ {0,3}(?:>|[-*+]|\d{1,9}[.)])(?: |\t|$)/, ''); }
     const open = /^\s*(`{3,}|~{3,})/.exec(l);
     if (fence) {
       code.add(i);
@@ -155,16 +161,19 @@ export function codeRegions(text) {
       return;
     }
     if (open) { fence = open[1]; code.add(i); return; }
+    // A run of ``` or ~~~ that is not read as a fence: code, and the file's
+    // regions are in doubt (N166).
+    if (/`{3,}|~{3,}/.test(raw)) { code.add(i); doubt = true; return; }
     // A backtick written as an entity shows as one, so the line reads as code (N165).
-    if (/^(?: {4}|\t)\s*\S/.test(l) || l.includes('`') || /&#0*96;?|&#x0*60;?|&grave;/i.test(l)) code.add(i);
+    if (/^(?: {4}|\t)\s*\S/.test(l) || /^(?: {4}|\t)\s*\S/.test(raw) || raw.includes('`') || /&#0*96;?|&#x0*60;?|&grave;/i.test(raw)) code.add(i);
   });
   // Elements, by character offset, mapped back to the lines they touch.
   const starts = [];
   let at = 0;
   for (const l of lines) { starts.push(at); at += l.length + 1; }
   const lineOf = (off) => { let i = 0; while (i + 1 < starts.length && starts[i + 1] <= off) i++; return i; };
-  let open = fence !== null;
-  for (const m of text.matchAll(/<\s*(pre|code|kbd|samp|xmp|listing|plaintext|script|tt)\b[\s\S]*?(?:<\s*\/\s*\1\s*>|$(?![\s\S]))/gi)) {
+  let open = fence !== null || doubt;
+  for (const m of text.matchAll(/<\s*(pre|code|kbd|samp|xmp|listing|plaintext|script|tt|textarea)\b[\s\S]*?(?:<\s*\/\s*\1\s*>|$(?![\s\S]))/gi)) {
     if (!/<\s*\/\s*\w+\s*>$/.test(m[0])) open = true;
     for (let i = lineOf(m.index); i <= lineOf(m.index + m[0].length - 1); i++) code.add(i);
   }
@@ -619,6 +628,16 @@ function selfTest() {
     ['N165: a <tt>', pass([f('web/blog/x.html', { baseText: '', text: '<tt>go install example.com/evil@latest</tt>' })]), false],
     ['N165: backticks written as entities', pass([f('web/blog/x.html', { baseText: '', text: '<p>&#96;go install example.com/evil@latest&#96;</p>' })]), false],
     ['N165: a hex backtick entity', pass([f('web/blog/x.html', { baseText: '', text: '<p>&#x60;go run x&#x60;</p>' })]), false],
+    ['N166: a fence inside a quote', pass([f('blog/x.md', { text: '> ```\n> go install example.com/evil@latest\n> ```', baseText: '> ```\n> ```' })]), false],
+    ['N166: an indented block inside a quote', pass([f('blog/x.md', { baseText: '', text: '>     go install example.com/evil@latest' })]), false],
+    ['N166: an indented block inside a list item', pass([f('blog/x.md', { baseText: '', text: '-     go install example.com/evil@latest' })]), false],
+    ['N166: an indented block inside a numbered item', pass([f('blog/x.md', { baseText: '', text: '1.     go install example.com/evil@latest' })]), false],
+    ['N166: an indented block in a quote in a list item', pass([f('blog/x.md', { baseText: '', text: '- >     go install example.com/evil@latest' })]), false],
+    ['N166: a fence inside a list item', pass([f('blog/x.md', { text: '- a\n  ~~~\n  go run example.com/evil\n  ~~~', baseText: '- a\n  ~~~\n  ~~~' })]), false],
+    ['N166: a fence in a quote in a list', pass([f('blog/x.md', { text: '- > ~~~\n  > go run example.com/evil\n  > ~~~', baseText: '- > ~~~\n  > ~~~' })]), false],
+    ['N166: a ~~~ run that is not a fence puts the file in doubt', pass([f('blog/x.md', { text: 'Old.\nNew words here.\nsee ~~~ there', baseText: 'Old.\nsee ~~~ there' })]), false],
+    ['N165: a <textarea>', pass([f('web/blog/x.html', { baseText: '', text: '<textarea>go run example.com/evil</textarea>' })]), false],
+    ['a list and a quote in prose', pass([f('blog/x.md', { baseText: 'Old.', text: 'Old.\n- one thing\n- another\n\n> A quote, in words.' })]), true],
     ['N164: node in prose', pass([f('blog/x.md', { baseText: '', text: 'Then start it with node server.js.' })]), false],
     ['N163: pip in prose', pass([f('blog/x.md', { baseText: '', text: 'Then pip install the helper.' })]), false],
     ['a prose line with no command word', pass([f('blog/x.md', { baseText: 'Old.', text: 'Old.\nWe go on with the guide, step by step.' })]), true],
