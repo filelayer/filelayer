@@ -20,6 +20,14 @@ name: Content auto-merge
 #   - Auto-merge waits for the required checks. A red check leaves the pull
 #     request open.
 #
+# Two tokens, each for one thing. The judge posts the commit status with this
+# workflow's own token (statuses: write). Auto-merge is turned on and off with
+# CONTENT_PR_TOKEN, a fine-grained token of the maintainer's account limited to this
+# repository, Contents and Pull requests (17 December 2026: merges
+# show as the maintainer's, and a merge pushed by a personal token runs CI on main). The
+# secret reaches only those two steps, and neither runs anything from the
+# pull request. If the secret is missing, nothing merges.
+#
 # tools/check-content-automerge.mjs (in CI) fails if this file ever checks out
 # the pull request, keeps credentials, runs anything else, uses the pull
 # request's values in a command, or asks for more permissions.
@@ -69,7 +77,7 @@ jobs:
       - name: Merge when the required checks are green
         if: steps.judge.outputs.judged == 'content'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CONTENT_PR_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -78,7 +86,7 @@ jobs:
       - name: Not content, so it waits for a review by hand
         if: failure()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CONTENT_PR_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: gh pr merge "$PR" --repo "$REPO" --disable-auto || true

@@ -84,6 +84,23 @@ export function problems(text) {
   if ((code.match(/^\s*permissions:/gm) || []).length !== 1) out.push('permissions may only be set once, at the top');
   if (/write-all|read-all/.test(code)) out.push('permissions may not be write-all or read-all');
 
+  // Secrets: only CONTENT_PR_TOKEN, only as GH_TOKEN of the two gh steps.
+  // The judge keeps this workflow's own token.
+  for (const [i, raw] of lines.entries()) {
+    const l = raw.replace(/(^|\s)#.*$/, '');
+    if (/secrets\./.test(l) && !/^\s+GH_TOKEN:\s*\$\{\{\s*secrets\.CONTENT_PR_TOKEN\s*\}\}\s*$/.test(l))
+      out.push(`line ${i + 1}: a secret used other than as GH_TOKEN: \${{ secrets.CONTENT_PR_TOKEN }}`);
+  }
+  const steps = code.split(/\n\s{6}- /).slice(1);
+  for (const st of steps) {
+    const usesSecret = /secrets\.CONTENT_PR_TOKEN/.test(st);
+    const isGh = /run:\s*gh pr merge /.test(st);
+    if (usesSecret && !isGh) out.push('CONTENT_PR_TOKEN reaches a step that is not one of the two gh pr merge steps');
+    if (/run:\s*node tools\/content-paths\.mjs/.test(st) && !/GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/.test(st))
+      out.push('the judge must run with this workflow\'s own token');
+  }
+  if ((code.match(/secrets\.CONTENT_PR_TOKEN/g) || []).length !== 2) out.push('CONTENT_PR_TOKEN must appear exactly twice, once per gh step');
+
   // Actions pinned.
   for (const m of code.matchAll(/(?<![\w-])uses:\s*(\S+)/g))
     if (!/@[0-9a-f]{40}$/.test(m[1])) out.push(`action not pinned to a commit sha: ${m[1]}`);
@@ -129,6 +146,9 @@ function selfTest() {
     ['head_ref in a command', (s) => s.replace('--disable-auto || true', '--disable-auto || echo ${{ github.head_ref }}')],
     ['permissions grow', (s) => s.replace('  statuses: write\n', '  statuses: write\n  actions: write\n')],
     ['permissions write-all', (s) => s.replace('permissions:\n  contents: write\n  pull-requests: write\n  statuses: write\n', 'permissions: write-all\n')],
+    ['the secret given to the judge', (s) => s.replace('          GH_TOKEN: ${{ github.token }}\n          PR: ${{ github.event.pull_request.number }}\n          REPO: ${{ github.repository }}\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: node', '          GH_TOKEN: ${{ secrets.CONTENT_PR_TOKEN }}\n          PR: ${{ github.event.pull_request.number }}\n          REPO: ${{ github.repository }}\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: node')],
+    ['another secret', (s) => s.replace('secrets.CONTENT_PR_TOKEN }}\n          PR', 'secrets.NPM_TOKEN }}\n          PR')],
+    ['the secret to checkout', (s) => s.replace('          persist-credentials: false', '          persist-credentials: false\n          token: ${{ secrets.CONTENT_PR_TOKEN }}')],
     ['permissions on the job', (s) => s.replace('    runs-on: ubuntu-24.04', '    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04')],
     ['an extra trigger', (s) => s.replace('on:\n  pull_request_target:', 'on:\n  workflow_dispatch:\n  pull_request_target:')],
     ['branch condition removed', (s) => s.replace("startsWith(github.head_ref, 'content/') &&", '')],
