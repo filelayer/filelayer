@@ -153,7 +153,8 @@ export function codeRegions(text) {
     // their markers come off before either is looked for (N166):
     // "> ```", ">     go install" and "-     go install" are code.
     let l = raw;
-    for (let prev; prev !== l;) { prev = l; l = l.replace(/^ {0,3}(?:>|[-*+]|\d{1,9}[.)])(?: |\t|$)/, ''); }
+    // A quote marker needs no space after it: ">>" is two quotes (N168).
+    for (let prev; prev !== l;) { prev = l; l = l.replace(/^ {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$))/, ''); }
     const open = /^\s*(`{3,}|~{3,})/.exec(l);
     if (fence) {
       code.add(i);
@@ -633,6 +634,10 @@ function selfTest() {
     ['N166: an indented block inside a list item', pass([f('blog/x.md', { baseText: '', text: '-     go install example.com/evil@latest' })]), false],
     ['N166: an indented block inside a numbered item', pass([f('blog/x.md', { baseText: '', text: '1.     go install example.com/evil@latest' })]), false],
     ['N166: an indented block in a quote in a list item', pass([f('blog/x.md', { baseText: '', text: '- >     go install example.com/evil@latest' })]), false],
+    ['N168: an indented block in two quotes with no space', pass([f('blog/x.md', { baseText: '', text: '>>     go install example.com/evil@latest' })]), false],
+    ['N168: an indented block in three quotes with no space', pass([f('blog/x.md', { baseText: '', text: '>>>     go install example.com/evil@latest' })]), false],
+    ['N168: an indented block in a list in a quote with no space', pass([f('blog/x.md', { baseText: '', text: '>-     go install example.com/evil@latest' })]), false],
+    ['nested quotes of prose', pass([f('blog/x.md', { baseText: 'Old.', text: 'Old.\n>> A quote of a quote, in words.' })]), true],
     ['N166: a fence inside a list item', pass([f('blog/x.md', { text: '- a\n  ~~~\n  go run example.com/evil\n  ~~~', baseText: '- a\n  ~~~\n  ~~~' })]), false],
     ['N166: a fence in a quote in a list', pass([f('blog/x.md', { text: '- > ~~~\n  > go run example.com/evil\n  > ~~~', baseText: '- > ~~~\n  > ~~~' })]), false],
     ['N166: a ~~~ run that is not a fence puts the file in doubt', pass([f('blog/x.md', { text: 'Old.\nNew words here.\nsee ~~~ there', baseText: 'Old.\nsee ~~~ there' })]), false],
