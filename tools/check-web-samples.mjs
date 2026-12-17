@@ -193,7 +193,14 @@ if (process.argv.includes('--list')) {
 
 const problems = [];
 
-if (samples.length < MIN_BLOCKS) {
+// The home carried compiled samples until 17 December 2026; the redesigned
+// page (direction D) has none, and its code lives in the guides, which
+// check:a1-examples compiles. A page with no <pre> at all is that case. A page
+// that has <pre> blocks and yields fewer than MIN_BLOCKS is still presumed to be
+// an extractor that stopped matching.
+const PRE = (html.match(/<pre\b/g) || []).length;
+
+if (PRE > 0 && samples.length < MIN_BLOCKS) {
   problems.push(
     `found only ${samples.length} TypeScript block(s) on the page, expected at least ${MIN_BLOCKS}. ` +
       `Either the page genuinely lost its samples, or the extractor stopped matching the markup ` +
@@ -258,6 +265,10 @@ if (failed.length) {
   process.exit(1);
 }
 
+if (PRE === 0) {
+  console.log(`check-web-samples: clean. web/index.html carries no code samples; ${controls.length} negative controls correct.`);
+  process.exit(0);
+}
 console.log(
   `check-web-samples: clean. ${samples.length} TypeScript sample(s) of ${blocks.length} code ` +
     `block(s) on web/index.html compile against the library under --strict; ` +

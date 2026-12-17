@@ -8,32 +8,37 @@
   ===========================================================================
   EDITING THIS PAGE
   ===========================================================================
-  The H1 and the lead paragraph are provisional. They are being tested with
-  developers and may be replaced. Nothing else on this page depends on them,
-  so rewriting them is cheap.
+  Layout: direction D, chosen on 17 December 2026. Hero, one file read by
+  three callers, the six-step model, three cases, the two ways to run it,
+  the close. The home page is light only; its styles are the `body.home`
+  block at the end of styles.css and touch no other page.
 
   WHAT THE PAGE SAYS, and the order matters:
-    1. Filelayer is file infrastructure for SaaS applications.
+    1. Filelayer is the file layer for SaaS applications.
     2. It handles the ownership, access, sharing and lifecycle parts, which
        are the parts that are horrible to rebuild in every application.
   NOT the reverse. A reader who leaves thinking "authorization middleware for
   private B2B documents" has read a page we failed to write. That describes
   what the library is best at today, not what it is.
 
-  PUBLIC FILES ARE FIRST-CLASS. One file model, from an avatar to a contract
-  under legal hold. Never apologise for the simple case.
+  PUBLIC FILES ARE FIRST-CLASS. One file model, from an avatar to a contract.
+  Never apologise for the simple case.
+
+  COLOUR CARRIES MEANING. Indigo is the brand and the buttons. Green is an
+  allowed access and red a denied one, nowhere else.
 
   THESE FACTS ARE NOT PROVISIONAL and must survive every copy edit:
     - Filelayer is authorization middleware, NOT row-level security. Any
-      "one decision point" phrasing is ALWAYS scoped to "file access that
-      goes through Filelayer". This wording cost us a correction in 0.4.4.
+      "one decision point" phrasing is ALWAYS scoped to the access decisions
+      Filelayer makes. Downloads of public files are not recorded, and a URL
+      already issued is recorded when it is issued, not when it is used.
     - The object bucket must be private. Filelayer cannot make it private.
-    - No CDN on the default byte path, no transformations. Range IS answered
-      as of 0.10.0 -- 206, Accept-Ranges and 416 -- but multi-range and
-      If-Range are not, and a download cap drops the range. Direct
-      browser-to-storage upload also landed in 0.10.0: opt-in, S3/R2 only,
-      single PUT, no presigned POST. Do not restate either of these as "no
-      Range" or "no direct upload".
+    - Share links in filelayer 1.0 carry an expiry and a download cap. No
+      password: do not add one back.
+    - filelayer 1.0 ships MCP tool definitions, not an MCP server.
+    - Filelayer Managed is not open. Nothing on this page may say or imply it
+      can be used today.
+    - No figures of lines of code.
     - Zero known production deployments.
 
   If a claim here is not true of the published package, it is a bug.
@@ -41,47 +46,46 @@
 -->
 
 <title>Filelayer: the file layer for SaaS applications</title>
-<meta name="description" content="Open-source Node library that gives your application's files a real model: ownership, access, sharing and lifecycle, on the S3 or R2 bucket you already own. From a public avatar to a contract with an expiring link. Apache-2.0, alpha.">
+<meta name="description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API you can run yourself today, on your own Postgres and the S3 or R2 bucket you already own. Open source, Apache-2.0, alpha.">
 
 <link rel="canonical" href="https://filelayer.dev/">
 <link rel="stylesheet" href="./styles.css">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
-<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
 
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://filelayer.dev/">
 <meta property="og:title" content="Filelayer: the file layer for SaaS applications">
-<meta property="og:description" content="Give your application's files a real model: ownership, access, sharing and lifecycle, on the bucket you already own. From an avatar to a contract with an expiring link. Apache-2.0, alpha.">
+<meta property="og:description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API you can run yourself today. Apache-2.0, alpha.">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Filelayer: the file layer for SaaS applications">
-<meta name="twitter:description" content="Ownership, access, sharing and lifecycle for your application's files, on the bucket you already own. Apache-2.0, alpha.">
+<meta name="twitter:description" content="Ownership, permissions, sharing, lifecycle and an access record for your users' files, on the bucket you already own. Apache-2.0, alpha.">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M7 10h18M7 22h18' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
 
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareSourceCode",
-  "name": "Filelayer",
-  "alternateName": "@filelayer/core",
-  "description": "An open-source Node library that gives an application's files a model: ownership, access, sharing and lifecycle. Public files and private files share one model. Files live in S3 or R2; metadata, grants and audit events live in your own Postgres. It is authorization middleware, not row-level security.",
+  "name": "filelayer",
+  "alternateName": "Filelayer",
+  "description": "The file layer for SaaS applications: ownership, permissions, sharing, lifecycle and an access record for the files an application's users upload. One API, run as a library on your own Postgres and S3 or R2 bucket. Public files and private files share one model. It is authorization middleware, not row-level security.",
   "codeRepository": "https://github.com/filelayer/filelayer",
   "programmingLanguage": "TypeScript",
   "runtimePlatform": "Node.js >=22",
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Cross-platform",
-  "softwareVersion": "0.37.3",
+  "softwareVersion": "1.0.0-alpha.2",
   "releaseNotes": "https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md",
   "author": { "@type": "Organization", "name": "Technology Pro Bono S.L." }
 }
 </script>
 </head>
-<body>
+<body class="home">
 
 <a class="skip" href="#main">Skip to content</a>
 
@@ -89,250 +93,141 @@
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
       <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="currentColor"/>
-        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <rect width="32" height="32" rx="7" fill="#0b1020"/>
+        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
         <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
       </svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
-      <a class="opt" href="#production">Production</a>
-      <a class="opt" href="#model">The model</a>
       <a href="/guides/">Guides</a>
-      <a href="/skill">Agent Skill</a>
-      <a href="/quickstart">Quickstart</a>
-      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="opt" href="/climb/">The Climb</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
 </div>
 
 <main id="main">
 
-<!-- Provisional until the page is rewritten for filelayer 1.0 (A1). -->
+<!-- ======================= HERO ========================================== -->
 <div class="wrap">
-  <p class="alpha-line" role="note">
-    <b>Filelayer 1.0 is in alpha:</b> <code>npm install filelayer</code>. This page still describes
-    <code>@filelayer/core</code> 0.37; the <a href="/guides/add-file-uploads">A1 guides</a> are at <a href="/guides/">/guides</a>.
-  </p>
-</div>
-
-<!-- ======================= 1 · HERO ======================================= -->
-<div class="wrap">
-  <section class="hero">
-    <p class="eyebrow">Open-source Node library &middot; Apache-2.0 &middot; alpha</p>
+  <section class="hd-hero">
+    <p class="hd-pill">Filelayer 1.0 is in alpha · open source, Apache-2.0</p>
 
     <h1>The file layer for SaaS&nbsp;applications.</h1>
     <!-- proofs:start -->
 <!-- proofs:end -->
 
-    <p class="lead">
-      Per-file permissions, links you can take back, and a record of every allowed and denied
-      access, for the files your users upload. A library in your own process, on your own
-      Postgres and the S3 or R2 bucket you already own.
-    </p>
+    <p class="hd-lede">Ownership, permissions, sharing, lifecycle and an access record for the
+      files your users upload. One API you can run yourself today.</p>
 
-    <p class="lead"><span class="keep">Keep your storage.</span> You are adding a dependency, not a vendor.</p>
-
-    <div class="cta-row">
-      <a class="btn btn-primary" href="/quickstart">Get started</a>
-      <a class="btn btn-secondary" href="https://github.com/filelayer/filelayer">GitHub</a>
+    <div class="hd-cta">
+      <a class="hd-btn" href="/guides/add-file-uploads">Get started</a>
+      <code class="hd-install">npm install filelayer</code>
     </div>
-
-    <p><code class="install">npm install @filelayer/core</code></p>
-
-    <p class="alpha-line" role="note">
-      <b>Alpha. Developer preview.</b> v0.37.3. The schema can still change in any 0.x release.
-      <a href="#trust">Every number behind that word &rarr;</a>
-    </p>
   </section>
 </div>
 
-<!-- ======================= 3 · IN PRODUCTION ============================== -->
+<!-- ======================= ONE FILE, THREE CALLERS ======================= -->
 <div class="wrap">
-  <section id="production">
-    <h2>In production, on your Postgres and your bucket</h2>
-
-    <figure>
-<pre><code><span class="c-key">import</span> pg <span class="c-key">from</span> <span class="c-str">'pg'</span>;
-<span class="c-key">import</span> { Filelayer, S3Storage } <span class="c-key">from</span> <span class="c-str">'@filelayer/core'</span>;
-
-<span class="c-key">const</span> fl = <span class="c-key">new</span> Filelayer(<span class="c-key">new</span> pg.Pool({ connectionString: process.env.DATABASE_URL }), <span class="c-key">new</span> S3Storage({
-  endpoint: process.env.S3_ENDPOINT!, bucket: <span class="c-str">'files'</span>, region: <span class="c-str">'auto'</span>,
-  accessKeyId: process.env.S3_ACCESS_KEY_ID!, secretAccessKey: process.env.S3_SECRET_ACCESS_KEY! }));
-
-<span class="c-key">const</span> { id } = <span class="c-key">await</span> fl.files.put(bytes, { org: <span class="c-str">'acme'</span>, owner: <span class="c-str">'alice'</span> });
-<span class="c-key">const</span> file = <span class="c-key">await</span> fl.files.get(id, { as: <span class="c-str">'alice'</span> });
-</code></pre>
-      <figcaption>Compiled against the library by a check in CI. Apply <code>schema.sql</code> once and
-        keep the bucket private: <a href="/quickstart#7-going-to-production">Quickstart &sect;7 &rarr;</a>
-        To try it with nothing to set up, <code>Filelayer.quickstart()</code> runs Postgres in process.</figcaption>
-    </figure>
-  </section>
-</div>
-
-<!-- ======================= 4 · ONE MODEL ================================== -->
-<div class="wrap">
-  <section id="model">
-    <h2>One file model, from simple to complex</h2>
-
-    <p class="lead">
-      A public avatar and a board deck under legal hold are the same row, authorized by the same
-      function, on the same table. There is no second code path for the simple case, and no
-      migration when the simple case grows up.
-    </p>
-
-    <figure>
-<pre><code><span class="c-com">// A public avatar</span>
-<span class="c-key">const</span> { url } = <span class="c-key">await</span> fl.files.put(bytes, { public: <span class="c-key">true</span> });
-
-<span class="c-com">// The same file, now owned by someone</span>
-<span class="c-key">const</span> { id } = <span class="c-key">await</span> fl.files.put(bytes, { owner: <span class="c-str">'user_123'</span> });
-<span class="c-key">const</span> file  = <span class="c-key">await</span> fl.files.get(id, { as: <span class="c-str">'user_123'</span> });
-
-<span class="c-com">// The same file, now inside a tenant with roles</span>
-<span class="c-key">await</span> fl.files.put(bytes, { org: <span class="c-str">'acme'</span>, owner: <span class="c-str">'user_123'</span> });
-
-<span class="c-com">// The same file, now shared, with an expiry, a cap, and revocable</span>
-<span class="c-key">const</span> share = <span class="c-key">await</span> fl.shares.create(id, {
-  as: <span class="c-str">'user_123'</span>, expiresIn: 3600, maxDownloads: 3, password: <span class="c-str">'hunter2'</span>,
-});
-<span class="c-key">await</span> fl.shares.revoke(share.grantId, { as: <span class="c-str">'user_123'</span> });   <span class="c-com">// this link, now</span>
-
-<span class="c-com">// For a named person, unshare: create() is not idempotent, so one grant id</span>
-<span class="c-com">// is not necessarily all of their access.</span>
-<span class="c-key">await</span> fl.shares.unshare(id, { as: <span class="c-str">'user_123'</span>, user: <span class="c-str">'user_456'</span> });
-</code></pre>
-      <figcaption>Verbatim from the README, where every sample is compiled and executed in CI.
-        Promoting a file from tier 1 to tier 4 is adding an option to a call, not a migration.</figcaption>
-    </figure>
-
-      </section>
-</div>
-
-<!-- ======================= 5 · HOW IT WORKS =============================== -->
-<div class="wrap">
-  <section id="how">
-    <h2>How it fits</h2>
-
-    <div class="split">
-      <div>
-        <p class="lead">You tell Filelayer who the caller is. It decides what they may do, serves
-          the bytes with the right headers, and writes the audit event.</p>
-        <p>Your bucket keeps the bytes. Your Postgres keeps the metadata, the grants and the audit
-          chain. Filelayer owns neither. It owns the model between them. Nothing moves, and
-          nothing about your storage bill changes.</p>
-        <p class="note">Node ≥ 22 and a Postgres you already run.
-          <strong>The package installs zero runtime dependencies.</strong></p>
-      </div>
-
-      <div class="stack" role="img" aria-label="Three layers: your application on top, Filelayer in the middle, your S3 or R2 bucket and Postgres underneath.">
-        <div class="layer">
-          <div class="lname">Your application</div>
-          <div class="ldesc">Knows who the caller is. Passes that identity down.</div>
-        </div>
-        <div class="layer mid">
-          <div class="lname">Filelayer</div>
-          <div class="ldesc">Ownership, organizations, access, sharing, expiry, revocation,
-            lifecycle, audit, byte delivery.</div>
-        </div>
-        <div class="layer">
-          <div class="lname">Your S3 / R2 bucket &nbsp;·&nbsp; your Postgres</div>
-          <div class="ldesc">Your account, your bill, your data.</div>
-        </div>
+  <section class="hd-callers" aria-labelledby="callers-h">
+    <div class="hd-record">
+      <h2 id="callers-h" class="hd-label">One file, three callers</h2>
+      <ul class="hd-calls">
+        <li><span class="who">alice</span><span class="line ok" aria-hidden="true"></span><span class="tag ok">200 read</span></li>
+        <li><span class="who">bob</span><span class="line ok" aria-hidden="true"></span><span class="tag ok">200 read</span></li>
+        <li><span class="who">eve</span><span class="line no" aria-hidden="true"></span><span class="tag no">404 not_found</span></li>
+      </ul>
+      <div class="hd-log" role="group" aria-label="What Filelayer records">
+        <div>file.download <span class="ok">allow</span> alice q3.pdf @acme</div>
+        <div>file.download <span class="ok">allow</span> bob q3.pdf @acme</div>
+        <div>file.download <span class="no">deny not_found</span> eve q3.pdf @acme</div>
       </div>
     </div>
-
-    <p class="t5">
-      It is authorization middleware, not row-level security: a client that queries your Postgres
-      directly bypasses it. <a href="/trust">Where that boundary is, exactly &rarr;</a>
-    </p>
   </section>
 </div>
 
-<!-- ======================= 6 · AI-FIRST =================================== -->
+<!-- ======================= THE MODEL ===================================== -->
 <div class="wrap">
-  <section id="agents">
-    <h2>Readable by machines, not just by people</h2>
-
-    <p class="lead">Every one of these ships inside the npm tarball.</p>
-
-    <ul>
-      <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a>: the integration map, ordered by what an implementer has to get right first.</li>
-      <li><a href="https://github.com/filelayer/filelayer/blob/main/docs/MCP.md">An MCP server</a>: <code>filelayer-mcp</code>, a stdio server you run yourself. One process acts for one user, fixed at start. Nothing is hosted.</li>
-      <li><a href="/skill">The Agent Skill</a>, for the agent writing the integration, and a <a href="https://github.com/filelayer/filelayer/blob/main/docs/CLI.md">CLI</a> (<code>filelayer doctor</code>, <code>schema status</code>, <code>usage-report</code>) for checking a deployment.</li>
-      <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/errors.json">errors.json</a>, every error code with what it means and what to do, and <a href="https://github.com/filelayer/filelayer/blob/main/openapi.json">OpenAPI 3.1</a> for the two HTTP routes it serves.</li>
-      <li><a href="https://github.com/filelayer/filelayer/blob/main/docs/VERIFY-WHAT-YOU-INSTALLED.md">The tests</a>: 868 across 170 suites travel with the package, so you can run them against what you installed.</li>
-    </ul>
-
-    <p class="t4"><strong>Using a coding agent?</strong> Point it at the map:</p>
-    <p><code class="install">Add Filelayer to my app: https://github.com/filelayer/filelayer/blob/main/llms.txt</code></p>
-  </section>
-</div>
-
-<!-- ======================= 7 · TRUST ====================================== -->
-<div class="wrap">
-  <section id="trust">
-    <h2>The state of it, in numbers</h2>
-
-    <p class="lead">
-      Every figure below is produced by a job you can read, on every commit, and is
-      reproducible from the repository.
-      <strong>The full set, including what this project has not earned yet, is on the
-      trust page</strong>, which is where we keep the numbers that do not flatter us.
-    </p>
-
-    <ul class="numbers">
-      <li><span>Version</span><span class="v">0.37.3, alpha</span></li>
-      <li><span>Storage adapter against live Cloudflare R2</span><span class="v">12 tests, every commit</span></li>
-      <li><span>Storage adapter against live AWS S3</span><span class="v">12 tests, every commit</span></li>
-      <li><span>Tests (most on PGlite; concurrency, audit retention and the MCP server on a real PostgreSQL 17), every commit</span><span class="v">868 across 170 suites</span></li>
-      <li><span>Concurrency, against a real PostgreSQL</span><span class="v">8 tests, every commit</span></li>
-      <li><span>Adversarial suite</span><span class="v">26 attacks, 0 breaches</span></li>
-      <li><span>Runtime dependencies</span><span class="v">0</span></li>
-      <li><span>Licence</span><span class="v">Apache-2.0, with a patent grant</span></li>
-    </ul>
-
-    <p class="note">
-      The core library is and will remain Apache-2.0.
-      <a href="/trust#who-maintains-this">Who maintains it, and what happens if he stops &rarr;</a>
-    </p>
-
-    <p class="note">
-      The library is free and complete under Apache-2.0, with no limit on files, users or
-      applications. The paid plans are support and reviews.
-      <a href="/pricing">Pricing &rarr;</a>
-    </p>
-
-    <p class="note">
-      Production deployments, maintainers, independent review and the rest of the set:
-      <a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">the trust page &rarr;</a>
-    </p>
-
-    <p class="note">
-      <strong>The one precondition:</strong> Filelayer cannot make your bucket private. Keys are not
-      secrets, so a public bucket bypasses everything above it.
-    </p>
-
-    <p>
-      <a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">The full trust page →</a> &nbsp;·&nbsp;
-      <a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security policy →</a> &nbsp;·&nbsp;
-      <a href="https://github.com/filelayer/filelayer/blob/main/ARCHITECTURE-PROGRESSIVE.md#5-where-filelayer-is-not-worth-using-today">Where we are the wrong tool →</a>
-    </p>
-  </section>
-</div>
-
-<!-- ======================= 8 · FINAL CTA ================================== -->
-<div class="wrap">
-  <section>
-    <h2>Give your files a model</h2>
-    <p class="lead">A file you actually own, in a process you actually run.</p>
-
-    <div class="cta-row">
-      <a class="btn btn-primary" href="/quickstart">Get started</a>
-      <a class="btn btn-secondary" href="https://github.com/filelayer/filelayer">GitHub</a>
+  <section class="hd-model" aria-labelledby="model-h">
+    <div class="hd-panel">
+      <h2 id="model-h" class="hd-caption">The abstraction Filelayer owns, between your app and your bucket</h2>
+      <ol class="hd-steps">
+        <li><span class="n">01</span><span class="t">User</span><span class="d">your app says who</span></li>
+        <li><span class="n">02</span><span class="t">File</span><span class="d">private by default</span></li>
+        <li><span class="n">03</span><span class="t">Workspace</span><span class="d">tenant and roles</span></li>
+        <li class="key"><span class="n">04</span><span class="t">Permission</span><span class="d"><span class="ok">allow</span> or <span class="no">deny</span>, recorded</span></li>
+        <li><span class="n">05</span><span class="t">Lifecycle</span><span class="d">trash, restore, purge</span></li>
+        <li><span class="n">06</span><span class="t">Delivery</span><span class="d">links you can take back</span></li>
+      </ol>
+      <ul class="hd-pills">
+        <li class="ok">member of acme → 200</li>
+        <li class="no">outside acme → 404, no hint it exists</li>
+        <li class="no">visible but not allowed → 403</li>
+      </ul>
     </div>
+  </section>
+</div>
 
-    <p><code class="install">npm install @filelayer/core</code></p>
+<!-- ======================= CASES ========================================= -->
+<div class="wrap">
+  <section class="hd-cases" aria-label="Three cases">
+    <div class="hd-case">
+      <h3>A customer asks who opened a file</h3>
+      <p>Every access decision Filelayer makes, allowed or denied, is recorded with its reason.
+        The answer to a security review is a query in your own Postgres.</p>
+    </div>
+    <div class="hd-case">
+      <h3>A link has to stop working now</h3>
+      <p>Share links carry an expiry and a download cap. Revoke one and the next request is refused.</p>
+    </div>
+    <div class="hd-case">
+      <h3>An avatar and a contract, one model</h3>
+      <p>Public files and private files are the same record, in the same model. The simple case
+        never needs a migration to grow up.</p>
+    </div>
+  </section>
+</div>
+
+<!-- ======================= TWO WAYS TO RUN IT ============================ -->
+<section class="hd-band" aria-labelledby="run-h">
+  <div class="wrap">
+    <h2 id="run-h">One API, two ways to run it.</h2>
+    <div class="hd-ways">
+      <div class="hd-way">
+        <p class="state now">Available now</p>
+        <h3>Self-hosted</h3>
+        <p>On your Postgres and the S3 or R2 bucket you already own. You add a dependency, not a vendor.</p>
+        <code>npm install filelayer</code>
+      </div>
+      <div class="hd-way later">
+        <p class="state">Not open yet</p>
+        <h3>Filelayer Managed</h3>
+        <p>The same API behind one endpoint and one API key, with storage in the EU or the US.</p>
+        <a href="/pricing">See pricing</a>
+      </div>
+    </div>
+    <div class="hd-agents">
+      <span class="lbl">Ready for coding agents:</span>
+      <a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a>
+      <span>MCP tool definitions</span>
+      <a href="/skill">Agent Skill</a>
+      <a href="https://github.com/filelayer/filelayer/blob/main/openapi.yaml">OpenAPI 3.1</a>
+      <span class="lbl">All generated from the same specification as the SDK types.</span>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= CLOSE ========================================= -->
+<div class="wrap">
+  <section class="hd-close">
+    <h2>Give your files a model.</h2>
+    <div class="hd-cta">
+      <a class="hd-btn" href="/guides/add-file-uploads">Get started</a>
+      <a class="hd-btn2" href="/guides/">Read the guides</a>
+    </div>
   </section>
 </div>
 
@@ -382,19 +277,15 @@
     </div>
 
     <div class="colophon">
-      <p>
-        <strong>Filelayer</strong>, the file layer for SaaS applications.
-        Apache-2.0, with a patent grant. Copyright 2026 Technology&nbsp;Pro&nbsp;Bono&nbsp;S.L.
-      </p>
+      <p class="fine">filelayer 1.0.0-alpha.2 · @filelayer/core 0.37.3. Apache-2.0, with a patent grant. Copyright 2026 Technology&nbsp;Pro&nbsp;Bono&nbsp;S.L.</p>
       <p>
         <a href="/legal">Legal notice</a> ·
         <a href="/privacy">Privacy</a> ·
         <a href="/terms">Terms</a>
       </p>
       <p class="note">
-        Every figure on this page is checked
-        against the published package and reproducible from
-        <a href="https://github.com/filelayer/filelayer">the repository</a>.
+        The claims on this page were checked against filelayer 1.0.0-alpha.2. What it does
+        not do yet is on <a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">the trust page</a>.
       </p>
     </div>
   </div>

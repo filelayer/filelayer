@@ -30,9 +30,10 @@
  * that would train everyone to ignore it.
  *
  * WHAT IT COMPARES. Only facts with a single source of truth in this
- * repository: the version from `packages/core/package.json`, and the test and
- * suite counts from `.measured/suite-counts.json`, which `tools/run-suite.mjs`
- * writes from a real run. It deliberately does NOT diff the whole page --
+ * repository: the filelayer version the A1 pages are pinned to
+ * (docs/a1-guides/spec/filelayer.json) and the version in
+ * `packages/core/package.json`. The home has stated no test counts since
+ * 17 December 2026. It deliberately does NOT diff the whole page --
  * prose changes constantly and a diff would be noise. It checks the numbers,
  * because the numbers are the argument.
  *
@@ -72,51 +73,35 @@ const DEFAULT_URL = 'https://filelayer.dev/';
 // covered the moment it is typed, with no extractor to remember. This file
 // keeps the ones that read the DEPLOYED page, which is a question no sweep over
 // the working tree can answer.
+// THE TRUST TABLE LEFT THE HOME on 17 December 2026 with the redesign
+// (direction D): the page states no test counts, so the four extractors that
+// read the table and the banner went with it, and this gate no longer needs
+// `.measured/suite-counts.json`. What the home states now, and what has one
+// source of truth here, is the release it describes: the JSON-LD version and
+// the footer line, both read from the deployed page.
 const extractors = [
   {
-    name: 'alpha banner version',
-    re: /Alpha\.?\s*Developer preview\.?<\/b>\s*v(\d+(?:\.\d+)*)/,
+    name: 'JSON-LD softwareVersion',
+    re: /"softwareVersion":\s*"([^"]+)"/,
     want: (c) => c.version,
   },
   {
-    name: 'trust table version',
-    // "0.35.4, alpha" since the em dashes left the home (2026-11-15); the
-    // dash forms stay so an older page is still read.
-    re: /Version<\/span><span class="v">([\d.]+)\s*(?:&mdash;|—|,)\s*alpha/,
+    name: 'footer filelayer version',
+    re: /<p class="fine">\s*filelayer ([\w.-]+)/,
     want: (c) => c.version,
   },
-  // THE "TRAVEL WITH THE PACKAGE" SENTENCE IS GONE from the home since it was
-  // halved (eb194e6, 2026-11-14); its two extractors went with it on
-  // 2026-11-18, when they had failed the nightly run for two days. The counts
-  // are still read from the table below, which the home still publishes.
   {
-    name: 'trust table test count',
-    re: /every commit<\/span><span class="v">([\d,]+) across [\d,]+ suites/,
-    want: (c) => String(c.tests),
-  },
-  {
-    name: 'trust table suite count',
-    re: /every commit<\/span><span class="v">[\d,]+ across ([\d,]+) suites/,
-    want: (c) => String(c.suites),
+    name: 'footer @filelayer/core version',
+    re: /<p class="fine">[^<]*@filelayer\/core ([\w.-]+)\./,
+    want: (c) => c.core,
   },
 ];
 
 function expected() {
-  const version = JSON.parse(
-    readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8'),
-  ).version;
-  let counts;
-  try {
-    counts = JSON.parse(readFileSync(join(ROOT, '.measured/suite-counts.json'), 'utf8'));
-  } catch {
-    console.error(
-      '\ncheck-live-site: the test counts have not been measured.\n' +
-        '  Run `npm run test:counted` first; this gate compares the DEPLOYED page\n' +
-        '  against a recorded run, not against a number typed by hand.\n',
-    );
-    process.exit(1);
-  }
-  return { version, tests: counts.tests, suites: counts.suites };
+  const read = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8')).version;
+  // filelayer 1.0 is the release the home describes; the A1 pages are pinned
+  // to it in docs/a1-guides/spec/filelayer.json.
+  return { version: read('docs/a1-guides/spec/filelayer.json'), core: read('packages/core/package.json') };
 }
 
 function check(html, want) {
@@ -143,12 +128,9 @@ function check(html, want) {
 // --- self-test: the extractors, against the markup that actually broke ------
 if (process.argv.includes('--self-test')) {
   const stale = `
-    <p class="eyebrow">Open-source Node library &middot; Apache-2.0 &middot; v0.7.0 alpha</p>
-    <p><b>Alpha. Developer preview.</b> v0.7.0. The schema can still change.</p>
-    <li><span>Version</span><span class="v">0.7.0 &mdash; alpha</span></li>
-    <p>364 tests across 90 suites travel with the package, so every claim</p>
-    <li><span>Tests</span><span class="v">364 across 90 suites</span></li>
-  `.replace('<span class="v">364 across 90 suites', 'every commit</span><span class="v">364 across 90 suites');
+    <script type="application/ld+json">{ "softwareVersion": "0.37.3" }</script>
+    <p class="fine">filelayer 1.0.0-alpha.1 · @filelayer/core 0.36.0. Apache-2.0, with a patent grant.</p>
+  `;
   const current = readFileSync(join(ROOT, 'web/index.html'), 'utf8');
   const want = expected();
 
@@ -156,7 +138,7 @@ if (process.argv.includes('--self-test')) {
   const onCurrent = check(current, want);
 
   let bad = 0;
-  // The stale fixture is the 4 October page. Every extractor must fire on it.
+  // The stale fixture is a page one release behind. Every extractor must fire on it.
   if (onStale.length !== extractors.length) {
     console.log(`FAIL  stale fixture: ${onStale.length} of ${extractors.length} extractors fired`);
     for (const p of onStale) console.log(`        ${p}`);

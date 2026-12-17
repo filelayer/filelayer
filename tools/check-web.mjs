@@ -175,9 +175,13 @@ function checkPage(page, html) {
       if (JSON.stringify(obj).toLowerCase().includes(banned.toLowerCase()))
         fail(page, `JSON-LD contains "${banned}" — we have no ratings, reviews or price, and inventing them is the one thing that would destroy this page's argument`);
     }
-    const pkg = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8'));
-    if (obj.softwareVersion && obj.softwareVersion !== pkg.version)
-      fail(page, `JSON-LD softwareVersion is ${obj.softwareVersion}; packages/core/package.json says ${pkg.version}`);
+    // A page that describes filelayer (the home, since 17 December 2026) names
+    // the release the A1 pages are pinned to; one that describes
+    // @filelayer/core names that package's version.
+    const want = obj.name === 'filelayer' ? A1_VERSION : CORE_VERSION;
+    const source = obj.name === 'filelayer' ? 'docs/a1-guides/spec/filelayer.json' : 'packages/core/package.json';
+    if (obj.softwareVersion && obj.softwareVersion !== want)
+      fail(page, `JSON-LD softwareVersion is ${obj.softwareVersion}; ${source} says ${want}`);
   } catch (e) {
     fail(page, `JSON-LD does not parse: ${e.message}`);
   }
