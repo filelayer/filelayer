@@ -89,8 +89,8 @@ export function problems(text) {
   for (const [i, raw] of lines.entries()) {
     const l = raw.replace(/(^|\s)#.*$/, '');
     // Any use of the secrets context counts: secrets.X, secrets['X'],
-    // toJSON(secrets) (N127).
-    if (/\bsecrets\b/.test(l) && !/^\s+GH_TOKEN:\s*\$\{\{\s*secrets\.CONTENT_PR_TOKEN\s*\}\}\s*$/.test(l))
+    // toJSON(secrets) (N127), in any letter case, as Actions reads it (N132).
+    if (/\bsecrets\b/i.test(l) && !/^\s+GH_TOKEN:\s*\$\{\{\s*secrets\.CONTENT_PR_TOKEN\s*\}\}\s*$/.test(l))
       out.push(`line ${i + 1}: a secret used other than as GH_TOKEN: \${{ secrets.CONTENT_PR_TOKEN }}`);
   }
   const steps = code.split(/\n\s{6}- /).slice(1);
@@ -102,7 +102,7 @@ export function problems(text) {
       out.push('the judge must run with this workflow\'s own token');
   }
   if ((code.match(/secrets\.CONTENT_PR_TOKEN/g) || []).length !== 2) out.push('CONTENT_PR_TOKEN must appear exactly twice, once per gh step');
-  if ((code.match(/\bsecrets\b/g) || []).length !== 2) out.push('the secrets context must appear exactly twice, as the two GH_TOKEN values');
+  if ((code.match(/\bsecrets\b/gi) || []).length !== 2) out.push('the secrets context must appear exactly twice, as the two GH_TOKEN values');
 
   // When each step runs (N122): the merge only after the judge said content,
   // the switch-off only on failure, the judge always and with its id.
@@ -167,6 +167,7 @@ function selfTest() {
     ['the secret to checkout', (s) => s.replace('          persist-credentials: false', '          persist-credentials: false\n          token: ${{ secrets.CONTENT_PR_TOKEN }}')],
     ['N127: a secret by brackets', (s) => s.replace('        run: node tools/content-paths.mjs', "          X: ${{ secrets['CONTENT_PR_TOKEN'] }}\n        run: node tools/content-paths.mjs")],
     ['N127: every secret as JSON', (s) => s.replace('        run: node tools/content-paths.mjs', '          ALL: ${{ toJSON(secrets) }}\n        run: node tools/content-paths.mjs')],
+    ['N132: the secrets context in capitals', (s) => s.replace('        run: node tools/content-paths.mjs', "          X: ${{ format('{0}', SECRETS.CONTENT_PR_TOKEN) }}\n        run: node tools/content-paths.mjs")],
     ['N127: a secret in an if', (s) => s.replace('if: failure()', "if: failure() && secrets.CONTENT_PR_TOKEN != ''")],
     ['N122: merge if always()', (s) => s.replace("if: steps.judge.outputs.judged == 'content'", 'if: always()')],
     ['N122: merge if success()', (s) => s.replace("if: steps.judge.outputs.judged == 'content'", 'if: success()')],

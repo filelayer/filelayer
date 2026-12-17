@@ -117,16 +117,49 @@ export function hostsIn(text) {
   return [...abs, ...rel].map((h) => h.toLowerCase().replace(/:\d+$/, ''));
 }
 
+/** Decodes the HTML character references a browser would, for the scheme check. */
+export function decodeEntities(v) {
+  const named = { colon: ':', tab: '\t', newline: '\n', lpar: '(', rpar: ')', sol: '/', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', period: '.', comma: ',' };
+  let prev;
+  do {
+    prev = v;
+    v = v
+      .replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16) || 0))
+      .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d) || 0))
+      .replace(/&([a-z]+);/gi, (m, n) => named[n.toLowerCase()] ?? m);
+  } while (v !== prev);
+  return v;
+}
+
 /** Markup that runs code or leaves the page in a way the lists cannot judge. */
-export function activeIn(text) {
+export function activeIn(text, { generated = false } = {}) {
   const out = [];
+  // A generated page (web/**.html, which check:guides proves is exactly what
+  // build-guides makes of the sources) carries the site's own markup: its
+  // JSON-LD block and inline SVG (the logo, the Climb map). The sources, where
+  // a person writes, may carry neither.
+  if (generated) text = text.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
   // The one data: URL the generator writes: the inline SVG favicon. Its
   // xmlns is not a link either, so hostsIn() skips it the same way.
   text = text.replace(FAVICON, '');
-  if (/(?:\b(?:href|src|action|formaction|poster|xlink:href)\s*=\s*["']?|\]\(\s*|<\s*)\s*(?:javascript|data|vbscript)\s*:/i.test(text)) out.push('a javascript:, data: or vbscript: link');
-  const tags = [...text.matchAll(/<\s*(iframe|object|embed|form|frame|frameset|base|applet|portal)\b/gi)].map((m) => m[1].toLowerCase());
+  // Every link target, as the browser reads it: entities decoded, then the
+  // whitespace and control characters a scheme may carry removed (N130).
+  const targets = [
+    ...[...text.matchAll(/\b(?:href|src|action|formaction|poster|xlink:href|data|srcset|background)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi)].map((m) => m[1].replace(/^["']|["']$/g, '')),
+    ...[...text.matchAll(/\]\(\s*<?([^)\s>]+)/g)].map((m) => m[1]),
+    ...[...text.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?\s*$/gm)].map((m) => m[1]),
+    ...[...text.matchAll(/<((?:[a-z]|&)[^>\s]*:[^>\s]*)>/gi)].map((m) => m[1]),
+  ];
+  const bad = targets.map((t) => decodeEntities(t).replace(/[\s\u0000-\u001f\u007f]/g, '').toLowerCase())
+    .filter((t) => /^(?:javascript|data|vbscript):/.test(t));
+  if (bad.length) out.push('a javascript:, data: or vbscript: link');
+  const tags = [...text.matchAll(/<\s*(iframe|object|embed|form|frame|frameset|base|applet|portal|svg|math|script|style)\b/gi)]
+    .map((m) => m[1].toLowerCase())
+    .filter((t) => !(generated && t === 'svg'));
   if (tags.length) out.push(`<${[...new Set(tags)].join('>, <')}>`);
   if (/<\s*meta\b[^>]*http-equiv/i.test(text)) out.push('a <meta http-equiv>');
+  // An event handler on any tag: <img onerror=...>, <a onclick=...> (N130).
+  if (/<[a-z][^>]*[\s/"']on[a-z]+\s*=/i.test(text)) out.push('an on* event handler attribute');
   return out;
 }
 
@@ -151,7 +184,7 @@ export function judge({ changedFiles, files }) {
     if (typeof f.text !== 'string') return problems.push(`${at}: its text could not be read`);
     const pk = packagesIn(f.text).filter((p) => !PACKAGES.some((re) => re.test(p)));
     if (pk.length) problems.push(`${at}: a command installs or runs ${pk.length} package(s) not on the list`);
-    const act = activeIn(f.text);
+    const act = activeIn(f.text, { generated: /^web\/.*\.html$/.test(f.filename) });
     if (act.length) problems.push(`${at}: ${act.join('; ')}`);
     const hs = hostsIn(f.text).filter((h) => !HOSTS.has(h));
     if (hs.length) problems.push(`${at}: ${hs.length} link(s) to a host not on the list`);
@@ -287,6 +320,20 @@ function selfTest() {
     ['N126: a data: source', pass([f('web/blog/x.html', { text: '<img alt="" src="data:image/svg+xml,x">' })]), false],
     ['the generated favicon', pass([f('web/guides/x.html', { text: '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'%3E%3C/svg%3E">' })]), true],
     ['N126: a data: link dressed as a favicon in the body', pass([f('web/guides/x.html', { text: '<a href="data:text/html,x">favicon</a>' })]), false],
+    ['N130: a scheme written with an entity', pass([f('blog/x.md', { text: '<a href="java&#115;cript:alert(1)">x</a>' })]), false],
+    ['N130: a scheme written with a hex entity', pass([f('blog/x.md', { text: '<a href="javascript&#x3A;alert(1)">x</a>' })]), false],
+    ['N130: a scheme with a named entity and a tab', pass([f('web/guides/x.html', { text: '<a href="java&Tab;script&colon;alert(1)">x</a>' })]), false],
+    ['N130: an unquoted javascript: link', pass([f('web/guides/x.html', { text: '<a href=javascript:alert(1)>x</a>' })]), false],
+    ['N130: a Markdown reference link', pass([f('blog/x.md', { text: '[x][1]\n\n[1]: javascript:alert(1)' })]), false],
+    ['N130: an autolink', pass([f('blog/x.md', { text: '<javascript:alert(1)>' })]), false],
+    ['N130: an onerror handler', pass([f('blog/x.md', { text: '<img src=x onerror=alert(1)>' })]), false],
+    ['N130: an onload handler with a slash', pass([f('blog/x.md', { text: '<body/onload=alert(1)>' })]), false],
+    ['N130: an svg', pass([f('blog/x.md', { text: '<svg><circle r="1"/></svg>' })]), false],
+    ['N130: a script', pass([f('blog/x.md', { text: '<script>alert(1)</script>' })]), false],
+    ['a generated page with its JSON-LD and logo', pass([f('web/guides/x.html', { text: '<script type="application/ld+json">{"a":1}</script><svg width="24" aria-hidden="true"><rect width="32" height="32"/></svg>' })]), true],
+    ['an svg with a handler in a generated page', pass([f('web/guides/x.html', { text: '<svg onload="alert(1)"></svg>' })]), false],
+    ['a second script in a generated page', pass([f('web/guides/x.html', { text: '<script type="application/ld+json">{}</script><script>alert(1)</script>' })]), false],
+    ['prose that mentions onerror', pass([f('blog/x.md', { text: 'The onerror attribute runs code; Filelayer never writes one.' })]), true],
     ['N126: an iframe', pass([f('web/guides/x.html', { text: '<iframe src="https://filelayer.dev/"></iframe>' })]), false],
     ['N126: an object', pass([f('web/guides/x.html', { text: '<object data="x"></object>' })]), false],
     ['N126: an embed', pass([f('web/guides/x.html', { text: '<embed src="x">' })]), false],
