@@ -1,8 +1,8 @@
 {
   "about": "Written by tools/managed-legal.mjs. Do not edit.",
   "fillsStatus": "approved",
-  "fillsSha": "dd3bbaa7143f1793b001b9dbc9305cbc997fec5f5231c0d1f7218616ff592573",
-  "approvedBy": "Approval of the Managed legal texts, 12 Dec 2026 21:40 (G4, with conditions: only parts A and B of the acceptable use policy are published), and of their v2.2 by the lawyer in writing, 13 Dec 2026 01:16",
+  "fillsSha": "78eee8470ae5a1b8f43e60acaa682b3d476b2fb989e734b9361d72adc9444aa7",
+  "approvedBy": "Approval of the Managed legal texts, 12 Dec 2026 21:40 (G4, with conditions: only parts A and B of the acceptable use policy are published), and of their v2.2 by the lawyer in writing, 13 Dec 2026 01:16, and of the two changes to the data processing agreement (Cloudflare request records in section 10; Annex I, audit records do not store IP addresses) by the lawyer, 18 Dec 2026, in English and Spanish, with Cloudflare's period as at least 31 days",
   "pages": [
     {
       "slug": "terms",
@@ -46,8 +46,8 @@
       "from": "04-DPA.en.md",
       "lang": "en",
       "section": null,
-      "sourceSha": "363d14e8067e50c832853657cad9ef1e9667ae79a47a9a7d68de68906a9a8b65",
-      "pageSha": "363d14e8067e50c832853657cad9ef1e9667ae79a47a9a7d68de68906a9a8b65"
+      "sourceSha": "0937abbfbc2dcbf2b01e8fa55d3e9249d05f0cd212e4b313b3b11f900988d628",
+      "pageSha": "0937abbfbc2dcbf2b01e8fa55d3e9249d05f0cd212e4b313b3b11f900988d628"
     },
     {
       "slug": "encargo-de-tratamiento",
@@ -55,8 +55,8 @@
       "from": "04-DPA.es.md",
       "lang": "es",
       "section": null,
-      "sourceSha": "eb319803538483e366057852e584ad724917f5483aa83709609309735e787b50",
-      "pageSha": "eb319803538483e366057852e584ad724917f5483aa83709609309735e787b50"
+      "sourceSha": "dce5514c90b17cd7d27438e85c55c6f10be29df1dc724bea40c1394382800a3d",
+      "pageSha": "dce5514c90b17cd7d27438e85c55c6f10be29df1dc724bea40c1394382800a3d"
     },
     {
       "slug": "subprocessors",
@@ -64,7 +64,7 @@
       "from": "04-DPA.en.md",
       "lang": "en",
       "section": "Annex III.",
-      "sourceSha": "363d14e8067e50c832853657cad9ef1e9667ae79a47a9a7d68de68906a9a8b65",
+      "sourceSha": "0937abbfbc2dcbf2b01e8fa55d3e9249d05f0cd212e4b313b3b11f900988d628",
       "pageSha": "76779c427a642ddbdc38c9b0f090fd8640bff0400568f1d5c62b828454910f87"
     },
     {
@@ -73,7 +73,7 @@
       "from": "04-DPA.es.md",
       "lang": "es",
       "section": "Anexo III.",
-      "sourceSha": "eb319803538483e366057852e584ad724917f5483aa83709609309735e787b50",
+      "sourceSha": "dce5514c90b17cd7d27438e85c55c6f10be29df1dc724bea40c1394382800a3d",
       "pageSha": "4448e12e2a8f57e2ad5809b0cab63dc68ec01d01fae75816db24b20c689920a9"
     },
     {

@@ -70,6 +70,7 @@ Los plazos por categoría de datos son los siguientes:
 - **Copias de seguridad de la plataforma gestionadas por Neon:** Neon, como subencargado, mantiene copias de seguridad de su plataforma conforme a sus propias políticas y condiciones. Filelayer no controla su plazo de conservación y no garantiza un plazo específico de eliminación para esas copias. Neon debe aplicar las medidas de seguridad y las obligaciones de protección de datos que le correspondan como subencargado.
 - **Registros operativos y de seguridad de Neon:** los registros operativos y de seguridad generados y gestionados por Neon, como subencargado, pueden contener determinados datos personales, incluidos identificadores técnicos y mensajes de error. Estos registros se utilizan para la operación, supervisión, seguridad y auditoría del servicio. Su conservación y eliminación se rigen por las políticas y condiciones aplicables del proveedor, que deberá aplicar medidas apropiadas de seguridad, limitar el acceso a personal autorizado y conservar dichos registros únicamente durante el tiempo necesario para las finalidades indicadas.
 - **Registros de ejecución de Cloudflare Workers:** con la configuración y la arquitectura de Filelayer, no contienen el contenido de los archivos y se conservan un máximo de 7 días.
+- **Registros de peticiones de la red de Cloudflare:** Cloudflare, como subencargado, conserva durante al menos 31 días un registro de cada petición al servicio, para su analítica y su seguridad y conforme a sus propios términos. Filelayer no amplía ese plazo ni exporta esos registros. Con la arquitectura de Filelayer, la dirección de una petición contiene solo identificadores de proyecto y de archivo, nombres de operación y tokens de acceso cifrados que caducan a los 5 minutos. No contiene el contenido de los archivos, nombres de archivo, secretos de enlaces compartidos ni otros datos de los usuarios finales del cliente. El registro puede incluir datos técnicos de la petición, como la dirección IP.
 
 Las copias de seguridad no se utilizan para recuperar datos eliminados, salvo cuando resulte necesario restaurar el servicio; si una restauración recupera datos que ya debían estar eliminados, se vuelve a aplicar el procedimiento de supresión. Se exceptúan los datos cuya conservación exija el Derecho de la Unión o de un Estado miembro, cuyo tratamiento se limita a esa finalidad. Filelayer confirmará el borrado por escrito si se le pide.
 
@@ -91,7 +92,7 @@ La responsabilidad derivada de este contrato sigue los términos de servicio, sa
   - contenido de archivos de cualquier tipo subidos por la aplicación del cliente;
   - metadatos de archivos (nombre, tipo, tamaño, fechas, propietario, workspace y metadatos libres);
   - identificadores de usuarios y workspaces enviados por la aplicación;
-  - registros de auditoría (quién actuó sobre qué archivo, cuándo, y si se permitió o se denegó). No se guardan direcciones IP.
+  - registros de auditoría (quién actuó sobre qué archivo, cuándo, y si se permitió o se denegó). Los registros de auditoría no guardan direcciones IP.
 - **Categorías especiales:** No se admiten categorías especiales de datos del artículo 9 del RGPD ni datos relativos a condenas e infracciones penales del artículo 10 del RGPD.
 - **Frecuencia:** continua mientras se usa el servicio.
 

@@ -70,6 +70,7 @@ The periods by category of data are as follows:
 - **Platform backups managed by Neon:** Neon, as a sub-processor, keeps backups of its platform under its own policies and terms. Filelayer does not control how long they are kept and does not guarantee a specific deletion period for those backups. Neon must apply the security measures and data protection obligations that apply to it as a sub-processor.
 - **Operational and security logs of Neon:** the operational and security logs generated and managed by Neon, as a sub-processor, may contain certain personal data, including technical identifiers and error messages. These logs are used for the operation, monitoring, security and auditing of the service. Their retention and deletion are governed by the provider's applicable policies and terms, and the provider must apply appropriate security measures, limit access to authorised personnel and keep those logs only for as long as necessary for those purposes.
 - **Execution logs of Cloudflare Workers:** with Filelayer's configuration and architecture, they do not contain file content and are kept for 7 days at most.
+- **Request records of the Cloudflare network:** Cloudflare, as a sub-processor, keeps a record of each request to the service for at least 31 days, for its analytics and security and under its own terms. Filelayer does not extend that period or export those records. With Filelayer's architecture, the address of a request contains only project and file identifiers, operation names and encrypted access tokens that expire after 5 minutes. It contains no file content, file names, share-link secrets or other data about the customer's end users. The record may include technical data of the request, such as the IP address.
 
 Backups are not used to recover deleted data, except where necessary to restore the service; if a restore recovers data that should already have been deleted, the deletion procedure is applied again. Data that EU or Member State law requires to be kept is excepted, and its processing is limited to that purpose. Filelayer will confirm the deletion in writing if asked.
 
@@ -91,7 +92,7 @@ Liability under this agreement follows the terms of service, except where data p
   - file content of any kind uploaded by the customer's application;
   - file metadata (name, type, size, dates, owner, workspace and free metadata);
   - user and workspace identifiers sent by the application;
-  - audit records (who acted on which file, when, and whether it was allowed or denied). IP addresses are not stored.
+  - audit records (who acted on which file, when, and whether it was allowed or denied). Audit records do not store IP addresses.
 - **Special categories:** Special categories of data under Article 9 GDPR and personal data relating to criminal convictions and offences under Article 10 GDPR are not permitted.
 - **Frequency:** continuous while the service is in use.
 
