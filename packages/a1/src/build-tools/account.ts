@@ -110,7 +110,7 @@ export async function accountCallWithKey<T = unknown>(op: OperationName, request
   let body: { error?: { code?: string; message?: string; details?: Record<string, unknown> } } = {};
   try { body = await res.json(); } catch { /* not JSON */ }
   const code = body.error?.code;
-  if (code && code in ERRORS) throw new FilelayerError(code as ErrorCode, body.error?.message, { details: body.error?.details ?? {} });
+  if (code && Object.hasOwn(ERRORS, code)) throw new FilelayerError(code as ErrorCode, body.error?.message, { details: body.error?.details ?? {} });
   throw new FilelayerError('internal', `${op}: the API answered ${res.status}.`);
 }
 
@@ -129,7 +129,7 @@ export async function accountCall<T = unknown>(op: OperationName, request: { pat
   let body: { error?: { code?: string; message?: string; details?: Record<string, unknown>; param?: string } } = {};
   try { body = await res.json(); } catch { /* not JSON */ }
   const code = body.error?.code;
-  if (code && code in ERRORS) throw new FilelayerError(code as ErrorCode, body.error?.message, { details: body.error?.details ?? {}, ...(body.error?.param ? { param: body.error.param } : {}) });
+  if (code && Object.hasOwn(ERRORS, code)) throw new FilelayerError(code as ErrorCode, body.error?.message, { details: body.error?.details ?? {}, ...(body.error?.param ? { param: body.error.param } : {}) });
   throw new FilelayerError('internal', `${op}: the API answered ${res.status}.`);
 }
 

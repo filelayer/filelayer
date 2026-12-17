@@ -979,3 +979,16 @@ test('A1-1: init opens "/api/filelayer/(.*)", not "/api/filelayer(.*)", which al
   assert.doesNotMatch(after, /"\/api\/filelayer\(\.\*\)"/);
   assert.equal(init({ mode: 'managed', apply: true }, { cwd: dir }).files.some((f) => f.path === 'src/middleware.ts'), false, 'run again: nothing to change');
 });
+
+test('N98: check takes an answer whose code is named like a property of every object for an unknown code, with the generic fix', async () => {
+  for (const code of ['constructor', '__proto__', 'toString']) {
+    const server = createServer((_req, res) => { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { code } })); });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    servers.push(server);
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const out = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: KEY } });
+    const f = out.findings.find((x) => x.id === 'handler_unexpected');
+    assert.ok(f, `${code}: ${JSON.stringify(out.findings.map((x) => x.id))}`);
+    assert.equal(f!.fix, 'Look at the app\'s server log for this request.', code);
+  }
+});

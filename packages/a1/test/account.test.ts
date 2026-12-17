@@ -617,3 +617,38 @@ test('N97: the record\'s at is an ISO 8601 UTC time of bounded length, operation
   assert.equal(odd.request?.code, null, 'a code this API does not have is not echoed');
   assert.ok(!JSON.stringify(odd).includes('ignore_previous'));
 });
+
+test('N98: a code named like a property of every object ("constructor", "__proto__", "toString") is not an error code anywhere; a 4xx is an error even with its code nulled', async () => {
+  const { diagnose, lookupRequest } = await import('../src/build-tools/diagnose.ts');
+  const { accountCallWithKey } = await import('../src/build-tools/account.ts');
+  const { generateApiKey } = await import('../src/keys.ts');
+  const tricky = ['constructor', '__proto__', 'toString', 'hasOwnProperty'];
+  for (const code of tricky) {
+    // diagnose: an unknown code, a finding, no crash.
+    const d = diagnose({ code }, { cwd: temp(), env: {} });
+    assert.equal(d.code, null, code);
+    assert.ok(d.findings.some((f) => f.id === 'unknown_code'), code);
+    // explain_error: refused as not a Filelayer code.
+    const ex = await run('explain_error', { code }, {});
+    assert.equal(ex.ok, false, code);
+    // An answer from the API with that code is not taken for that error.
+    const answering = (async () => Response.json({ error: { code } }, { status: 400 })) as unknown as typeof fetch;
+    await assert.rejects(accountCallWithKey('diagnostics.request', { path: { requestId: 'r1' } }, generateApiKey('test'), { apiUrl: 'https://api.example', fetch: answering }), (e: unknown) => e instanceof FilelayerError && e.code === 'internal', code);
+    await assert.rejects(accountCall('projects.list', {}, { apiUrl: 'https://api.example', token: 'fl_acct_x', fetch: answering }), (e: unknown) => e instanceof FilelayerError && e.code === 'internal', code);
+    // The CLI does not take it for a tool, nor a positional field.
+    const t = await run(code, {}, { cwd: temp(), env: { HOME: temp() } });
+    assert.equal(t.ok, false, code);
+  }
+  // A bare word after a tool named like a property fills no field.
+  const { parseArgs } = await import('../src/build-tools/cli.ts');
+  for (const tool of ['constructor', '__proto__', 'toString']) assert.deepEqual(parseArgs([tool, 'word']).input, {}, tool);
+  // A record with a nulled code and status 404 is still an error finding.
+  const cwd = temp();
+  writeFileSync(join(cwd, '.env'), `FILELAYER_API_KEY=${generateApiKey('test')}\n`);
+  const rec = { requestId: 'r1', operation: 'files.get', status: 404, code: '__proto__', region: 'eu', at: '2026-12-17T00:00:00Z' };
+  const r = await lookupRequest('r1', { cwd, env: { FILELAYER_API_URL: 'https://api.example' }, fetch: (async () => Response.json(rec)) as unknown as typeof fetch });
+  assert.equal(r.request?.code, null);
+  assert.equal(r.finding.severity, 'error', 'status 404 is an error, whatever the code');
+  const fine = await lookupRequest('r1', { cwd, env: { FILELAYER_API_URL: 'https://api.example' }, fetch: (async () => Response.json({ ...rec, status: 200, code: null })) as unknown as typeof fetch });
+  assert.equal(fine.finding.severity, 'ok');
+});

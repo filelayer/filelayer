@@ -168,7 +168,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     } else if (code === 'actor_role_missing') {
       findings.push({ id: 'resolve_actor_role', severity: 'error', message: 'The handler answered actor_role_missing to a request with no session.', fix: ERRORS.actor_role_missing.fix });
     } else {
-      findings.push({ id: 'handler_unexpected', severity: 'error', message: `The handler answered ${answer.status}${code ? ` ${code}` : ''} to a request with no session; 401 unauthenticated was expected.`, fix: code && code in ERRORS ? ERRORS[code as keyof typeof ERRORS].fix : 'Look at the app\'s server log for this request.' });
+      findings.push({ id: 'handler_unexpected', severity: 'error', message: `The handler answered ${answer.status}${code ? ` ${code}` : ''} to a request with no session; 401 unauthenticated was expected.`, fix: code && Object.hasOwn(ERRORS, code) ? ERRORS[code as keyof typeof ERRORS].fix : 'Look at the app\'s server log for this request.' });
     }
   }
 
