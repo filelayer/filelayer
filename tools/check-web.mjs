@@ -179,7 +179,9 @@ function checkPage(page, html) {
     // the A1 guides) names the release the A1 pages are pinned to; one that
     // describes @filelayer/core names that package's version.
     // The package is the alternateName, as on the A1 guides (check-guide-api
-    // reads the same field).
+    // reads the same field). A page about Filelayer has to name it (N150).
+    if (/^filelayer$/i.test(obj.name ?? '') && !obj.alternateName)
+      fail(page, 'JSON-LD names Filelayer but has no alternateName; say which package the page is stamped for');
     const a1 = obj.alternateName === 'filelayer';
     const want = a1 ? A1_VERSION : CORE_VERSION;
     const source = a1 ? 'docs/a1-guides/spec/filelayer.json' : 'packages/core/package.json';

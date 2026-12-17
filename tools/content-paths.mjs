@@ -94,11 +94,17 @@ export function packagesIn(text) {
     .map((m) => m[0].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#64;|&commat;/g, '@'));
   for (const s of spans) {
     for (const line of s.split('\n')) {
+      // An environment variable that configures the package manager, set
+      // anywhere in code, is reported the same way (N152).
+      for (const m of line.matchAll(/\b((?:npm_config|yarn|pnpm|bun)_[a-z0-9_]*)\s*=/gi)) out.push(m[1]);
       for (const m of line.matchAll(/(?:^|[\s;&|`(])(npm\s+(?:install|i|add|exec|x)|npx|pnpx|pnpm\s+(?:add|dlx|install|i)|yarn\s+(?:global\s+)?(?:add|dlx)|bunx|bun\s+add)\b([^;&|`\n]*)/g)) {
         const one = /npx|pnpx|dlx|bunx|exec|npm\s+x/.test(m[1]);
         for (const raw of m[2].trim().split(/\s+/)) {
           // A shell-quoted argument is the same argument: "@scope/name@^1".
           const w = raw.replace(/^(["'])(.*)\1$/, '$2');
+          // A flag that points the install at another registry or config is
+          // reported as it is, so it fails the list (N152).
+          if (/^--(?:registry|userconfig|globalconfig|@[^=\s:]+:registry)(?:=|$)/i.test(w)) { out.push(w); continue; }
           if (!w || w.startsWith('-')) continue;
           if (w.startsWith('#')) break; // a shell comment ends the command
           // Anything that is not a plain registry name, with at most a
@@ -349,6 +355,12 @@ function selfTest() {
     ['a quoted known package with a range', pass([f('llms.txt', { text: '`npm install "@electric-sql/pglite@^0.3.11"`' })]), true],
     ['CA-7: a quoted alias', pass([f('llms.txt', { text: "`npm install 'filelayer@npm:evilpkg'`" })]), false],
     ['a known install with a comment', pass([f('blog/x.md', { text: '```sh\nnpm install filelayer@next pg # the driver\n```' })]), true],
+    // Values without a host, so only the N152 rules can refuse them.
+    ['N152: --registry with =', pass([f('blog/x.md', { text: '`npm install --registry=$R filelayer`' })]), false],
+    ['N152: a scoped registry flag', pass([f('blog/x.md', { text: '`npm install --@filelayer:registry=$R @filelayer/core`' })]), false],
+    ['N152: the registry from the environment', pass([f('blog/x.md', { text: '`npm_config_registry=$R npm i filelayer`' })]), false],
+    ['N152: the registry exported first', pass([f('blog/x.md', { text: '```sh\nexport NPM_CONFIG_REGISTRY=$R\nnpm i filelayer\n```' })]), false],
+    ['N152: a yarn registry variable', pass([f('blog/x.md', { text: '`YARN_NPM_REGISTRY_SERVER=x yarn add filelayer`' })]), false],
     ['N148: an upper-case scheme', pass([f('blog/x.md', { text: '<a href="JaVaScRiPt:alert(1)">x</a>' })]), false],
     ['N148: formaction without a form', pass([f('web/guides/x.html', { text: '<button formaction="javascript:alert(1)">x</button>' })]), false],
     ['N148: math', pass([f('blog/x.md', { text: '<math><mi>x</mi></math>' })]), false],
