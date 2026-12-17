@@ -722,6 +722,39 @@ function render(md, file) {
 
 // --- the page ---------------------------------------------------------------
 
+// THE PAGES THAT TEACH @filelayer/core 0.37 SAY SO AT THE TOP (option (b) of
+// 17 December 2026). The site's Quickstart is filelayer 1.0's,
+// and a reader who lands on a 0.37 page from a search engine gets an API that
+// is not the one the rest of the site teaches. Each such page opens with one
+// line naming the library and its version, and linking the page about the
+// same thing for 1.0 where there is one, the 1.0 quickstart where there is not.
+// Which pages teach 0.37 is read from where they come from, so a new 0.37
+// guide or post carries the line without anyone adding it to a list.
+const A1_QUICKSTART = { href: '/guides/add-file-uploads', title: 'Add file uploads to a Next.js app' };
+const EARLIER_COUNTERPART = {
+  'docs/QUICKSTART.md': A1_QUICKSTART,
+  'TRUST.md': { href: '/stability', title: 'Stability of filelayer 1.0.0-alpha' },
+  'docs/guides/multi-tenant-file-access.md': { href: '/guides/private-files-per-workspace', title: 'Private files per customer workspace' },
+  'docs/guides/private-file-uploads.md': A1_QUICKSTART,
+  'docs/guides/tamper-evident-file-audit.md': { href: '/guides/who-accessed-this-file', title: 'Who accessed this file?' },
+};
+const teachesEarlier = (src, isIndex = false) =>
+  ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md', 'TRUST.md'].includes(src) ||
+  src.startsWith('blog/') ||
+  (src.startsWith('docs/guides/') && !isIndex);
+// The line itself. /skill is written by hand and carries the same line, which
+// the check below holds it to.
+const earlierNote = (src) => {
+  const to = EARLIER_COUNTERPART[src];
+  return (
+    `<aside class="earlier"><p>This page is about <code>@filelayer/core</code> ${VERSION}, the earlier library, with a different API. ` +
+    (to
+      ? `For filelayer 1.0, read <a href="${to.href}">${esc(to.title)}</a>.`
+      : `There is no page on this for filelayer 1.0 yet; its quickstart is <a href="${A1_QUICKSTART.href}">${esc(A1_QUICKSTART.title)}</a>.`) +
+    `</p></aside>\n`
+  );
+};
+
 const clip = (s, n) => {
   if (s.length <= n) return s;
   const cut = s.slice(0, n);
@@ -731,12 +764,17 @@ const clip = (s, n) => {
 // A PAGE IN ANOTHER LANGUAGE (the Spanish legal notice, 4 Dec 2026) says so in
 // <html lang> and in the JSON-LD; the header and footer stay in English and
 // carry lang="en" themselves, so a screen reader switches voice correctly.
-function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null }) {
+function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null, earlier = false }) {
   const chromeLang = lang === 'en' ? '' : ' lang="en"';
-  // A page about the 1.0 package starts readers where the home page does, and
-  // answers "should you depend on this?" with the stability policy of 1.0,
-  // not with the 0.37 quickstart and trust pages (TRUST.md describes 0.x).
-  const quickstart = software ? '/guides/add-file-uploads' : '/quickstart';
+  // Every page's Quickstart is filelayer 1.0's, as the header's is (17 December
+  // 2026). A page about the 1.0 package answers "should you depend on this?"
+  // with the stability policy of 1.0, not with the trust page (TRUST.md
+  // describes 0.x).
+  const quickstart = A1_QUICKSTART.href;
+  // With the Quickstart links on 1.0, a page that is not about 1.0 links the
+  // 0.37 quickstart from the name of its library, so /quickstart stays
+  // reachable from the site (check:web asks every page to be).
+  const core037 = `<a href="/quickstart">@filelayer/core ${VERSION}</a>`;
   const trust = software ? '/stability' : '/trust';
   const desc = clip(lede ?? '', 185);
 
@@ -897,7 +935,7 @@ ${JSON.stringify(ld, null, 2)}
 </div>
 
 <main id="main" class="wrap">
-<article class="guide">
+${earlier ? earlierNote(source) : ''}<article class="guide">
 ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
 </article>
 
@@ -914,7 +952,7 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
     <a href="${trust}">Should you depend on this?</a>
   </p>
   <p class="fine">
-    ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · @filelayer/core ${VERSION}`}` : `@filelayer/core ${VERSION}`}. Apache-2.0, with a patent grant.
+    ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · ${core037}`}` : core037}. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -1298,6 +1336,7 @@ for (const s of [...sources, ...a1Sources]) {
       lede: s.description ?? lede,
       body: html,
       lang: s.lang,
+      earlier: !s.a1 && teachesEarlier(s.src, s.isIndex),
       // Only a page that puts in examples from the specification says its code comes from there.
       software: s.a1
         ? {
@@ -1328,7 +1367,7 @@ for (const f of postFiles) {
     src, out: `blog/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isPost: true,
     date: fields.date, title, lede, ids,
     text: page({
-      url, source: src, title, lede, body: html,
+      url, source: src, title, lede, body: html, earlier: teachesEarlier(src),
       post: { date: fields.date, authorNote: inline(fields.authorNote, src, 1) },
     }),
   });
@@ -1343,7 +1382,7 @@ if (posts.length) {
   built.push({
     src: 'blog/', out: 'blog/index.html', url: `${SITE}/blog/`, slug: null, isGuide: false, isIndex: false,
     isBlogIndex: true, title: 'Blog', lede, ids: ['blog'],
-    text: page({ url: `${SITE}/blog/`, source: 'blog/', title: 'Blog', lede, body, blogIndex: true }),
+    text: page({ url: `${SITE}/blog/`, source: 'blog/', title: 'Blog', lede, body, blogIndex: true, earlier: teachesEarlier('blog/') }),
   });
 }
 
@@ -1806,8 +1845,46 @@ if (!CLIMB_DRAFT) {
     else if (h !== home) differ.push(`${f}: its header is not the one web/index.html has`);
   }
   if (!home) differ.unshift('web/index.html: no <header class="masthead">, so there is no header to hold the other pages to');
+
+  // EVERY PAGE THAT NAMES @filelayer/core IN ITS MAIN TEXT OPENS WITH THE LINE
+  // THAT SAYS IT IS THE EARLIER LIBRARY, or is listed here with the reason it
+  // names the package without teaching it. An entry that no longer matches a
+  // page naming the package is reported, so the list cannot outlive its pages.
+  const NAMES_WITHOUT_TEACHING = [
+    [/^web\/stability\.html$/, "filelayer 1.0's stability policy, which names the earlier library as such"],
+    [/^web\/(terms|privacy|legal|aviso-legal|subprocessors|subencargados)\.html$/, 'a legal notice, which names what it covers'],
+    [/^web\/climb\//, 'The Climb, a record of the project, not a guide to an API'],
+  ];
+  const used = new Set();
+  const QS = /<a\b[^>]*\bhref="([^"]*)"[^>]*>\s*Quickstart\s*<\/a>/g;
+  for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web'], { cwd: ROOT, encoding: 'utf8' }).split('\0')) {
+    if (!f.endsWith('.html')) continue;
+    const text = rendered.get(f) ?? readFileSync(join(ROOT, f), 'utf8');
+    // Every link that reads Quickstart is filelayer 1.0's.
+    for (const m of text.matchAll(QS)) if (m[1] !== A1_QUICKSTART.href) differ.push(`${f}: a link that reads Quickstart goes to ${m[1]}, not ${A1_QUICKSTART.href}`);
+    const main = (text.match(/<main[\s\S]*?<\/main>/) || [''])[0];
+    const note = (main.match(/<aside class="earlier">[\s\S]*?<\/aside>\n/) || [null])[0];
+    if (note && main.indexOf(note) !== main.indexOf('>') + 2) differ.push(`${f}: the line about the earlier library is not the first thing on the page`);
+    if (f === 'web/skill.html' && note !== earlierNote('web/skill.html')) differ.push(`${f}: its line about the earlier library is not the one every other page carries`);
+    if (!main.replace(/<footer[\s\S]*?<\/footer>/, '').includes('@filelayer/core') || note) continue;
+    const why = NAMES_WITHOUT_TEACHING.findIndex(([re]) => re.test(f));
+    if (why < 0) differ.push(`${f}: names @filelayer/core and does not open with the line that says it is the earlier library`);
+    else used.add(why);
+  }
+  // And every page built from a 0.37 source carries it, whether or not its
+  // text names the package: most 0.37 guides only name it in their footer.
+  for (const b of built) {
+    if (!b.a1 && teachesEarlier(b.src, b.isIndex) && !b.text.includes(earlierNote(b.src))) differ.push(`web/${b.out}: built from ${b.src}, which teaches @filelayer/core ${VERSION}, and does not open with the line that says so`);
+  }
+  NAMES_WITHOUT_TEACHING.forEach(([re], i) => { if (!used.has(i)) differ.push(`build-guides: ${re} excuses no page that names @filelayer/core; remove it`); });
+  // The page each line links to has the title the line gives it.
+  for (const to of new Set(Object.values(EARLIER_COUNTERPART))) {
+    const b = built.find((x) => new URL(x.url).pathname === to.href);
+    if (!b) differ.push(`build-guides: the line about the earlier library links ${to.href}, which this generator does not build`);
+    else if (b.title !== to.title) differ.push(`build-guides: the line about the earlier library calls ${to.href} "${to.title}", and its title is "${b.title}"`);
+  }
   if (differ.length) {
-    console.error(`build-guides: every page carries the home page's header, byte for byte, and ${differ.length} do not:\n${differ.map((d) => `  - ${d}`).join('\n')}`);
+    console.error(`build-guides: ${differ.length} problem(s) with the header, the Quickstart links or the line about the earlier library:\n${differ.map((d) => `  - ${d}`).join('\n')}`);
     process.exit(1);
   }
 }

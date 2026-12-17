@@ -87,6 +87,7 @@
 </div>
 
 <main id="main" class="wrap">
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.37.3, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
 <article class="guide">
 <h1>How do I delete a user's data when my audit log is append-only?</h1>
 <p>A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file they ever opened, and you built it so it cannot be changed. This page shows how to remove one person's events from an append-only, hash-chained log and still verify it, and what that does not do: it is not legal erasure, which is a question for your counsel.</p>
@@ -230,13 +231,13 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
     in a public repository. The TypeScript on this page is executed by CI on every commit; a sample that stops working fails the build.
   </p>
   <p>
-    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
     <a href="/guides/">All guides</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2 · @filelayer/core 0.37.3. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.37.3</a>. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
