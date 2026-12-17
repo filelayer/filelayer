@@ -4,7 +4,7 @@
  *
  *     node tools/a1-spec.mjs              # check the pinned copy and its JSON
  *     node tools/a1-spec.mjs --write      # regenerate the JSON from the pinned YAML
- *     node tools/a1-spec.mjs --published  # also check against filelayer@VERSION on npm
+ *     node tools/a1-spec.mjs --published  # also check against filelayer@VERSION on npm, and that it is npm's latest
  *     node tools/a1-spec.mjs --self-test
  *
  * The guides for filelayer@1.0.0-alpha.2 are generated from the specification
@@ -117,6 +117,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (got !== v.sha256) problems.push(`${v.file} has sha256 ${got.slice(0, 16)}; the one filelayer@${VERSION} ships is ${v.sha256.slice(0, 16)}. It is served verbatim, so it is not edited here.`);
   }
 
+  if (process.argv.includes('--published') && !problems.length) {
+    // The guides cite the version npm installs by default (08, 17 Dec): a reader who runs
+    // "npm install filelayer" must get the version the pages describe. A new release to latest
+    // fails here until the guides are pinned to it.
+    const latest = JSON.parse(execFileSync('npm', ['view', 'filelayer', 'dist-tags', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })).latest;
+    if (latest !== VERSION) problems.push(`the guides cite filelayer@${VERSION}, and npm's latest is ${latest}. Pin the guides to ${latest} (VERSION, TAG and PIN here, the YAML, the vendored files, then build-guides).`);
+  }
   if (process.argv.includes('--published') && !problems.length) {
     const dir = mkdtempSync(join(tmpdir(), 'fl-a1-spec-'));
     try {
