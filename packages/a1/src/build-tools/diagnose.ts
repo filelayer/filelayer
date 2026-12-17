@@ -134,7 +134,7 @@ export async function lookupRequest(requestId: string, options: { cwd?: string; 
     // N95: the answer is used only when it is a RequestRecord, for the requestId asked.
     const request = asRequestRecord(answer, requestId);
     if (!request) return { request: null, finding: { id: 'request_lookup_failed', severity: 'warning', message: `${host} answered diagnostics.request with something that is not a record of ${requestId}.`, fix: 'Check FILELAYER_API_URL, or give support the requestId.' } };
-    return { request, finding: { id: 'request', severity: request.status >= 400 ? 'error' : 'ok', message: `${host}: ${request.operation ?? 'the request'} answered ${request.status}${request.code ? ` ${request.code}` : ''} in ${request.region} at ${request.at}.`, fix: request.code && Object.hasOwn(ERRORS, request.code) ? ERRORS[request.code as ErrorCode].fix : '' } };
+    return { request, finding: { id: 'request', severity: request.status >= 400 ? 'error' : 'ok', message: `${host}: ${request.operation ?? 'the request'} answered ${request.status}${request.code ? ` ${request.code}` : ''} in ${request.region} at ${request.at}.`, fix: fixFor(request.code) } };
   } catch (e) {
     if (e instanceof FilelayerError && e.code === 'not_found') return { request: null, finding: { id: 'request_not_found', severity: 'warning', message: `${host} has no request ${requestId} for this key's project in the last 7 days.`, fix: 'Check that the key is the one of the app that got the error, and FILELAYER_API_URL; requests are kept 7 days.' } };
     const why = e instanceof FilelayerError ? e.code : 'the API could not be reached';
@@ -162,4 +162,9 @@ function asRequestRecord(v: unknown, requestId: string): RequestRecord | null {
   if (typeof r['at'] !== 'string' || r['at'].length > 30 || !UTC_TIME.test(r['at']) || Number.isNaN(Date.parse(r['at']))) return null;
   const code = typeof r['code'] === 'string' && Object.hasOwn(ERRORS, r['code']) ? r['code'] : null;
   return { ...(r as unknown as RequestRecord), code };
+}
+
+/** The fix of an error code of this API, or '' for anything else, a name every object has included. */
+export function fixFor(code: string | null | undefined): string {
+  return typeof code === 'string' && Object.hasOwn(ERRORS, code) ? ERRORS[code as ErrorCode].fix : '';
 }
