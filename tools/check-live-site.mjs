@@ -154,6 +154,23 @@ if (process.argv.includes('--self-test')) {
   } else {
     console.log('PASS  web/index.html as it stands: clean');
   }
+  // The current page against a repository that says other versions: every
+  // extractor must read its value from the repository, not hold one (N124a).
+  const moved = check(current, { version: '9.9.9-x', core: '9.9.9' });
+  if (moved.length !== extractors.length) {
+    console.log(`FAIL  repository moved on: ${moved.length} of ${extractors.length} extractors fired`);
+    bad++;
+  } else {
+    console.log(`PASS  repository moved on: all ${extractors.length} extractors fired`);
+  }
+  // A page that states none of it: every extractor must report it missing (N124b).
+  const bare = check('<html><body><p>Filelayer</p></body></html>', want);
+  if (bare.length !== extractors.length || !bare.every((p) => /not found/.test(p))) {
+    console.log(`FAIL  bare page: ${bare.length} of ${extractors.length} reported not found`);
+    bad++;
+  } else {
+    console.log(`PASS  bare page: all ${extractors.length} reported not found`);
+  }
   process.exit(bad ? 1 : 0);
 }
 
