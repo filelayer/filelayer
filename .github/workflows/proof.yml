@@ -76,6 +76,8 @@ jobs:
 
       # Any HTTP answer, an error status included, means the store is there. Only
       # no answer at all (DNS, connection, timeout) makes the run "unavailable".
+      # curl stays silent: its error names the host, and the log masks the whole
+      # secret, not the host inside it.
       - name: Does the store answer
         id: probe
         env:
@@ -85,7 +87,7 @@ jobs:
             echo "::error title=No store configured::FILELAYER_TEST_S3_ENDPOINT is not set; see docs/LIVE-S3-TESTS.md."
             exit 1
           fi
-          if curl -sS -o /dev/null --max-time 20 "$FILELAYER_TEST_S3_ENDPOINT"; then
+          if curl -s -o /dev/null --max-time 20 "$FILELAYER_TEST_S3_ENDPOINT" 2>/dev/null; then
             echo "unavailable=false" >> "$GITHUB_OUTPUT"
           else
             echo "unavailable=true" >> "$GITHUB_OUTPUT"

@@ -120,7 +120,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const tap = (p, f, s) => `TAP version 13\n# tests ${p + f + s}\n# pass ${p}\n# fail ${f}\n# skipped ${s}\n`;
     const spec = (p, f, s) => `\u2139 tests ${p + f + s}\n\u2139 pass ${p}\n\u2139 fail ${f}\n\u2139 skipped ${s}\n`;
     let bad = 0;
-    const expect = (name, ok, detail = '') => { if (!ok) { bad++; console.error(`  self-test FAILED: ${name} ${detail}`); } };
+    let cases = 0;
+    const expect = (name, ok, detail = '') => { cases++; if (!ok) { bad++; console.error(`  self-test FAILED: ${name} ${detail}`); } };
     const [p1] = recordsFor({ ...run, runnerLog: tap(10, 0, 1), history: [] });
     expect('a clean TAP run is a pass', p1.status === 'pass' && p1.counts.pass === 10 && p1.counts.skip === 1);
     expect('the record meets the schema', problemsOf(p1).length === 0, problemsOf(p1).join('; '));
@@ -169,8 +170,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       `grep -E '${TALLY_LINE}' "$RUNNER_TEMP/runner.tap" || true`,
       'exit $status',
     ]), JSON.stringify(script));
-    const uses = [...wf.matchAll(/^\s*- uses: (\S+)/gm)].map((m) => m[1]);
+    // A `uses:` under a `- name:` has no dash of its own and counts the same (N156).
+    const uses = [...wf.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]);
     expect('every action in proof.yml is pinned by commit', uses.length > 0 && uses.every((u) => /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(u)), uses.join(' '));
+    // The probe's curl prints nothing: its error message names the endpoint's host, which the
+    // log does not mask because the secret is the whole URL (N157).
+    const curls = wf.split('\n').filter((l) => /\bcurl\b/.test(l) && !/^\s*#/.test(l)).map((l) => l.trim());
+    expect('the only curl in proof.yml is the silent probe', curls.length === 1 && curls[0] === 'if curl -s -o /dev/null --max-time 20 "$FILELAYER_TEST_S3_ENDPOINT" 2>/dev/null; then', JSON.stringify(curls));
     expect('TALLY_LINE keeps a tally line and drops an assertion', new RegExp(TALLY_LINE).test('# pass 205') && !new RegExp(TALLY_LINE).test('#   actual: https://b.r2.cloudflarestorage.com/x?X-Amz-Credential=AKIA'));
     expect('another target does not count as the previous run', recordsFor({ ...run, target: 's3-aws', runnerLog: tap(10, 0, 1), history: [p1, f1] }).length === 1);
     // The schema refuses, each on its own.
@@ -184,7 +190,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     refuse('a log outside GitHub', (r) => { r.log = 'https://example.com/run'; });
     refuse('a wrong version of the format', (r) => { r.v = 2; });
     if (bad) process.exit(1);
-    console.log('proof-record --self-test: 33 cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.');
+    console.log(`proof-record --self-test: ${cases} cases; the tally, the statuses, the warnings, the amendment and every refusal of the schema.`);
     process.exit(0);
   }
 
