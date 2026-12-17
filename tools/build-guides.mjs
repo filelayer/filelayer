@@ -1614,12 +1614,27 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
     if (b.src.startsWith('legal/managed/') && !b.text.includes(managedNotice(b.lang ?? 'en'))) {
       problems.push(`web/${b.out}: a Filelayer Managed legal page without the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
     }
+    // /stability answers "should you depend on this?" for 1.0 with the
+    // project's own figures, the ones TRUST.md gives. The rows it shares
+    // with TRUST.md must say the same thing, and it must share all of them,
+    // so neither page can move without the other.
+    if (b.src === 'docs/a1-guides/stability.md') {
+      const rows = (md) => new Map([...md.matchAll(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$/gm)].map((m) => [m[1], m[2]]));
+      const trust = rows(readFileSync(join(ROOT, 'TRUST.md'), 'utf8'));
+      const here = rows(readFileSync(join(ROOT, b.src), 'utf8'));
+      for (const key of ['Known production deployments', 'Maintainers with commit rights', 'Independent security review']) {
+        if (!trust.has(key)) problems.push(`TRUST.md: no row "${key}", which /stability quotes`);
+        else if (!here.has(key)) problems.push(`${b.src}: no row "${key}", which TRUST.md has`);
+        else if (here.get(key) !== trust.get(key)) problems.push(`${b.src}: "${key}" is ${here.get(key)}, and TRUST.md says ${trust.get(key)}`);
+      }
+    }
     // A page about filelayer 1.0 never sends its reader to a page about
     // @filelayer/core 0.37 as if it were the next step: the template sent
     // every 1.0 page's Quickstart and trust links to /quickstart and /trust
     // until 17 December 2026, and no check noticed (N176).
     if (b.a1) {
-      for (const m of b.text.matchAll(/href="(\/quickstart|\/trust)(?:[#?][^"]*)?"/g)) {
+      // Relative or absolute: https://filelayer.dev/trust is the same page.
+      for (const m of b.text.matchAll(/href="(?:https?:\/\/(?:www\.)?filelayer\.dev)?(\/quickstart|\/trust)\/?(?:[#?][^"]*)?"/gi)) {
         problems.push(`web/${b.out}: a page about ${A1.spec.info.package} ${A1.version} links to ${m[1]}, a page about @filelayer/core ${VERSION}`);
       }
     }
