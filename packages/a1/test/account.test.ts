@@ -652,3 +652,10 @@ test('N98: a code named like a property of every object ("constructor", "__proto
   const fine = await lookupRequest('r1', { cwd, env: { FILELAYER_API_URL: 'https://api.example' }, fetch: (async () => Response.json({ ...rec, status: 200, code: null })) as unknown as typeof fetch });
   assert.equal(fine.finding.severity, 'ok');
 });
+
+test('N98, second layer: the fix of a request finding comes only from an own error code, even if a record got past the first check', async () => {
+  const { fixFor } = await import('../src/build-tools/diagnose.ts');
+  const { ERRORS } = await import('../src/generated/api.ts');
+  for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'no_such_code', '', null, undefined]) assert.equal(fixFor(code as string | null | undefined), '', String(code));
+  assert.equal(fixFor('not_found'), ERRORS.not_found.fix);
+});
