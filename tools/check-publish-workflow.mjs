@@ -44,6 +44,10 @@
  *      `--timeout-s`: bounded, and not a single ask. A single ask is what failed
  *      on the v0.35.1 release run (npm had not propagated yet); an unbounded
  *      wait would hang a release instead of refusing it.
+ *   6. Every action is pinned by commit, not by tag. The publish job holds the
+ *      OIDC token npm trusts (id-token: write), and a tag is moved by whoever
+ *      controls the action's repository; a commit is not (R6 of the ruleset
+ *      review, 17 December 2026). A `uses:` under a `- name:` counts the same.
  *
  * --self-test feeds it a copy of the workflow with each of those broken, one at
  * a time, and requires each to be refused.
@@ -121,6 +125,11 @@ export function judge(text) {
     if (!wait) out.push('the mcp-registry job does not wait, a bounded time (--timeout-s), for npm to serve the version');
     else if (publishAt >= 0 && publishAt < wait.index) out.push('the entry is published before npm is seen to serve the version');
   }
+
+  // 6. Every action pinned by commit.
+  for (const m of code.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)) {
+    if (!/^[\w.-]+\/[\w.\/-]+@[0-9a-f]{40}$/.test(m[1])) out.push(`${m[1]} is not pinned by commit; this workflow holds the publishing credential`);
+  }
   return out;
 }
 
@@ -139,6 +148,8 @@ if (process.argv.includes('--self-test')) {
     ['the checksum check removed', real.replace(/\n.*sha256sum --check --strict/, '')],
     ['the npm wait replaced by a single ask', real.replace(/node tools\/wait-npm-version\.mjs "@filelayer\/core" "\$v"[^\n]*/, 'npm view "@filelayer/core@$v" version | grep -qx "$v"')],
     ['the npm wait with no bound', real.replace(/ --timeout-s \d+/, '')],
+    ['an action back on its tag', real.replace(/actions\/checkout@[0-9a-f]{40}/, 'actions/checkout@v7')],
+    ['an action by tag under a name', real.replace('      - name: Publish the entry', '      - name: Extra\n        uses: actions/cache@v4\n      - name: Publish the entry')],
   ];
   let bad = 0;
   for (const [name, text] of cases) {
