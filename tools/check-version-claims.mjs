@@ -859,6 +859,56 @@ if (recorded) {
   }
 }
 
+// --- HOW MANY LIMITATIONS ---------------------------------------------------
+//
+// The README, TRUST.md and the trust page each say how many entries
+// LIMITATIONS.md has, spelled out ("nineteen entries"), and nothing counted
+// them: the twentieth entry, on 17 December 2026, would have left all three
+// saying nineteen with every gate green. So the numbered entries are counted
+// here, and every surface that names LIMITATIONS.md and then, in the same
+// sentence, a number of entries is held to that count.
+{
+  const LIMIT_NUM = {
+    ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+    sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+    'twenty-one': 21, 'twenty-two': 22, 'twenty-three': 23, 'twenty-four': 24,
+    'twenty-five': 25, 'twenty-six': 26, 'twenty-seven': 27, 'twenty-eight': 28,
+    'twenty-nine': 29, thirty: 30,
+  };
+  const limitations = readFileSync(join(ROOT, 'LIMITATIONS.md'), 'utf8');
+  const count = (limitations.match(/^\d+\. \*\*/gm) ?? []).length;
+  for (const file of SWEEP_SURFACES) {
+    if (/(^|\/)LIMITATIONS\.md$/.test(file)) continue;
+    let text;
+    try {
+      text = readFileSync(join(ROOT, file), 'utf8');
+    } catch {
+      continue;
+    }
+    const reported = new Set();
+    let at = text.indexOf('LIMITATIONS.md');
+    while (at >= 0) {
+      const after = text.slice(at + 'LIMITATIONS.md'.length, at + 600)
+        .replace(/<[^>]+>/g, '')
+        .replace(/\]\([^)]*\)/g, ']');
+      const sentence = after.split(/[.;]\s/)[0];
+      const m = /(?:^|[\s(])([A-Za-z-]+|\d+)\s+entries\b/.exec(sentence);
+      if (m) {
+        const n = /^\d+$/.test(m[1]) ? Number(m[1]) : LIMIT_NUM[m[1].toLowerCase()];
+        const lineNo = text.slice(0, at).split('\n').length;
+        if (n !== undefined && n !== count && !reported.has(lineNo)) {
+          reported.add(lineNo);
+          violations.push(
+            `${file}:${lineNo} says LIMITATIONS.md has ${m[1]} entries; it has ${count} ` +
+              'numbered entries.',
+          );
+        }
+      }
+      at = text.indexOf('LIMITATIONS.md', at + 1);
+    }
+  }
+}
+
 // --- the same inversion, for the VERSION claims -----------------------------
 //
 // THE FIFTH INSTANCE, and the first one a stranger could see. On 5 October 2026
