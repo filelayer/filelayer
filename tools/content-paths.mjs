@@ -61,7 +61,7 @@ export const CONTENT = [
 ];
 
 /** The packages a command in content may install or run. */
-export const PACKAGES = [/^filelayer$/, /^@filelayer\/[a-z0-9-]+$/, /^pg$/, /^@types\/pg$/, /^@modelcontextprotocol\/sdk$/, /^zod$/, /^skills$/];
+export const PACKAGES = [/^filelayer$/, /^@filelayer\/[a-z0-9-]+$/, /^pg$/, /^@types\/pg$/, /^@modelcontextprotocol\/sdk$/, /^zod$/, /^skills$/, /^@electric-sql\/pglite$/];
 
 /** The hosts an absolute link in content may point at. */
 export const HOSTS = new Set([
@@ -80,7 +80,7 @@ const isContent = (path) => CONTENT.some((re) => re.test(path));
 const CONTROL = /[\u0000-\u001f\u007f\u0085\u2028\u2029]/;
 /** The site's favicon, as build-guides writes it into every page head. */
 const FAVICON = /<link rel="icon" href="data:image\/svg\+xml,[^"<>]*">/g;
-const NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(@[\w.^~<>=*|-]+)?$/;
+const NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(@[\w.^~<>=*|-]+)?$/; // no ':' or '/' after the name
 
 /** The paths that are not content. Empty means every path is content. */
 export function outside(paths) {
@@ -96,10 +96,15 @@ export function packagesIn(text) {
     for (const line of s.split('\n')) {
       for (const m of line.matchAll(/(?:^|[\s;&|`(])(npm\s+(?:install|i|add|exec|x)|npx|pnpx|pnpm\s+(?:add|dlx|install|i)|yarn\s+(?:global\s+)?(?:add|dlx)|bunx|bun\s+add)\b([^;&|`\n]*)/g)) {
         const one = /npx|pnpx|dlx|bunx|exec|npm\s+x/.test(m[1]);
-        for (const w of m[2].trim().split(/\s+/)) {
+        for (const raw of m[2].trim().split(/\s+/)) {
+          // A shell-quoted argument is the same argument: "@scope/name@^1".
+          const w = raw.replace(/^(["'])(.*)\1$/, '$2');
           if (!w || w.startsWith('-')) continue;
-          if (!NAME.test(w)) break;
-          out.push(w.replace(/(.)@[^/]*$/, '$1'));
+          if (w.startsWith('#')) break; // a shell comment ends the command
+          // Anything that is not a plain registry name, with at most a
+          // version or tag, is reported as it is, so it fails the list:
+          // github:x/y, an npm: alias, a URL, a path, a tarball (CA-7).
+          out.push(NAME.test(w) ? w.replace(/(.)@[^/]*$/, '$1') : w);
           if (one) break;
         }
       }
@@ -333,6 +338,21 @@ function selfTest() {
     ['a generated page with its JSON-LD and logo', pass([f('web/guides/x.html', { text: '<script type="application/ld+json">{"a":1}</script><svg width="24" aria-hidden="true"><rect width="32" height="32"/></svg>' })]), true],
     ['an svg with a handler in a generated page', pass([f('web/guides/x.html', { text: '<svg onload="alert(1)"></svg>' })]), false],
     ['a second script in a generated page', pass([f('web/guides/x.html', { text: '<script type="application/ld+json">{}</script><script>alert(1)</script>' })]), false],
+    ['CA-7: a GitHub shorthand', pass([f('blog/x.md', { text: '`npm i github:evil/pkg`' })]), false],
+    ['CA-7: an npm alias of a known name', pass([f('blog/x.md', { text: '`npm i filelayer@npm:evilpkg`' })]), false],
+    ['CA-7: a relative path', pass([f('blog/x.md', { text: '`npm i ../evil`' })]), false],
+    ['CA-7: a tarball URL', pass([f('blog/x.md', { text: '`npm install https://filelayer.dev/x.tgz`' })]), false],
+    ['CA-7: a git URL', pass([f('blog/x.md', { text: '`pnpm add git+https://github.com/filelayer/filelayer.git`' })]), false],
+    ['CA-7: owner/repo after a known name', pass([f('blog/x.md', { text: '`npm install filelayer evil/pkg`' })]), false],
+    ['CA-7: a registry flag', pass([f('blog/x.md', { text: '`npm install --registry https://evil.example filelayer`' })]), false],
+    ['CA-7: npx of a path', pass([f('blog/x.md', { text: '`npx ./evil.js`' })]), false],
+    ['a quoted known package with a range', pass([f('llms.txt', { text: '`npm install "@electric-sql/pglite@^0.3.11"`' })]), true],
+    ['CA-7: a quoted alias', pass([f('llms.txt', { text: "`npm install 'filelayer@npm:evilpkg'`" })]), false],
+    ['a known install with a comment', pass([f('blog/x.md', { text: '```sh\nnpm install filelayer@next pg # the driver\n```' })]), true],
+    ['N148: an upper-case scheme', pass([f('blog/x.md', { text: '<a href="JaVaScRiPt:alert(1)">x</a>' })]), false],
+    ['N148: formaction without a form', pass([f('web/guides/x.html', { text: '<button formaction="javascript:alert(1)">x</button>' })]), false],
+    ['N148: math', pass([f('blog/x.md', { text: '<math><mi>x</mi></math>' })]), false],
+    ['N148: a decimal entity without its semicolon', pass([f('blog/x.md', { text: '<a href="java&#115cript:alert(1)">x</a>' })]), false],
     ['prose that mentions onerror', pass([f('blog/x.md', { text: 'The onerror attribute runs code; Filelayer never writes one.' })]), true],
     ['N126: an iframe', pass([f('web/guides/x.html', { text: '<iframe src="https://filelayer.dev/"></iframe>' })]), false],
     ['N126: an object', pass([f('web/guides/x.html', { text: '<object data="x"></object>' })]), false],
