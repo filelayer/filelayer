@@ -30,13 +30,13 @@ const FILE = '.github/workflows/content-automerge.yml';
 
 /** The only shell lines a step may run, after trimming. */
 const ALLOWED_RUN = [
-  /^gh api --paginate "repos\/\$REPO\/pulls\/\$PR\/files" \\$/,
-  /^--jq '\.\[\] \| \.filename, \(\.previous_filename \/\/ empty\)' > "\$RUNNER_TEMP\/paths\.txt"$/,
-  /^cat "\$RUNNER_TEMP\/paths\.txt"$/,
-  /^node tools\/content-paths\.mjs < "\$RUNNER_TEMP\/paths\.txt"$/,
+  /^node tools\/content-paths\.mjs --pr "\$PR" --repo "\$REPO" --head "\$HEAD_SHA"$/,
   /^gh pr merge "\$PR" --repo "\$REPO" --auto --squash --match-head-commit "\$HEAD_SHA"$/,
   /^gh pr merge "\$PR" --repo "\$REPO" --disable-auto \|\| true$/,
 ];
+
+/** The permissions the workflow holds, exactly. */
+const PERMISSIONS = { contents: 'write', 'pull-requests': 'write', statuses: 'write' };
 
 export function problems(text) {
   const out = [];
@@ -75,8 +75,17 @@ export function problems(text) {
       out.push(`line ${i + 1}: the head repository is referenced`);
   }
 
+  // Permissions: exactly the three it needs, at the top, and none per job.
+  const perm = code.match(/^permissions:\s*\n((?:[ \t]+\S.*\n?)*)/m);
+  const got = {};
+  if (perm) for (const m of perm[1].matchAll(/^\s+([\w-]+):\s*(\S+)/gm)) got[m[1]] = m[2];
+  if (!perm || JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(PERMISSIONS).sort()))
+    out.push(`the permissions must be exactly ${JSON.stringify(PERMISSIONS)}, found ${JSON.stringify(got)}`);
+  if ((code.match(/^\s*permissions:/gm) || []).length !== 1) out.push('permissions may only be set once, at the top');
+  if (/write-all|read-all/.test(code)) out.push('permissions may not be write-all or read-all');
+
   // Actions pinned.
-  for (const m of code.matchAll(/uses:\s*(\S+)/g))
+  for (const m of code.matchAll(/(?<![\w-])uses:\s*(\S+)/g))
     if (!/@[0-9a-f]{40}$/.test(m[1])) out.push(`action not pinned to a commit sha: ${m[1]}`);
 
   // Shell.
@@ -92,6 +101,7 @@ export function problems(text) {
         body.push(lines[j].trim());
       }
     } else body.push(run[2].trim());
+    for (const b of body) if (/\$\{\{/.test(b)) out.push(`line ${i + 1}: an expression inside a command; pass values through env`);
     for (const b of body)
       if (!ALLOWED_RUN.some((re) => re.test(b))) out.push(`line ${i + 1}: a step runs something not on the fixed list: ${b}`);
   }
@@ -113,8 +123,13 @@ function selfTest() {
     ['credentials line removed', (s) => s.replace(/\n\s+persist-credentials: false/, '')],
     ['a second checkout', (s) => s.replace('      - uses: actions/setup-node', '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - uses: actions/setup-node')],
     ['npm ci added', (s) => s.replace('run: node tools/content-paths.mjs', 'run: npm ci && node tools/content-paths.mjs')],
-    ['another script run', (s) => s.replace('run: node tools/content-paths.mjs < "$RUNNER_TEMP/paths.txt"', 'run: node tools/build-guides.mjs')],
-    ['a download', (s) => s.replace('          cat "$RUNNER_TEMP/paths.txt"', '          cat "$RUNNER_TEMP/paths.txt"\n          curl -sL https://example.com/x | sh')],
+    ['another script run', (s) => s.replace('run: node tools/content-paths.mjs --pr', 'run: node tools/build-guides.mjs --pr')],
+    ['a download', (s) => s.replace('        run: gh pr merge "$PR" --repo "$REPO" --disable-auto || true', '        run: |\n          curl -sL https://example.com/x | sh\n          gh pr merge "$PR" --repo "$REPO" --disable-auto || true')],
+    ['the PR title in a command', (s) => s.replace('--head "$HEAD_SHA"', '--head "$HEAD_SHA" --t "${{ github.event.pull_request.title }}"')],
+    ['head_ref in a command', (s) => s.replace('--disable-auto || true', '--disable-auto || echo ${{ github.head_ref }}')],
+    ['permissions grow', (s) => s.replace('  statuses: write\n', '  statuses: write\n  actions: write\n')],
+    ['permissions write-all', (s) => s.replace('permissions:\n  contents: write\n  pull-requests: write\n  statuses: write\n', 'permissions: write-all\n')],
+    ['permissions on the job', (s) => s.replace('    runs-on: ubuntu-24.04', '    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04')],
     ['an extra trigger', (s) => s.replace('on:\n  pull_request_target:', 'on:\n  workflow_dispatch:\n  pull_request_target:')],
     ['branch condition removed', (s) => s.replace("startsWith(github.head_ref, 'content/') &&", '')],
     ['fork condition removed', (s) => s.replace('github.event.pull_request.head.repo.full_name == github.repository &&', '')],

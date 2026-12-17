@@ -1,22 +1,28 @@
 name: Content auto-merge
 
 # D111: a pull request from a content/* branch of this repository merges
-# itself once every path it changes is content (tools/content-paths.mjs) and
-# the checks that the branch protection of main requires are green. Anything
-# else waits for a review by hand.
+# itself once tools/content-paths.mjs has judged its head as content and the
+# checks the ruleset of main requires are green. Anything else waits for a
+# review by hand.
 #
 # The guard is here, in GitHub, not in the agent that opens the pull request:
 #
 #   - pull_request_target runs this workflow and tools/content-paths.mjs as
 #     they are on the BASE branch. A pull request cannot change the rule that
-#     judges it: a change to this file, to the list or to anything under
+#     judges it: a change to this file, to the lists or to anything under
 #     .github is itself outside the list.
-#   - Nothing from the pull request is checked out or executed. The list of
-#     changed paths comes from the GitHub API.
-#   - Auto-merge waits for the required checks. A red check, or a required
-#     check that has not run, leaves the pull request open.
-#   - A new push to the pull request runs this again. If it adds a path
-#     outside the list, auto-merge is turned off.
+#   - Nothing from the pull request is checked out or executed. The judge
+#     reads the file list and the files' text through the GitHub API, as data.
+#   - The verdict is the commit status "content-paths" on the head it judged,
+#     and the ruleset of main requires it. A later push has no status until
+#     its own run has judged it, so it cannot merge before that, however fast
+#     CI finishes. The merge is also pinned to the judged head.
+#   - Auto-merge waits for the required checks. A red check leaves the pull
+#     request open.
+#
+# tools/check-content-automerge.mjs (in CI) fails if this file ever checks out
+# the pull request, keeps credentials, runs anything else, uses the pull
+# request's values in a command, or asks for more permissions.
 
 on:
   pull_request_target:
@@ -25,6 +31,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  statuses: write
 
 concurrency:
   group: content-automerge-${{ github.event.pull_request.number }}
@@ -50,30 +57,17 @@ jobs:
         with:
           node-version: '24.x'
 
-      - name: The paths this pull request changes, from the API
+      - name: Judge the head and record the verdict on it
+        id: judge
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
-        run: |
-          gh api --paginate "repos/$REPO/pulls/$PR/files" \
-            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/paths.txt"
-          cat "$RUNNER_TEMP/paths.txt"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tools/content-paths.mjs --pr "$PR" --repo "$REPO" --head "$HEAD_SHA"
 
-      - name: Every path is content
-        run: node tools/content-paths.mjs < "$RUNNER_TEMP/paths.txt"
-
-      # --match-head-commit pins the merge to the head whose paths were just
-      # judged. A later push gets its own run of this job. Known race: GitHub
-      # keeps auto-merge on after a push, so a push that adds a path outside
-      # the list could merge if CI finishes on the new head before the run
-      # below turns auto-merge off. The ruleset of main closes it by also
-      # requiring this job ("Every changed path is content"); whether a
-      # pull_request_target run counts as that check on the new head is
-      # confirmed by a test pull request once the ruleset is set, and until
-      # then nothing merges itself. tools/check-content-automerge.mjs keeps this file to
-      # running only the base branch's rule.
       - name: Merge when the required checks are green
+        if: steps.judge.outputs.judged == 'content'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
