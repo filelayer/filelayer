@@ -159,7 +159,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     expect('proof.yml counts the battery as run only on success or failure', wf.includes("ran: ${{ steps.battery.outcome == 'success' || steps.battery.outcome == 'failure' }}") && (wf.match(/^\s+ran: /gm) ?? []).length === 1);
     // The runner's output never reaches the public log (N143), and every action is pinned by commit (N138).
     const battery = wf.slice(wf.indexOf('- name: Conformance battery'), wf.indexOf('- name: Hand the tally on'));
-    expect('the battery writes its output to a file and logs only the tally', !/\btee\b/.test(battery) && battery.includes('> "$RUNNER_TEMP/runner.tap" 2>&1') && battery.includes(`grep -E '${TALLY_LINE}' "$RUNNER_TEMP/runner.tap"`));
+    // The script is held line for line, not searched for what it must not do: a `cat` of
+    // runner.tap would put the whole output back in the log (N153), and an `exit 0` would turn a
+    // failing battery into a success (N154), and a list of forbidden commands misses the next one.
+    const script = battery.slice(battery.indexOf('run: |\n') + 'run: |\n'.length).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+    expect('the battery writes its output to a file, logs only the tally and exits with its status', JSON.stringify(script) === JSON.stringify([
+      'status=0',
+      'node --test --test-reporter=tap "test/*.test.ts" > "$RUNNER_TEMP/runner.tap" 2>&1 || status=$?',
+      `grep -E '${TALLY_LINE}' "$RUNNER_TEMP/runner.tap" || true`,
+      'exit $status',
+    ]), JSON.stringify(script));
     const uses = [...wf.matchAll(/^\s*- uses: (\S+)/gm)].map((m) => m[1]);
     expect('every action in proof.yml is pinned by commit', uses.length > 0 && uses.every((u) => /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(u)), uses.join(' '));
     expect('TALLY_LINE keeps a tally line and drops an assertion', new RegExp(TALLY_LINE).test('# pass 205') && !new RegExp(TALLY_LINE).test('#   actual: https://b.r2.cloudflarestorage.com/x?X-Amz-Credential=AKIA'));
