@@ -1,0 +1,69 @@
+---
+path: /compare/build-it-yourself-on-s3
+title: Filelayer vs building it yourself on S3
+description: Private user files in a SaaS app: an S3 bucket with presigned URLs and your own permission code, or Filelayer on the same bucket. What each leaves to your code, where building it yourself wins, and when to pick which.
+---
+
+# Filelayer vs building it yourself on S3
+
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.2`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+
+Most teams that need private user files in a SaaS app don't pick a product. They put the files in S3 or an S3-compatible bucket, hand out presigned URLs, and write the permission checks in their own database. That is the most common alternative to Filelayer, so it comes first.
+
+## What each option is
+
+**Building it yourself on S3.** The bucket stays private. Your server checks who is asking, then signs a short-lived URL so the browser uploads or downloads straight from the bucket.
+- AWS describes presigned URLs as bearer tokens: whoever holds one has the access it grants. With the SDK or CLI one can last up to 7 days; one signed with temporary credentials ends when those credentials do. ([S3 User Guide](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html), checked 9 Dec 2026)
+- Everything above the bucket is your code: which workspace a file belongs to, who may read it, share links, what happens on delete, what gets recorded.
+- The same code runs on S3, Cloudflare R2, Backblaze B2 and other S3-compatible stores by changing the endpoint.
+
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, `filelayer`) and the bytes in your S3, R2 or B2 bucket. It owns one abstraction: a file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+
+## What each leaves to your code
+
+| | Building it yourself | Filelayer |
+|---|---|---|
+| The bucket, its credentials, CORS | Yours | Yours (`npx filelayer check` tells you if CORS is missing) |
+| Who the user is, which workspace, their role | Your sign-in and membership records | Your sign-in and membership records, returned by one function, `resolveActor` |
+| Which files a user may list, read, share or delete | A check you write in every route that touches files | One check in the library, behind the routes it mounts in your app |
+| A file of another workspace | Whatever your route answers | 404, the same answer as a file that doesn't exist |
+| Share links that expire, cap downloads and can be revoked | A table and a redemption path you design; the presigned URL itself can't be revoked | `shares.link` with `expiresIn` and `maxDownloads`, and `shares.revoke`, which stops the link on the next request |
+| Delete and undo | Your choice of soft delete, and a job to remove the bytes | Trash for 30 days by default, `files.restore`, and `fl.jobs.run()` to purge |
+| Testing that workspaces stay apart | Tests you write | `npx filelayer prove_isolation`: two real sessions in two workspaces, every cross-workspace attempt, each with the request and the answer |
+
+One thing stays the same on both sides: a signed download URL already handed out keeps working until it expires. With Filelayer it lives 60 seconds by default (`downloadUrlLifetime`), and revoking a link stops the next request, not a URL issued a moment before.
+
+## Where building it yourself wins
+
+- **Nothing new to depend on.** No library, no schema someone else designed, no project whose maintenance you are trusting. Filelayer is an alpha.
+- **You know every line.** When something breaks, the SQL and the signed URL tell you exactly what happened.
+- **Any language.** Filelayer is TypeScript on Node.js 22.18 or later. With a Python, Go, Ruby or PHP backend, building it yourself is the answer.
+- **Small scopes stay small.** Public files, avatars, or files only their uploader sees don't need workspaces, roles or share links. A private bucket and a presigned URL per request is the whole design.
+- **A guardrail in the bucket.** A bucket policy can refuse presigned requests whose signature is older than a limit (`s3:signatureAge`; AWS's example uses 10 minutes), so a bug can't hand out a week-long URL. ([S3 User Guide](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html), checked 9 Dec 2026)
+- **Familiar parts.** The tricky pieces are ordinary Postgres (a guarded `UPDATE … RETURNING` for a download cap, transactions) and the AWS SDK, both widely documented.
+
+## What Filelayer adds
+
+- **The permission is part of the file.** Owner, workspace, role, access (`private`, `workspace`, `public`), share links with revocation, and trash are one model with one API, not tables and checks spread across routes.
+- **Isolation you can test in your own app.** `prove_isolation` signs in as user A in workspace A and user B in workspace B, uploads as A, and as B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit.
+- **On your Postgres and your bucket.** Self-hosted, in your process, with storage adapters for S3, R2, B2 and disk. Filelayer Managed is not open yet.
+- **Setup and checks from the command line.** One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. `npx filelayer init` shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with `--apply`; `npx filelayer check` says what to fix.
+
+## When to pick which
+
+**Build it yourself** if:
+- your files are public or belong to a single user;
+- your backend is not Node.js;
+- you need no share links that can be revoked one by one;
+- you would rather own every line than adopt an alpha library.
+
+**Use Filelayer** if:
+- you build a B2B SaaS on Node.js where files belong to customer workspaces with roles;
+- customers share files with people outside the workspace and need to take those links back;
+- you want one place that decides who sees which file, and a test that proves it in your app;
+- you accept an alpha and have read the [stability policy](/stability).
+
+## Sources
+
+- AWS S3 User Guide, "Download and upload objects with presigned URLs": https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html (checked 9 Dec 2026)
+- Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`: settings, operations `shares.link`, `shares.revoke`, `files.restore`, build tool `prove_isolation`

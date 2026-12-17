@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/compare-workos-fga.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Filelayer and WorkOS FGA · Filelayer</title>
+<meta name="description" content="WorkOS FGA decides whether a user may act on a resource, with hierarchies and inherited roles, across your whole app. Filelayer decides it for files and also stores, delivers, shares…">
+
+<link rel="canonical" href="https://filelayer.dev/compare/workos-fga">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/compare/workos-fga">
+<meta property="og:title" content="Filelayer and WorkOS FGA">
+<meta property="og:description" content="WorkOS FGA decides whether a user may act on a resource, with hierarchies and inherited roles, across your whole app. Filelayer decides it for files and also stores, delivers, shares…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Filelayer and WorkOS FGA">
+<meta name="twitter:description" content="WorkOS FGA decides whether a user may act on a resource, with hierarchies and inherited roles, across your whole app. Filelayer decides it for files and also stores, delivers, shares…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Filelayer and WorkOS FGA",
+  "description": "WorkOS FGA decides whether a user may act on a resource, with hierarchies and inherited roles, across your whole app. Filelayer decides it for files and also stores, delivers, shares…",
+  "url": "https://filelayer.dev/compare/workos-fga",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.2"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Filelayer and WorkOS FGA</h1>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.2</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<p>These two are often mentioned together and answer different questions, so this page says what each covers rather than which is better.</p>
+<h2 id="what-each-option-is">What each option is</h2>
+<p><strong>WorkOS FGA.</strong> Fine-grained authorization that extends WorkOS's role-based access control with hierarchical, resource-scoped access: resources such as workspaces, projects or apps are registered with a type, an id and a parent, and a check answers whether a user may perform an action on a resource. The hierarchy goes up to five levels, with permissions inherited down it (<a href="https://workos.com/docs/fga/resource-types" rel="noopener">Resource types</a>). For many small resources such as files, WorkOS recommends keeping them in your own database and checking access on the nearest parent that FGA manages; more than 5,000 instances of one type in one organization means contacting them (a soft limit). (<a href="https://workos.com/docs/fga" rel="noopener">FGA</a>, checked 9 Dec 2026; <a href="https://workos.com/docs/fga/high-cardinality-entities" rel="noopener">High-cardinality entities</a>; <a href="https://workos.com/docs/fga/resources" rel="noopener">Resources</a>; read 10 Dec 2026)</p>
+<ul><li>WorkOS also offers <strong>Audit Logs</strong>: a record of significant actions in your app, who took them and which resources they touched. (<a href="https://workos.com/docs/audit-logs" rel="noopener">Audit Logs</a>, checked 9 Dec 2026)</li>
+<li>FGA covers any resource in your app, not only files.</li></ul>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.</p>
+<h2 id="what-each-covers-for-a-file">What each covers for a file</h2>
+<div class="table-scroll"><table>
+<thead><tr><th></th><th>WorkOS FGA</th><th>Filelayer</th></tr></thead>
+<tbody><tr><td>May this user act on this file?</td><td>Yes, with your resource hierarchy and inherited roles</td><td>Yes, with four roles per workspace and the file's access (<code>private</code>, <code>workspace</code>, <code>public</code>)</td></tr>
+<tr><td>Permissions for everything else in your app</td><td>Yes</td><td>No: files only</td></tr>
+<tr><td>Upload and storage of the bytes</td><td>Elsewhere: your bucket and your code</td><td>Browser uploads straight to your bucket, multipart and resumable for large files</td></tr>
+<tr><td>Delivery</td><td>Elsewhere</td><td>Short-lived signed URLs, or streaming through your app</td></tr>
+<tr><td>Share links that expire, cap downloads and can be revoked</td><td>Elsewhere</td><td><code>shares.link</code> and <code>shares.revoke</code></td></tr>
+<tr><td>Delete and undo</td><td>Elsewhere</td><td>Trash for 30 days by default, and <code>files.restore</code></td></tr>
+<tr><td>Where the resources and their relations live</td><td>Registered with WorkOS (type, id, parent)</td><td>Your app returns user, workspace and role on each request; Filelayer keeps only its file records</td></tr></tbody>
+</table></div>
+<h2 id="where-workos-fga-wins">Where WorkOS FGA wins</h2>
+<ul><li><strong>One authorization model for the whole app.</strong> Projects, records, settings and files under the same rules, with hierarchies deeper than a workspace.</li>
+<li><strong>Inherited roles across levels of your resource hierarchy</strong>, which Filelayer's four workspace roles don't model.</li>
+<li><strong>Part of a larger platform:</strong> Audit Logs from the same vendor.</li>
+<li><strong>Not tied to a language or a storage.</strong> Filelayer is TypeScript on Node.js, on your Postgres and bucket.</li></ul>
+<h2 id="what-filelayer-covers-besides-the-decision">What Filelayer covers besides the decision</h2>
+<ul><li><strong>The rest of the file's life</strong>: upload, storage, delivery, share links with per-link revocation, and trash, behind the same check, in one API.</li>
+<li><strong>Isolation you can test in your own app</strong> with <code>npx filelayer prove_isolation</code>, using two real sessions in two workspaces. It checks these cases in your running app and nothing more; it is not a security audit.</li></ul>
+<h2 id="when-to-pick-which">When to pick which</h2>
+<p><strong>Pick WorkOS FGA</strong> if you need one permission model across your whole app, with hierarchies and inherited roles, and you will build the file storage and delivery around it.</p>
+<p><strong>Pick Filelayer</strong> if the problem is user files per workspace, and you want the permission, storage, delivery, links and trash in one place on your own infrastructure.</p>
+<h2 id="sources">Sources</h2>
+<ul><li>WorkOS, FGA: https://workos.com/docs/fga (checked 9 Dec 2026)</li>
+<li>WorkOS, Audit Logs: https://workos.com/docs/audit-logs (checked 9 Dec 2026)</li>
+<li>WorkOS, FGA high-cardinality entities: https://workos.com/docs/fga/high-cardinality-entities (read 10 Dec 2026)</li>
+<li>WorkOS, FGA resources: https://workos.com/docs/fga/resources (read 10 Dec 2026)</li>
+<li>WorkOS, FGA resource types: https://workos.com/docs/fga/resource-types</li>
+<li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/compare-workos-fga.md" rel="noopener"><code>docs/a1-guides/compare-workos-fga.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.2. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>

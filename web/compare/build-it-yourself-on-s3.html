@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/compare-build-it-yourself-on-s3.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Filelayer vs building it yourself on S3 · Filelayer</title>
+<meta name="description" content="Private user files in a SaaS app: an S3 bucket with presigned URLs and your own permission code, or Filelayer on the same bucket. What each leaves to your code, where building it…">
+
+<link rel="canonical" href="https://filelayer.dev/compare/build-it-yourself-on-s3">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/compare/build-it-yourself-on-s3">
+<meta property="og:title" content="Filelayer vs building it yourself on S3">
+<meta property="og:description" content="Private user files in a SaaS app: an S3 bucket with presigned URLs and your own permission code, or Filelayer on the same bucket. What each leaves to your code, where building it…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Filelayer vs building it yourself on S3">
+<meta name="twitter:description" content="Private user files in a SaaS app: an S3 bucket with presigned URLs and your own permission code, or Filelayer on the same bucket. What each leaves to your code, where building it…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Filelayer vs building it yourself on S3",
+  "description": "Private user files in a SaaS app: an S3 bucket with presigned URLs and your own permission code, or Filelayer on the same bucket. What each leaves to your code, where building it…",
+  "url": "https://filelayer.dev/compare/build-it-yourself-on-s3",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.2"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Filelayer vs building it yourself on S3</h1>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.2</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<p>Most teams that need private user files in a SaaS app don't pick a product. They put the files in S3 or an S3-compatible bucket, hand out presigned URLs, and write the permission checks in their own database. That is the most common alternative to Filelayer, so it comes first.</p>
+<h2 id="what-each-option-is">What each option is</h2>
+<p><strong>Building it yourself on S3.</strong> The bucket stays private. Your server checks who is asking, then signs a short-lived URL so the browser uploads or downloads straight from the bucket.</p>
+<ul><li>AWS describes presigned URLs as bearer tokens: whoever holds one has the access it grants. With the SDK or CLI one can last up to 7 days; one signed with temporary credentials ends when those credentials do. (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html" rel="noopener">S3 User Guide</a>, checked 9 Dec 2026)</li>
+<li>Everything above the bucket is your code: which workspace a file belongs to, who may read it, share links, what happens on delete, what gets recorded.</li>
+<li>The same code runs on S3, Cloudflare R2, Backblaze B2 and other S3-compatible stores by changing the endpoint.</li></ul>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3, R2 or B2 bucket. It owns one abstraction: a file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
+<div class="table-scroll"><table>
+<thead><tr><th></th><th>Building it yourself</th><th>Filelayer</th></tr></thead>
+<tbody><tr><td>The bucket, its credentials, CORS</td><td>Yours</td><td>Yours (<code>npx filelayer check</code> tells you if CORS is missing)</td></tr>
+<tr><td>Who the user is, which workspace, their role</td><td>Your sign-in and membership records</td><td>Your sign-in and membership records, returned by one function, <code>resolveActor</code></td></tr>
+<tr><td>Which files a user may list, read, share or delete</td><td>A check you write in every route that touches files</td><td>One check in the library, behind the routes it mounts in your app</td></tr>
+<tr><td>A file of another workspace</td><td>Whatever your route answers</td><td>404, the same answer as a file that doesn't exist</td></tr>
+<tr><td>Share links that expire, cap downloads and can be revoked</td><td>A table and a redemption path you design; the presigned URL itself can't be revoked</td><td><code>shares.link</code> with <code>expiresIn</code> and <code>maxDownloads</code>, and <code>shares.revoke</code>, which stops the link on the next request</td></tr>
+<tr><td>Delete and undo</td><td>Your choice of soft delete, and a job to remove the bytes</td><td>Trash for 30 days by default, <code>files.restore</code>, and <code>fl.jobs.run()</code> to purge</td></tr>
+<tr><td>Testing that workspaces stay apart</td><td>Tests you write</td><td><code>npx filelayer prove_isolation</code>: two real sessions in two workspaces, every cross-workspace attempt, each with the request and the answer</td></tr></tbody>
+</table></div>
+<p>One thing stays the same on both sides: a signed download URL already handed out keeps working until it expires. With Filelayer it lives 60 seconds by default (<code>downloadUrlLifetime</code>), and revoking a link stops the next request, not a URL issued a moment before.</p>
+<h2 id="where-building-it-yourself-wins">Where building it yourself wins</h2>
+<ul><li><strong>Nothing new to depend on.</strong> No library, no schema someone else designed, no project whose maintenance you are trusting. Filelayer is an alpha.</li>
+<li><strong>You know every line.</strong> When something breaks, the SQL and the signed URL tell you exactly what happened.</li>
+<li><strong>Any language.</strong> Filelayer is TypeScript on Node.js 22.18 or later. With a Python, Go, Ruby or PHP backend, building it yourself is the answer.</li>
+<li><strong>Small scopes stay small.</strong> Public files, avatars, or files only their uploader sees don't need workspaces, roles or share links. A private bucket and a presigned URL per request is the whole design.</li>
+<li><strong>A guardrail in the bucket.</strong> A bucket policy can refuse presigned requests whose signature is older than a limit (<code>s3:signatureAge</code>; AWS's example uses 10 minutes), so a bug can't hand out a week-long URL. (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html" rel="noopener">S3 User Guide</a>, checked 9 Dec 2026)</li>
+<li><strong>Familiar parts.</strong> The tricky pieces are ordinary Postgres (a guarded <code>UPDATE … RETURNING</code> for a download cap, transactions) and the AWS SDK, both widely documented.</li></ul>
+<h2 id="what-filelayer-adds">What Filelayer adds</h2>
+<ul><li><strong>The permission is part of the file.</strong> Owner, workspace, role, access (<code>private</code>, <code>workspace</code>, <code>public</code>), share links with revocation, and trash are one model with one API, not tables and checks spread across routes.</li>
+<li><strong>Isolation you can test in your own app.</strong> <code>prove_isolation</code> signs in as user A in workspace A and user B in workspace B, uploads as A, and as B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit.</li>
+<li><strong>On your Postgres and your bucket.</strong> Self-hosted, in your process, with storage adapters for S3, R2, B2 and disk. Filelayer Managed is not open yet.</li>
+<li><strong>Setup and checks from the command line.</strong> One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. <code>npx filelayer init</code> shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with <code>--apply</code>; <code>npx filelayer check</code> says what to fix.</li></ul>
+<h2 id="when-to-pick-which">When to pick which</h2>
+<p><strong>Build it yourself</strong> if:</p>
+<ul><li>your files are public or belong to a single user;</li>
+<li>your backend is not Node.js;</li>
+<li>you need no share links that can be revoked one by one;</li>
+<li>you would rather own every line than adopt an alpha library.</li></ul>
+<p><strong>Use Filelayer</strong> if:</p>
+<ul><li>you build a B2B SaaS on Node.js where files belong to customer workspaces with roles;</li>
+<li>customers share files with people outside the workspace and need to take those links back;</li>
+<li>you want one place that decides who sees which file, and a test that proves it in your app;</li>
+<li>you accept an alpha and have read the <a href="/stability">stability policy</a>.</li></ul>
+<h2 id="sources">Sources</h2>
+<ul><li>AWS S3 User Guide, &quot;Download and upload objects with presigned URLs&quot;: https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html (checked 9 Dec 2026)</li>
+<li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code>: settings, operations <code>shares.link</code>, <code>shares.revoke</code>, <code>files.restore</code>, build tool <code>prove_isolation</code></li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/compare-build-it-yourself-on-s3.md" rel="noopener"><code>docs/a1-guides/compare-build-it-yourself-on-s3.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.2. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>

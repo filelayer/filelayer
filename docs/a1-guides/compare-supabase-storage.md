@@ -1,0 +1,72 @@
+---
+path: /compare/supabase-storage
+title: Filelayer vs Supabase Storage
+description: Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer on your own Postgres and bucket. What each leaves to your code, where Supabase wins, and when to pick which.
+---
+
+# Filelayer vs Supabase Storage
+
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.2`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+
+## What each option is
+
+**Supabase Storage.** File storage in Supabase's hosted platform, next to its Postgres database and its auth.
+- Access control is Postgres row-level security: policies on the `storage.objects` table control every file operation, uploads, downloads and listing included. Storage denies every operation on files until a policy allows it. ([Storage access control](https://supabase.com/docs/guides/storage/security/access-control), updated 9 Dec 2026, checked 17 Dec 2026)
+- Private files are served through signed URLs, or through an authenticated endpoint that takes the user's token. ([Serving assets](https://supabase.com/docs/guides/storage/serving/downloads), updated 5 Nov 2026, checked 9 Dec 2026)
+- A CDN, image optimization and resumable uploads over TUS are part of the service; image resizing is on the Pro Plan and above. ([Storage](https://supabase.com/docs/guides/storage), updated 23 Nov 2026; [Image transformations](https://supabase.com/docs/guides/storage/serving/image-transformations))
+
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, `filelayer`) and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+
+## What each leaves to your code
+
+| | Supabase Storage | Filelayer |
+|---|---|---|
+| Where the rules live | SQL policies on `storage.objects` that you write, often keyed on the object's path and the user's JWT | One model in the library: owner, workspace, role and access per file |
+| Workspaces and roles | Your path conventions and your SQL helpers | The workspace and the role your `resolveActor` returns on each request |
+| A new route that forgets the check | The database still applies the policy | The routes the library mounts apply the check; code that reads your bucket directly is not covered |
+| Revoking one share link | You can't revoke a single signed URL. You delete, move or rename the object, which ends every URL for it, or rotate and revoke the Storage signing key, which ends all of them; copies already cached may be served until a CDN purge ([Signing keys](https://supabase.com/docs/guides/storage/security/signing-keys); [Uploads FAQ](https://supabase.com/docs/guides/storage/uploads/faq); [Serving assets](https://supabase.com/docs/guides/storage/serving/downloads)) | `shares.revoke` stops that link on the next request; the file and other links are untouched |
+| Delete and undo | Your choice | Trash for 30 days by default, and `files.restore` |
+| Testing that workspaces stay apart | Tests you write against your policies | `npx filelayer prove_isolation`, with two real sessions in two workspaces |
+
+A signed URL already handed out keeps working until it expires on both sides. With Filelayer a download URL lives 60 seconds by default.
+
+## Where Supabase wins
+
+- **It is a hosted platform.** Database, auth and storage in one service: no bucket to configure, no Postgres to run, no library to upgrade. Filelayer today runs on your Postgres and your bucket, and you operate both. Its managed service is not open yet.
+- **A CDN, and image transformations on the Pro Plan and above.** Filelayer has neither; you add a CDN and an image service yourself.
+- **Rules that live in the database and fail closed.** With no policy, nobody gets access, and every client that connects as an ordinary role is bound by the policies.
+- **You may already have it.** If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.
+- **Many clients and languages.** Supabase has client libraries for the browser, mobile and several server languages ([reference](https://supabase.com/docs/reference): JavaScript, Flutter, C#, Swift, Kotlin, Python). Filelayer is TypeScript on Node.js.
+- **A large, widely used platform** with documentation and a community to match. Filelayer is an alpha.
+
+## What Filelayer adds
+
+- **The permission is part of the file, not of its path.** Owner, workspace, role, access (`private`, `workspace`, `public`), share links with per-link revocation, and trash are one model with one API. Changing who may see a file is a call, not a policy edit.
+- **Isolation you can test in your own app.** `prove_isolation` uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. Each check comes back with the request and the answer. It checks these cases in your running app and nothing more; it is not a security audit.
+- **On your Postgres and your bucket,** S3, R2 or B2. Filelayer Managed is not open yet.
+- **Setup and checks from the command line.** One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. `npx filelayer init` shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with `--apply`; `npx filelayer check` says what to fix.
+
+## When to pick which
+
+**Pick Supabase Storage** if:
+- your app already runs on Supabase, or you want a hosted service today;
+- you want a CDN, or image transformations (Pro Plan and above);
+- your access rules fit in SQL policies you are happy to own;
+- your clients are mobile, or your server is not Node.js.
+
+**Pick Filelayer** if:
+- you build a B2B SaaS on Node.js where files belong to customer workspaces with roles;
+- customers share files outside the workspace and need to take one link back without touching the file;
+- you want a test that proves isolation in your own app;
+- you can run it on your own Postgres and bucket today, and accept an alpha.
+
+## Sources
+
+- Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026, checked 17 Dec 2026)
+- Supabase, Serving assets from Storage: https://supabase.com/docs/guides/storage/serving/downloads (updated 5 Nov 2026, checked 9 Dec 2026)
+- Supabase, Storage signing keys: https://supabase.com/docs/guides/storage/security/signing-keys (read 10 Dec 2026, Director's watch)
+- Supabase, Uploads FAQ: https://supabase.com/docs/guides/storage/uploads/faq (updated 29 Nov 2026)
+- Supabase, Storage overview: https://supabase.com/docs/guides/storage (updated 23 Nov 2026)
+- Supabase, Image transformations: https://supabase.com/docs/guides/storage/serving/image-transformations (checked 17 Dec 2026)
+- Supabase, Client library reference: https://supabase.com/docs/reference (checked 17 Dec 2026)
+- Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`

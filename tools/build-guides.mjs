@@ -1199,8 +1199,8 @@ if (process.argv.includes('--a1-self-test')) {
 }
 
 // AN A1 PAGE MAY OPEN WITH FRONT MATTER: path, title and description, all
-// three, nothing else. path is where it is served (/guides/<slug> or
-// /integrations/<slug>), title must be the page's h1, and description is its
+// three, nothing else. path is where it is served (/guides/<slug>,
+// /integrations/<slug> or /compare/<slug>), title must be the page's h1, and description is its
 // meta description. Without front matter a page is /guides/<file name>, or its
 // route in A1_ROUTES.
 export function a1Body(raw, file) {
@@ -1214,7 +1214,7 @@ export function a1Body(raw, file) {
     fm[kv[1]] = kv[2].trim();
   }
   for (const k of ['path', 'title', 'description']) if (!fm[k]) throw new Unsupported(file, 1, `front matter needs ${k}`, '---');
-  if (!/^\/(guides|integrations)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug> or /integrations/<slug>', fm.path);
+  if (!/^\/(guides|integrations|compare)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug> or /compare/<slug>', fm.path);
   const body = raw.slice(m[0].length).replace(/^\n+/, '');
   const h1 = /^# (.*)$/m.exec(body)?.[1];
   if (h1 !== fm.title) throw new Unsupported(file, 1, `title is not the page's h1 (${h1 ?? 'none'})`, fm.title);
@@ -1242,6 +1242,9 @@ const a1Sources = A1 && existsSync(A1_DIR)
           description: fm?.description ?? null,
         };
       })
+      // The comparisons come after the guides and integrations, in every list
+      // that names them (the guides index, llms.txt).
+      .sort((a, b) => Number(a.url.includes('/compare/')) - Number(b.url.includes('/compare/')))
   : [];
 for (const s of a1Sources) {
   const clash = sources.find((x) => x.out === s.out);

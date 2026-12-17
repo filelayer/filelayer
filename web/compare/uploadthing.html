@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/compare-uploadthing.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Filelayer vs UploadThing · Filelayer</title>
+<meta name="description" content="UploadThing is a hosted upload service with nothing to run. Filelayer decides which user of which workspace may list, download and share each file, on your own Postgres and bucket.…">
+
+<link rel="canonical" href="https://filelayer.dev/compare/uploadthing">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/compare/uploadthing">
+<meta property="og:title" content="Filelayer vs UploadThing">
+<meta property="og:description" content="UploadThing is a hosted upload service with nothing to run. Filelayer decides which user of which workspace may list, download and share each file, on your own Postgres and bucket.…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Filelayer vs UploadThing">
+<meta name="twitter:description" content="UploadThing is a hosted upload service with nothing to run. Filelayer decides which user of which workspace may list, download and share each file, on your own Postgres and bucket.…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Filelayer vs UploadThing",
+  "description": "UploadThing is a hosted upload service with nothing to run. Filelayer decides which user of which workspace may list, download and share each file, on your own Postgres and bucket.…",
+  "url": "https://filelayer.dev/compare/uploadthing",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.2"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Filelayer vs UploadThing</h1>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.2</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<h2 id="what-each-option-is">What each option is</h2>
+<p><strong>UploadThing.</strong> A hosted upload service, with nothing to run.</p>
+<ul><li>By default a file is reachable by its URL alone. With the <code>private</code> access setting, a file is not reachable by its URL and needs a short-lived signed URL, generated on your server with <code>generateSignedURL</code>. The access setting can be set per app or per route, and per upload when the app lets the request change it (<code>acl</code> in UTApi and <code>uploadFiles</code>). (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>; <a href="https://docs.uploadthing.com/api-reference/ut-api" rel="noopener">UTApi reference</a>; read 10 Dec 2026)</li>
+<li>Private files and regions are on paid plans: the $10 and $25 per month plans list them; the free plan doesn't. (<a href="https://uploadthing.com/pricing" rel="noopener">Pricing</a>, checked 9 Dec 2026)</li></ul>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
+<div class="table-scroll"><table>
+<thead><tr><th></th><th>UploadThing</th><th>Filelayer</th></tr></thead>
+<tbody><tr><td>Storage and delivery</td><td>Hosted by UploadThing</td><td>Your bucket, through routes the library mounts in your app</td></tr>
+<tr><td>Private files</td><td>The <code>private</code> setting and a signed URL you generate</td><td><code>private</code> by default, or <code>workspace</code>, or <code>public</code> when you allow it</td></tr>
+<tr><td>Which member of which workspace may get a file</td><td>Your app's code, before it generates the signed URL</td><td>The library's check, from the workspace and role your <code>resolveActor</code> returns</td></tr>
+<tr><td>Listing a workspace's files for one user</td><td>Your app's records</td><td><code>files.list</code>, filtered by the same check</td></tr>
+<tr><td>Share links that expire, cap downloads and can be revoked</td><td>Your app's code</td><td><code>shares.link</code> and <code>shares.revoke</code></td></tr>
+<tr><td>Delete and undo</td><td>Your app's code</td><td>Trash for 30 days by default, and <code>files.restore</code></td></tr></tbody>
+</table></div>
+<h2 id="where-uploadthing-wins">Where UploadThing wins</h2>
+<ul><li><strong>Nothing to run.</strong> No bucket, no database tables, no storage credentials. Filelayer today runs on your Postgres and your bucket; its managed service is not open yet.</li>
+<li><strong>Public files.</strong> Files are reachable by URL by default, which is what avatars and product images need.</li>
+<li><strong>A mature, widely used service.</strong> Filelayer is an alpha.</li></ul>
+<h2 id="what-filelayer-adds">What Filelayer adds</h2>
+<ul><li><strong>The permission is part of the file.</strong> Owner, workspace, role and access decide every list, download and share link, with one API.</li>
+<li><strong>Share links you can take back one by one</strong>, with an expiry and a download cap.</li>
+<li><strong>Isolation you can test in your own app</strong> with <code>npx filelayer prove_isolation</code>, using two real sessions in two workspaces. It checks these cases in your running app and nothing more; it is not a security audit.</li>
+<li><strong>Your Postgres and your bucket.</strong> The records and the bytes stay in infrastructure you already run.</li></ul>
+<h2 id="when-to-pick-which">When to pick which</h2>
+<p><strong>Pick UploadThing</strong> if you want uploads working today with nothing to run, your files are public or per-user, and the workspace rules are simple enough to keep in your app.</p>
+<p><strong>Pick Filelayer</strong> if files belong to customer workspaces with roles, users list and share them inside the workspace, links must be revocable one by one, and you can run it on your own Postgres and bucket today.</p>
+<h2 id="sources">Sources</h2>
+<ul><li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)</li>
+<li>UploadThing, UTApi reference: https://docs.uploadthing.com/api-reference/ut-api (read 10 Dec 2026)</li>
+<li>UploadThing, Pricing: https://uploadthing.com/pricing (checked 9 Dec 2026)</li>
+<li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/compare-uploadthing.md" rel="noopener"><code>docs/a1-guides/compare-uploadthing.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.2. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>

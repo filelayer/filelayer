@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/compare-upload-pipelines.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Filelayer vs Uploadcare, Filestack and Cloudinary · Filelayer</title>
+<meta name="description" content="Uploadcare, Filestack and Cloudinary own the file's journey: upload, transformation and CDN delivery, with private delivery through signed URLs and tokens. Filelayer decides which user…">
+
+<link rel="canonical" href="https://filelayer.dev/compare/upload-pipelines">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/compare/upload-pipelines">
+<meta property="og:title" content="Filelayer vs Uploadcare, Filestack and Cloudinary">
+<meta property="og:description" content="Uploadcare, Filestack and Cloudinary own the file's journey: upload, transformation and CDN delivery, with private delivery through signed URLs and tokens. Filelayer decides which user…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Filelayer vs Uploadcare, Filestack and Cloudinary">
+<meta name="twitter:description" content="Uploadcare, Filestack and Cloudinary own the file's journey: upload, transformation and CDN delivery, with private delivery through signed URLs and tokens. Filelayer decides which user…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Filelayer vs Uploadcare, Filestack and Cloudinary",
+  "description": "Uploadcare, Filestack and Cloudinary own the file's journey: upload, transformation and CDN delivery, with private delivery through signed URLs and tokens. Filelayer decides which user…",
+  "url": "https://filelayer.dev/compare/upload-pipelines",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.2"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Filelayer vs Uploadcare, Filestack and Cloudinary</h1>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.2</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<h2 id="what-each-option-is">What each option is</h2>
+<p>These three services own the file's journey: the upload widget, transformations (resizing, format conversion and more), and delivery from a CDN. All three can keep files private.</p>
+<ul><li><strong>Uploadcare.</strong> Signed delivery keeps CDN files private until your backend grants access. The CDN checks a token with an expiry, the path it covers and an HMAC signature, and answers 403 when it is missing, expired or for another path. Signed URLs are on all plans, free included. (<a href="https://uploadcare.com/docs/security/secure-delivery/" rel="noopener">Secure delivery</a>, checked 9 Dec 2026)</li>
+<li><strong>Filestack.</strong> Every request can be checked against a policy signed with a shared secret: the policy has an expiry, and can limit the operations allowed (upload, read, delete), a single file, storage paths and upload sizes. Requests that change existing files or account settings are authenticated by default; uploads and delivery are not until you turn security on. (<a href="https://www.filestack.com/docs/security/" rel="noopener">Security</a>, checked 9 Dec 2026; <a href="https://www.filestack.com/docs/security/policies" rel="noopener">Policies</a>, read 10 Dec 2026)</li>
+<li><strong>Cloudinary.</strong> Assets uploaded as <code>private</code> need a signed URL for the original; <code>authenticated</code> assets need one for the original and every derived version. Token-based access, by time, IP or URL pattern, is on the Advanced plan or higher. (<a href="https://cloudinary.com/documentation/control_access_to_media" rel="noopener">Media access methods</a>; <a href="https://cloudinary.com/documentation/delivery_url_signatures" rel="noopener">Delivery URL signatures</a>; checked 9 Dec 2026)</li></ul>
+<p>In each, the signing secret stays on your backend, and your backend decides which of your users gets a signed URL or token. Uploadcare's signing-proxy example, for instance, asks you to replace its sample permission check with your application's own.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It has no transformations and no CDN of its own. What it owns is the decision those services leave to your backend: which user of which workspace may upload, list, download, share or delete each file.</p>
+<h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
+<div class="table-scroll"><table>
+<thead><tr><th></th><th>Uploadcare, Filestack, Cloudinary</th><th>Filelayer</th></tr></thead>
+<tbody><tr><td>Upload widget, transformations, CDN</td><td>Theirs, and mature</td><td>Not in Filelayer; uploads go straight from the browser to your bucket</td></tr>
+<tr><td>Keeping a file private</td><td>Signed URLs, tokens or signed policies</td><td><code>private</code> by default, <code>workspace</code> or <code>public</code> per file</td></tr>
+<tr><td>Which user of which customer workspace gets a token</td><td>Your backend's code</td><td>The library's check, from the workspace and role your app returns</td></tr>
+<tr><td>Listing a workspace's files for one user</td><td>Your app's records</td><td><code>files.list</code>, filtered by the same check</td></tr>
+<tr><td>Share links that can be revoked one by one</td><td>Your app's code</td><td><code>shares.link</code> and <code>shares.revoke</code></td></tr></tbody>
+</table></div>
+<h2 id="where-they-win">Where they win</h2>
+<ul><li><strong>Transformations and delivery.</strong> Resizing, format conversion and global CDN delivery, which Filelayer doesn't do.</li>
+<li><strong>Upload widgets</strong> that are mature and cover many sources.</li>
+<li><strong>Nothing to run.</strong> Filelayer today runs on your Postgres and bucket; its managed service is not open yet.</li>
+<li><strong>Many languages.</strong> Uploadcare publishes token libraries for Node.js, Python, Ruby, Java, Go, PHP and C#. Filelayer is TypeScript on Node.js.</li></ul>
+<h2 id="what-filelayer-adds">What Filelayer adds</h2>
+<ul><li><strong>The permission is part of the file</strong>: owner, workspace, role, access, share links with revocation and trash, in one API.</li>
+<li><strong>Isolation you can test in your own app</strong> with <code>npx filelayer prove_isolation</code>, using two real sessions in two workspaces. It checks these cases in your running app and nothing more; it is not a security audit.</li></ul>
+<h2 id="when-to-pick-which">When to pick which</h2>
+<p><strong>Pick one of them</strong> if the work is media: images and video that need resizing and fast delivery, where who sees a file is simple.</p>
+<p><strong>Pick Filelayer</strong> if the work is customer documents inside workspaces, where who sees a file is the hard part.</p>
+<h2 id="sources">Sources</h2>
+<ul><li>Uploadcare, Secure delivery: https://uploadcare.com/docs/security/secure-delivery/ (checked 9 Dec 2026)</li>
+<li>Filestack, Security: https://www.filestack.com/docs/security/ (checked 9 Dec 2026)</li>
+<li>Cloudinary, Media access methods: https://cloudinary.com/documentation/control_access_to_media (checked 9 Dec 2026)</li>
+<li>Cloudinary, Delivery URL signatures: https://cloudinary.com/documentation/delivery_url_signatures (checked 9 Dec 2026)</li>
+<li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/compare-upload-pipelines.md" rel="noopener"><code>docs/a1-guides/compare-upload-pipelines.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.2. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>

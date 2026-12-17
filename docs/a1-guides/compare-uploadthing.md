@@ -1,0 +1,54 @@
+---
+path: /compare/uploadthing
+title: Filelayer vs UploadThing
+description: UploadThing is a hosted upload service with nothing to run. Filelayer decides which user of which workspace may list, download and share each file, on your own Postgres and bucket. Where each wins.
+---
+
+# Filelayer vs UploadThing
+
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.2`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+
+## What each option is
+
+**UploadThing.** A hosted upload service, with nothing to run.
+- By default a file is reachable by its URL alone. With the `private` access setting, a file is not reachable by its URL and needs a short-lived signed URL, generated on your server with `generateSignedURL`. The access setting can be set per app or per route, and per upload when the app lets the request change it (`acl` in UTApi and `uploadFiles`). ([Regions and ACL](https://docs.uploadthing.com/regions-and-acl); [UTApi reference](https://docs.uploadthing.com/api-reference/ut-api); read 10 Dec 2026)
+- Private files and regions are on paid plans: the $10 and $25 per month plans list them; the free plan doesn't. ([Pricing](https://uploadthing.com/pricing), checked 9 Dec 2026)
+
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+
+## What each leaves to your code
+
+| | UploadThing | Filelayer |
+|---|---|---|
+| Storage and delivery | Hosted by UploadThing | Your bucket, through routes the library mounts in your app |
+| Private files | The `private` setting and a signed URL you generate | `private` by default, or `workspace`, or `public` when you allow it |
+| Which member of which workspace may get a file | Your app's code, before it generates the signed URL | The library's check, from the workspace and role your `resolveActor` returns |
+| Listing a workspace's files for one user | Your app's records | `files.list`, filtered by the same check |
+| Share links that expire, cap downloads and can be revoked | Your app's code | `shares.link` and `shares.revoke` |
+| Delete and undo | Your app's code | Trash for 30 days by default, and `files.restore` |
+
+## Where UploadThing wins
+
+- **Nothing to run.** No bucket, no database tables, no storage credentials. Filelayer today runs on your Postgres and your bucket; its managed service is not open yet.
+- **Public files.** Files are reachable by URL by default, which is what avatars and product images need.
+- **A mature, widely used service.** Filelayer is an alpha.
+
+## What Filelayer adds
+
+- **The permission is part of the file.** Owner, workspace, role and access decide every list, download and share link, with one API.
+- **Share links you can take back one by one**, with an expiry and a download cap.
+- **Isolation you can test in your own app** with `npx filelayer prove_isolation`, using two real sessions in two workspaces. It checks these cases in your running app and nothing more; it is not a security audit.
+- **Your Postgres and your bucket.** The records and the bytes stay in infrastructure you already run.
+
+## When to pick which
+
+**Pick UploadThing** if you want uploads working today with nothing to run, your files are public or per-user, and the workspace rules are simple enough to keep in your app.
+
+**Pick Filelayer** if files belong to customer workspaces with roles, users list and share them inside the workspace, links must be revocable one by one, and you can run it on your own Postgres and bucket today.
+
+## Sources
+
+- UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)
+- UploadThing, UTApi reference: https://docs.uploadthing.com/api-reference/ut-api (read 10 Dec 2026)
+- UploadThing, Pricing: https://uploadthing.com/pricing (checked 9 Dec 2026)
+- Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/compare-box-egnyte.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Filelayer vs Box and Egnyte · Filelayer</title>
+<meta name="description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own…">
+
+<link rel="canonical" href="https://filelayer.dev/compare/box-egnyte">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/compare/box-egnyte">
+<meta property="og:title" content="Filelayer vs Box and Egnyte">
+<meta property="og:description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Filelayer vs Box and Egnyte">
+<meta name="twitter:description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Filelayer vs Box and Egnyte",
+  "description": "Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own…",
+  "url": "https://filelayer.dev/compare/box-egnyte",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.2"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"/>
+        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/quickstart">Quickstart</a>
+      <a href="/guides/">Guides</a>
+      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Filelayer vs Box and Egnyte</h1>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.2</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<p>Box and Egnyte come up when a SaaS team asks where its customers' documents should live. They solve a different problem from Filelayer, and the question is which problem you have.</p>
+<h2 id="what-each-option-is">What each option is</h2>
+<p><strong>Box Platform.</strong> Box's content cloud, which you can build on and embed: previews through embed links that expire after a minute (<a href="https://developer.box.com/guides/embed/box-view/create-preview" rel="noopener">Create a preview</a>), the Box web app inside your app (<a href="https://developer.box.com/guides/embed/box-embed" rel="noopener">Box Embed</a>), and APIs for permissions and retention (<a href="https://www.box.com/platform/app-development" rel="noopener">Box Platform</a>). Your users' files live in Box.</p>
+<p><strong>Egnyte.</strong> An enterprise file platform with a public API for folders, permissions (effective permissions included), links, audit reporting and webhooks. Partner apps go through certification (<a href="https://developers.egnyte.com/docs/read/Getting_Started" rel="noopener">Getting started</a>), and the API is not available on Trial, Legacy Office or Team plans (<a href="https://developers.egnyte.com/integration/cfs/api-docs/getting-started" rel="noopener">API getting started</a>). (<a href="https://developers.egnyte.com/integration/cfs/api-docs/permissions-api" rel="noopener">Permissions API</a>, read 10 Dec 2026)</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js that runs inside your SaaS app, on your Postgres and your S3, R2 or B2 bucket. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account, viewer or user interface.</p>
+<h2 id="who-each-is-built-around">Who each is built around</h2>
+<div class="table-scroll"><table>
+<thead><tr><th></th><th>Box, Egnyte</th><th>Filelayer</th></tr></thead>
+<tbody><tr><td>Whose files</td><td>Content in the vendor's cloud, organized in its folders and accounts</td><td>Your app's files, in your bucket, with records in your Postgres</td></tr>
+<tr><td>Who the users are</td><td>Accounts in the platform (Box also has service accounts)</td><td>Your app's own users and workspaces, from your session</td></tr>
+<tr><td>What your app does</td><td>Embeds or integrates the platform's content, previews and permissions</td><td>Calls an API and mounts routes; the user interface is yours</td></tr>
+<tr><td>Permissions, sharing, audit</td><td>The platform's own, rich</td><td>Four roles per workspace, per-file access, share links with revocation, trash</td></tr></tbody>
+</table></div>
+<h2 id="where-box-and-egnyte-win">Where Box and Egnyte win</h2>
+<ul><li><strong>Enterprise content management out of the box</strong>: previews, collaboration and retention (Box), audit reporting (Egnyte).</li>
+<li><strong>Customers who already use them.</strong> If your customers' documents already live in Box or Egnyte, integrating with that is what they will ask for.</li>
+<li><strong>A user interface.</strong> Filelayer has none; you build every screen.</li></ul>
+<h2 id="what-filelayer-adds">What Filelayer adds</h2>
+<ul><li><strong>Infrastructure embedded in your SaaS app.</strong> The files belong to your app's users and workspaces, live in your bucket and follow your app's own sessions, with no second account system.</li>
+<li><strong>The permission is part of the file</strong>: owner, workspace, role, access, share links with per-link revocation, and trash, in one API.</li>
+<li><strong>Isolation you can test in your own app</strong> with <code>npx filelayer prove_isolation</code>. It checks the cases it lists in your running app and nothing more; it is not a security audit.</li></ul>
+<h2 id="when-to-pick-which">When to pick which</h2>
+<p><strong>Pick Box or Egnyte</strong> if your customers want their documents in an enterprise content platform they administer, or already use one.</p>
+<p><strong>Pick Filelayer</strong> if the files are part of your own product, belong to your app's users and workspaces, and should live in your infrastructure.</p>
+<h2 id="sources">Sources</h2>
+<ul><li>Box, Create a preview: https://developer.box.com/guides/embed/box-view/create-preview</li>
+<li>Box, Box Embed: https://developer.box.com/guides/embed/box-embed</li>
+<li>Box, Platform app development: https://www.box.com/platform/app-development (read 10 Dec 2026, Director's watch)</li>
+<li>Egnyte, Getting started (Partner Certification): https://developers.egnyte.com/docs/read/Getting_Started</li>
+<li>Egnyte, API getting started: https://developers.egnyte.com/integration/cfs/api-docs/getting-started</li>
+<li>Egnyte, Permissions API: https://developers.egnyte.com/integration/cfs/api-docs/permissions-api (read 10 Dec 2026, Director's watch)</li>
+<li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/compare-box-egnyte.md" rel="noopener"><code>docs/a1-guides/compare-box-egnyte.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/quickstart">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.2. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+</body>
+</html>
