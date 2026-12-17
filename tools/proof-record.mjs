@@ -70,13 +70,13 @@ export function problemsOf(value, schema = SCHEMA, path = 'record') {
 }
 
 /**
- * proof.yml from its first line to the record job, comments and blank lines aside, as reviewed.
- * This part runs the code under test with the storage secrets, so the self-test holds it whole: a
- * step added after the tally, a shell: or continue-on-error on the battery, a wider permission,
- * each changes a line here and fails (N170). A change to it is a change to this copy, and that is
- * the review.
+ * proof.yml whole, comments and blank lines aside, as reviewed. The run job carries the storage
+ * secrets and the record job a write token, so the self-test holds every line: a step after the
+ * tally, a shell: or continue-on-error on the battery, a wider permission (N170), a job added
+ * after record or a "git add -A" in it (N173), each changes a line here and fails. A change to the
+ * workflow is a change to this copy, and that is the review.
  */
-export const REVIEWED_RUN_JOB = [
+export const REVIEWED_PROOF_YML = [
   "name: proof",
   "on:",
   "  schedule:",
@@ -162,6 +162,81 @@ export const REVIEWED_RUN_JOB = [
   "          name: tally",
   "          path: tally.txt",
   "          retention-days: 7",
+  "  record:",
+  "    name: Append the record",
+  "    needs: run",
+  "    if: always()",
+  "    runs-on: ubuntu-24.04",
+  "    timeout-minutes: 10",
+  "    permissions:",
+  "      contents: write",
+  "    steps:",
+  "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+  "        with:",
+  "          ref: main",
+  "          path: main",
+  "          persist-credentials: false",
+  "      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0",
+  "        continue-on-error: true",
+  "        with:",
+  "          name: tally",
+  "          path: tally",
+  "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+  "        with:",
+  "          path: history",
+  "          fetch-depth: 0",
+  "          persist-credentials: false",
+  "      - name: The proof-history branch",
+  "        working-directory: history",
+  "        run: |",
+  "          if git ls-remote --exit-code --heads origin proof-history >/dev/null; then",
+  "            git fetch -q origin proof-history:proof-history",
+  "            git checkout -q proof-history",
+  "          else",
+  "            git checkout -q --orphan proof-history",
+  "            git rm -rq --cached . && git clean -fdq",
+  "          fi",
+  "          touch records.ndjson",
+  "      - name: Write the record",
+  "        id: write",
+  "        env:",
+  "          COMMIT: ${{ needs.run.outputs.commit }}",
+  "          VERSION: ${{ needs.run.outputs.version }}",
+  "          UNAVAILABLE: ${{ needs.run.outputs.unavailable }}",
+  "          RAN: ${{ needs.run.outputs.ran }}",
+  "          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+  "        run: |",
+  "          set -o pipefail",
+  "          flags=()",
+  "          if [ \"$UNAVAILABLE\" = \"true\" ]; then flags+=(--unavailable); elif [ \"$RAN\" != \"true\" ]; then flags+=(--not-run); fi",
+  "          [ -n \"$COMMIT\" ] && flags+=(--commit \"$COMMIT\")",
+  "          [ -n \"$VERSION\" ] && flags+=(--version \"$VERSION\")",
+  "          node main/tools/proof-record.mjs --runner-log tally/tally.txt --history history/records.ndjson \\",
+  "            --source a1 --kind conformance --target r2 --ref a1-core --log \"$LOG\" \"${flags[@]}\" > \"$RUNNER_TEMP/new.ndjson\"",
+  "          cat \"$RUNNER_TEMP/new.ndjson\" >> history/records.ndjson",
+  "          node main/tools/proof-record.mjs --check history/records.ndjson",
+  "          cp main/docs/proof-history/record.schema.json history/record.schema.json",
+  "          status=$(head -1 \"$RUNNER_TEMP/new.ndjson\" | node -e \"process.stdin.on('data', d => console.log(JSON.parse(d).status))\")",
+  "          echo \"status=$status\" >> \"$GITHUB_OUTPUT\"",
+  "          echo \"A1 conformance on R2: **$status**\" >> \"$GITHUB_STEP_SUMMARY\"",
+  "      - name: Append to proof-history",
+  "        working-directory: history",
+  "        env:",
+  "          STATUS: ${{ steps.write.outputs.status }}",
+  "          TOKEN: ${{ github.token }}",
+  "          REPO: ${{ github.repository }}",
+  "        run: |",
+  "          git config user.name \"filelayer proof\"",
+  "          git config user.email \"proof@filelayer.dev\"",
+  "          git add records.ndjson record.schema.json",
+  "          git commit -q -m \"proof: a1 conformance r2 $STATUS\"",
+  "          auth=$(printf 'x-access-token:%s' \"$TOKEN\" | base64 -w0)",
+  "          git -c \"http.https://github.com/.extraheader=AUTHORIZATION: basic $auth\" push -q \"https://github.com/$REPO.git\" HEAD:refs/heads/proof-history",
+  "      - name: A failed battery fails the job",
+  "        if: steps.write.outputs.status == 'fail'",
+  "        run: |",
+  "          echo \"::error title=A1 conformance failed on R2::recorded on proof-history; see the run's 'run' job.\"",
+  "          exit 1",
 ];
 
 /** The lines of a `node --test` run's output that leave the job; proof.yml greps with this exact pattern. */
@@ -268,10 +343,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // A `uses:` under a `- name:` has no dash of its own and counts the same (N156).
     const uses = [...wf.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]);
     expect('every action in proof.yml is pinned by commit', uses.length > 0 && uses.every((u) => /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(u)), uses.join(' '));
-    // Everything before the record job is held whole against the reviewed copy (N170).
-    const head = wf.slice(0, wf.indexOf('\n  record:\n')).split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l && !/^\s*#/.test(l));
-    const drift = head.length !== REVIEWED_RUN_JOB.length ? `${REVIEWED_RUN_JOB.length} lines reviewed, ${head.length} found` : (head.find((l, i) => l !== REVIEWED_RUN_JOB[i]) ?? '');
-    expect('proof.yml up to the record job is the reviewed copy', head.length === REVIEWED_RUN_JOB.length && head.every((l, i) => l === REVIEWED_RUN_JOB[i]), drift);
+    // The whole workflow is held against the reviewed copy (N170, N173).
+    const held = wf.split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l && !/^\s*#/.test(l));
+    const drift = held.length !== REVIEWED_PROOF_YML.length ? `${REVIEWED_PROOF_YML.length} lines reviewed, ${held.length} found` : (held.find((l, i) => l !== REVIEWED_PROOF_YML[i]) ?? '');
+    expect('proof.yml is the reviewed copy', held.length === REVIEWED_PROOF_YML.length && held.every((l, i) => l === REVIEWED_PROOF_YML[i]), drift);
     // The probe's curl prints nothing: its error message names the endpoint's host, which the
     // log does not mask because the secret is the whole URL (N157).
     const curls = wf.split('\n').filter((l) => /\bcurl\b/.test(l) && !/^\s*#/.test(l)).map((l) => l.trim());
