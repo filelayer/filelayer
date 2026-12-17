@@ -69,6 +69,101 @@ export function problemsOf(value, schema = SCHEMA, path = 'record') {
   return out;
 }
 
+/**
+ * proof.yml from its first line to the record job, comments and blank lines aside, as reviewed.
+ * This part runs the code under test with the storage secrets, so the self-test holds it whole: a
+ * step added after the tally, a shell: or continue-on-error on the battery, a wider permission,
+ * each changes a line here and fails (N170). A change to it is a change to this copy, and that is
+ * the review.
+ */
+export const REVIEWED_RUN_JOB = [
+  "name: proof",
+  "on:",
+  "  schedule:",
+  "    - cron: '41 3 * * *'",
+  "  workflow_dispatch:",
+  "permissions:",
+  "  contents: read",
+  "concurrency:",
+  "  group: proof-history",
+  "  cancel-in-progress: false",
+  "defaults:",
+  "  run:",
+  "    shell: bash",
+  "jobs:",
+  "  run:",
+  "    name: A1 battery against live R2",
+  "    runs-on: ubuntu-24.04",
+  "    timeout-minutes: 30",
+  "    outputs:",
+  "      commit: ${{ steps.what.outputs.commit }}",
+  "      version: ${{ steps.what.outputs.version }}",
+  "      unavailable: ${{ steps.probe.outputs.unavailable }}",
+  "      ran: ${{ steps.battery.outcome == 'success' || steps.battery.outcome == 'failure' }}",
+  "    steps:",
+  "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+  "        with:",
+  "          ref: a1-core",
+  "          persist-credentials: false",
+  "      - name: What is under test",
+  "        id: what",
+  "        run: |",
+  "          echo \"commit=$(git rev-parse HEAD)\" >> \"$GITHUB_OUTPUT\"",
+  "          echo \"version=$(node -p \"require('./packages/a1/package.json').version\")\" >> \"$GITHUB_OUTPUT\"",
+  "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0",
+  "        with:",
+  "          node-version: '24.x'",
+  "          cache: npm",
+  "          cache-dependency-path: packages/a1/package-lock.json",
+  "      - name: Install packages/a1",
+  "        working-directory: packages/a1",
+  "        run: npm ci",
+  "      - name: Does the store answer",
+  "        id: probe",
+  "        env:",
+  "          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_S3_ENDPOINT }}",
+  "        run: |",
+  "          if [ -z \"$FILELAYER_TEST_S3_ENDPOINT\" ]; then",
+  "            echo \"::error title=No store configured::FILELAYER_TEST_S3_ENDPOINT is not set; see docs/LIVE-S3-TESTS.md.\"",
+  "            exit 1",
+  "          fi",
+  "          if curl -s -o /dev/null --max-time 20 \"$FILELAYER_TEST_S3_ENDPOINT\" 2>/dev/null; then",
+  "            echo \"unavailable=false\" >> \"$GITHUB_OUTPUT\"",
+  "          else",
+  "            echo \"unavailable=true\" >> \"$GITHUB_OUTPUT\"",
+  "          fi",
+  "      - name: Conformance battery",
+  "        id: battery",
+  "        if: steps.probe.outputs.unavailable == 'false'",
+  "        working-directory: packages/a1",
+  "        env:",
+  "          FILELAYER_A1_STORAGE: live",
+  "          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_S3_ENDPOINT }}",
+  "          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_S3_BUCKET }}",
+  "          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_S3_REGION }}",
+  "          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_S3_ACCESS_KEY_ID }}",
+  "          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_S3_SECRET_ACCESS_KEY }}",
+  "          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_S3_SESSION_TOKEN }}",
+  "          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_S3_PATH_STYLE }}",
+  "          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_S3_PREFIX }}",
+  "        run: |",
+  "          status=0",
+  "          node --test --test-reporter=tap \"test/*.test.ts\" > \"$RUNNER_TEMP/runner.tap\" 2>&1 || status=$?",
+  "          grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$' \"$RUNNER_TEMP/runner.tap\" || true",
+  "          exit $status",
+  "      - name: Hand the tally on",
+  "        if: always()",
+  "        run: |",
+  "          touch \"$RUNNER_TEMP/runner.tap\"",
+  "          grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$' \"$RUNNER_TEMP/runner.tap\" > tally.txt || true",
+  "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
+  "        if: always()",
+  "        with:",
+  "          name: tally",
+  "          path: tally.txt",
+  "          retention-days: 7",
+];
+
 /** The lines of a `node --test` run's output that leave the job; proof.yml greps with this exact pattern. */
 export const TALLY_LINE = '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$';
 
@@ -173,6 +268,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // A `uses:` under a `- name:` has no dash of its own and counts the same (N156).
     const uses = [...wf.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]);
     expect('every action in proof.yml is pinned by commit', uses.length > 0 && uses.every((u) => /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(u)), uses.join(' '));
+    // Everything before the record job is held whole against the reviewed copy (N170).
+    const head = wf.slice(0, wf.indexOf('\n  record:\n')).split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l && !/^\s*#/.test(l));
+    const drift = head.length !== REVIEWED_RUN_JOB.length ? `${REVIEWED_RUN_JOB.length} lines reviewed, ${head.length} found` : (head.find((l, i) => l !== REVIEWED_RUN_JOB[i]) ?? '');
+    expect('proof.yml up to the record job is the reviewed copy', head.length === REVIEWED_RUN_JOB.length && head.every((l, i) => l === REVIEWED_RUN_JOB[i]), drift);
     // The probe's curl prints nothing: its error message names the endpoint's host, which the
     // log does not mask because the secret is the whole URL (N157).
     const curls = wf.split('\n').filter((l) => /\bcurl\b/.test(l) && !/^\s*#/.test(l)).map((l) => l.trim());
