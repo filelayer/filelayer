@@ -48,7 +48,7 @@ function gitignored(cwd: string, file: string): boolean {
 export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env?: Record<string, string | undefined> } = {}): DiagnoseOutput {
   const cwd = options.cwd ?? process.cwd();
   const env = options.env ?? process.env;
-  const code = typeof input.code === 'string' && input.code in ERRORS ? (input.code as ErrorCode) : null;
+  const code = typeof input.code === 'string' && Object.hasOwn(ERRORS, input.code) ? (input.code as ErrorCode) : null;
   const findings: Finding[] = [];
   const add = (f: Finding) => findings.push(f);
 
@@ -134,7 +134,7 @@ export async function lookupRequest(requestId: string, options: { cwd?: string; 
     // N95: the answer is used only when it is a RequestRecord, for the requestId asked.
     const request = asRequestRecord(answer, requestId);
     if (!request) return { request: null, finding: { id: 'request_lookup_failed', severity: 'warning', message: `${host} answered diagnostics.request with something that is not a record of ${requestId}.`, fix: 'Check FILELAYER_API_URL, or give support the requestId.' } };
-    return { request, finding: { id: 'request', severity: request.code ? 'error' : 'ok', message: `${host}: ${request.operation ?? 'the request'} answered ${request.status}${request.code ? ` ${request.code}` : ''} in ${request.region} at ${request.at}.`, fix: request.code && request.code in ERRORS ? ERRORS[request.code as ErrorCode].fix : '' } };
+    return { request, finding: { id: 'request', severity: request.status >= 400 ? 'error' : 'ok', message: `${host}: ${request.operation ?? 'the request'} answered ${request.status}${request.code ? ` ${request.code}` : ''} in ${request.region} at ${request.at}.`, fix: request.code && Object.hasOwn(ERRORS, request.code) ? ERRORS[request.code as ErrorCode].fix : '' } };
   } catch (e) {
     if (e instanceof FilelayerError && e.code === 'not_found') return { request: null, finding: { id: 'request_not_found', severity: 'warning', message: `${host} has no request ${requestId} for this key's project in the last 7 days.`, fix: 'Check that the key is the one of the app that got the error, and FILELAYER_API_URL; requests are kept 7 days.' } };
     const why = e instanceof FilelayerError ? e.code : 'the API could not be reached';
@@ -160,6 +160,6 @@ function asRequestRecord(v: unknown, requestId: string): RequestRecord | null {
   if (!Number.isInteger(r['status']) || (r['status'] as number) < 100 || (r['status'] as number) > 599) return null;
   if (typeof r['region'] !== 'string' || !/^[a-z][a-z0-9-]{0,30}[a-z0-9]$/.test(r['region'])) return null;
   if (typeof r['at'] !== 'string' || r['at'].length > 30 || !UTC_TIME.test(r['at']) || Number.isNaN(Date.parse(r['at']))) return null;
-  const code = typeof r['code'] === 'string' && r['code'] in ERRORS ? r['code'] : null;
+  const code = typeof r['code'] === 'string' && Object.hasOwn(ERRORS, r['code']) ? r['code'] : null;
   return { ...(r as unknown as RequestRecord), code };
 }

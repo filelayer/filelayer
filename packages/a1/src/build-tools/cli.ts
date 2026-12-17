@@ -117,7 +117,7 @@ export function parseArgs(argv: string[]): { tool: string | undefined; input: Re
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
     if (!arg.startsWith('--')) {
-      const field = tool ? POSITIONAL[tool] : undefined;
+      const field = tool && Object.hasOwn(POSITIONAL, tool) ? POSITIONAL[tool] : undefined;
       if (field && input[field] === undefined) input[field] = arg;
       continue;
     }
@@ -159,7 +159,7 @@ export async function run(tool: string | undefined, input: Record<string, unknow
   if (!tool || !(TOOLS as readonly string[]).includes(tool)) {
     return { output: { error: { code: 'invalid_argument', message: `Name a tool: ${TOOLS.join(', ')}.`, fix: 'Run npx filelayer init to start.' } }, ok: false };
   }
-  if (tool in ACCOUNT_TOOLS) {
+  if (Object.hasOwn(ACCOUNT_TOOLS, tool)) {
     try { return { output: await accountTool(ACCOUNT_TOOLS[tool]!, input, { ...options, env }), ok: true }; } catch (e) { return failed(e); }
   }
   switch (tool as Tool) {
@@ -260,7 +260,7 @@ export async function run(tool: string | undefined, input: Record<string, unknow
     }
     case 'explain_error': {
       const code = String(input['code'] ?? '');
-      if (!(code in ERRORS)) return { output: { error: { code: 'invalid_argument', message: `${code || 'No code'} is not a Filelayer error code.`, fix: `One of: ${Object.keys(ERRORS).join(', ')}.` } }, ok: false };
+      if (!Object.hasOwn(ERRORS, (code))) return { output: { error: { code: 'invalid_argument', message: `${code || 'No code'} is not a Filelayer error code.`, fix: `One of: ${Object.keys(ERRORS).join(', ')}.` } }, ok: false };
       const e = ERRORS[code as ErrorCode];
       return { output: { code, status: e.status, meaning: e.meaning, fix: e.fix, retry: e.retry }, ok: true };
     }
