@@ -517,7 +517,11 @@ body.home .hd-close h2 { margin: 0; font-size: clamp(2.2rem, 1.5rem + 2.5vw, 3.2
 body.home footer { border-top: 1px solid var(--rule); }
 body.home .colophon .fine { color: var(--ink-3); font-size: 0.82rem; }
 
+body.home .nw { white-space: nowrap; }
+
 @media (max-width: 620px) {
+  body.home .masthead { flex-wrap: wrap; row-gap: 0.75rem; }
+  body.home .nav { gap: 0.4rem 1.1rem; font-size: 0.9rem; }
   body.home .hd-record { padding: 1.25rem; }
   body.home .hd-calls .who { width: 2.75rem; }
 }
