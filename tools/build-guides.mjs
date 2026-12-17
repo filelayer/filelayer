@@ -729,15 +729,11 @@ function render(md, file) {
 // line naming the library and its version, and linking the page about the
 // same thing for 1.0 where there is one, the 1.0 quickstart where there is not.
 // Which pages teach 0.37 is read from where they come from, so a new 0.37
-// guide or post carries the line without anyone adding it to a list.
+// guide or post carries the line without anyone adding it to a list. Which
+// 1.0 page is the counterpart is read from the 1.0 page: its front matter's
+// `replaces:` names the 0.37 sources it covers, and nothing here lists them.
 const A1_QUICKSTART = { href: '/guides/add-file-uploads', title: 'Add file uploads to a Next.js app' };
-const EARLIER_COUNTERPART = {
-  'docs/QUICKSTART.md': A1_QUICKSTART,
-  'TRUST.md': { href: '/stability', title: 'Stability of filelayer 1.0.0-alpha' },
-  'docs/guides/multi-tenant-file-access.md': { href: '/guides/private-files-per-workspace', title: 'Private files per customer workspace' },
-  'docs/guides/private-file-uploads.md': A1_QUICKSTART,
-  'docs/guides/tamper-evident-file-audit.md': { href: '/guides/who-accessed-this-file', title: 'Who accessed this file?' },
-};
+const EARLIER_COUNTERPART = {}; // filled from the 1.0 pages' `replaces:`, below
 const teachesEarlier = (src, isIndex = false) =>
   ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md', 'TRUST.md'].includes(src) ||
   src.startsWith('blog/') ||
@@ -1255,15 +1251,22 @@ export function a1Body(raw, file) {
   for (const line of m[1].split('\n')) {
     const kv = /^(\w+):\s*(.+)$/.exec(line);
     if (!kv) throw new Unsupported(file, 1, 'a front matter line is not `key: value`', line);
-    if (!['path', 'title', 'description'].includes(kv[1])) throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads (path, title, description)`, kv[1]);
+    if (!['path', 'title', 'description', 'replaces'].includes(kv[1])) throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads (path, title, description, replaces)`, kv[1]);
     fm[kv[1]] = kv[2].trim();
+  }
+  // `replaces:` -- the 0.37 sources this page is the filelayer 1.0 counterpart
+  // of, comma-separated. A page with a fixed route (/stability) may carry it
+  // alone.
+  if (A1_ROUTES[file.split('/').pop()]) {
+    if (Object.keys(fm).some((k) => k !== 'replaces')) throw new Unsupported(file, 1, 'a page with a fixed route takes only `replaces:` in its front matter', '---');
+    return { body: raw.slice(m[0].length).replace(/^\n+/, ''), fm: null, replaces: fm.replaces };
   }
   for (const k of ['path', 'title', 'description']) if (!fm[k]) throw new Unsupported(file, 1, `front matter needs ${k}`, '---');
   if (!/^\/(guides|integrations|compare)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug> or /compare/<slug>', fm.path);
   const body = raw.slice(m[0].length).replace(/^\n+/, '');
   const h1 = /^# (.*)$/m.exec(body)?.[1];
   if (h1 !== fm.title) throw new Unsupported(file, 1, `title is not the page's h1 (${h1 ?? 'none'})`, fm.title);
-  return { body, fm };
+  return { body, fm, replaces: fm.replaces };
 }
 
 const a1Sources = A1 && existsSync(A1_DIR)
@@ -1272,7 +1275,7 @@ const a1Sources = A1 && existsSync(A1_DIR)
       .sort()
       .map((f) => {
         const src = `docs/a1-guides/${f}`;
-        const { fm } = a1Body(readFileSync(join(ROOT, src), 'utf8'), src);
+        const { fm, body, replaces } = a1Body(readFileSync(join(ROOT, src), 'utf8'), src);
         const route = fm?.path ?? A1_ROUTES[f];
         const guide = fm ? fm.path.startsWith('/guides/') : !route;
         const slug = fm ? fm.path.split('/').pop() : f.replace(/\.md$/, '');
@@ -1285,6 +1288,8 @@ const a1Sources = A1 && existsSync(A1_DIR)
           isIndex: false,
           a1: true,
           description: fm?.description ?? null,
+          a1Title: fm?.title ?? /^# (.*)$/m.exec(body)?.[1],
+          replaces: replaces ? replaces.split(',').map((x) => x.trim()) : [],
         };
       })
       // The comparisons come after the guides and integrations, in every list
@@ -1294,6 +1299,17 @@ const a1Sources = A1 && existsSync(A1_DIR)
 for (const s of a1Sources) {
   const clash = sources.find((x) => x.out === s.out);
   if (clash) throw new Unsupported(s.src, 1, `would be served at the same address as ${clash.src}`, s.out);
+}
+// Each 0.37 source a 1.0 page replaces links that page from its line about
+// the earlier library. A source that is not a 0.37 page, that does not exist,
+// or that two 1.0 pages claim, stops the build.
+for (const s of a1Sources) {
+  for (const r of s.replaces) {
+    if (!existsSync(join(ROOT, r))) throw new Unsupported(s.src, 1, `replaces ${r}, which does not exist`, r);
+    if (!teachesEarlier(r)) throw new Unsupported(s.src, 1, `replaces ${r}, which is not a page about @filelayer/core`, r);
+    if (EARLIER_COUNTERPART[r]) throw new Unsupported(s.src, 1, `replaces ${r}, which ${EARLIER_COUNTERPART[r].href} already replaces`, r);
+    EARLIER_COUNTERPART[r] = { href: new URL(s.url).pathname, title: s.a1Title };
+  }
 }
 
 // THE GUIDES INDEX LISTS BOTH SETS. Its source, docs/guides/README.md, ships in

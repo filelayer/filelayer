@@ -2,6 +2,7 @@
 path: /guides/private-files-per-workspace
 title: Private files per customer workspace
 description: Keep each customer's files inside their workspace. Private to the uploader by default, opened to the workspace on purpose, with every refused attempt recorded.
+replaces: docs/guides/multi-tenant-file-access.md, blog/404-not-403-when-someone-loses-access.md
 ---
 
 # Private files per customer workspace

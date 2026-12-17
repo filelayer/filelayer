@@ -2,6 +2,7 @@
 path: /guides/add-file-uploads
 title: Add file uploads to a Next.js app
 description: Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.
+replaces: docs/QUICKSTART.md, docs/guides/private-file-uploads.md
 ---
 
 # Add file uploads to a Next.js app
