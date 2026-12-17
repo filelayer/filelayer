@@ -880,16 +880,18 @@ ${JSON.stringify(ld, null, 2)}
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
       <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="currentColor"/>
-        <path d="M7 10h18M7 22h18" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round"/>
+        <rect width="32" height="32" rx="7" fill="#0b1020"/>
+        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
         <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
       </svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
-      <a href="${quickstart}">Quickstart</a>
       <a href="/guides/">Guides</a>
-      <a href="https://github.com/filelayer/filelayer">GitHub</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="opt" href="/climb/">The Climb</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
 </div>
@@ -1783,6 +1785,30 @@ if (!CLIMB_DRAFT) {
       const line = b.text.slice(0, leak.index).split('\n').length;
       throw new Error(`build-guides: web/${b.out}:${line}: "${leak[0]}" is review material, not for a published page. Fill or remove it in its source, or build with CLIMB_DRAFT=1 to read it on a branch.`);
     }
+  }
+}
+
+// ONE HEADER ON EVERY PAGE. Until 17 December 2026 the site had five: the
+// home page's, two in this generator's template, the pricing generator's and
+// the one copied into the hand-written pages, and readers moving from the
+// home page to a guide lost Pricing and The Climb and found Quickstart
+// somewhere else. Every tracked page now carries the home page's header byte
+// for byte; a page this run builds is read as it renders, any other from disk.
+{
+  const headerOf = (t) => (t.match(/<header class="masthead">[\s\S]*?<\/header>/) || [null])[0];
+  const home = headerOf(readFileSync(join(ROOT, 'web/index.html'), 'utf8'));
+  const rendered = new Map(built.map((b) => [`web/${b.out}`, b.text]));
+  const differ = [];
+  for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web'], { cwd: ROOT, encoding: 'utf8' }).split('\0')) {
+    if (!f.endsWith('.html') || f === 'web/index.html') continue;
+    const h = headerOf(rendered.get(f) ?? readFileSync(join(ROOT, f), 'utf8'));
+    if (!h) differ.push(`${f}: no <header class="masthead">`);
+    else if (h !== home) differ.push(`${f}: its header is not the one web/index.html has`);
+  }
+  if (!home) differ.unshift('web/index.html: no <header class="masthead">, so there is no header to hold the other pages to');
+  if (differ.length) {
+    console.error(`build-guides: every page carries the home page's header, byte for byte, and ${differ.length} do not:\n${differ.map((d) => `  - ${d}`).join('\n')}`);
+    process.exit(1);
   }
 }
 

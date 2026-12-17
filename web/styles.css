@@ -15,41 +15,37 @@
    ========================================================================== */
 
 :root {
-  --ink:        #14161a;
-  --ink-2:      #3d434d;
-  --ink-3:      #6b7280;
-  --paper:      #fbfaf8;
-  --paper-2:    #f2f0ec;
-  --rule:       #e2dfd9;
-  --rule-2:     #cfcbc3;
+  /* The palette of the home page (direction D, 17 December 2026), on every
+     page since the same day. Light only: indigo is the brand and the buttons;
+     green and red keep their one meaning, an allowed and a denied access. */
+  --ink:        #0b1020;
+  --ink-2:      #475069;
+  --ink-3:      #5d6582;
+  --paper:      #ffffff;
+  --paper-2:    #f6f7fb;
+  --rule:       #e3e6ef;
+  --rule-2:     #d5d9e6;
 
-  --allow:      #0f766e;
-  --allow-bg:   #e6f2f0;
-  --deny:       #a13a2b;
-  --deny-bg:    #f7e9e6;
+  --brand:      #4338ca;
+  --brand-ink:  #3730a3;
+  --brand-bg:   #eef0ff;
 
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --allow:      #047857;
+  --allow-bg:   #ecfdf3;
+  --deny:       #b42318;
+  --deny-bg:    #fef3f2;
+
+  /* Space Grotesk, Inter and JetBrains Mono where they are installed; no
+     webfont is loaded. */
+  --head: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
   --measure: 68ch;
   --gap: clamp(3.5rem, 7vw, 6.5rem);
   --pad: clamp(1.25rem, 4vw, 2.5rem);
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink:      #ecebe8;
-    --ink-2:    #b3b0aa;
-    --ink-3:    #8b8781;
-    --paper:    #101215;
-    --paper-2:  #191c21;
-    --rule:     #2a2e35;
-    --rule-2:   #3a3f47;
-    --allow:    #5eead4;
-    --allow-bg: #0d2b28;
-    --deny:     #f0a58f;
-    --deny-bg:  #2b1512;
-  }
+  color-scheme: light;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -79,13 +75,13 @@ body {
 .skip:focus { left: 0; }
 
 /* --- layout --------------------------------------------------------------- */
-.wrap { width: 100%; max-width: 1120px; margin-inline: auto; padding-inline: var(--pad); }
+.wrap { width: 100%; max-width: 1240px; margin-inline: auto; padding-inline: var(--pad); }
 .narrow { max-width: var(--measure); }
 
 section { padding-block: var(--gap); border-top: 1px solid var(--rule); }
 section:first-of-type { border-top: 0; }
 
-h1, h2, h3 { line-height: 1.15; letter-spacing: -0.021em; margin: 0 0 0.6em; font-weight: 620; }
+h1, h2, h3 { font-family: var(--head); line-height: 1.15; letter-spacing: -0.021em; margin: 0 0 0.6em; font-weight: 620; }
 h1 { font-size: clamp(2.35rem, 1.5rem + 4.2vw, 4.15rem); letter-spacing: -0.035em; }
 h2 { font-size: clamp(1.6rem, 1.2rem + 1.7vw, 2.35rem); }
 h3 { font-size: 1.0625rem; letter-spacing: 0; font-weight: 640; }
@@ -93,7 +89,7 @@ p  { margin: 0 0 1.15rem; max-width: var(--measure); }
 ul { max-width: var(--measure); }
 
 a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover { text-decoration-color: var(--allow); }
+a:hover { text-decoration-color: var(--brand); }
 :focus-visible { outline: 2px solid var(--allow); outline-offset: 3px; border-radius: 2px; }
 
 .eyebrow {
@@ -112,12 +108,18 @@ strong { font-weight: 640; color: var(--ink); }
   display: flex; align-items: center; justify-content: space-between;
   gap: 1rem; padding-block: 1.4rem; border-bottom: 1px solid var(--rule);
 }
-.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 640; text-decoration: none; letter-spacing: -0.02em; }
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-family: var(--head); font-weight: 700; font-size: 1.25rem; text-decoration: none; letter-spacing: -0.02em; }
 .brand svg { display: block; }
-.nav { display: flex; gap: 1.5rem; align-items: center; font-size: 0.9375rem; }
+.nav { display: flex; flex-wrap: wrap; gap: 1.6rem; align-items: center; font-size: 0.9375rem; }
 .nav a { text-decoration: none; color: var(--ink-2); }
 .nav a:hover { color: var(--ink); text-decoration: underline; }
-@media (max-width: 620px) { .nav .opt { display: none; } }
+.nav .nav-gh { color: var(--ink); font-weight: 600; border: 1px solid var(--rule-2); padding: 0.45rem 0.9rem; border-radius: 8px; }
+.nav .nav-gh:hover { text-decoration: none; border-color: var(--ink); }
+@media (max-width: 620px) {
+  .nav .opt { display: none; }
+  .masthead { flex-wrap: wrap; row-gap: 0.75rem; }
+  .nav { gap: 0.4rem 1.1rem; font-size: 0.9rem; }
+}
 
 /* --- alpha disclosure -----------------------------------------------------
    Present and unmissable, but visually secondary. It was a full bordered
@@ -403,44 +405,13 @@ footer { border-top: 1px solid var(--rule); padding-block: 3rem 4rem; font-size:
 /* =============================================================================
    HOME PAGE, direction D (17 December 2026)
    =============================================================================
-   Everything below is scoped to body.home, so no other page changes. The home
-   page is light only. Indigo is the brand and the buttons; green and red keep
-   their one meaning, an allowed and a denied access. Headings use Space
-   Grotesk where it is installed, with no webfont loaded.
+   Everything below is scoped to body.home: the home page's own sections.
+   Its palette, type, header and footer rules moved to the top of this file on
+   the same day, so every page has them.
    ========================================================================== */
 
-body.home {
-  --ink: #0b1020;
-  --ink-2: #475069;
-  --ink-3: #5d6582;
-  --paper: #ffffff;
-  --paper-2: #f6f7fb;
-  --rule: #e3e6ef;
-  --rule-2: #d5d9e6;
-  --brand: #4338ca;
-  --brand-ink: #3730a3;
-  --brand-bg: #eef0ff;
-  --allow: #047857;
-  --allow-bg: #ecfdf3;
-  --deny: #b42318;
-  --deny-bg: #fef3f2;
-  --head: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
-  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  background: var(--paper);
-  color: var(--ink);
-  color-scheme: light;
-}
-body.home .wrap { max-width: 1240px; }
 body.home section { border-top: 0; padding-block: 0; }
-body.home h1, body.home h2, body.home h3 { font-family: var(--head); }
-body.home a:hover { text-decoration-color: var(--brand); }
 
-body.home .masthead { padding-block: 1.4rem; }
-body.home .brand { font-family: var(--head); font-weight: 700; font-size: 1.25rem; }
-body.home .nav { flex-wrap: wrap; gap: 1.6rem; }
-body.home .nav .nav-gh { color: var(--ink); font-weight: 600; border: 1px solid var(--rule-2); padding: 0.45rem 0.9rem; border-radius: 8px; }
-body.home .nav .nav-gh:hover { text-decoration: none; border-color: var(--ink); }
 
 /* hero */
 body.home .hd-hero { padding-block: clamp(3.5rem, 7vw, 5.5rem) 3.5rem; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1.6rem; }
@@ -514,14 +485,11 @@ body.home .hd-agents a:hover { text-decoration: underline; }
 body.home .hd-close { padding-block: 6rem 3rem; display: flex; flex-direction: column; align-items: center; gap: 1.4rem; text-align: center; }
 body.home .hd-close h2 { margin: 0; font-size: clamp(2.2rem, 1.5rem + 2.5vw, 3.25rem); letter-spacing: -0.03em; }
 
-body.home footer { border-top: 1px solid var(--rule); }
 body.home .colophon .fine { color: var(--ink-3); font-size: 0.82rem; }
 
 body.home .nw { white-space: nowrap; }
 
 @media (max-width: 620px) {
-  body.home .masthead { flex-wrap: wrap; row-gap: 0.75rem; }
-  body.home .nav { gap: 0.4rem 1.1rem; font-size: 0.9rem; }
   body.home .hd-record { padding: 1.25rem; }
   body.home .hd-calls .who { width: 2.75rem; }
 }
