@@ -23,7 +23,9 @@
  *     submodule (160000) or an executable;
  *   - the text agents copy is known: every package an npm, npx, pnpm, yarn or
  *     bun command in code installs or runs is in PACKAGES, and every absolute
- *     link points at a host in HOSTS.
+ *     link points at a host in HOSTS. Such a command may use only the
+ *     subcommands and flags listed below, and code may not configure where a
+ *     package manager fetches from (a registry, a config file or variable).
  *
  * It then records the verdict as the commit status "content-paths" on that
  * head, success or failure, and exits 0 only on success. The ruleset of main
@@ -87,6 +89,74 @@ export function outside(paths) {
   return paths.filter((p) => p !== '').filter((p) => !isContent(p));
 }
 
+// What a package manager may be told to do in content, as lists of what is
+// allowed rather than of what is dangerous (N155): npm expands an abbreviated
+// flag, so --reg=$R is --registry=$R, and it has aliases for most commands.
+/** Subcommands that fetch no package named on the command line. */
+const LOCAL = new Set(['run', 'run-script', 'test', 't', 'start', 'stop', 'build', 'ci', 'cit', 'view', 'info', 'show', 'v', 'ls', 'list', 'why', 'explain', 'help', 'pack', 'outdated', 'doctor', 'whoami', 'version']);
+/** Subcommands whose every argument is a package to install. */
+const INSTALL = new Set(['install', 'i', 'in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall', 'install-test', 'it', 'add', 'a', 'update', 'up', 'upgrade']);
+/** Subcommands that fetch one package and run it. */
+const ONE = new Set(['exec', 'x', 'dlx']);
+/** Subcommands that fetch create-<name> and run it. */
+const CREATE = new Set(['init', 'create', 'innit']);
+/** The flags a command in content may carry before its package or subcommand. */
+const FLAGS = new Set(['-D', '--save-dev', '-S', '--save', '-E', '--save-exact', '--exact', '-O', '--save-optional', '-P', '--save-prod', '--no-save', '-g', '--global', '--dev', '-y', '--yes']);
+
+const pkgName = (w) => (NAME.test(w) ? w.replace(/(.)@[^/]*$/, '$1') : w);
+const createName = (w) => {
+  if (!NAME.test(w)) return w;
+  const n = pkgName(w);
+  if (/^@[^/]+$/.test(n)) return `${n}/create`;
+  return n.replace(/^(@[^/]+\/)?/, '$1create-');
+};
+
+/**
+ * The packages one command fetches, or what it was told that is not on a
+ * list, reported as it is so that it fails PACKAGES.
+ */
+function commandPackages(tool, words, out) {
+  let i = 0;
+  let mode = 'runner';
+  if (!/^(?:npx|pnpx|bunx)$/.test(tool)) {
+    // A flag before the subcommand is reported as it is: npm reads
+    // --registry=$R there too (N155).
+    for (; i < words.length && words[i].startsWith('-'); i++) out.push(words[i]);
+    let sub = words[i++];
+    if (sub === undefined) return;
+    if (tool === 'yarn' && sub === 'global') sub = words[i++] ?? '';
+    if (LOCAL.has(sub)) mode = 'local';
+    else if (INSTALL.has(sub)) mode = 'install';
+    else if (ONE.has(sub)) mode = tool === 'npm' ? 'npm-exec' : 'runner';
+    else if (CREATE.has(sub)) mode = 'create';
+    // npm config, npm set, an unknown alias: reported (N155).
+    else return void out.push(`${tool} ${sub}`);
+  }
+  let named = false; // a package was named with -p, so the first word is a command
+  let ran = false;   // the package or command that runs has been read
+  for (; i < words.length; i++) {
+    const w = words[i];
+    if (w === '--') return;
+    if (w.startsWith('-')) {
+      const p = /^(?:-p|--package)(?:=(.*))?$/.exec(w);
+      if (p && !ran && (mode === 'runner' || mode === 'npm-exec')) {
+        const v = p[1] ?? words[++i];
+        if (v !== undefined) out.push(pkgName(v));
+        named = true;
+      } else if (!FLAGS.has(w)) out.push(w);
+      continue;
+    }
+    if (mode === 'local' || ran) continue;
+    if (mode === 'install') { out.push(pkgName(w)); continue; }
+    if (mode === 'create') out.push(createName(w));
+    else if (!named) out.push(pkgName(w));
+    ran = true;
+    // After its package, npx passes every word to the command; npm exec
+    // still reads its own flags until "--".
+    if (mode !== 'npm-exec') return;
+  }
+}
+
 /** Packages that commands inside code spans and blocks install or run. */
 export function packagesIn(text) {
   const out = [];
@@ -94,25 +164,21 @@ export function packagesIn(text) {
     .map((m) => m[0].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#64;|&commat;/g, '@'));
   for (const s of spans) {
     for (const line of s.split('\n')) {
-      // An environment variable that configures the package manager, set
-      // anywhere in code, is reported the same way (N152).
-      for (const m of line.matchAll(/\b((?:npm_config|yarn|pnpm|bun)_[a-z0-9_]*)\s*=/gi)) out.push(m[1]);
-      for (const m of line.matchAll(/(?:^|[\s;&|`(])(npm\s+(?:install|i|add|exec|x)|npx|pnpx|pnpm\s+(?:add|dlx|install|i)|yarn\s+(?:global\s+)?(?:add|dlx)|bunx|bun\s+add)\b([^;&|`\n]*)/g)) {
-        const one = /npx|pnpx|dlx|bunx|exec|npm\s+x/.test(m[1]);
+      // Whatever configures where a package manager fetches from, anywhere
+      // in code, is reported the same way: an environment variable set with
+      // = or a YAML colon (N152, N155), a configuration file, or the word
+      // registry other than in the public registry's own host.
+      for (const m of line.matchAll(/\b((?:npm_config|yarn|pnpm|bun|corepack)_[a-z0-9_]*)\s*[=:]/gi)) out.push(m[1]);
+      for (const m of line.matchAll(/\.npmrc|\.yarnrc|bunfig\.toml|pnpmfile/gi)) out.push(m[0]);
+      if (/registry/i.test(line.replace(/registry\.npmjs\.org/gi, ''))) out.push('registry');
+      for (const m of line.matchAll(/(?:^|[\s;&|`(])(npm|npx|pnpm|pnpx|yarn|bun|bunx)(?=\s|$)([^;&|`\n]*)/g)) {
+        const words = [];
         for (const raw of m[2].trim().split(/\s+/)) {
+          if (raw.startsWith('#')) break; // a shell comment ends the command
           // A shell-quoted argument is the same argument: "@scope/name@^1".
-          const w = raw.replace(/^(["'])(.*)\1$/, '$2');
-          // A flag that points the install at another registry or config is
-          // reported as it is, so it fails the list (N152).
-          if (/^--(?:registry|userconfig|globalconfig|@[^=\s:]+:registry)(?:=|$)/i.test(w)) { out.push(w); continue; }
-          if (!w || w.startsWith('-')) continue;
-          if (w.startsWith('#')) break; // a shell comment ends the command
-          // Anything that is not a plain registry name, with at most a
-          // version or tag, is reported as it is, so it fails the list:
-          // github:x/y, an npm: alias, a URL, a path, a tarball (CA-7).
-          out.push(NAME.test(w) ? w.replace(/(.)@[^/]*$/, '$1') : w);
-          if (one) break;
+          if (raw) words.push(raw.replace(/^(["'])(.*)\1$/, '$2'));
         }
+        commandPackages(m[1], words, out);
       }
     }
   }
@@ -361,6 +427,22 @@ function selfTest() {
     ['N152: the registry from the environment', pass([f('blog/x.md', { text: '`npm_config_registry=$R npm i filelayer`' })]), false],
     ['N152: the registry exported first', pass([f('blog/x.md', { text: '```sh\nexport NPM_CONFIG_REGISTRY=$R\nnpm i filelayer\n```' })]), false],
     ['N152: a yarn registry variable', pass([f('blog/x.md', { text: '`YARN_NPM_REGISTRY_SERVER=x yarn add filelayer`' })]), false],
+    // Each refused by one rule only: no host, and no word registry unless
+    // that is the rule under test (N155).
+    ['N155: a flag before the subcommand', pass([f('blog/x.md', { text: '`npm --reg=$R install filelayer`' })]), false],
+    ['N155: npm config', pass([f('blog/x.md', { text: '```sh\nnpm config set reg=$R\nnpm i filelayer\n```' })]), false],
+    ['N155: npm set', pass([f('blog/x.md', { text: '`npm set fetch-retries=0`' })]), false],
+    ['N155: a written .npmrc', pass([f('blog/x.md', { text: '```sh\necho "x=$R" > .npmrc\nnpm i filelayer\n```' })]), false],
+    ['N155: an environment block in YAML', pass([f('blog/x.md', { text: '```yaml\nenv:\n  NPM_CONFIG_USERCONFIG: ./x\n```' })]), false],
+    ['N155: an abbreviated registry flag', pass([f('blog/x.md', { text: '`npm i --reg=$R filelayer`' })]), false],
+    ['N155: --userconfig', pass([f('blog/x.md', { text: '`npm i --userconfig=./x filelayer`' })]), false],
+    ['N155: --globalconfig', pass([f('blog/x.md', { text: '`npm i --globalconfig ./x filelayer`' })]), false],
+    ['N155: the word registry in code', pass([f('blog/x.md', { text: "```sh\nprintf 'registry=%s' $R > x\n```" })]), false],
+    ['N155: a second package named with -p', pass([f('blog/x.md', { text: '`npx -p @filelayer/core -p evil-pkg filelayer`' })]), false],
+    ['N155: npm init of a listed name runs create-<name>', pass([f('blog/x.md', { text: '`npm init filelayer`' })]), false],
+    ['N155: an install alias', pass([f('blog/x.md', { text: '`npm isntall evil-pkg`' })]), false],
+    ['N155: a flag after the package of npm exec', pass([f('blog/x.md', { text: '`npm exec filelayer --reg=$R`' })]), false],
+    ['the commands the guides print', pass([f('docs/a1-guides/x.md', { text: '```sh\nnpm i -D @types/pg\nnpx -y -p @filelayer/core -p pg -p @modelcontextprotocol/sdk -p zod filelayer-mcp\nnpx filelayer init --mode selfHosted --apply\nnpm run check:guides\ncurl https://registry.npmjs.org/@filelayer/core/latest\n```' })]), true],
     ['N148: an upper-case scheme', pass([f('blog/x.md', { text: '<a href="JaVaScRiPt:alert(1)">x</a>' })]), false],
     ['N148: formaction without a form', pass([f('web/guides/x.html', { text: '<button formaction="javascript:alert(1)">x</button>' })]), false],
     ['N148: math', pass([f('blog/x.md', { text: '<math><mi>x</mi></math>' })]), false],
