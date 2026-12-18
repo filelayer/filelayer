@@ -55,7 +55,7 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 
 **Filelayer.**
 - Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources
@@ -66,4 +66,6 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 - UploadThing, Terms of Service: https://uploadthing.com/info/terms-of-service (checked 18 Dec 2026)
 - UploadThing, SDK licence: https://github.com/pingdotgg/uploadthing/blob/main/LICENSE (checked 18 Dec 2026)
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
+- Filelayer, Add file uploads: /guides/add-file-uploads
+- Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
 - Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`

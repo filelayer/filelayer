@@ -67,6 +67,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkAll as compareFacts, selfTest as compareFactsSelfTest } from './check-compare-facts.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const SRC = join(ROOT, 'docs', 'guides');
@@ -1162,6 +1163,19 @@ function frontMatter(md, file) {
   return { fields, body };
 }
 
+// THE /compare FACTS (18 December 2026): every fact about another product on a
+// /compare page has an https source and a date, or says it is not stated
+// (tools/check-compare-facts.mjs, whose header says why). Checked on every
+// build and every --check, so check:guides fails with it.
+{
+  const cfp = compareFacts();
+  if (cfp.length) {
+    console.error(`build-guides: ${cfp.length} /compare fact(s) without a source or a date:`);
+    for (const x of cfp) console.error(`  ${x}`);
+    process.exit(1);
+  }
+}
+
 // --a1-self-test: every kind of reference expands, and every way of naming
 // nothing is refused, each case on its own.
 if (process.argv.includes('--a1-self-test')) {
@@ -1248,8 +1262,12 @@ if (process.argv.includes('--a1-self-test')) {
       }
     }
   }
+  // The /compare facts gate (tools/check-compare-facts.mjs), sabotaged here
+  // too, so check:guides proves it still catches each case.
+  const cf = compareFactsSelfTest();
+  for (const f of cf.failed) { console.error(`  a1 self-test FAILED: check-compare-facts: ${f}`); failed++; }
   if (failed) process.exit(1);
-  console.log(`build-guides --a1-self-test: init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
+  console.log(`build-guides --a1-self-test: ${cf.count} sabotaged /compare facts are refused; init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
   process.exit(0);
 }
 

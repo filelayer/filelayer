@@ -56,13 +56,13 @@ On both sides, a signed download URL already handed out works until it expires. 
 ## Access record, self-hosting and licence
 
 **Vercel Blob.**
-- Access record: Observability has a Blob tab with data transfer, download volume, cache activity and API operations, which can be broken down by user agent, edge region and client IP; it reads back 12 hours on Hobby, 1 day on Pro, 3 days on Enterprise and 30 days with Observability Plus. A list of who read each blob is not stated in its documentation. ([Observability insights](https://vercel.com/docs/observability/insights); [Observability](https://vercel.com/docs/observability); checked 18 Dec 2026)
+- Access record: Observability has a Blob tab with data transfer, download volume, cache activity and API operations, which can be broken down by user agent, edge region and client IP. The longest range Observability can read depends on the plan: 12 hours on Hobby, 1 day on Pro, 3 days on Enterprise and 30 days with Observability Plus. A list of who read each blob is not stated in its documentation. ([Observability insights](https://vercel.com/docs/observability/insights); [Observability](https://vercel.com/docs/observability); checked 18 Dec 2026)
 - Self-hosting: not stated in its documentation.
 - Licence: proprietary, under the Vercel Terms of Service; the `@vercel/blob` SDK is Apache-2.0. ([Terms](https://vercel.com/legal/terms); [vercel/storage licence](https://github.com/vercel/storage/blob/main/license.md); checked 18 Dec 2026)
 
 **Filelayer.**
 - Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources
@@ -78,4 +78,6 @@ On both sides, a signed download URL already handed out works until it expires. 
 - Vercel, Terms of Service: https://vercel.com/legal/terms (checked 18 Dec 2026)
 - Vercel, @vercel/blob licence: https://github.com/vercel/storage/blob/main/license.md (checked 18 Dec 2026)
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
+- Filelayer, Add file uploads: /guides/add-file-uploads
+- Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
 - Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`
