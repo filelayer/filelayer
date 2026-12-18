@@ -114,6 +114,19 @@
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Pick Box or Egnyte</strong> if your customers want their documents in an enterprise content platform they administer, or already use one.</p>
 <p><strong>Pick Filelayer</strong> if the files are part of your own product, belong to your app's users and workspaces, and should live in your infrastructure.</p>
+<h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
+<p><strong>Box Platform.</strong></p>
+<ul><li>Access record: the enterprise event stream records downloads and previews, among other events; an enterprise admin or co-admin reads it, with up to one year of history. Which plans include it is not stated in its documentation. (<a href="https://developer.box.com/guides/events/enterprise-events/for-enterprise/" rel="noopener">Enterprise events</a>; <a href="https://developer.box.com/guides/events/" rel="noopener">Events</a>; checked 18 Dec 2026)</li>
+<li>Self-hosting: hosted by Box: &quot;Box is a cloud-based content management platform.&quot; (<a href="https://www.box.com/legal/termsofservice" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li>
+<li>Licence: proprietary, under the Box Terms of Service. (<a href="https://www.box.com/legal/termsofservice" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li></ul>
+<p><strong>Egnyte.</strong></p>
+<ul><li>Access record: the File Audit Report, through the Audit Reporting API, covers file actions including uploads, downloads, previews and link activity. Audit reporting must be enabled on the domain's plan, and only admins, or power users allowed to run reports, can run it. (<a href="https://developers.egnyte.com/integration/cfs/api-docs/audit-reporting-api/v1" rel="noopener">Audit Reporting API</a>, checked 18 Dec 2026)</li>
+<li>Self-hosting: hosted by Egnyte: &quot;Egnyte provides the Services in a hosted, cloud-based format.&quot; (<a href="https://www.egnyte.com/terms-of-service/07-2026" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li>
+<li>Licence: proprietary, under the Egnyte Terms of Service. (<a href="https://www.egnyte.com/terms-of-service/07-2026" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li></ul>
+<p><strong>Filelayer.</strong></p>
+<ul><li>Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.</li>
+<li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Box, Create a preview: https://developer.box.com/guides/embed/box-view/create-preview</li>
 <li>Box, Box Embed: https://developer.box.com/guides/embed/box-embed</li>
@@ -121,6 +134,12 @@
 <li>Egnyte, Getting started (Partner Certification): https://developers.egnyte.com/docs/read/Getting_Started</li>
 <li>Egnyte, API getting started: https://developers.egnyte.com/integration/cfs/api-docs/getting-started</li>
 <li>Egnyte, Permissions API: https://developers.egnyte.com/integration/cfs/api-docs/permissions-api (read 10 Dec 2026, Director's watch)</li>
+<li>Box, Enterprise events: https://developer.box.com/guides/events/enterprise-events/for-enterprise/ (checked 18 Dec 2026)</li>
+<li>Box, Events: https://developer.box.com/guides/events/ (checked 18 Dec 2026)</li>
+<li>Box, Terms of Service: https://www.box.com/legal/termsofservice (checked 18 Dec 2026)</li>
+<li>Egnyte, Audit Reporting API: https://developers.egnyte.com/integration/cfs/api-docs/audit-reporting-api/v1 (checked 18 Dec 2026)</li>
+<li>Egnyte, Terms of Service: https://www.egnyte.com/terms-of-service/07-2026 (checked 18 Dec 2026)</li>
+<li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
 </article>
 

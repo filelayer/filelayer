@@ -63,7 +63,24 @@ One thing stays the same on both sides: a signed download URL already handed out
 - you want one place that decides who sees which file, and a test that proves it in your app;
 - you accept an alpha and have read the [stability policy](/stability).
 
+## Access record, self-hosting and licence
+
+**Building it yourself on S3.**
+- Access record: S3 can record requests in two ways, both off by default. Server access logs record each request with the AWS requester, not your app's user, and "server logging is not meant to be a complete accounting of all requests". CloudTrail data events can record object reads, at an extra charge. Which of your users opened which file is a record your own code writes. ([Server access logging](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html); [Log format](https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html); [CloudTrail for S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html); checked 18 Dec 2026)
+- Self-hosting: your code runs where you run it; the storage is the Amazon S3 service.
+- Licence: your code is yours; S3 is used under the AWS Customer Agreement. ([AWS Customer Agreement](https://aws.amazon.com/agreement/), checked 18 Dec 2026)
+
+**Filelayer.**
+- Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.
+- Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
+
 ## Sources
 
 - AWS S3 User Guide, "Download and upload objects with presigned URLs": https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html (checked 9 Dec 2026)
+- AWS S3 User Guide, "Logging requests with server access logging": https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html (checked 18 Dec 2026)
+- AWS S3 User Guide, "Amazon S3 server access log format": https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html (checked 18 Dec 2026)
+- AWS S3 User Guide, "Logging Amazon S3 API calls using AWS CloudTrail": https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html (checked 18 Dec 2026)
+- AWS Customer Agreement: https://aws.amazon.com/agreement/ (checked 18 Dec 2026)
+- Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`: settings, operations `shares.link`, `shares.revoke`, `files.restore`, build tool `prove_isolation`

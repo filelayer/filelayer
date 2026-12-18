@@ -46,9 +46,24 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 
 **Pick Filelayer** if files belong to customer workspaces with roles, users list and share them inside the workspace, links must be revocable one by one, and you can run it on your own Postgres and bucket today.
 
+## Access record, self-hosting and licence
+
+**UploadThing.**
+- Access record: its pricing lists 7 days of audit log retention on the 2GB App plan and 30 days on the 100GB App and Usage Based plans. What the audit log records is not stated in its documentation. ([Pricing](https://uploadthing.com/pricing), checked 18 Dec 2026)
+- Self-hosting: not stated in its documentation.
+- Licence: the SDK is MIT; the service is used under the T3 Tools Terms of Service. ([uploadthing LICENSE](https://github.com/pingdotgg/uploadthing/blob/main/LICENSE); [Terms of Service](https://uploadthing.com/info/terms-of-service); checked 18 Dec 2026)
+
+**Filelayer.**
+- Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.
+- Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
+
 ## Sources
 
 - UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)
 - UploadThing, UTApi reference: https://docs.uploadthing.com/api-reference/ut-api (read 10 Dec 2026)
 - UploadThing, Pricing: https://uploadthing.com/pricing (checked 9 Dec 2026)
+- UploadThing, Terms of Service: https://uploadthing.com/info/terms-of-service (checked 18 Dec 2026)
+- UploadThing, SDK licence: https://github.com/pingdotgg/uploadthing/blob/main/LICENSE (checked 18 Dec 2026)
+- Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`

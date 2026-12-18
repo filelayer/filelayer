@@ -48,6 +48,18 @@ These two are often mentioned together and answer different questions, so this p
 
 **Pick Filelayer** if the problem is user files per workspace, and you want the permission, storage, delivery, links and trash in one place on your own infrastructure.
 
+## Access record, self-hosting and licence
+
+**WorkOS FGA.**
+- Access record: FGA's documentation does not state a record of access checks. WorkOS Audit Logs keep the events your app sends to them: "Before you can emit any Audit Log Events you must configure the allowed event schemas." ([FGA](https://workos.com/docs/fga); [Audit Logs](https://workos.com/docs/audit-logs); checked 18 Dec 2026)
+- Self-hosting: hosted by WorkOS, "the cloud-based, hosted service"; its FGA Docker image is for local development and tests, "not for production use". ([Terms of Service](https://workos.com/legal/terms-of-service); [FGA development image](https://workos.com/changelog/fga-development-image); checked 18 Dec 2026)
+- Licence: proprietary, under the WorkOS Terms of Service. ([Terms of Service](https://workos.com/legal/terms-of-service), checked 18 Dec 2026)
+
+**Filelayer.**
+- Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.
+- Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
+
 ## Sources
 
 - WorkOS, FGA: https://workos.com/docs/fga (checked 9 Dec 2026)
@@ -55,4 +67,7 @@ These two are often mentioned together and answer different questions, so this p
 - WorkOS, FGA high-cardinality entities: https://workos.com/docs/fga/high-cardinality-entities (read 10 Dec 2026)
 - WorkOS, FGA resources: https://workos.com/docs/fga/resources (read 10 Dec 2026)
 - WorkOS, FGA resource types: https://workos.com/docs/fga/resource-types
+- WorkOS, Terms of Service: https://workos.com/legal/terms-of-service (checked 18 Dec 2026)
+- WorkOS, FGA development image: https://workos.com/changelog/fga-development-image (checked 18 Dec 2026)
+- Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`

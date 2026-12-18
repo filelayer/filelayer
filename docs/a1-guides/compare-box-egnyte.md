@@ -45,6 +45,23 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 
 **Pick Filelayer** if the files are part of your own product, belong to your app's users and workspaces, and should live in your infrastructure.
 
+## Access record, self-hosting and licence
+
+**Box Platform.**
+- Access record: the enterprise event stream records downloads and previews, among other events; an enterprise admin or co-admin reads it, with up to one year of history. Which plans include it is not stated in its documentation. ([Enterprise events](https://developer.box.com/guides/events/enterprise-events/for-enterprise/); [Events](https://developer.box.com/guides/events/); checked 18 Dec 2026)
+- Self-hosting: hosted by Box: "Box is a cloud-based content management platform." ([Terms of Service](https://www.box.com/legal/termsofservice), checked 18 Dec 2026)
+- Licence: proprietary, under the Box Terms of Service. ([Terms of Service](https://www.box.com/legal/termsofservice), checked 18 Dec 2026)
+
+**Egnyte.**
+- Access record: the File Audit Report, through the Audit Reporting API, covers file actions including uploads, downloads, previews and link activity. Audit reporting must be enabled on the domain's plan, and only admins, or power users allowed to run reports, can run it. ([Audit Reporting API](https://developers.egnyte.com/integration/cfs/api-docs/audit-reporting-api/v1), checked 18 Dec 2026)
+- Self-hosting: hosted by Egnyte: "Egnyte provides the Services in a hosted, cloud-based format." ([Terms of Service](https://www.egnyte.com/terms-of-service/07-2026), checked 18 Dec 2026)
+- Licence: proprietary, under the Egnyte Terms of Service. ([Terms of Service](https://www.egnyte.com/terms-of-service/07-2026), checked 18 Dec 2026)
+
+**Filelayer.**
+- Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.
+- Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
+
 ## Sources
 
 - Box, Create a preview: https://developer.box.com/guides/embed/box-view/create-preview
@@ -53,4 +70,10 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 - Egnyte, Getting started (Partner Certification): https://developers.egnyte.com/docs/read/Getting_Started
 - Egnyte, API getting started: https://developers.egnyte.com/integration/cfs/api-docs/getting-started
 - Egnyte, Permissions API: https://developers.egnyte.com/integration/cfs/api-docs/permissions-api (read 10 Dec 2026, Director's watch)
+- Box, Enterprise events: https://developer.box.com/guides/events/enterprise-events/for-enterprise/ (checked 18 Dec 2026)
+- Box, Events: https://developer.box.com/guides/events/ (checked 18 Dec 2026)
+- Box, Terms of Service: https://www.box.com/legal/termsofservice (checked 18 Dec 2026)
+- Egnyte, Audit Reporting API: https://developers.egnyte.com/integration/cfs/api-docs/audit-reporting-api/v1 (checked 18 Dec 2026)
+- Egnyte, Terms of Service: https://www.egnyte.com/terms-of-service/07-2026 (checked 18 Dec 2026)
+- Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`

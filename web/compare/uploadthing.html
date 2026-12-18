@@ -117,10 +117,22 @@
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Pick UploadThing</strong> if you want uploads working today with nothing to run, your files are public or per-user, and the workspace rules are simple enough to keep in your app.</p>
 <p><strong>Pick Filelayer</strong> if files belong to customer workspaces with roles, users list and share them inside the workspace, links must be revocable one by one, and you can run it on your own Postgres and bucket today.</p>
+<h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
+<p><strong>UploadThing.</strong></p>
+<ul><li>Access record: its pricing lists 7 days of audit log retention on the 2GB App plan and 30 days on the 100GB App and Usage Based plans. What the audit log records is not stated in its documentation. (<a href="https://uploadthing.com/pricing" rel="noopener">Pricing</a>, checked 18 Dec 2026)</li>
+<li>Self-hosting: not stated in its documentation.</li>
+<li>Licence: the SDK is MIT; the service is used under the T3 Tools Terms of Service. (<a href="https://github.com/pingdotgg/uploadthing/blob/main/LICENSE" rel="noopener">uploadthing LICENSE</a>; <a href="https://uploadthing.com/info/terms-of-service" rel="noopener">Terms of Service</a>; checked 18 Dec 2026)</li></ul>
+<p><strong>Filelayer.</strong></p>
+<ul><li>Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.</li>
+<li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)</li>
 <li>UploadThing, UTApi reference: https://docs.uploadthing.com/api-reference/ut-api (read 10 Dec 2026)</li>
 <li>UploadThing, Pricing: https://uploadthing.com/pricing (checked 9 Dec 2026)</li>
+<li>UploadThing, Terms of Service: https://uploadthing.com/info/terms-of-service (checked 18 Dec 2026)</li>
+<li>UploadThing, SDK licence: https://github.com/pingdotgg/uploadthing/blob/main/LICENSE (checked 18 Dec 2026)</li>
+<li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
 </article>
 

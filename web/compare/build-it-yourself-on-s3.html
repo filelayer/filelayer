@@ -132,8 +132,22 @@
 <li>customers share files with people outside the workspace and need to take those links back;</li>
 <li>you want one place that decides who sees which file, and a test that proves it in your app;</li>
 <li>you accept an alpha and have read the <a href="/stability">stability policy</a>.</li></ul>
+<h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
+<p><strong>Building it yourself on S3.</strong></p>
+<ul><li>Access record: S3 can record requests in two ways, both off by default. Server access logs record each request with the AWS requester, not your app's user, and &quot;server logging is not meant to be a complete accounting of all requests&quot;. CloudTrail data events can record object reads, at an extra charge. Which of your users opened which file is a record your own code writes. (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html" rel="noopener">Server access logging</a>; <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html" rel="noopener">Log format</a>; <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html" rel="noopener">CloudTrail for S3</a>; checked 18 Dec 2026)</li>
+<li>Self-hosting: your code runs where you run it; the storage is the Amazon S3 service.</li>
+<li>Licence: your code is yours; S3 is used under the AWS Customer Agreement. (<a href="https://aws.amazon.com/agreement/" rel="noopener">AWS Customer Agreement</a>, checked 18 Dec 2026)</li></ul>
+<p><strong>Filelayer.</strong></p>
+<ul><li>Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.</li>
+<li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>AWS S3 User Guide, &quot;Download and upload objects with presigned URLs&quot;: https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html (checked 9 Dec 2026)</li>
+<li>AWS S3 User Guide, &quot;Logging requests with server access logging&quot;: https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html (checked 18 Dec 2026)</li>
+<li>AWS S3 User Guide, &quot;Amazon S3 server access log format&quot;: https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html (checked 18 Dec 2026)</li>
+<li>AWS S3 User Guide, &quot;Logging Amazon S3 API calls using AWS CloudTrail&quot;: https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html (checked 18 Dec 2026)</li>
+<li>AWS Customer Agreement: https://aws.amazon.com/agreement/ (checked 18 Dec 2026)</li>
+<li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code>: settings, operations <code>shares.link</code>, <code>shares.revoke</code>, <code>files.restore</code>, build tool <code>prove_isolation</code></li></ul>
 </article>
 

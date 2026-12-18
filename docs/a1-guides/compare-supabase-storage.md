@@ -60,6 +60,18 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 - you want a test that proves isolation in your own app;
 - you can run it on your own Postgres and bucket today, and accept an alpha.
 
+## Access record, self-hosting and licence
+
+**Supabase Storage.**
+- Access record: Storage requests appear in the project's logs, with the request URL, method and IP address; the log field reference lists no user field for them. Log retention depends on the plan: 1 day on Free, 7 on Pro, 28 on Team and 90 on Enterprise, as stated for API and database logs. Platform Audit Logs, on Team and Enterprise, record organization members' dashboard and Platform API actions. ([Logs](https://supabase.com/docs/guides/telemetry/logs); [Log field reference](https://supabase.com/docs/guides/observability/log-field-reference); [Platform audit logs](https://supabase.com/docs/guides/security/platform-audit-logs); checked 18 Dec 2026)
+- Self-hosting: yes: "Install and run your own Supabase on your computer, server, or cloud infrastructure." ([Self-hosting](https://supabase.com/docs/guides/self-hosting), checked 18 Dec 2026)
+- Licence: the Storage server is Apache-2.0. ([supabase/storage LICENSE](https://github.com/supabase/storage/blob/master/LICENSE), checked 18 Dec 2026)
+
+**Filelayer.**
+- Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.
+- Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
+
 ## Sources
 
 - Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026, checked 17 Dec 2026)
@@ -69,4 +81,10 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 - Supabase, Storage overview: https://supabase.com/docs/guides/storage (updated 23 Nov 2026)
 - Supabase, Image transformations: https://supabase.com/docs/guides/storage/serving/image-transformations (checked 17 Dec 2026)
 - Supabase, Client library reference: https://supabase.com/docs/reference (checked 17 Dec 2026)
+- Supabase, Logs: https://supabase.com/docs/guides/telemetry/logs (checked 18 Dec 2026)
+- Supabase, Log field reference: https://supabase.com/docs/guides/observability/log-field-reference (checked 18 Dec 2026)
+- Supabase, Platform audit logs: https://supabase.com/docs/guides/security/platform-audit-logs (checked 18 Dec 2026)
+- Supabase, Self-hosting: https://supabase.com/docs/guides/self-hosting (checked 18 Dec 2026)
+- Supabase, Storage server licence: https://github.com/supabase/storage/blob/master/LICENSE (checked 18 Dec 2026)
+- Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`

@@ -53,6 +53,18 @@ On both sides, a signed download URL already handed out works until it expires. 
 
 **Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you can run a Postgres database and an S3, R2 or B2 bucket.
 
+## Access record, self-hosting and licence
+
+**Vercel Blob.**
+- Access record: Observability has a Blob tab with data transfer, download volume, cache activity and API operations, which can be broken down by user agent, edge region and client IP; it reads back 12 hours on Hobby, 1 day on Pro, 3 days on Enterprise and 30 days with Observability Plus. A list of who read each blob is not stated in its documentation. ([Observability insights](https://vercel.com/docs/observability/insights); [Observability](https://vercel.com/docs/observability); checked 18 Dec 2026)
+- Self-hosting: not stated in its documentation.
+- Licence: proprietary, under the Vercel Terms of Service; the `@vercel/blob` SDK is Apache-2.0. ([Terms](https://vercel.com/legal/terms); [vercel/storage licence](https://github.com/vercel/storage/blob/main/license.md); checked 18 Dec 2026)
+
+**Filelayer.**
+- Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet.
+- Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
+
 ## Sources
 
 - Vercel, Private storage: https://vercel.com/docs/vercel-blob/private-storage (last updated 15 Sep 2026; read 10 Dec 2026)
@@ -61,4 +73,9 @@ On both sides, a signed download URL already handed out works until it expires. 
 - Vercel, Migrate from Supabase Storage to Vercel Blob: https://vercel.com/kb/guide/migrate-from-supabase-storage-to-vercel-blob (published 3 Dec 2026, updated 16 Dec 2026)
 - Vercel, Vercel Blob overview: https://vercel.com/docs/vercel-blob (last updated 26 Aug 2026)
 - Vercel, prompt "Build a private file upload app with Vercel Blob": https://vercel.com/kb/prompts/build-private-file-upload-app (last updated 7 Nov 2026)
+- Vercel, Observability insights: https://vercel.com/docs/observability/insights (checked 18 Dec 2026)
+- Vercel, Observability: https://vercel.com/docs/observability (checked 18 Dec 2026)
+- Vercel, Terms of Service: https://vercel.com/legal/terms (checked 18 Dec 2026)
+- Vercel, @vercel/blob licence: https://github.com/vercel/storage/blob/main/license.md (checked 18 Dec 2026)
+- Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`
