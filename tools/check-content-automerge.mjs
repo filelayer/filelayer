@@ -71,7 +71,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const { parseDocument, visit } = createRequire(join(ROOT, 'packages/a1/package.json'))('yaml');
+// Without the parser this gate cannot read the workflow, so it fails, and
+// says how to install it rather than printing a Node stack trace.
+let yaml;
+try {
+  yaml = createRequire(join(ROOT, 'packages/a1/package.json'))('yaml');
+} catch (e) {
+  if (e?.code !== 'MODULE_NOT_FOUND') throw e;
+  console.error('check-content-automerge: FAILED: yaml is not installed: run npm run bootstrap (npm ci in packages/a1). Without it the workflow cannot be read.');
+  process.exit(1);
+}
+const { parseDocument, visit } = yaml;
 
 const FILE = '.github/workflows/content-automerge.yml';
 
