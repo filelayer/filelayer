@@ -286,8 +286,8 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   if (!k) out.push(`${COPY} has no comparison`);
   else {
     if (k.filelayer.cells.length !== k.columns.length) out.push(`${COPY}: the Filelayer row has ${k.filelayer.cells.length} cells for ${k.columns.length} columns`);
-    // A Filelayer cell may be empty ("—"): the last column is where the
-    // alternatives win, and no comparison page says where Filelayer does.
+    // A Filelayer cell may be empty ("—") and cite no page; any other cell
+    // is quoted from the page it cites.
     k.filelayer.cells.forEach((x, i) => {
       if (x.source === null) { if (x.text !== '—') out.push(`${COPY}: the Filelayer cell under "${k.columns[i]}" cites no page, and only an empty cell ("—") may do that`); }
       else quoted(x.text, x.source, `the Filelayer cell under "${k.columns[i]}"`);
@@ -359,7 +359,7 @@ function selfTest() {
     ['a comparison page with no row', (b) => { b.copy.compare.rows.pop(); }],
     ['a caveat its page does not give', (b) => { b.copy.compare.filelayer.cells[1].caveat.text = 'revoking a link stops every URL'; }],
     ['a note its page does not give', (b) => { b.copy.compare.notes[0].text = 'Filelayer is a beta.'; }],
-    ['a Filelayer cell with words and no page', (b) => { b.copy.compare.filelayer.cells[3].text = 'Everything'; }],
+    ['a Filelayer cell with words and no page', (b) => { b.copy.compare.filelayer.cells[3] = { text: 'Everything', source: null }; }],
   ];
   for (const [what, change] of cases) {
     const b = { ...base, copy: JSON.parse(JSON.stringify(base.copy)) };

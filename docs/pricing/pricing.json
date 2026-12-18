@@ -83,8 +83,8 @@
           "source": "/compare/box-egnyte"
         },
         {
-          "text": "—",
-          "source": null
+          "text": "The permission, storage, delivery, links and trash in one place on your own infrastructure",
+          "source": "/compare/workos-fga"
         }
       ]
     },
@@ -105,7 +105,7 @@
         "cells": [
           "Membership and role checks in every route that lists, downloads or deletes",
           "A share table, a redemption route that checks expiry, a download cap and revocation on each request",
-          "Vercel Blob is the storage already in your platform",
+          "If your Next.js app is on Vercel, Vercel Blob is the storage already in your platform",
           "Vercel's CDN caches every blob"
         ]
       },
