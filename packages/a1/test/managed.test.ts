@@ -13,6 +13,7 @@ import { filelayer, FilelayerError } from '../src/index.ts';
 import { API_KEY_PATTERN, crc32, generateApiKey, keyChecksum, parseApiKey } from '../src/keys.ts';
 import { ManagedCore, settingsHash } from '../src/managed.ts';
 import { startManagedService, type ManagedService } from './support/managed-service.ts';
+import { ROUTES } from '../src/generated/api.ts';
 
 const APP = 'https://app.example';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -350,4 +351,36 @@ test('audit.export never goes through the app\'s handler in Managed: the browser
   // audit.list does go through, with the actor.
   const list = await call(fl, 'GET', '/audit');
   assert.notEqual(list.status, 404);
+});
+
+// Managed's API keeps a log of request paths. A share link's secret is a credential for as long as
+// the link lives, and a file's name is the customer's data, so neither is ever in a path the SDK
+// asks it at. The URLs the app's handler serves keep both: they are what a person opens.
+test('no path Managed is asked at carries a link secret or a file name', () => {
+  for (const [op, route] of Object.entries(ROUTES)) {
+    assert.doesNotMatch(route.managedPath, /\{(secret|name)\}/, `${op}: ${route.managedPath}`);
+  }
+  assert.equal(ROUTES['links.content'].path, '/l/{secret}', 'the URL the handler serves is unchanged');
+  assert.equal(ROUTES['public.content'].path, '/p/{fileId}/{name}', 'the URL the handler serves is unchanged');
+});
+
+test('a share link goes to GET /l with its secret in Filelayer-Link-Secret, and a public file to GET /p/{fileId}', async () => {
+  const sent: { url: string; headers: Record<string, string> }[] = [];
+  const core = new ManagedCore({
+    apiKey: generateApiKey('test'), apiUrl: 'https://api.example', publicUrl: APP, mount: '/api/filelayer',
+    fetch: (async (url: string, init: RequestInit) => {
+      if (String(url).includes('/v1/settings/')) return new Response(null, { status: 204 });
+      sent.push({ url: String(url), headers: { ...(init.headers as Record<string, string>) } });
+      return new Response(null, { status: 302, headers: { location: 'https://content.example/x' } });
+    }) as typeof fetch,
+  });
+  const secret = 'Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk';
+  const fileId = 'file_01jdz3v8k7t5a0q2f8x9z3e4dh';
+  await core.links.resolve(secret, 'GET', null);
+  await core.public.content(fileId, null, 'GET', 'quarterly report.pdf');
+  assert.equal(sent[0]!.url, 'https://api.example/v1/l');
+  assert.equal(sent[0]!.headers['filelayer-link-secret'], secret);
+  assert.ok(!sent[0]!.url.includes(secret), 'the secret is not in the URL');
+  assert.equal(sent[1]!.url, `https://api.example/v1/p/${fileId}`);
+  assert.ok(!sent[1]!.url.includes('quarterly'), 'the name is not in the URL');
 });

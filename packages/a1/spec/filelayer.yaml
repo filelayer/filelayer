@@ -639,11 +639,13 @@ operations:
       Answers 404 not_found, with the same body, for a file that does not exist, is not public, or
       is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and
       UTF-8 plain text; every other type is served as attachment. The name segment is for people
-      and caches; only the id decides. Not audited per request: making a file public
+      and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}):
+      the name stays in the URL the handler serves, and the disposition comes from the stored name.
+      Not audited per request: making a file public
       and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a
       redirect to a signed URL carries the content type and disposition in its signature.
     sdk: {server: null, client: null}
-    http: {method: GET, path: "/p/{fileId}/{name}", success: [200, 206, 302], response: bytes, servedBy: [mountedHandler, publicDomain]}
+    http: {method: GET, path: "/p/{fileId}/{name}", success: [200, 206, 302], response: bytes, servedBy: [mountedHandler, publicDomain], managed: {path: "/p/{fileId}", omit: [name]}}
     actor: none
     allowed: "anyone, while the file is public"
     audit: null
@@ -738,9 +740,12 @@ operations:
       answer 404 not_found with the same body. HEAD does not count as a download. The download
       limit is taken atomically: two requests cannot both take the last one. A redirect points at a
       URL signed for downloadUrlLifetime, which keeps working for that time if the link is then
-      revoked.
+      revoked. Managed's API takes the secret in the filelayer-link-secret header, never in the
+      path (GET /l), so it is not in any log of request paths; without the header, or with one of
+      another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret
+      in its path, because that is the link a person opens.
     sdk: {server: fl.links.resolve, client: null}
-    http: {method: GET, path: "/l/{secret}", success: [302, 200, 206], response: bytes, servedBy: [mountedHandler, linkDomain]}
+    http: {method: GET, path: "/l/{secret}", success: [302, 200, 206], response: bytes, servedBy: [mountedHandler, linkDomain], managed: {path: "/l", headers: {secret: filelayer-link-secret}}}
     actor: none
     allowed: "anyone holding the link"
     audit: link.download

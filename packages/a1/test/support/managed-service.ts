@@ -128,6 +128,18 @@ export async function startManagedService(): Promise<ManagedService> {
       });
       return new Response(body, { status: 200, headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     }
+    // The two delivery routes keep no secret and no file name in the path (the service logs paths):
+    // GET /l with the secret in Filelayer-Link-Secret, and GET /p/{fileId}. Old paths are refused.
+    let target = path;
+    if (/^\/l\//.test(path) || /^\/p\/[^/]+\/[^/]+$/.test(path)) return problem(404, 'not_found', 'Not an API route.');
+    if (path === '/l') {
+      const linkSecret = request.headers.get('filelayer-link-secret');
+      if (linkSecret === null || !/^[A-Za-z0-9_-]{43}$/.test(linkSecret)) return problem(400, 'invalid_argument', 'The link secret goes in Filelayer-Link-Secret.');
+      target = `/l/${linkSecret}`;
+    }
+    const pub = /^\/p\/([^/]+)$/.exec(path);
+    // The handler's route takes a name segment it does not use; the disposition comes from the stored name.
+    if (pub) target = `/p/${pub[1]}/file`;
     const user = request.headers.get('filelayer-user');
     const workspace = request.headers.get('filelayer-workspace');
     const role = request.headers.get('filelayer-role');
@@ -137,7 +149,7 @@ export async function startManagedService(): Promise<ManagedService> {
     const names: string[] = [];
     inner.forEach((_v, k) => names.push(k));
     for (const h of names) if (h.startsWith('filelayer-') || h === 'authorization') inner.delete(h);
-    return handle(new Request(`http://127.0.0.1${path}${url.search}`, { method: request.method, headers: inner, ...(request.body ? { body: request.body, duplex: 'half' } : {}) } as RequestInit), actor);
+    return handle(new Request(`http://127.0.0.1${target}${url.search}`, { method: request.method, headers: inner, ...(request.body ? { body: request.body, duplex: 'half' } : {}) } as RequestInit), actor);
   }
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
