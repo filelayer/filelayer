@@ -48,8 +48,9 @@
  *
  * It then records the verdict as the commit status "content-paths" on that
  * head, success or failure, and exits 0 only on success. The ruleset of main
- * requires that status, so a later push, which has none yet, cannot merge
- * until this has judged it.
+ * does not require that status: what keeps a later push from merging before
+ * it is judged is the workflow, which turns auto-merge off at the start of
+ * every run, and on again only after this has judged the head as content.
  *
  * Names from the pull request are never printed: the Actions log reads lines
  * that start with "::" as commands. Problems are reported by position in the

@@ -5,6 +5,18 @@ name: Content auto-merge
 # checks the ruleset of main requires are green. Anything else waits for a
 # review by hand.
 #
+# The ruleset of main does NOT require the "content-paths" status (18 December
+# 2026: it is not one of its required checks, and making it one would apply to
+# every pull request). Until 18 December this header said it did, and so that
+# a later push could not merge before it was judged. Without that, auto-merge
+# turned on for a judged head stayed on after a push by someone with write
+# access, and only this workflow's next run could turn it off: had that run
+# been cancelled, or still queued when CI went green, the new head would have
+# merged unjudged. So every run now starts by turning auto-merge off, and only
+# the judge, on the head it judged, turns it back on. If turning it off fails,
+# the run is red and nothing merges. What remains: a push for which Actions
+# never starts this workflow keeps the auto-merge of the head before it.
+#
 # The guard is here, in GitHub, not in the agent that opens the pull request:
 #
 #   - pull_request_target runs this workflow and tools/content-paths.mjs as
@@ -13,19 +25,19 @@ name: Content auto-merge
 #     .github is itself outside the list.
 #   - Nothing from the pull request is checked out or executed. The judge
 #     reads the file list and the files' text through the GitHub API, as data.
-#   - The verdict is the commit status "content-paths" on the head it judged,
-#     and the ruleset of main requires it. A later push has no status until
-#     its own run has judged it, so it cannot merge before that, however fast
-#     CI finishes. The merge is also pinned to the judged head.
+#   - Every run first turns auto-merge off, before anything else, so a push
+#     after a judged head disarms it. The judge records its verdict as the
+#     commit status "content-paths" on the head it judged, and only a verdict
+#     of content turns auto-merge back on, pinned to that head.
 #   - Auto-merge waits for the required checks. A red check leaves the pull
 #     request open.
 #
 # Two tokens, each for one thing. The judge posts the commit status with this
-# workflow's own token (statuses: write). Auto-merge is turned on and off with
+# workflow's own token (statuses: write). Auto-merge is turned off and on with
 # CONTENT_PR_TOKEN, a fine-grained token of the maintainer's account limited to this
 # repository, Contents and Pull requests (17 December 2026: merges
 # show as the maintainer's, and a merge pushed by a personal token runs CI on main). The
-# secret reaches only those two steps, and neither runs anything from the
+# secret reaches only the three gh steps, and none runs anything from the
 # pull request. If the secret is missing, nothing merges.
 #
 # tools/check-content-automerge.mjs (in CI) fails if this file ever checks out
@@ -55,6 +67,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # A failure here leaves the run red and nothing merges: the step does
+      # not swallow errors. A pull request with no auto-merge on is the one
+      # case with nothing to turn off, so it is asked first.
+      - name: Auto-merge off until this head is judged
+        env:
+          GH_TOKEN: ${{ secrets.CONTENT_PR_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          armed="$(gh pr view "$PR" --repo "$REPO" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+          if [ "$armed" = true ]; then gh pr merge "$PR" --repo "$REPO" --disable-auto; fi
+
       - name: The rule, from the base branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

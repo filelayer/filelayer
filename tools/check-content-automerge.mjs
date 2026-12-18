@@ -18,7 +18,12 @@
  *   - a step runs anything other than the fixed commands below (no npm, npx,
  *     no script from the tree other than tools/content-paths.mjs, no
  *     download);
- *   - an action is not pinned to a full commit sha.
+ *   - an action is not pinned to a full commit sha;
+ *   - the first step is not the one that turns auto-merge off, with no
+ *     condition and without swallowing a failure (18 December 2026): the
+ *     ruleset of main does not require the judge's status, so this step is
+ *     what stops a push after a judged head from merging before it is
+ *     judged, and if it cannot, the run must be red.
  *
  * Text checks are blunt on purpose: a workflow that needs more than this is a
  * change to review by hand, and this file changes with it.
@@ -33,6 +38,8 @@ const ALLOWED_RUN = [
   /^node tools\/content-paths\.mjs --pr "\$PR" --repo "\$REPO" --head "\$HEAD_SHA"$/,
   /^gh pr merge "\$PR" --repo "\$REPO" --auto --squash --match-head-commit "\$HEAD_SHA"$/,
   /^gh pr merge "\$PR" --repo "\$REPO" --disable-auto \|\| true$/,
+  /^armed="\$\(gh pr view "\$PR" --repo "\$REPO" --json autoMergeRequest --jq '\.autoMergeRequest != null'\)"$/,
+  /^if \[ "\$armed" = true \]; then gh pr merge "\$PR" --repo "\$REPO" --disable-auto; fi$/,
 ];
 
 /** The permissions the workflow holds, exactly. */
@@ -84,7 +91,7 @@ export function problems(text) {
   if ((code.match(/^\s*permissions:/gm) || []).length !== 1) out.push('permissions may only be set once, at the top');
   if (/write-all|read-all/.test(code)) out.push('permissions may not be write-all or read-all');
 
-  // Secrets: only CONTENT_PR_TOKEN, only as GH_TOKEN of the two gh steps.
+  // Secrets: only CONTENT_PR_TOKEN, only as GH_TOKEN of the three gh steps.
   // The judge keeps this workflow's own token.
   for (const [i, raw] of lines.entries()) {
     const l = raw.replace(/(^|\s)#.*$/, '');
@@ -96,20 +103,27 @@ export function problems(text) {
   const steps = code.split(/\n\s{6}- /).slice(1);
   for (const st of steps) {
     const usesSecret = /secrets\.CONTENT_PR_TOKEN/.test(st);
-    const isGh = /run:\s*gh pr merge /.test(st);
-    if (usesSecret && !isGh) out.push('CONTENT_PR_TOKEN reaches a step that is not one of the two gh pr merge steps');
+    const isGh = /run:\s*gh pr merge /.test(st) || /run: \|\n\s+armed="\$\(gh pr view /.test(st);
+    if (usesSecret && !isGh) out.push('CONTENT_PR_TOKEN reaches a step that is not one of the three gh pr merge steps');
     if (/run:\s*node tools\/content-paths\.mjs/.test(st) && !/GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/.test(st))
       out.push('the judge must run with this workflow\'s own token');
   }
-  if ((code.match(/secrets\.CONTENT_PR_TOKEN/g) || []).length !== 2) out.push('CONTENT_PR_TOKEN must appear exactly twice, once per gh step');
-  if ((code.match(/\bsecrets\b/gi) || []).length !== 2) out.push('the secrets context must appear exactly twice, as the two GH_TOKEN values');
+  if ((code.match(/secrets\.CONTENT_PR_TOKEN/g) || []).length !== 3) out.push('CONTENT_PR_TOKEN must appear exactly three times, once per gh step');
+  if ((code.match(/\bsecrets\b/gi) || []).length !== 3) out.push('the secrets context must appear exactly three times, as the three GH_TOKEN values');
 
   // When each step runs (N122): the merge only after the judge said content,
   // the switch-off only on failure, the judge always and with its id.
   const ifOf = (st) => { const m = st.match(/^\s*if:\s*(.*)$/m); return m ? m[1].trim() : null; };
   const judgeStep = steps.filter((st) => /run:\s*node tools\/content-paths\.mjs/.test(st));
   const mergeStep = steps.filter((st) => /--auto --squash/.test(st));
-  const offStep = steps.filter((st) => /--disable-auto/.test(st));
+  const offStep = steps.filter((st) => /--disable-auto/.test(st) && ifOf(st) !== null);
+  // The disarm: the first step, turning auto-merge off, with no condition.
+  const first = steps[0] ?? '';
+  const DISARM = 'run: |\n          armed="$(gh pr view "$PR" --repo "$REPO" --json autoMergeRequest --jq \'.autoMergeRequest != null\')"\n          if [ "$armed" = true ]; then gh pr merge "$PR" --repo "$REPO" --disable-auto; fi\n';
+  if (!first.includes(DISARM) || ifOf(first) !== null)
+    out.push('the first step must turn auto-merge off when it is on, and fail if it cannot, with no if: the ruleset does not require the judge\'s status, so this is what disarms a push after a judged head');
+  if (steps.filter((st) => /--disable-auto/.test(st) && ifOf(st) === null).length !== 1)
+    out.push('exactly one step turns auto-merge off unconditionally, the first');
   if (judgeStep.length !== 1 || !/^\s*id:\s*judge\s*$/m.test(judgeStep[0]) || ifOf(judgeStep[0]) !== null)
     out.push('the judge must be one step with id: judge and no if');
   if (mergeStep.length !== 1 || ifOf(mergeStep[0]) !== "steps.judge.outputs.judged == 'content'")
@@ -182,6 +196,11 @@ function selfTest() {
     ['fork condition removed', (s) => s.replace('github.event.pull_request.head.repo.full_name == github.repository &&', '')],
     ['merge not pinned to the judged head', (s) => s.replace(' --match-head-commit "$HEAD_SHA"', '')],
     ['head.sha used elsewhere', (s) => s.replace('PR: ${{ github.event.pull_request.number }}', 'PR: ${{ github.event.pull_request.number }}\n          X: ${{ github.event.pull_request.head.sha }}')],
+    ['the disarm step removed', (s) => s.replace(/      - name: Auto-merge off until this head is judged\n[\s\S]*?\n\n/, '')],
+    ['the disarm step moved after the judge', (s) => { const m = s.match(/      - name: Auto-merge off until this head is judged\n[\s\S]*?\n\n/); return s.replace(m[0], '').replace('      - name: Merge when the required checks are green', `${m[0]}      - name: Merge when the required checks are green`); }],
+    ['the disarm step swallowing a failure', (s) => s.replace('--disable-auto; fi', '--disable-auto || true; fi')],
+    ['the disarm step not asking first', (s) => s.replace(`if [ "$armed" = true ]; then`, `if [ "$armed" = true ] || true; then`)],
+    ['the disarm step given a condition', (s) => s.replace('      - name: Auto-merge off until this head is judged\n', "      - name: Auto-merge off until this head is judged\n        if: github.event.action == 'opened'\n")],
     ['action by tag', (s) => s.replace('actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', 'actions/setup-node@v7')],
   ];
   const missed = [];
