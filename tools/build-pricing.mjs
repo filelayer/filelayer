@@ -349,6 +349,19 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   // inside a sourced cell. "Not stated in its documentation" stands alone,
   // and only where the fact says exactly that. Every product on every
   // /compare page has its row.
+  //
+  // A QUOTE IS NOT ANY SUBSTRING (N207, 18 December 2026). Review found six
+  // trimmed quotes that passed: the Filelayer caveats dropped, "downloads of a
+  // public file are not recorded" cut off, the Egnyte caveat dropped,
+  // ", not who asked" cut from Cloudinary, and "a record of access checks"
+  // lifted out of "FGA's documentation does not state a record of access
+  // checks", which says the opposite. So:
+  //   - the Filelayer row quotes its fact whole (text, then caveat);
+  //   - any other quote starts where a clause starts (the start of the fact,
+  //     or after ". ", "; " or ": ") and ends where one ends (before "." or
+  //     ";", or at the end of the fact);
+  //   - every clause of the fact that limits it (not, no, only, must,
+  //     doesn't, cannot) is in the cell: a limit is never left behind.
   const f = k?.facts;
   if (k && !f) out.push(`${COPY}: the comparison has no table of access record, self-hosting and licence`);
   if (f) {
@@ -374,13 +387,29 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
         for (const u of x.sources ?? []) if (!fact.links.some((l) => l.url === u)) out.push(`${COPY}: ${where} cites ${u}, which its fact on ${r.page} does not link`);
         if (r.name !== 'Filelayer' && !x.checked) out.push(`${COPY}: ${where} has no date: a fact about another product says when it was checked`);
         else if ((x.checked ?? null) !== fact.checked) out.push(`${COPY}: ${where} says checked ${x.checked}, and ${r.page} says ${fact.checked}`);
-        const claim = fact.claim.replace(/\*\*/g, '').replace(/\s+/g, ' ');
-        for (const q of [x.text, x.caveat]) {
-          if (q === undefined) continue;
-          if (/[.!?]["')]?\s+\S/.test(q)) out.push(`${COPY}: ${where} has more than one sentence ("${q}"); a cell quotes one, and one caveat`);
-          const t = q.replace(/\s+/g, ' ');
+        const claim = fact.claim.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+        const both = (a, b) => a === b || a.charAt(0).toLowerCase() + a.slice(1) === b.charAt(0).toLowerCase() + b.slice(1);
+        const quotes = [x.text, x.caveat].filter((q) => q !== undefined).map((q) => q.replace(/\s+/g, ' '));
+        for (const t of quotes) {
+          if (/[.!?]["')]?\s+\S/.test(t)) out.push(`${COPY}: ${where} has more than one sentence ("${t}"); a cell quotes one, and one caveat`);
           const lower = t.charAt(0).toLowerCase() + t.slice(1);
-          if (!claim.includes(t) && !claim.includes(lower)) out.push(`${COPY}: ${where} says "${q}", and its fact on ${r.page} does not`);
+          const at = [];
+          for (const v of new Set([t, lower])) for (let i = claim.indexOf(v); i >= 0; i = claim.indexOf(v, i + 1)) at.push([i, i + v.length]);
+          if (!at.length) { out.push(`${COPY}: ${where} says "${t}", and its fact on ${r.page} does not`); continue; }
+          const starts = (i) => i === 0 || /[.;:] $/.test(claim.slice(0, i));
+          const ends = (j) => j === claim.length || /^[.;]( |$)/.test(claim.slice(j));
+          if (!at.some(([i, j]) => starts(i) && ends(j))) out.push(`${COPY}: ${where} quotes "${t}" from inside a clause of its fact on ${r.page}; a quote starts and ends where a clause does`);
+        }
+        if (r.name === 'Filelayer') {
+          const whole = quotes.map((q) => (/[.!?]"?$/.test(q) ? q : `${q}.`)).join(' ');
+          if (!both(whole, claim) && !both(whole, `${claim}.`)) out.push(`${COPY}: ${where} does not quote its fact whole; the Filelayer row says all of what its /compare page says`);
+        } else {
+          const said = quotes.join(' ').toLowerCase();
+          for (const c of claim.split(/(?<=[.;:])\s+/)) {
+            if (!/\b(not|no|only|must|doesn't|cannot)\b/i.test(c)) continue;
+            const need = c.replace(/[.;:]$/, '').toLowerCase();
+            if (!said.includes(need)) out.push(`${COPY}: ${where} leaves out "${c.replace(/[.;:]$/, '')}", a limit its fact on ${r.page} gives`);
+          }
         }
       });
     }
@@ -460,6 +489,13 @@ function selfTest() {
     ['an access row naming a product its page does not describe', (b) => { b.copy.compare.facts.rows[1].name = 'UploadThing Pro'; }],
     ['an access table with a column renamed', (b) => { b.copy.compare.facts.columns[2] = 'License'; }],
     ['the access table removed', (b) => { delete b.copy.compare.facts; }],
+    ['a Filelayer access cell without its caveat', (b) => { delete b.copy.compare.facts.rows[0].cells[0].caveat; }],
+    ['a Filelayer access cell cut before "downloads of a public file are not recorded"', (b) => { const x = b.copy.compare.facts.rows[0].cells[0]; x.text = x.text.replace(/; downloads of a public file are not recorded$/, ''); }],
+    ['an Egnyte access cell without its caveat', (b) => { delete b.copy.compare.facts.rows.find((r) => r.name === 'Egnyte').cells[0].caveat; }],
+    ['a Cloudinary access cell cut before ", not who asked"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Cloudinary').cells[0]; x.text = x.text.replace(/, not who asked$/, ''); }],
+    ['a WorkOS FGA access cell lifted from inside "does not state a record of access checks"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'WorkOS FGA').cells[0]; x.text = 'a record of access checks'; delete x.caveat; }],
+    ['a Box self-hosting cell cut inside its clause ("hosted by Box")', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Box Platform').cells[1].text = 'hosted by Box'; }],
+    ['a Supabase access cell without its clause "the log field reference lists no user field for them"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Supabase Storage').cells[0]; x.text = x.text.replace(/; the log field reference lists no user field for them$/, ''); }],
   ];
   for (const [what, change] of cases) {
     const b = { ...base, copy: JSON.parse(JSON.stringify(base.copy)) };
