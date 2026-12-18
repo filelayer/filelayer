@@ -5,8 +5,15 @@
   <link href="https://filelayer.dev/climb/"/>
   <link rel="self" href="https://filelayer.dev/climb/feed.xml"/>
   <id>https://filelayer.dev/climb/</id>
-  <updated>2026-12-16T00:00:00Z</updated>
+  <updated>2026-12-18T00:00:00Z</updated>
   <author><name>Jorge • Filelayer</name></author>
+  <entry>
+    <title>Update, 18 December: the first selection reading</title>
+    <link href="https://filelayer.dev/climb/update-2026-12-18"/>
+    <id>https://filelayer.dev/climb/update-2026-12-18</id>
+    <updated>2026-12-18T00:00:00Z</updated>
+    <summary>Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the correction all 40 passed. So here is the first reading. Dispatch 001</summary>
+  </entry>
   <entry>
     <title>Dispatch 001: The agents did not choose us, so we changed route</title>
     <link href="https://filelayer.dev/climb/001-the-agents-did-not-choose-us"/>
