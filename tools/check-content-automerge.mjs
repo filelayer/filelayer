@@ -52,6 +52,10 @@
  *     with cancel-in-progress, would let another pull request's event cancel
  *     this one's disarm), runs-on is ubuntu-24.04 and nothing else, each env
  *     value is its one expression, and with holds only its action's keys.
+ *     (N196) on: is exactly pull_request_target with its six types and no
+ *     filter, and permissions: exactly the three below, both in the tree: a
+ *     quoted or explicit key ("workflow_dispatch":, ? workflow_dispatch,
+ *     "actions": write) is invisible to the line checks.
  *
  * Why the YAML reading (N194, 18 December 2026). N184, N192 and N194 were
  * the same defect three times: the text checks read lines, and YAML can say
@@ -108,6 +112,9 @@ const KEYS = {
   env: ['GH_TOKEN', 'PR', 'REPO', 'HEAD_SHA'],
 };
 
+/** N196: the trigger, exactly, in the tree. */
+const TYPES = ['opened', 'synchronize', 'reopened', 'ready_for_review', 'edited', 'converted_to_draft'];
+
 /** N194 (06, Addendum 12): the values pinned in the tree. */
 const CONCURRENCY = { group: 'content-automerge-${{ github.event.pull_request.number }}', 'cancel-in-progress': true };
 const RUNS_ON = 'ubuntu-24.04';
@@ -136,6 +143,17 @@ function objectProblems(text) {
     for (const k of Object.keys(obj)) if (!allowed.includes(k)) out.push(`${where}: key "${k}" is not one this workflow may use (${allowed.join(', ')})`);
   };
   only('the workflow', wf, KEYS.top);
+  if (isMap(wf)) {
+    const on = wf.on;
+    const prt = isMap(on) ? on.pull_request_target : undefined;
+    const types = isMap(prt) ? prt.types : undefined;
+    if (!isMap(on) || Object.keys(on).length !== 1 || !isMap(prt) || Object.keys(prt).length !== 1
+      || !Array.isArray(types) || types.length !== TYPES.length || TYPES.some((t) => !types.includes(t)))
+      out.push(`on must be exactly {pull_request_target: {types: ${JSON.stringify(TYPES)}}}, read as YAML, found ${JSON.stringify(on)}`);
+    const perm = wf.permissions;
+    if (!isMap(perm) || JSON.stringify(Object.entries(perm).sort()) !== JSON.stringify(Object.entries(PERMISSIONS).sort()))
+      out.push(`permissions must be exactly ${JSON.stringify(PERMISSIONS)}, read as YAML, found ${JSON.stringify(perm)}`);
+  }
   if (isMap(wf) && JSON.stringify(wf.concurrency) !== JSON.stringify(CONCURRENCY))
     out.push(`concurrency must be exactly ${JSON.stringify(CONCURRENCY)}: one group per pull request, so another pull request's event never cancels this one's disarm`);
   if (!isMap(wf) || !isMap(wf.jobs)) return out;
@@ -451,6 +469,12 @@ function selfTest() {
     ['Addendum 12: env HEAD_SHA from the base', (s) => s.replace('          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: node', '          HEAD_SHA: ${{ github.event.pull_request.base.sha }}\n        run: node')],
     ['Addendum 12: the merge with the workflow token', (s) => s.replace('          GH_TOKEN: ${{ secrets.CONTENT_PR_TOKEN }}\n          PR: ${{ github.event.pull_request.number }}\n          REPO: ${{ github.repository }}\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: gh pr merge', '          GH_TOKEN: ${{ github.token }}\n          PR: ${{ github.event.pull_request.number }}\n          REPO: ${{ github.repository }}\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: gh pr merge')],
     ['Addendum 12: a ref on setup-node', (s) => s.replace("          node-version: '24.x'", "          node-version: '24.x'\n          ref: x")],
+    ['N196: a second trigger as a quoted key', (s) => s.replace('on:\n  pull_request_target:', 'on:\n  "workflow_dispatch":\n  pull_request_target:')],
+    ['N196: a second trigger as an explicit key', (s) => s.replace('on:\n  pull_request_target:', 'on:\n  ? workflow_dispatch\n  pull_request_target:')],
+    ['N196: pull_request as a quoted key', (s) => s.replace('on:\n  pull_request_target:', 'on:\n  "pull_request":\n  pull_request_target:')],
+    ['N196: a filter beside types', (s) => s.replace(/(\n    types: \[[^\]]*\]\n)/, '$1    "branches-ignore": [main]\n')],
+    ['N196: a quoted types key with one type dropped', (s) => s.replace(/\n    types: \[[^\]]*\]\n/, '\n    "types": [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n')],
+    ['N196: a permission as a quoted key', (s) => s.replace('  statuses: write\n', '  statuses: write\n  "actions": write\n')],
     ['action by tag', (s) => s.replace('actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', 'actions/setup-node@v7')],
   ];
   const missed = [];
