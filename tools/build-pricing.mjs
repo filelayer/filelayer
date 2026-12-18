@@ -23,7 +23,9 @@
  *     read it from the file instead;
  *   - words in docs/pricing/pricing.json that carry a figure of their own;
  *   - the page saying charges are on while charging is false (until chg1);
- *   - web/pricing.html that is not exactly what the two files render.
+ *   - web/pricing.html that is not exactly what the two files render;
+ *   - a cell of either comparison table that its /compare page does not
+ *     give word for word (below, at the checks).
  * A question whose answer rests on one of the four words of D094 ("proof":
  * "Portable") is left out until web/proofs.json carries that word's proof.
  */
@@ -31,6 +33,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { factBlocks } from './check-compare-facts.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PRICING = 'web/pricing.json';
@@ -70,9 +73,16 @@ const proven = (proofs, word) => {
 /** Backticks in copy are code, and nothing else is markup. */
 const cell = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>');
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+/** A quoted sentence, capitalised and closed with a full stop unless it already ends in one. */
+const sentence = (t) => `${cell(cap(t))}${/[.!?]"?$/.test(t) ? '' : '.'}`;
+const NOT_STATED = 'not stated in its documentation';
+const FACT_LABELS = ['Access record', 'Self-hosting', 'Licence'];
+
+/** The fact on a /compare page that a cell of the second table quotes, or undefined. */
+const factOf = (pages, row, label) => factBlocks(pages[row.page] ?? '').find((b) => b.name === row.name)?.facts[label];
 
 /** The page: the plans as cards above the article, the rest of it below. */
-export function render(p, c, proofs) {
+export function render(p, c, proofs, pages = compareSources()) {
   const plans = Object.entries(p.plans);
   const top = [];
   top.push('<section class="pr-hero"><div class="wrap">', `<h1 id="pricing">${esc(c.page.title)}</h1>`, `<p>${esc(c.page.intro)}</p>`, '</div></section>', '');
@@ -134,7 +144,27 @@ export function render(p, c, proofs) {
     '<div class="pr-compare-scroll"><table>', `<thead><tr><th scope="col"><span class="vh">Option</span></th>${k.columns.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead>`, '<tbody>');
   after.push(`<tr class="us"><th scope="row">${esc(k.filelayer.name)}</th>${k.filelayer.cells.map((x, i) => `<td data-label="${esc(k.columns[i])}">${cell(x.text)}${x.caveat ? `<span class="caveat">${cell(cap(x.caveat.text))}.</span>` : ''}</td>`).join('')}</tr>`);
   for (const r of k.rows) after.push(`<tr><th scope="row">${esc(r.name)}<a href="${esc(r.href)}">${esc(k.link)}</a></th>${r.cells.map((x, i) => `<td data-label="${esc(k.columns[i])}">${cell(x)}</td>`).join('')}</tr>`);
-  after.push('</tbody>', '</table></div>', ...(k.notes ?? []).map((x) => `<p class="note"><strong>${cell(x.text)}</strong></p>`), `<p class="note">${esc(k.notCompared)}</p>`, '</div></section>');
+  after.push('</tbody>', '</table></div>', ...(k.notes ?? []).map((x) => `<p class="note"><strong>${cell(x.text)}</strong></p>`));
+  // THE SECOND TABLE: access record, self-hosting and licence, one row per
+  // product, each cell quoted from that product's fact on its /compare page,
+  // with the sources and the date that fact gives.
+  const f = k.facts;
+  if (f) {
+    after.push(`<h3 id="access-licence">${esc(f.title)}</h3>`, `<p class="sub">${esc(f.intro)}</p>`,
+      '<div class="pr-compare-scroll"><table>', `<thead><tr><th scope="col"><span class="vh">Option</span></th>${f.columns.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead>`, '<tbody>');
+    for (const r of f.rows) {
+      const us = r.name === 'Filelayer';
+      const tds = r.cells.map((x, i) => {
+        const fact = factOf(pages, r, f.columns[i]);
+        const label = (u) => fact?.links.find((l) => l.url === u)?.text ?? u;
+        const src = x.sources?.length ? `<span class="src">${x.sources.length > 1 ? 'Sources' : 'Source'}: ${x.sources.map((u) => `<a href="${esc(u)}">${cell(label(u))}</a>`).join(', ')}${x.checked ? `, checked ${esc(x.checked)}` : ''}</span>` : '';
+        return `<td data-label="${esc(f.columns[i])}">${sentence(x.text)}${x.caveat ? `<span class="caveat">${sentence(x.caveat)}</span>` : ''}${src}</td>`;
+      });
+      after.push(`<tr${us ? ' class="us"' : ''}><th scope="row">${esc(r.name)}${us ? '' : `<a href="${esc(r.page)}">${esc(k.link)}</a>`}</th>${tds.join('')}</tr>`);
+    }
+    after.push('</tbody>', '</table></div>');
+  }
+  after.push('</div></section>');
   return page(c, top.join('\n'), h.join('\n'), after.join('\n'));
 }
 
@@ -308,8 +338,57 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
     // Every comparison page has its row, so a new page cannot be left out.
     for (const href of Object.keys(pages)) if (!k.rows.some((r) => r.href === href)) out.push(`${COPY}: ${href} is a comparison page with no row in the table`);
   }
+  // THE SECOND TABLE QUOTES THE FACTS OF THE /compare SECTION "Access record,
+  // self-hosting and licence" (18 December 2026), which
+  // tools/check-compare-facts.mjs holds to an https source and a date. A
+  // cell here names the product's page and is found, word for word, in that
+  // product's fact for its column, not elsewhere on the page; it carries the
+  // fact's own sources (a subset of the fact's links) and, for another
+  // product, the fact's date. A cell is one sentence, plus at most one
+  // caveat sentence from the same fact: a second claim cannot ride along
+  // inside a sourced cell. "Not stated in its documentation" stands alone,
+  // and only where the fact says exactly that. Every product on every
+  // /compare page has its row.
+  const f = k?.facts;
+  if (k && !f) out.push(`${COPY}: the comparison has no table of access record, self-hosting and licence`);
+  if (f) {
+    if (JSON.stringify(f.columns) !== JSON.stringify(FACT_LABELS)) out.push(`${COPY}: the access table's columns are ${JSON.stringify(f.columns)}, not the facts of /compare, ${JSON.stringify(FACT_LABELS)}`);
+    const names = new Set();
+    for (const r of f.rows) {
+      if (names.has(r.name)) out.push(`${COPY}: the access table has ${r.name} twice`);
+      names.add(r.name);
+      const md = pages[r.page];
+      if (md === undefined) { out.push(`${COPY}: the access row ${r.name} cites ${r.page}, which is not a page under /compare`); continue; }
+      if (!factBlocks(md).some((b) => b.name === r.name)) { out.push(`${COPY}: the access row ${r.name} names a product ${r.page} does not describe`); continue; }
+      if (r.cells.length !== FACT_LABELS.length) out.push(`${COPY}: the access row ${r.name} has ${r.cells.length} cells for ${FACT_LABELS.length} columns`);
+      r.cells.forEach((x, i) => {
+        const label = FACT_LABELS[i];
+        const where = `the access cell of ${r.name} under "${label}"`;
+        const fact = factOf(pages, r, label);
+        if (!fact) return out.push(`${COPY}: ${where}: ${r.page} gives ${r.name} no "${label}"`);
+        if (x.text === NOT_STATED && !x.sources && !x.checked && !x.caveat) {
+          if (fact.body !== `${NOT_STATED}.`) out.push(`${COPY}: ${where} says "${NOT_STATED}", and ${r.page} states it`);
+          return;
+        }
+        if (!x.sources?.length) out.push(`${COPY}: ${where} has no source`);
+        for (const u of x.sources ?? []) if (!fact.links.some((l) => l.url === u)) out.push(`${COPY}: ${where} cites ${u}, which its fact on ${r.page} does not link`);
+        if (r.name !== 'Filelayer' && !x.checked) out.push(`${COPY}: ${where} has no date: a fact about another product says when it was checked`);
+        else if ((x.checked ?? null) !== fact.checked) out.push(`${COPY}: ${where} says checked ${x.checked}, and ${r.page} says ${fact.checked}`);
+        const claim = fact.claim.replace(/\*\*/g, '').replace(/\s+/g, ' ');
+        for (const q of [x.text, x.caveat]) {
+          if (q === undefined) continue;
+          if (/[.!?]["')]?\s+\S/.test(q)) out.push(`${COPY}: ${where} has more than one sentence ("${q}"); a cell quotes one, and one caveat`);
+          const t = q.replace(/\s+/g, ' ');
+          const lower = t.charAt(0).toLowerCase() + t.slice(1);
+          if (!claim.includes(t) && !claim.includes(lower)) out.push(`${COPY}: ${where} says "${q}", and its fact on ${r.page} does not`);
+        }
+      });
+    }
+    for (const [href, md] of Object.entries(pages))
+      for (const b of factBlocks(md)) if (!f.rows.some((r) => r.name === b.name)) out.push(`${COPY}: ${b.name}, on ${href}, has no row in the access table`);
+  }
   // Every figure on the page comes from the pricing file.
-  const want = render(p, copy, proofs);
+  const want = render(p, copy, proofs, pages);
   const text = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
   for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(USD|units?|GB-month|GB|MiB|KB)\b|per million units/g)) {
     if (!m[1]) continue;
@@ -367,6 +446,20 @@ function selfTest() {
     ['a caveat its page does not give', (b) => { b.copy.compare.filelayer.cells[1].caveat.text = 'revoking a link stops every URL'; }],
     ['a note its page does not give', (b) => { b.copy.compare.notes[0].text = 'Filelayer is a beta.'; }],
     ['a Filelayer cell with words and no page', (b) => { b.copy.compare.filelayer.cells[3] = { text: 'Everything', source: null }; }],
+    ['an access cell with no source', (b) => { delete b.copy.compare.facts.rows[1].cells[2].sources; }],
+    ['an access cell with no date', (b) => { delete b.copy.compare.facts.rows[1].cells[2].checked; }],
+    ['an access cell with a date its page does not give', (b) => { b.copy.compare.facts.rows[1].cells[2].checked = '17 Dec 2026'; }],
+    ['an access cell citing a link its fact does not give', (b) => { b.copy.compare.facts.rows[1].cells[2].sources = [b.copy.compare.facts.rows[1].cells[0].sources[0]]; }],
+    ['an access cell with a word its fact does not have', (b) => { const x = b.copy.compare.facts.rows[1].cells[2]; x.text = x.text.replace('MIT', 'BSD'); }],
+    ['an access cell quoted from another fact of the same product', (b) => { const r = b.copy.compare.facts.rows[1]; r.cells[0] = { ...r.cells[0], text: r.cells[2].text }; }],
+    ['a second sentence in an access cell, though its fact has it', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Box Platform').cells[0]; x.text = `${x.text}. ${x.caveat}`; delete x.caveat; }],
+    ['"not stated" where its page states the fact', (b) => { b.copy.compare.facts.rows[1].cells[2] = { text: NOT_STATED }; }],
+    ['a caveat its fact does not give', (b) => { b.copy.compare.facts.rows[0].cells[0].caveat = 'The trail can be read with one call'; }],
+    ['a Filelayer access cell with no source', (b) => { delete b.copy.compare.facts.rows[0].cells[2].sources; }],
+    ['a product on a /compare page with no access row', (b) => { b.copy.compare.facts.rows.pop(); }],
+    ['an access row naming a product its page does not describe', (b) => { b.copy.compare.facts.rows[1].name = 'UploadThing Pro'; }],
+    ['an access table with a column renamed', (b) => { b.copy.compare.facts.columns[2] = 'License'; }],
+    ['the access table removed', (b) => { delete b.copy.compare.facts; }],
   ];
   for (const [what, change] of cases) {
     const b = { ...base, copy: JSON.parse(JSON.stringify(base.copy)) };
@@ -381,7 +474,7 @@ function selfTest() {
   if (q && render(p, base.copy, withoutProof).includes(esc(q))) bad.push('a question resting on Portable is shown without its proof');
   if (q && !render(p, base.copy, withProof).includes(esc(q))) bad.push('a question resting on Portable is not shown with its proof');
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
-  console.log(`build-pricing --self-test: the page, the calculator and ${PRICING} agree; every comparison cell is quoted from its page; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
+  console.log(`build-pricing --self-test: the page, the calculator and ${PRICING} agree; every comparison cell is quoted from its page, and every access, self-hosting and licence cell from its product's fact, with that fact's sources and date; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
 }
 
 const args = process.argv.slice(2);

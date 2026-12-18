@@ -147,6 +147,39 @@ export function factProblems(text, file, today = todayUTC()) {
   return out;
 }
 
+/**
+ * The section's facts, read for others to quote (tools/build-pricing.mjs
+ * quotes them on /pricing). Each product: { name, facts: { [label]: { body,
+ * claim, links: [{ text, url }], checked } } }. `claim` is the fact without
+ * its closing parenthesis of sources; `checked` is its date as written
+ * ("18 Dec 2026"), or null. Only what factProblems accepts is read here, so
+ * run that first: this does not judge.
+ */
+export function factBlocks(text) {
+  const lines = text.split('\n');
+  const start = lines.indexOf(HEADING);
+  if (start < 0) return [];
+  let end = lines.findIndex((l, i) => i > start && /^#{1,2} /.test(l));
+  if (end < 0) end = lines.length;
+  const blocks = [];
+  for (const l of lines.slice(start + 1, end)) {
+    const head = /^\*\*([^*<>[\]]+)\.\*\*$/.exec(l);
+    const fact = /^- (Access record|Self-hosting|Licence): (.+)$/.exec(l);
+    if (head) blocks.push({ name: head[1], facts: {} });
+    else if (fact && blocks.length) {
+      const body = fact[2];
+      const tail = /\s*\((?:\[[^\]]+\]\([^)\s]+\)[;,]?\s*)+(?:checked [^)]*)?\)\s*$/.exec(body);
+      blocks[blocks.length - 1].facts[fact[1]] = {
+        body,
+        claim: tail ? body.slice(0, tail.index) : body,
+        links: [...body.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map((m) => ({ text: m[1], url: m[2] })),
+        checked: /checked (\d{1,2} [A-Z][a-z]{2} \d{4})/.exec(body)?.[1] ?? null,
+      };
+    }
+  }
+  return blocks;
+}
+
 /** Every /compare page, checked. */
 export function checkAll(root = ROOT, today = todayUTC()) {
   const pages = comparePages(root);
