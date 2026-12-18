@@ -67,6 +67,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkAll as compareFacts, selfTest as compareFactsSelfTest } from './check-compare-facts.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const SRC = join(ROOT, 'docs', 'guides');
@@ -751,6 +752,19 @@ const earlierNote = (src) => {
   );
 };
 
+// THE SITE FOOTER IS THE HOME PAGE'S COLUMNS (18 December 2026): read from
+// web/index.html, so there is one copy to edit, and the check below holds the
+// pages it does not build to the same bytes.
+const FOOTER_GRID_RE = /(    <div class="fgrid">[\s\S]*?\n    <\/div>)\n\n    <div class="colophon">/;
+const homeFooterGrid = () => {
+  const m = FOOTER_GRID_RE.exec(readFileSync(join(ROOT, 'web/index.html'), 'utf8'));
+  if (!m) throw new Error('build-guides: web/index.html has no footer grid (<div class="fgrid"> before <div class="colophon">)');
+  return m[1];
+};
+// Its column titles are h2 here, not the home page's h3: on a page whose only
+// heading is its h1, an h3 would skip a level (check-web).
+const siteFooter = () => `<footer class="site-foot">\n  <div class="wrap">\n${homeFooterGrid().replace(/<(\/?)h3>/g, '<$1h2>')}\n  </div>\n</footer>\n`;
+
 const clip = (s, n) => {
   if (s.length <= n) return s;
   const cut = s.slice(0, n);
@@ -957,6 +971,7 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
 </footer>
 </main>
 
+${siteFooter()}
 </body>
 </html>
 `;
@@ -1148,6 +1163,19 @@ function frontMatter(md, file) {
   return { fields, body };
 }
 
+// THE /compare FACTS (18 December 2026): every fact about another product on a
+// /compare page has an https source and a date, or says it is not stated
+// (tools/check-compare-facts.mjs, whose header says why). Checked on every
+// build and every --check, so check:guides fails with it.
+{
+  const cfp = compareFacts();
+  if (cfp.length) {
+    console.error(`build-guides: ${cfp.length} /compare fact(s) without a source or a date:`);
+    for (const x of cfp) console.error(`  ${x}`);
+    process.exit(1);
+  }
+}
+
 // --a1-self-test: every kind of reference expands, and every way of naming
 // nothing is refused, each case on its own.
 if (process.argv.includes('--a1-self-test')) {
@@ -1234,8 +1262,12 @@ if (process.argv.includes('--a1-self-test')) {
       }
     }
   }
+  // The /compare facts gate (tools/check-compare-facts.mjs), sabotaged here
+  // too, so check:guides proves it still catches each case.
+  const cf = compareFactsSelfTest();
+  for (const f of cf.failed) { console.error(`  a1 self-test FAILED: check-compare-facts: ${f}`); failed++; }
   if (failed) process.exit(1);
-  console.log(`build-guides --a1-self-test: init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
+  console.log(`build-guides --a1-self-test: ${cf.count} sabotaged /compare facts are refused; init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
   process.exit(0);
 }
 
@@ -1333,13 +1365,38 @@ function a1IndexSection() {
 }
 const indexMd = (raw, s) => (s.isIndex ? raw.replace(/\n*$/, '\n') + a1IndexSection() : raw);
 
+// THE GUIDES INDEX IN CARDS (18 December 2026): each guide on the index, its
+// h3 and what follows it up to the next heading or rule, is one card, and the
+// cards of a section sit in one grid. Markup only; not a word changes.
+function cardify(html) {
+  const out = [];
+  let inCard = false;
+  let inGrid = false;
+  for (const line of html.split('\n')) {
+    const isCard = line.startsWith('<h3');
+    const ends = isCard || line.startsWith('<h2') || line.startsWith('<hr');
+    if (ends && inCard) { out.push('</div>'); inCard = false; }
+    if (!isCard && ends && inGrid) { out.push('</div>'); inGrid = false; }
+    if (isCard) {
+      if (!inGrid) { out.push('<div class="gcards">'); inGrid = true; }
+      out.push('<div class="gcard">');
+      inCard = true;
+    }
+    out.push(line);
+  }
+  if (inCard) out.push('</div>');
+  if (inGrid) out.push('</div>');
+  // A list whose every item is one link (the 1.0 pages) is a grid of cards too.
+  return out.join('\n').replace(/<ul>((?:\n?<li><a href="[^"]+">[^<]*<\/a><\/li>)+)<\/ul>/g, '<ul class="glinks">$1</ul>');
+}
+
 const built = [];
 for (const s of [...sources, ...a1Sources]) {
   const raw = readFileSync(join(ROOT, s.src), 'utf8');
   const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
   const rendered = render(md, s.src);
   const { title, lede, ids } = rendered;
-  const html = s.src.startsWith('legal/managed/') ? `${managedNotice(s.lang ?? 'en')}\n${rendered.html}` : rendered.html;
+  const html = s.src.startsWith('legal/managed/') ? `${managedNotice(s.lang ?? 'en')}\n${rendered.html}` : s.isIndex ? cardify(rendered.html) : rendered.html;
   built.push({
     ...s,
     title,
@@ -1857,6 +1914,7 @@ if (!CLIMB_DRAFT) {
   for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web'], { cwd: ROOT, encoding: 'utf8' }).split('\0')) {
     if (!f.endsWith('.html') || f === 'web/index.html') continue;
     const h = headerOf(rendered.get(f) ?? readFileSync(join(ROOT, f), 'utf8'));
+    if (!(rendered.get(f) ?? readFileSync(join(ROOT, f), 'utf8')).includes(siteFooter())) differ.push(`${f}: its footer is not the site footer, the home page's columns from web/index.html`);
     if (!h) differ.push(`${f}: no <header class="masthead">`);
     else if (h !== home) differ.push(`${f}: its header is not the one web/index.html has`);
   }

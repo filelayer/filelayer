@@ -118,12 +118,25 @@
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Pick WorkOS FGA</strong> if you need one permission model across your whole app, with hierarchies and inherited roles, and you will build the file storage and delivery around it.</p>
 <p><strong>Pick Filelayer</strong> if the problem is user files per workspace, and you want the permission, storage, delivery, links and trash in one place on your own infrastructure.</p>
+<h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
+<p><strong>WorkOS FGA.</strong></p>
+<ul><li>Access record: FGA's documentation does not state a record of access checks. WorkOS Audit Logs keep the events your app sends to them: &quot;Before you can emit any Audit Log Events you must configure the allowed event schemas.&quot; (<a href="https://workos.com/docs/fga" rel="noopener">FGA</a>; <a href="https://workos.com/docs/audit-logs" rel="noopener">Audit Logs</a>; checked 18 Dec 2026)</li>
+<li>Self-hosting: hosted by WorkOS, &quot;the cloud-based, hosted service&quot;. (<a href="https://workos.com/legal/terms-of-service" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li>
+<li>Licence: proprietary, under the WorkOS Terms of Service. (<a href="https://workos.com/legal/terms-of-service" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li></ul>
+<p><strong>Filelayer.</strong></p>
+<ul><li>Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>WorkOS, FGA: https://workos.com/docs/fga (checked 9 Dec 2026)</li>
 <li>WorkOS, Audit Logs: https://workos.com/docs/audit-logs (checked 9 Dec 2026)</li>
 <li>WorkOS, FGA high-cardinality entities: https://workos.com/docs/fga/high-cardinality-entities (read 10 Dec 2026)</li>
 <li>WorkOS, FGA resources: https://workos.com/docs/fga/resources (read 10 Dec 2026)</li>
 <li>WorkOS, FGA resource types: https://workos.com/docs/fga/resource-types</li>
+<li>WorkOS, Terms of Service: https://workos.com/legal/terms-of-service (checked 18 Dec 2026)</li>
+<li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
+<li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
+<li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
 <li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
 </article>
 
@@ -149,6 +162,60 @@
   </p>
 </footer>
 </main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.37</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
 
 </body>
 </html>

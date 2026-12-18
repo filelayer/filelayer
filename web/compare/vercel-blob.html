@@ -120,6 +120,15 @@
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Pick Vercel Blob</strong> if your app is on Vercel and the files belong to the person who uploaded them, or are public. Start from Vercel's prompt.</p>
 <p><strong>Pick Filelayer</strong> if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you can run a Postgres database and an S3, R2 or B2 bucket.</p>
+<h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
+<p><strong>Vercel Blob.</strong></p>
+<ul><li>Access record: Observability has a Blob tab with data transfer, download volume, cache activity and API operations, which can be broken down by user agent, edge region and client IP. The longest range Observability can read depends on the plan: 12 hours on Hobby, 1 day on Pro, 3 days on Enterprise and 30 days with Observability Plus. A list of who read each blob is not stated in its documentation. (<a href="https://vercel.com/docs/observability/insights" rel="noopener">Observability insights</a>; <a href="https://vercel.com/docs/observability" rel="noopener">Observability</a>; checked 18 Dec 2026)</li>
+<li>Self-hosting: not stated in its documentation.</li>
+<li>Licence: proprietary, under the Vercel Terms of Service; the <code>@vercel/blob</code> SDK is Apache-2.0. (<a href="https://vercel.com/legal/terms" rel="noopener">Terms</a>; <a href="https://github.com/vercel/storage/blob/main/license.md" rel="noopener">vercel/storage licence</a>; checked 18 Dec 2026)</li></ul>
+<p><strong>Filelayer.</strong></p>
+<ul><li>Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Vercel, Private storage: https://vercel.com/docs/vercel-blob/private-storage (last updated 15 Sep 2026; read 10 Dec 2026)</li>
 <li>Vercel, Signed URLs: https://vercel.com/docs/vercel-blob/vercel-signed-urls (last updated 15 Sep 2026; read 10 Dec 2026)</li>
@@ -127,6 +136,13 @@
 <li>Vercel, Migrate from Supabase Storage to Vercel Blob: https://vercel.com/kb/guide/migrate-from-supabase-storage-to-vercel-blob (published 3 Dec 2026, updated 16 Dec 2026)</li>
 <li>Vercel, Vercel Blob overview: https://vercel.com/docs/vercel-blob (last updated 26 Aug 2026)</li>
 <li>Vercel, prompt &quot;Build a private file upload app with Vercel Blob&quot;: https://vercel.com/kb/prompts/build-private-file-upload-app (last updated 7 Nov 2026)</li>
+<li>Vercel, Observability insights: https://vercel.com/docs/observability/insights (checked 18 Dec 2026)</li>
+<li>Vercel, Observability: https://vercel.com/docs/observability (checked 18 Dec 2026)</li>
+<li>Vercel, Terms of Service: https://vercel.com/legal/terms (checked 18 Dec 2026)</li>
+<li>Vercel, @vercel/blob licence: https://github.com/vercel/storage/blob/main/license.md (checked 18 Dec 2026)</li>
+<li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
+<li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
+<li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
 <li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
 </article>
 
@@ -152,6 +168,60 @@
   </p>
 </footer>
 </main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.37</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
 
 </body>
 </html>
