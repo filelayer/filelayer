@@ -453,6 +453,7 @@
               "caveat": "CloudTrail data events can record object reads; they are off by default, at an extra charge",
               "sources": [
                 "https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html",
+                "https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html",
                 "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html"
               ],
               "checked": "18 Dec 2026"
