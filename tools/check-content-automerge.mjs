@@ -23,7 +23,15 @@
  *     condition and without swallowing a failure (18 December 2026): the
  *     ruleset of main does not require the judge's status, so this step is
  *     what stops a push after a judged head from merging before it is
- *     judged, and if it cannot, the run must be red.
+ *     judged, and if it cannot, the run must be red;
+ *   - (N191) the disarm is not a job of its own that the judge needs, with
+ *     no condition on draft or base; the triggers leave out edited (a change
+ *     of base) or converted_to_draft; or the judge's job or the merge step
+ *     does not require the base to be main;
+ *   - continue-on-error appears anywhere, on a step or on the job. It
+ *     swallows a failure as `|| true` does: on the disarm step it would let
+ *     an armed auto-merge survive, and on the judge it would skip the step
+ *     that turns auto-merge off on failure.
  *
  * Text checks are blunt on purpose: a workflow that needs more than this is a
  * change to review by hand, and this file changes with it.
@@ -100,7 +108,8 @@ export function problems(text) {
     if (/\bsecrets\b/i.test(l) && !/^\s+GH_TOKEN:\s*\$\{\{\s*secrets\.CONTENT_PR_TOKEN\s*\}\}\s*$/.test(l))
       out.push(`line ${i + 1}: a secret used other than as GH_TOKEN: \${{ secrets.CONTENT_PR_TOKEN }}`);
   }
-  const steps = code.split(/\n\s{6}- /).slice(1);
+  // A step ends at the next step or at the next job's header.
+  const steps = code.split(/\n\s{6}- /).slice(1).map((st) => st.split(/\n(?=  [\w-]+:\s*\n)/)[0]);
   for (const st of steps) {
     const usesSecret = /secrets\.CONTENT_PR_TOKEN/.test(st);
     const isGh = /run:\s*gh pr merge /.test(st) || /run: \|\n\s+armed="\$\(gh pr view /.test(st);
@@ -126,10 +135,49 @@ export function problems(text) {
     out.push('exactly one step turns auto-merge off unconditionally, the first');
   if (judgeStep.length !== 1 || !/^\s*id:\s*judge\s*$/m.test(judgeStep[0]) || ifOf(judgeStep[0]) !== null)
     out.push('the judge must be one step with id: judge and no if');
-  if (mergeStep.length !== 1 || ifOf(mergeStep[0]) !== "steps.judge.outputs.judged == 'content'")
-    out.push("the merge step must run only if: steps.judge.outputs.judged == 'content'");
+  if (mergeStep.length !== 1 || ifOf(mergeStep[0]) !== "steps.judge.outputs.judged == 'content' && github.event.pull_request.base.ref == 'main'")
+    out.push("the merge step must run only if: steps.judge.outputs.judged == 'content' && github.event.pull_request.base.ref == 'main'");
   if (offStep.length !== 1 || ifOf(offStep[0]) !== 'failure()')
     out.push('the step that turns auto-merge off must run only if: failure()');
+
+  // N191: the disarm is its own job, for drafts and any base; the judge needs
+  // it and runs only for a ready pull request against main.
+  const types = code.match(/^\s+types:\s*\[([^\]]*)\]/m);
+  const typeList = types ? types[1].split(',').map((t) => t.trim()) : [];
+  for (const t of ['opened', 'synchronize', 'reopened', 'ready_for_review', 'edited', 'converted_to_draft'])
+    if (!typeList.includes(t)) out.push(`the trigger types must include ${t}`);
+  const jobsText = code.split(/^jobs:\s*\n/m)[1] ?? '';
+  const jobs = {};
+  for (const part of jobsText.split(/^(?=  [\w-]+:\s*$)/m)) {
+    const m = part.match(/^  ([\w-]+):\s*$/m);
+    if (m) jobs[m[1]] = part;
+  }
+  const jobIf = (j) => { const m = j.match(/^    if:\s*>-?\s*\n((?:\s{6,}.*\n?)*)/m) ?? j.match(/^    if:\s*(.*)$/m); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; };
+  if (JSON.stringify(Object.keys(jobs).sort()) !== JSON.stringify(['content-paths', 'disarm']))
+    out.push(`the jobs must be exactly disarm and content-paths, found ${JSON.stringify(Object.keys(jobs))}`);
+  for (const [name, j] of Object.entries(jobs)) {
+    const cond = jobIf(j);
+    if (!cond.includes("startsWith(github.head_ref, 'content/')")) out.push(`job ${name}: must run only for content/* branches`);
+    if (!cond.includes('github.event.pull_request.head.repo.full_name == github.repository')) out.push(`job ${name}: must run only for branches of this repository`);
+  }
+  if (jobs.disarm) {
+    const cond = jobIf(jobs.disarm);
+    if (/draft|base\.ref|needs/.test(cond) || /^    needs:/m.test(jobs.disarm))
+      out.push('job disarm: must not depend on draft, on the base or on another job: a draft or a pull request against another base is never judged, so it must still be disarmed');
+    if ((jobs.disarm.match(/\n\s{6}- /g) || []).length !== 1) out.push('job disarm: must have exactly one step, the disarm');
+  }
+  if (jobs['content-paths']) {
+    const j = jobs['content-paths'];
+    if (!/^    needs:\s*disarm\s*$/m.test(j)) out.push('job content-paths: must need disarm, so the judge never runs after a failed disarm');
+    const cond = jobIf(j);
+    if (!cond.includes("github.event.pull_request.base.ref == 'main'")) out.push("job content-paths: must run only when the base is main (github.event.pull_request.base.ref == 'main')");
+    if (!cond.includes('!github.event.pull_request.draft')) out.push('job content-paths: must not run for a draft');
+  }
+
+  // No failure may be swallowed, on any step or on the job.
+  for (const [i, raw] of lines.entries())
+    if (/continue-on-error/i.test(raw.replace(/(^|\s)#.*$/, '')))
+      out.push(`line ${i + 1}: continue-on-error swallows a failure; a step that cannot do its job must leave the run red`);
 
   // Actions pinned.
   for (const m of code.matchAll(/(?<![\w-])uses:\s*(\S+)/g))
@@ -183,10 +231,10 @@ function selfTest() {
     ['N127: every secret as JSON', (s) => s.replace('        run: node tools/content-paths.mjs', '          ALL: ${{ toJSON(secrets) }}\n        run: node tools/content-paths.mjs')],
     ['N132: the secrets context in capitals', (s) => s.replace('        run: node tools/content-paths.mjs', "          X: ${{ format('{0}', SECRETS.CONTENT_PR_TOKEN) }}\n        run: node tools/content-paths.mjs")],
     ['N127: a secret in an if', (s) => s.replace('if: failure()', "if: failure() && secrets.CONTENT_PR_TOKEN != ''")],
-    ['N122: merge if always()', (s) => s.replace("if: steps.judge.outputs.judged == 'content'", 'if: always()')],
-    ['N122: merge if success()', (s) => s.replace("if: steps.judge.outputs.judged == 'content'", 'if: success()')],
-    ['N122: merge if removed', (s) => s.replace("        if: steps.judge.outputs.judged == 'content'\n", '')],
-    ['N122: merge if widened', (s) => s.replace("if: steps.judge.outputs.judged == 'content'", "if: steps.judge.outputs.judged == 'content' || always()")],
+    ['N122: merge if always()', (s) => s.replace("if: steps.judge.outputs.judged == 'content' && github.event.pull_request.base.ref == 'main'", 'if: always()')],
+    ['N122: merge if success()', (s) => s.replace("if: steps.judge.outputs.judged == 'content' && github.event.pull_request.base.ref == 'main'", 'if: success()')],
+    ['N122: merge if removed', (s) => s.replace("        if: steps.judge.outputs.judged == 'content' && github.event.pull_request.base.ref == 'main'\n", '')],
+    ['N122: merge if widened', (s) => s.replace("if: steps.judge.outputs.judged == 'content' && github.event.pull_request.base.ref == 'main'", "if: steps.judge.outputs.judged == 'content' && github.event.pull_request.base.ref == 'main' || always()")],
     ['N122: switch-off if always()', (s) => s.replace('if: failure()', 'if: always()')],
     ['N122: judge skippable', (s) => s.replace('        id: judge\n', "        id: judge\n        if: github.actor == 'x'\n")],
     ['N122: judge id renamed', (s) => s.replace('id: judge', 'id: judged')],
@@ -200,6 +248,18 @@ function selfTest() {
     ['the disarm step moved after the judge', (s) => { const m = s.match(/      - name: Auto-merge off until this head is judged\n[\s\S]*?\n\n/); return s.replace(m[0], '').replace('      - name: Merge when the required checks are green', `${m[0]}      - name: Merge when the required checks are green`); }],
     ['the disarm step swallowing a failure', (s) => s.replace('--disable-auto; fi', '--disable-auto || true; fi')],
     ['the disarm step not asking first', (s) => s.replace(`if [ "$armed" = true ]; then`, `if [ "$armed" = true ] || true; then`)],
+    ['N191: no edited trigger', (s) => s.replace(', edited, converted_to_draft]', ', converted_to_draft]')],
+    ['N191: no converted_to_draft trigger', (s) => s.replace(', edited, converted_to_draft]', ', edited]')],
+    ['N191: the disarm skips drafts', (s) => s.replace("      github.event.pull_request.head.repo.full_name == github.repository\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5", "      github.event.pull_request.head.repo.full_name == github.repository &&\n      !github.event.pull_request.draft\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5")],
+    ['N191: the disarm back inside the judge\'s job', (s) => { const m = s.match(/      - name: Auto-merge off until this head is judged\n[\s\S]*?\n\n/); return s.replace(/  disarm:\n[\s\S]*?\n\n(?=  content-paths:)/, '').replace('    needs: disarm\n', '').replace('    steps:\n      - name: The rule', `    steps:\n${m[0]}      - name: The rule`); }],
+    ['N191: the judge does not need the disarm', (s) => s.replace('    needs: disarm\n', '')],
+    ['N191: the judge for any base', (s) => s.replace("      github.event.pull_request.base.ref == 'main' &&\n", '')],
+    ['N191: the merge for any base', (s) => s.replace("judged == 'content' && github.event.pull_request.base.ref == 'main'", "judged == 'content'")],
+    ['N191: the judge for drafts', (s) => s.replace(" &&\n      !github.event.pull_request.draft", '')],
+    ['branch condition removed from the disarm', (s) => s.replace("  disarm:\n    name: Auto-merge off until this head is judged\n    if: >-\n      startsWith(github.head_ref, 'content/') &&\n", "  disarm:\n    name: Auto-merge off until this head is judged\n    if: >-\n")],
+    ['continue-on-error on the disarm step', (s) => s.replace('      - name: Auto-merge off until this head is judged\n', '      - name: Auto-merge off until this head is judged\n        continue-on-error: true\n')],
+    ['continue-on-error on the job', (s) => s.replace('    runs-on: ubuntu-24.04', '    continue-on-error: true\n    runs-on: ubuntu-24.04')],
+    ['continue-on-error on the judge', (s) => s.replace('        id: judge\n', '        id: judge\n        continue-on-error: true\n')],
     ['the disarm step given a condition', (s) => s.replace('      - name: Auto-merge off until this head is judged\n', "      - name: Auto-merge off until this head is judged\n        if: github.event.action == 'opened'\n")],
     ['action by tag', (s) => s.replace('actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', 'actions/setup-node@v7')],
   ];

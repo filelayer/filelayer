@@ -14,7 +14,9 @@ name: Content auto-merge
 # been cancelled, or still queued when CI went green, the new head would have
 # merged unjudged. So every run now starts by turning auto-merge off, and only
 # the judge, on the head it judged, turns it back on. If turning it off fails,
-# the run is red and nothing merges. What remains: a push for which Actions
+# the run is red and nothing merges. The disarm runs for drafts and for any
+# base, and on a change of base; the judge and the merge only for a ready pull
+# request whose base is main (N191, 18 December 2026). What remains: a push for which Actions
 # never starts this workflow keeps the auto-merge of the head before it.
 #
 # The guard is here, in GitHub, not in the agent that opens the pull request:
@@ -46,7 +48,9 @@ name: Content auto-merge
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # edited: a change of base. converted_to_draft: a draft skips the judge,
+    # so it must still be disarmed (N191).
+    types: [opened, synchronize, reopened, ready_for_review, edited, converted_to_draft]
 
 permissions:
   contents: write
@@ -58,18 +62,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  content-paths:
-    name: Every changed path is content
+  # The disarm is a job of its own, with no condition on draft or base: a
+  # draft, or a pull request whose base is not main, is never judged, so it
+  # must still be disarmed (N191). A failure here leaves the run red, and the
+  # judge, which needs this job, does not run: nothing merges. A pull request
+  # with no auto-merge on is the one case with nothing to turn off, so it is
+  # asked first.
+  disarm:
+    name: Auto-merge off until this head is judged
     if: >-
       startsWith(github.head_ref, 'content/') &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      # A failure here leaves the run red and nothing merges: the step does
-      # not swallow errors. A pull request with no auto-merge on is the one
-      # case with nothing to turn off, so it is asked first.
       - name: Auto-merge off until this head is judged
         env:
           GH_TOKEN: ${{ secrets.CONTENT_PR_TOKEN }}
@@ -79,6 +85,17 @@ jobs:
           armed="$(gh pr view "$PR" --repo "$REPO" --json autoMergeRequest --jq '.autoMergeRequest != null')"
           if [ "$armed" = true ]; then gh pr merge "$PR" --repo "$REPO" --disable-auto; fi
 
+  content-paths:
+    name: Every changed path is content
+    needs: disarm
+    if: >-
+      startsWith(github.head_ref, 'content/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
       - name: The rule, from the base branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -99,7 +116,7 @@ jobs:
         run: node tools/content-paths.mjs --pr "$PR" --repo "$REPO" --head "$HEAD_SHA"
 
       - name: Merge when the required checks are green
-        if: steps.judge.outputs.judged == 'content'
+        if: steps.judge.outputs.judged == 'content' && github.event.pull_request.base.ref == 'main'
         env:
           GH_TOKEN: ${{ secrets.CONTENT_PR_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
