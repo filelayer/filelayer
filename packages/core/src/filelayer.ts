@@ -1077,7 +1077,6 @@ export class Filelayer {
     externalId: string,
     role: OrgRole | null,
   ): Promise<void> {
-    if (typeof externalId === 'string') refuseLoneSurrogate('externalId', externalId);
     await this.#transaction(async (tx, store) => {
       await lockOrgForMembershipChange(tx, orgId);
       const found = await tx.query<{ id: string; deleted_at: string | null }>(

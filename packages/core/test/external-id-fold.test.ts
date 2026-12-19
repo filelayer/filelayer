@@ -45,6 +45,13 @@ describe('an external id with a lone surrogate', () => {
     await refused(() => fl.files.put(bytes('x'), { org: 'acme', owner: EVE }));
     await refused(() => fl.orgs.create('acme\udc00', { owner: 'bob' }));
     await refused(() => fl.orgs.create('beta', { owner: EVE }));
+    // The engine's own entry points, which take an external id without the facade in front.
+    await refused(() => fl.createOrg('gamma\udc00'));
+    await refused(() => fl.createActor(EVE));
+    await refused(() => fl.orgs.setRole('acme', EVE, 'member', { as: ALICE }));
+    // `as` is checked before the org is looked up: on an org that does not exist the answer is the
+    // same invalid_argument, not a not_found that would tell the two cases apart.
+    await refused(() => fl.orgs.audit('no-such-org', { as: EVE }));
 
     // The well-formed id still works, and nothing was written for the refused ones.
     assert.equal((await fl.files.get(f.id, { as: ALICE })).id, f.id);
