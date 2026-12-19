@@ -56,3 +56,27 @@ test('an id with a lone surrogate is refused, so it cannot be read as another us
   assert.equal((await db.query<{ n: number }>('SELECT count(*)::int AS n FROM filelayer.workspace')).rows[0]!.n, 1);
   await db.close();
 });
+
+test('the CHANGELOG queries find ids that were stored with U+FFFD', async () => {
+  // Before this release a lone surrogate was stored as U+FFFD. U+FFFD itself is still accepted, so
+  // writing it stands in for an upgraded database; the two queries must list those rows only.
+  const db = new PGlite();
+  await migrate(db);
+  const core = new Core({ database: db, storage: new MemoryStorage(), publicUrl: APP, signingSecret: 'actor-id-fold-secret' });
+  const ids: Record<string, { user: string; workspace: string; role: 'member' }> = {
+    folded: { user: 'x\ufffd', workspace: 'acme\ufffd', role: 'member' },
+    plain: { user: 'bob', workspace: 'beta', role: 'member' },
+  };
+  const handle = createFetchHandler(core, (req: Request) => ids[req.headers.get('x-as')!]!);
+  for (const n of ['folded', 'plain']) {
+    const r = await handle(new Request(`${APP}/api/filelayer/files`, { headers: { ...json, 'x-as': n } }));
+    assert.equal(r.status, 200, await r.clone().text());
+  }
+  const actors = await db.query<{ external_id: string }>(
+    'SELECT id, external_id FROM filelayer.actor     WHERE position(chr(65533) in external_id) > 0');
+  const workspaces = await db.query<{ external_id: string }>(
+    'SELECT id, external_id FROM filelayer.workspace WHERE position(chr(65533) in external_id) > 0');
+  assert.deepEqual(actors.rows.map((r) => r.external_id), ['x\ufffd']);
+  assert.deepEqual(workspaces.rows.map((r) => r.external_id), ['acme\ufffd']);
+  await db.close();
+});
