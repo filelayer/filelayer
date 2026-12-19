@@ -156,6 +156,9 @@ Each one is current as of
    it satisfies a request where you operate is a question for your counsel.
    And the audit half is the only half: files, grants, memberships and your own
    tables are yours to remove, and the bytes in your bucket are a separate job.
+   **To remove a person, keep their `actor` row:** call `softDeleteActor()`,
+   then replace its `external_id`. Their grants and links refer to the row, so
+   do not delete it.
    **The erasure itself is not audited.** The event that recorded it would name
    the person we were asked to remove. The `note` on each checkpoint is the
    record, which is why it is required and why a blank one is refused.

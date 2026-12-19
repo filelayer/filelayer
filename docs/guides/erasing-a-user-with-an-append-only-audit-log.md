@@ -1,8 +1,8 @@
 # How do I delete a user's data when my audit log is append-only?
 
 A user asks you to delete their data, often citing GDPR's right to erasure.
-Deleting their rows and their files is ordinary work. The audit log is the hard
-part: it records every file they ever opened, and you built it so it cannot be
+Removing their rows and their files takes some care with the order, covered
+below. The audit log is the hard part: it records every file they ever opened, and you built it so it cannot be
 changed. This page shows how to remove one person's events from an append-only,
 hash-chained log and still verify it, and what that does not do: it is not
 legal erasure, which is a question for your counsel.
@@ -23,7 +23,9 @@ concurrent-append defect, which belongs to
 
 ## The short answer
 
-1. Delete the rows. Ordinary.
+1. **End the access they gave, then remove their identifier.** Revoke what
+   they shared first, so a link they created does not outlive them, and keep
+   any row that other records point to.
 2. Delete the objects, and reconcile what the database thinks exists with what
    the bucket holds — that is
    [a different page](deleting-files-and-orphaned-objects.md), and it is where
@@ -314,11 +316,28 @@ const { id } = await fl.files.put(new TextEncoder().encode('x'), {
   org: 'acme', owner: 'alice', visibility: 'org',
 });
 for (const who of ['erika', 'alice', 'erika', 'erika', 'alice']) await fl.files.get(id, { as: who });
+const mine = await fl.files.put(new TextEncoder().encode('y'), { org: 'acme', owner: 'erika', visibility: 'private' });
+const link = await fl.shares.create(mine.id, { as: 'erika', expiresIn: 3600 });
+await fl.shares.redeem(link.secret);
+// In your app, db is the database you gave Filelayer; quickstart() made its own.
+const db = (fl as unknown as { db: { query(sql: string, params?: unknown[]): Promise<unknown> } }).db;
 -->
+
+**Keep the person's `actor` row; do not delete it.** Their grants and links refer
+to it. Soft-delete them instead, which stops their access and everything they
+shared, and then remove the identifier from the row. Removing them from an
+organization does not cut the links they created: that is a role change, not a
+departure. First:
 
 ```ts
 const org = (await fl.ids.orgId('acme'))!;
 const erika = await fl.ids.ensureActor('erika');
+
+// Their access, and everything they shared, stops. Then the row keeps no
+// identifier. db is the database you gave Filelayer.
+await fl.softDeleteActor(erika);
+await db.query(`UPDATE actor SET external_id = 'erased:' || id WHERE id = $1`, [erika]);
+await assert.rejects(fl.shares.redeem(link.secret)); // the link they made is dead
 
 const { removed, checkpoints } = await fl.eraseActorFromAuditChain(org, erika, {
   note: 'erasure request, ticket 4471',
@@ -342,8 +361,18 @@ assert.ok(v.attestedGaps > 0 && v.attestedGaps <= checkpoints.length);
 
 That block is executed by `npm run check:docs` on every commit.
 
-It erases nothing else: files, grants, memberships and your own tables are
-yours. And it is not itself audited, deliberately — the event recording it
+Do the first two lines before removing their audit events, because
+`softDeleteActor()` writes one. Do not call `restoreActor()` on that row
+afterwards: it would bring the links back. `eraseActorFromAuditChain()` works on
+one organization at a time, so run it for every organization they were in,
+including the ones they had already left.
+
+`eraseActorFromAuditChain()` erases nothing else: files, grants, memberships and
+your own tables are yours, and grants follow the sequence above. Events recorded by
+other people can still carry their internal id, for example the one that added
+them as a member; with the identifier gone from the row, Filelayer no longer
+ties that id to a person. If your own tables store it, remove it there too.
+And it is not itself audited, deliberately — the event recording it
 would name the person you were asked to remove, which is why the `note` is
 required and a blank one is refused.
 

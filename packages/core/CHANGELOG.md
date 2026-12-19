@@ -19,6 +19,20 @@ library is entitled to know what has already moved underneath it.
 
 ---
 
+## [Unreleased]
+
+Filelayer is a library for private user files in a multi-tenant SaaS: the
+permissions, share links, audit trail and deletion around an S3-compatible
+bucket.
+
+### Documentation: how to remove a person
+
+- The guide on erasing a user now gives the sequence for removing a person:
+  `softDeleteActor()`, which stops their access and everything they shared,
+  then replace the row's `external_id`, keeping the `actor` row, because their
+  grants and links refer to it. It used to say to delete the rows.
+  `LIMITATIONS.md` (entry 11), `SEMANTICS.md` and `llms.txt` say the same.
+
 ## [0.37.3] - 2026-12-15
 
 The README only, plus what the documentation on `main` already said since
