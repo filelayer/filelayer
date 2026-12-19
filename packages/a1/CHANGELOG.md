@@ -16,7 +16,9 @@ format; each entry says what to change.
   the store. A byte transfer (the upload PUT, a download) is exempt from the
   fixed limit, since its length is the file's, not the store's slowness.
   Completing a multipart upload has a larger limit of its own (the store
-  assembles the parts), bounded by what is left of the request's budget;
+  assembles the parts), bounded by what is left of the request's budget --
+  through the mounted handler that is still the twenty seconds, so the two
+  minutes apply only to a call from the app's own server code;
   completing is idempotent, so a `storage_unavailable` while completing is safe
   to repeat. Self-hosted only; Managed uploads and downloads go straight to the
   store over signed URLs.

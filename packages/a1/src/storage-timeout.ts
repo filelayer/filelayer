@@ -13,9 +13,11 @@ export const S3_CALL_TIMEOUT_MS = 10_000;
 export const S3_REQUEST_BUDGET_MS = 20_000;
 /**
  * Completing a multipart upload is not an ordinary call: the store assembles the parts, which can
- * take far longer than ten seconds for a big one. So completing has a larger ceiling of its own; a
- * request still holds it to what is left of its whole budget, which in Managed is the rest of the
- * twenty seconds and self-hosted is these minutes. Completing is idempotent, so repeating is safe (N286).
+ * take far longer than ten seconds for a big one. So completing has a larger ceiling of its own, and
+ * a request still holds it to what is left of its whole budget: through the mounted handler that is
+ * the rest of the twenty seconds, self-hosted and Managed alike. The two minutes apply only where no
+ * budget is in scope, a call from the app's own server code. Completing is idempotent, so repeating
+ * is safe (N286).
  */
 export const S3_COMPLETE_TIMEOUT_MS = 120_000;
 /**

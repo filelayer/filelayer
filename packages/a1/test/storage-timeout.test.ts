@@ -58,6 +58,29 @@ test('a byte transfer is exempt from the fixed deadline: read and the upload PUT
   } finally { globalThis.fetch = real; }
 });
 
+test('a byte transfer does not spend the budget: read, the upload PUT and a failed PUT\'s error body leave it whole (N285/N293)', async () => {
+  // The signal test above shows no fixed deadline is set; this shows the time is not charged either.
+  // Remove the noDeadline guard in #fetch's finally, or the one passed to s3Error for PutObject, and
+  // the budget goes down here.
+  const real = globalThis.fetch;
+  const slow = () => new Promise((r) => setTimeout(r, 60));
+  try {
+    await withS3Budget(async () => {
+      const whole = s3BudgetRemainingMs();
+      globalThis.fetch = (async () => { await slow(); return new Response(new ReadableStream(), { status: 200 }); }) as typeof fetch;
+      await store.read('key');
+      globalThis.fetch = (async () => { await slow(); return new Response(null, { status: 200 }); }) as typeof fetch;
+      await store.write('key', new Blob([new Uint8Array([1, 2, 3])]).stream() as unknown as ReadableStream<Uint8Array>, 'application/octet-stream', 1000);
+      // A refused PUT whose error body is slow to arrive.
+      globalThis.fetch = (async () => new Response(new ReadableStream({
+        async start(c) { await slow(); c.enqueue(new TextEncoder().encode('<Error><Code>SlowDown</Code></Error>')); c.close(); },
+      }), { status: 503 })) as typeof fetch;
+      await assert.rejects(store.write('key', new Blob([new Uint8Array([1])]).stream() as unknown as ReadableStream<Uint8Array>, 'application/octet-stream', 1000));
+      assert.equal(s3BudgetRemainingMs(), whole, 'no byte transfer was charged to the budget');
+    }, S3_REQUEST_BUDGET_MS);
+  } finally { globalThis.fetch = real; }
+});
+
 test('every control-call body read maps a mid-body stall to storage_unavailable, not a raw 500 (N278)', async () => {
   // The body is read after fetch resolves (fetch resolves on the headers), in res.text(), outside
   // #fetch's own try. Each of the five control reads must map the abort; a table so none is missed.
