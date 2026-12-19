@@ -84,7 +84,7 @@ if (typeof document !== 'undefined') {
           const { plan, usage } = read();
           const e = estimate(pricing, plan, usage);
           const lines = [`${num(e.units)} units a month, ${num(e.includedUnits)} included.`];
-          if (e.refused) lines.push('Over what Free includes. Free never charges: requests past the limit are refused until the next month, or until you move to Pro.');
+          if (e.refused) lines.push('Over what Free includes. Free never charges: past the units, requests are refused until the next month; past the storage, uploads are refused until there is room. Or you can move to Pro.');
           else if (pricing.plans[plan].overage) {
             lines.push(`Extra: ${num(e.extraUnits)} units and ${num(e.extraGb)} GB of storage, ${money(e.extra)}${e.capped ? ', stopped at your spending limit; requests past it are refused' : ''}.`);
           }
