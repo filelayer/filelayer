@@ -24,7 +24,7 @@
   },
   "managed": {
     "name": "Filelayer Managed",
-    "statusNotCharging": "These are its approved prices. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
+    "statusNotCharging": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
     "plans": {
       "free": {
         "name": "Free",
