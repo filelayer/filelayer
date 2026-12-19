@@ -780,6 +780,12 @@ test('uploads: a name with NUL, a control character or a lone surrogate is refus
     assert.equal(a.status, 400, JSON.stringify(name));
     assert.equal(a.json.error.param, 'body.name');
   }
+  // A lone surrogate in a metadata KEY (not just a value) is the same named invalid_argument, never a
+  // 500: the key is encoded on the way to the store, where the schema's value pattern cannot see it (N259).
+  const key = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'ok.pdf', size: 10, metadata: { 'a\ud800b': 'v' } } });
+  assert.equal(key.status, 400, 'a metadata key with a lone surrogate is refused');
+  assert.equal(key.json.error.code, 'invalid_argument');
+  assert.ok(String(key.json.error.param).startsWith('body.metadata.'), key.json.error.param);
   assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
   if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
 });
