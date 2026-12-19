@@ -113,11 +113,11 @@ export interface JobsResult {
   oldestPendingAt: string | null;
 }
 
-function jobsOptions(options: unknown): { limit: number; maxMs: number | undefined; dryRun: boolean; orphanAgeSeconds: number | undefined } {
+function jobsOptions(options: unknown): { limit: number; maxMs: number | undefined; dryRun: boolean; sweepOrphans: boolean; orphanAgeSeconds: number | undefined } {
   if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new FilelayerError('invalid_argument', 'The options must be an object.', { param: 'options' });
   const o = options as Record<string, unknown>;
   for (const k of Object.keys(o)) {
-    if (!['limit', 'maxMs', 'dryRun', 'orphanAgeSeconds'].includes(k)) throw new FilelayerError('invalid_argument', `jobs.run has no option ${JSON.stringify(k)}.`, { param: `options.${k}` });
+    if (!['limit', 'maxMs', 'dryRun', 'sweepOrphans', 'orphanAgeSeconds'].includes(k)) throw new FilelayerError('invalid_argument', `jobs.run has no option ${JSON.stringify(k)}.`, { param: `options.${k}` });
   }
   const whole = (k: string, min: number): number | undefined => {
     const v = o[k];
@@ -125,8 +125,10 @@ function jobsOptions(options: unknown): { limit: number; maxMs: number | undefin
     if (typeof v !== 'number' || !Number.isInteger(v) || v < min) throw new FilelayerError('invalid_argument', `${k} must be a whole number, at least ${min}.`, { param: `options.${k}` });
     return v;
   };
-  if (o['dryRun'] !== undefined && typeof o['dryRun'] !== 'boolean') throw new FilelayerError('invalid_argument', 'dryRun must be true or false.', { param: 'options.dryRun' });
-  return { limit: whole('limit', 1) ?? 100, maxMs: whole('maxMs', 1), dryRun: o['dryRun'] === true, orphanAgeSeconds: whole('orphanAgeSeconds', 0) };
+  for (const k of ['dryRun', 'sweepOrphans']) {
+    if (o[k] !== undefined && typeof o[k] !== 'boolean') throw new FilelayerError('invalid_argument', `${k} must be true or false.`, { param: `options.${k}` });
+  }
+  return { limit: whole('limit', 1) ?? 100, maxMs: whole('maxMs', 1), dryRun: o['dryRun'] === true, sweepOrphans: o['sweepOrphans'] !== false, orphanAgeSeconds: whole('orphanAgeSeconds', 0) };
 }
 const SIGNED_PART_MINUTES = 15;
 const PART_SIZE = 8 * 1024 * 1024;
@@ -1451,14 +1453,19 @@ export class Core {
       // 3. Uploads open in the store with no open upload behind them (a create that failed after the
       //    store answered, or a store call above that failed). Only those older than the longest an
       //    upload can live plus a day, so an upload that can still complete is never touched.
-      if (signs(this.storage) && !timeUp()) {
+      //    Only under this project's own prefix (in Managed's shared bucket, p/<project>/), and a key the
+      //    store lists outside it is skipped, not trusted: a store that ignored the prefix must not
+      //    let one project abort another's uploads. sweepOrphans false skips the step.
+      if (signs(this.storage) && o.sweepOrphans && !timeUp()) {
         const age = (o.orphanAgeSeconds ?? ORPHAN_AGE_DEFAULT_SECONDS) * 1000;
+        const prefix = `${this.#keyPrefix}w/`;
         // Told apart by key, which is unique to each upload (it carries the new version's id): R2 lists
         // an upload under a different id than the one its create returned.
         const open = new Set((await tx(() => this.db.query<{ storage_key: string }>(
           `SELECT v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.project_id = $1 AND u.state = 'open'`, [this.projectId]))).rows.map((x) => x.storage_key));
-        for (const u of await this.storage.listOpenUploads(`${this.#keyPrefix}w/`)) {
+        for (const u of await this.storage.listOpenUploads(prefix)) {
           if (timeUp()) { stopped = true; break; }
+          if (!u.key.startsWith(prefix)) continue;
           // A store that does not say when an upload began never has it treated as old.
           const began = u.initiated.getTime();
           if (open.has(u.key) || !Number.isFinite(began) || Date.now() - began < age) continue;

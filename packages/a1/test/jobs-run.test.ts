@@ -197,3 +197,41 @@ test('jobs.run refuses options it does not know or cannot use (N252)', async () 
     await assert.rejects(core.jobs.run(bad), (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === param, JSON.stringify(bad));
   }
 });
+
+/** A signing store with a fixed listing of open store uploads, recording what it was asked. */
+function listingStore(listing: Array<{ key: string; uploadId: string; initiated: Date }>) {
+  const asked = { listed: [] as string[], aborted: [] as string[] };
+  const storage = new Proxy(new MemoryStorage(), {
+    get(target, prop) {
+      if (prop === 'signs') return true;
+      if (prop === 'listOpenUploads') return async (prefix = '') => { asked.listed.push(prefix); return listing; };
+      if (prop === 'abortMultipart') return async (_key: string, uploadId: string) => { asked.aborted.push(uploadId); };
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  }) as StorageAdapter;
+  return { storage, asked };
+}
+
+test('the orphan step aborts only under the deployment\'s own prefix, whatever the store lists (N252, 00)', async () => {
+  const old = new Date(Date.now() - 72 * 3600 * 1000);
+  // A store that ignored the prefix: in Managed's shared bucket, the second is another project's.
+  const { storage, asked } = listingStore([
+    { key: 'w/ws1/f/a/v/1', uploadId: 'mine', initiated: old },
+    { key: 'p/0193a6f0-0000-7000-8000-0000000000dd/w/ws/f/b/v/1', uploadId: 'theirs', initiated: old },
+  ]);
+  const { core } = await selfHosted(storage);
+  const r = await core.jobs.run();
+  assert.deepEqual(asked.listed, ['w/'], 'it asked only for its own prefix');
+  assert.deepEqual(asked.aborted, ['mine'], 'a key outside the prefix is never aborted');
+  assert.equal(r.orphans, 1);
+});
+
+test('sweepOrphans false leaves the orphan step out: the store is not even listed (N252, 09)', async () => {
+  const { storage, asked } = listingStore([{ key: 'w/ws1/f/a/v/1', uploadId: 'mine', initiated: new Date(0) }]);
+  const { core } = await selfHosted(storage);
+  const r = await core.jobs.run({ sweepOrphans: false });
+  assert.deepEqual(asked, { listed: [], aborted: [] });
+  assert.equal(r.orphans, 0);
+  await assert.rejects(core.jobs.run({ sweepOrphans: 'no' }), (e: unknown) => e instanceof FilelayerError && e.param === 'options.sweepOrphans');
+});

@@ -1313,7 +1313,9 @@ sdk:
       a schedule (a cron job or a scheduled Worker). orphanAgeSeconds (default 48 hours: the
       longest an upload can stay open, 24 hours, plus a day) is how old an open store upload must be
       before it counts as an orphan. Below 24 hours, two deployments sharing a bucket can abort each
-      other's live uploads: give each deployment its own bucket or prefix. It works in short
+      other's live uploads: give each deployment its own bucket or prefix. The orphan step lists only
+      the deployment's own prefix and skips any key the store returns outside it; sweepOrphans false
+      leaves the step out (default true). It works in short
       transactions and never calls the store while one is open, so call it outside a request's
       transaction. limit (default 100) caps the rows each step takes in one call; maxMs caps the
       time, checked between batches (a batch already taken is finished). dryRun counts what the

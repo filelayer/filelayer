@@ -14,7 +14,10 @@ format; each entry says what to change.
   event now commit together, with one time. New options: `maxMs` (a time cap,
   checked between batches) and `dryRun` (count what the purge and expiry steps
   would do, write nothing). New in the result: `storeFailures`, `more` (call
-  again) and `oldestPendingAt`. Unknown or malformed options are refused with
+  again) and `oldestPendingAt`. `sweepOrphans: false` leaves out the step that
+  aborts orphaned store uploads, and that step now skips any key the store lists
+  outside the deployment's own prefix rather than trusting the store to have
+  filtered it. Unknown or malformed options are refused with
   `invalid_argument`; before, they were ignored. Nothing to change if you call
   `jobs.run()` and read `purged`, `expired`, `orphans` or `audit`.
 - A call to S3-compatible storage that does not answer now fails with
