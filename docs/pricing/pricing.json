@@ -24,12 +24,12 @@
   },
   "managed": {
     "name": "Filelayer Managed",
-    "statusNotCharging": "These are its approved prices. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
+    "statusNotCharging": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
     "plans": {
       "free": {
         "name": "Free",
         "for": "Trying it, and small apps",
-        "over": "Never charged. Past what is included, requests that would need more are refused until the next month."
+        "over": "Never charged. Past the included units, requests are refused until the next month. Past the included storage, new uploads are refused until there is room."
       },
       "pro": {
         "name": "Pro",
@@ -500,7 +500,7 @@
   "faq": [
     {
       "q": "What happens if I go over what my plan includes?",
-      "a": "On Free, nothing is charged: requests that would need more than the plan includes are refused until the next month, or until you move to Pro. On Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
+      "a": "On Free, nothing is charged. Past the included units, requests are refused until the next month. Past the included storage, new uploads are refused until files leave the trash for good and make room. Or you can move to Pro. On Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
     },
     {
       "q": "How am I billed?",
