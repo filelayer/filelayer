@@ -160,14 +160,323 @@
         ]
       }
     ],
-    "notCompared": "Licences and access logs have no column in this table yet.",
     "link": "Comparison",
     "notes": [
       {
         "text": "Filelayer is an alpha.",
         "source": "/compare/build-it-yourself-on-s3"
       }
-    ]
+    ],
+    "facts": {
+      "title": "Access record, self-hosting and licence",
+      "intro": "Every cell is quoted from the comparison page in its row, with the page it rests on and, for another product, the day that page was checked.",
+      "columns": [
+        "Access record",
+        "Self-hosting",
+        "Licence"
+      ],
+      "rows": [
+        {
+          "name": "Filelayer",
+          "page": "/compare/uploadthing",
+          "cells": [
+            {
+              "text": "each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded",
+              "caveat": "In this release the trail is written but there is no operation to read it",
+              "sources": [
+                "/guides/who-accessed-this-file"
+              ]
+            },
+            {
+              "text": "it runs inside your app, on your own Postgres and S3-compatible bucket",
+              "caveat": "Filelayer Managed is not open yet",
+              "sources": [
+                "/guides/add-file-uploads"
+              ]
+            },
+            {
+              "text": "Apache-2.0",
+              "sources": [
+                "https://github.com/filelayer/filelayer/blob/main/LICENSE"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "UploadThing",
+          "page": "/compare/uploadthing",
+          "cells": [
+            {
+              "text": "What the audit log records is not stated in its documentation",
+              "sources": [
+                "https://uploadthing.com/pricing"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "not stated in its documentation"
+            },
+            {
+              "text": "the SDK is MIT; the service is used under the T3 Tools Terms of Service",
+              "sources": [
+                "https://github.com/pingdotgg/uploadthing/blob/main/LICENSE",
+                "https://uploadthing.com/info/terms-of-service"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Vercel Blob",
+          "page": "/compare/vercel-blob",
+          "cells": [
+            {
+              "text": "Observability has a Blob tab with data transfer, download volume, cache activity and API operations, which can be broken down by user agent, edge region and client IP",
+              "caveat": "A list of who read each blob is not stated in its documentation",
+              "sources": [
+                "https://vercel.com/docs/observability/insights"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "not stated in its documentation"
+            },
+            {
+              "text": "proprietary, under the Vercel Terms of Service; the `@vercel/blob` SDK is Apache-2.0",
+              "sources": [
+                "https://vercel.com/legal/terms",
+                "https://github.com/vercel/storage/blob/main/license.md"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Supabase Storage",
+          "page": "/compare/supabase-storage",
+          "cells": [
+            {
+              "text": "Storage requests appear in the project's logs, with the request URL, method and IP address; the log field reference lists no user field for them",
+              "sources": [
+                "https://supabase.com/docs/guides/telemetry/logs",
+                "https://supabase.com/docs/guides/observability/log-field-reference"
+              ],
+              "checked": "18 Dec 2026",
+              "caveat": "The retention its documentation gives is for \"API and database logs\", by plan: 1 day on Free, 7 on Pro, 28 on Team and 90 on Enterprise; a figure for Storage logs is not stated"
+            },
+            {
+              "text": "yes: \"Install and run your own Supabase on your computer, server, or cloud infrastructure.\"",
+              "sources": [
+                "https://supabase.com/docs/guides/self-hosting"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "the Storage server is Apache-2.0",
+              "sources": [
+                "https://github.com/supabase/storage/blob/master/LICENSE"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Uploadcare",
+          "page": "/compare/upload-pipelines",
+          "cells": [
+            {
+              "text": "the Dashboard's access logs show API requests (POST, GET, PUT, DELETE), errors and infected files",
+              "caveat": "Whether deliveries of files appear there is not stated in its documentation",
+              "sources": [
+                "https://uploadcare.com/features/"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "not stated in its documentation"
+            },
+            {
+              "text": "proprietary, under the Uploadcare Terms of Service; its file uploader is MIT",
+              "sources": [
+                "https://uploadcare.com/about/terms/",
+                "https://github.com/uploadcare/file-uploader/blob/main/LICENSE"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Filestack",
+          "page": "/compare/upload-pipelines",
+          "cells": [
+            {
+              "text": "the Event Logger in its digital asset management records uploads, metadata edits, transformations and deletions, with the user and the time",
+              "caveat": "Whether downloads are recorded is not stated in its documentation",
+              "sources": [
+                "https://www.filestack.com/docs/asset-management/digital-asset-management/"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "not stated in its documentation"
+            },
+            {
+              "text": "proprietary, under the Filestack Service Terms; its JavaScript SDK is MIT",
+              "sources": [
+                "https://www.ideracorp.com/legal/filestack",
+                "https://github.com/filestack/filestack-js/blob/master/LICENSE"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Cloudinary",
+          "page": "/compare/upload-pipelines",
+          "cells": [
+            {
+              "text": "Activity Reports, a premium offering for its Assets product, record account management and actions such as uploading and deleting assets; Last access reports, for Enterprise plans on request, give each asset's most recent delivery time, not who asked",
+              "sources": [
+                "https://cloudinary.com/documentation/dam_admin_usage_data",
+                "https://cloudinary.com/documentation/admin_api#resources_last_access_reports"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "hosted by Cloudinary: \"Cloudinary's secure and safe cloud-based solution is accessible via secure and authenticated HTTPS APIs.\"",
+              "sources": [
+                "https://cloudinary.com/documentation/solution_overview"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "proprietary, under the Cloudinary Terms of Use; its Node.js SDK is MIT",
+              "sources": [
+                "https://cloudinary.com/tos",
+                "https://github.com/cloudinary/cloudinary_npm/blob/master/LICENSE"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "WorkOS FGA",
+          "page": "/compare/workos-fga",
+          "cells": [
+            {
+              "text": "FGA's documentation does not state a record of access checks",
+              "caveat": "WorkOS Audit Logs keep the events your app sends to them: \"Before you can emit any Audit Log Events you must configure the allowed event schemas.\"",
+              "sources": [
+                "https://workos.com/docs/fga",
+                "https://workos.com/docs/audit-logs"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "hosted by WorkOS, \"the cloud-based, hosted service\"",
+              "sources": [
+                "https://workos.com/legal/terms-of-service"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "proprietary, under the WorkOS Terms of Service",
+              "sources": [
+                "https://workos.com/legal/terms-of-service"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Box Platform",
+          "page": "/compare/box-egnyte",
+          "cells": [
+            {
+              "text": "the enterprise event stream records downloads and previews, among other events; an enterprise admin or co-admin reads it, with up to one year of history",
+              "caveat": "Which plans include it is not stated in its documentation",
+              "sources": [
+                "https://developer.box.com/guides/events/enterprise-events/for-enterprise/",
+                "https://developer.box.com/guides/events/"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "hosted by Box: \"Box is a cloud-based content management platform.\"",
+              "sources": [
+                "https://www.box.com/legal/termsofservice"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "proprietary, under the Box Terms of Service",
+              "sources": [
+                "https://www.box.com/legal/termsofservice"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Egnyte",
+          "page": "/compare/box-egnyte",
+          "cells": [
+            {
+              "text": "the File Audit Report, through the Audit Reporting API, covers file actions including uploads, downloads, previews and link activity",
+              "caveat": "Audit reporting must be enabled on the domain's plan, and only admins, or power users allowed to run reports, can run it",
+              "sources": [
+                "https://developers.egnyte.com/integration/cfs/api-docs/audit-reporting-api/v1"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "hosted by Egnyte: \"Egnyte provides the Services in a hosted, cloud-based format.\"",
+              "sources": [
+                "https://www.egnyte.com/terms-of-service/07-2026"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "proprietary, under the Egnyte Terms of Service",
+              "sources": [
+                "https://www.egnyte.com/terms-of-service/07-2026"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Building it yourself on S3",
+          "page": "/compare/build-it-yourself-on-s3",
+          "cells": [
+            {
+              "text": "Which of your users opened which file is a record your own code writes",
+              "caveat": "Server access logs are off by default (\"By default, Amazon S3 doesn't collect server access logs\") and record each request with the AWS requester, not your app's user, and \"server logging is not meant to be a complete accounting of all requests\"",
+              "sources": [
+                "https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html",
+                "https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-server-access-logging.html",
+                "https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "your code runs where you run it; the storage is Amazon S3, which AWS describes as \"an object storage service\"",
+              "sources": [
+                "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html"
+              ],
+              "checked": "18 Dec 2026"
+            },
+            {
+              "text": "your code is yours; S3 is used under the AWS Customer Agreement",
+              "sources": [
+                "https://aws.amazon.com/agreement/"
+              ],
+              "checked": "18 Dec 2026"
+            }
+          ]
+        }
+      ]
+    }
   },
   "faq": [
     {
