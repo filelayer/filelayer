@@ -157,9 +157,9 @@ Each one is current as of
    And the audit half is the only half: files, grants, memberships and your own
    tables are yours to remove, and the bytes in your bucket are a separate job.
    **To remove a person, keep their `actor` row:** call `softDeleteActor()`,
-   then replace its `external_id`. Before `0.38.1`, deleting the row left the
+   then replace its `external_id`. Before `0.38.0`, deleting the row left the
    grants that person had issued live, including the ones a soft delete had
-   stopped (`MIGRATIONS.md`, entry 17, finds them); from `0.38.1`, with
+   stopped (`MIGRATIONS.md`, entry 17, finds them); from `0.38.0`, with
    migration 017 applied, it deletes them, and the row is still worth keeping,
    because their audit events point to it.
    **The erasure itself is not audited.** The event that recorded it would name

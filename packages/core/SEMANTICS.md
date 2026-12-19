@@ -258,7 +258,7 @@ audit events. Use soft delete.
 
 For an actor, use soft delete as well and keep the row. `DELETE FROM actor`
 deletes the grants that actor issued (`file_grant.created_by` is
-`ON DELETE CASCADE` from schema version 17, `0.38.1`). Before that it was
+`ON DELETE CASCADE` from schema version 17, `0.38.0`). Before that it was
 `ON DELETE SET NULL`, and a grant with no issuer reads as one your server
 issued, so the delete made those grants live again, including the ones
 `softDeleteActor` had suspended. To remove a person's identifier,
