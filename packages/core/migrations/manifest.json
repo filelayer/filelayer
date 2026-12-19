@@ -151,7 +151,7 @@
       "requiresDecision": false,
       "verifiedAgainst": {
         "from": "v0.34.2",
-        "to": "HEAD"
+        "to": "v0.37.3"
       }
     },
     {
