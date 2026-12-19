@@ -6,7 +6,7 @@ because a limitations list that lives only in a README gets trimmed for length
 and the trimming is always in our favour.
 
 Each one is current as of
-`0.37.3`; where a limitation has been lifted since an earlier release, the
+`0.38.0`; where a limitation has been lifted since an earlier release, the
 [changelog](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md) says so.
 
 1. **`Range` is answered, with three documented edges.** The shipped routes
@@ -157,8 +157,11 @@ Each one is current as of
    And the audit half is the only half: files, grants, memberships and your own
    tables are yours to remove, and the bytes in your bucket are a separate job.
    **To remove a person, keep their `actor` row:** call `softDeleteActor()`,
-   then replace its `external_id`. Their grants and links refer to the row, so
-   do not delete it.
+   then replace its `external_id`. Before `0.38.0`, deleting the row left the
+   grants that person had issued live, including the ones a soft delete had
+   stopped (`MIGRATIONS.md`, entry 17, finds them); from `0.38.0`, with
+   migration 017 applied, it deletes them, and the row is still worth keeping,
+   because their audit events point to it.
    **The erasure itself is not audited.** The event that recorded it would name
    the person we were asked to remove. The `note` on each checkpoint is the
    record, which is why it is required and why a blank one is refused.

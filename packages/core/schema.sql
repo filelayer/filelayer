@@ -575,9 +575,16 @@ CREATE TABLE file_grant (
     -- application. `subject_id` and `created_by` are nullable and these are
     -- MATCH SIMPLE foreign keys, so a link or anonymous grant (subject_id NULL)
     -- and a grant issued by the control plane (created_by NULL) are unaffected.
+    --
+    -- `created_by` CASCADES, it does not SET NULL. A NULL issuer means the
+    -- control plane, which liveness does not check, so SET NULL turned every
+    -- grant a deleted actor had issued into a server grant and made it live
+    -- again -- including the ones softDeleteActor() had suspended. Deleting
+    -- the actor's row now deletes what they issued, and parent_grant_id's own
+    -- cascade takes what was delegated below it (migration 017).
     FOREIGN KEY (org_id, project_id)     REFERENCES org (id, project_id)   ON DELETE CASCADE,
     FOREIGN KEY (subject_id, project_id) REFERENCES actor (id, project_id) ON DELETE CASCADE,
-    FOREIGN KEY (created_by, project_id) REFERENCES actor (id, project_id) ON DELETE SET NULL (created_by),
+    FOREIGN KEY (created_by, project_id) REFERENCES actor (id, project_id) ON DELETE CASCADE,
 
     -- I1. THE GROUP SUBJECT IS HELD TO THE SAME STANDARD AS EVERY OTHER
     -- IDENTITY IN THIS TABLE. `project_id` is DERIVED FROM THE FILE'S ORG by
@@ -684,6 +691,9 @@ CREATE INDEX grant_file_idx    ON file_grant (file_id) WHERE revoked_at IS NULL;
 CREATE INDEX grant_subject_idx ON file_grant (subject_id) WHERE revoked_at IS NULL AND subject_id IS NOT NULL;
 CREATE INDEX grant_org_idx     ON file_grant (org_id);
 CREATE INDEX grant_parent_idx  ON file_grant (parent_grant_id) WHERE parent_grant_id IS NOT NULL;
+-- Serves the ON DELETE CASCADE from actor: without it, deleting one actor reads
+-- every grant to find the ones that actor issued (migration 017).
+CREATE INDEX grant_created_by_idx ON file_grant (created_by, project_id) WHERE created_by IS NOT NULL;
 
 -- NOT partial on `revoked_at IS NULL`, deliberately, and this is the one place
 -- where that is the point rather than an oversight. `findGrantBySecret` resolves
@@ -1797,4 +1807,4 @@ CREATE UNIQUE INDEX filelayer_install_one_row ON filelayer_install ((1));
 -- be a fabricated history in a table whose whole purpose is to be believed. The
 -- note says which it is.
 INSERT INTO filelayer_schema_version (version, introduced_in, note) VALUES
-    (16, '0.36.0', 'created whole from schema.sql at this version; migrations 1-15 were never run against this database because it never held an earlier schema');
+    (17, '0.38.0', 'created whole from schema.sql at this version; migrations 1-16 were never run against this database because it never held an earlier schema');

@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "@filelayer/core",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "0.37.3"
+    "softwareVersion": "0.38.0"
   },
   "author": {
     "@type": "Organization",
@@ -87,7 +87,7 @@
 </div>
 
 <main id="main" class="wrap">
-<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.37.3, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.0, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
 <article class="guide">
 <h1>How do I delete a user's data when my audit log is append-only?</h1>
 <p>A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard part: it records every file they ever opened, and you built it so it cannot be changed. This page shows how to remove one person's events from an append-only, hash-chained log and still verify it, and what that does not do: it is not legal erasure, which is a question for your counsel.</p>
@@ -189,7 +189,7 @@ it claims removed_count                1, and 2 were removed</code></pre>
 <hr>
 <h2 id="if-you-would-rather-not-build-it">If you would rather not build it</h2>
 <p><a href="https://filelayer.dev" rel="noopener">Filelayer</a> ships this shape.</p>
-<p><strong>Keep the person's <code>actor</code> row; do not delete it.</strong> Their grants and links refer to it. Soft-delete them instead, which stops their access and everything they shared, and then remove the identifier from the row. Removing them from an organization does not cut the links they created: that is a role change, not a departure. First:</p>
+<p><strong>Keep the person's <code>actor</code> row; do not delete it.</strong> Before <code>0.38.0</code>, deleting it left every grant and link that person had issued with no issuer, which Filelayer reads as a grant your server issued: they kept working, and the ones a soft delete had stopped worked again. <strong>This page used to tell you to delete the rows. If you did, upgrading does not close that access:</strong> run the query in <a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md" rel="noopener"><code>MIGRATIONS.md</code>, entry 17</a>. From <code>0.38.0</code>, once its migration 017 is applied, deleting the row deletes what they issued, but the row is still the one to keep: their audit events point to it. Soft-delete them, which stops their access and everything they shared, and then remove the identifier from the row. Removing them from an organization does not cut the links they created: that is a role change, not a departure. First:</p>
 <pre><code class="lang-ts">const org = (await fl.ids.orgId('acme'))!;
 const erika = await fl.ids.ensureActor('erika');
 
@@ -245,7 +245,7 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.37.3</a>. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.38.0</a>. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -293,7 +293,7 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
         </ul>
       </div>
       <div>
-        <h2>@filelayer/core 0.37</h2>
+        <h2>@filelayer/core 0.38</h2>
         <ul>
           <li><a href="/skill">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>

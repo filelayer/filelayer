@@ -212,4 +212,4 @@ The configured storage adapter cannot sign an upload.
 
 ---
 
-31 codes. Generated for `0.37.3`.
+31 codes. Generated for `0.38.0`.

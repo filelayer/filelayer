@@ -1492,6 +1492,63 @@ Documentation and tests only. The schema is still version 16, and no answer,
 status or default changes. The one line of `src/` that differs is the catalogue
 text of `forbidden`, which `err.fix` and `errors.json` return.
 
+### Entry 17 — `0.37.x` → `0.38.0`: a grant goes when the actor who issued it is deleted
+
+`migrations/017-grant-issuer-cascade.sql`. Transactional. One foreign key
+changes its `ON DELETE` action, and one index is added so that deleting an
+actor finds the grants they issued without reading the whole table. No row is
+changed, but `file_grant` is locked against reads and writes until the
+migration commits: re-adding the key reads every row to check it, and the index
+is built under the same lock. Measured once, on one laptop, with PostgreSQL 17
+and 1,000,000 grants: about 2 seconds in all. Your hardware and table will
+differ, so time it on a copy of your database first, and run it when a pause of
+that length is acceptable.
+
+`file_grant.created_by` was `ON DELETE SET NULL (created_by)`. A grant with no
+`created_by` is one your server issued, and liveness does not look for an
+issuer it does not have, so `DELETE FROM actor` left every grant that person
+had issued live: their share links, public links, grants to people, orgs and
+roles, and everything delegated below them. That included the grants
+`softDeleteActor()` had suspended, which the delete made live again. A grant
+carrying `delete` let its holder delete the file, for good.
+
+From schema version 17 the key is `ON DELETE CASCADE`. Upgrading the package
+without applying this file leaves the old behaviour in place. Deleting an
+actor's row deletes the grants that actor issued, and `parent_grant_id`'s
+cascade takes the grants delegated below them. `softDeleteActor()` is unchanged
+and is still the way to remove a person: it keeps the row their audit events
+point to.
+
+**The migration does not repair a database where an actor row was already
+deleted.** Those grants stay live. If your application ever ran
+`DELETE FROM actor`, list the live grants with no issuer:
+
+```sql
+SELECT g.id, g.org_id, g.file_id, g.subject_type, g.created_at, g.expires_at,
+       EXISTS (SELECT 1 FROM audit_event e
+                WHERE e.grant_id = g.id AND e.action = 'grant.create'
+                  AND e.decision = 'allow' AND e.actor_id IS NOT NULL) AS made_by_a_person
+  FROM file_grant g
+ WHERE g.created_by IS NULL AND grant_is_live(g.id)
+ ORDER BY made_by_a_person DESC, g.created_at;
+```
+
+Rows with `made_by_a_person` true were issued by a user whose row is gone. To
+stop one:
+
+```sql
+UPDATE file_grant SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
+```
+
+That also stops whatever was delegated below it. Rows with `made_by_a_person`
+false are normally grants your own server issued. If you also removed that
+user's audit events, for example with `eraseActorFromAuditChain()`, their
+grants show as false too, so read those by hand.
+
+If you never deleted an actor row, the migration changes nothing you can see.
+From now on, deleting one also removes the shares other people were using
+through it.
+
 ---
 
 ## 4. What is not covered here
