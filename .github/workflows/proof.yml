@@ -45,6 +45,9 @@ defaults:
 jobs:
   run:
     name: A1 battery against live R2
+    # Where the live-storage secrets are; its branch policy admits main, which is
+    # where a schedule runs from.
+    environment: live-storage
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
