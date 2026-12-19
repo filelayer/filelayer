@@ -1111,6 +1111,50 @@ function sweepVersions(entries) {
           '      VERSION_SWEEP_EXCEPTIONS with a reason.',
       );
     }
+
+    // THE MINOR, WRITTEN WITHOUT ITS PATCH (19 December 2026, N308). Both
+    // READMEs said "`@filelayer/core` 0.37 receives security fixes only" and the
+    // site footer "@filelayer/core 0.37" while 0.38.0 was being prepared. The
+    // shape above needs three numbers, so it never read them, and
+    // `bump:version` rewrites x.y.z only, so nothing moved them either: they
+    // were caught by reading. A package name followed by a two-number version
+    // is a claim about the current line, and it must be this one -- unless a
+    // dating word in front of the package name makes it history ("fixed in
+    // @filelayer/core 0.36").
+    //
+    // A `>` right after a line break is read as space: the README notice is a
+    // blockquote, and a reflow that put the number on the next line ("`@filelayer/core`\n> 0.37")
+    // would otherwise hide it (06's case, 19 December 2026).
+    const MINOR = VERSION.split('.').slice(0, 2).join('.');
+    const MINOR_SHAPE = /@filelayer\/core`?(?:<\/[a-z0-9]+>)?(?:\s|&nbsp;|(?<=\n[ \t]*)>)+(?:<[a-z0-9]+[^>]*>)?`?v?(0\.\d+)(?![\d.]*\d|\.\d)/g;
+    const mre = new RegExp(MINOR_SHAPE.source, MINOR_SHAPE.flags);
+    let mm;
+    while ((mm = mre.exec(text)) !== null) {
+      const value = mm[1];
+      if (value === MINOR) continue;
+      const lineNo = text.slice(0, mm.index).split('\n').length;
+      const line = text.split('\n')[lineNo - 1] ?? '';
+      const ahead = newerThan(`${value}.0`, `${MINOR}.0`);
+      if (!ahead) {
+        const lead = text
+          .slice(Math.max(0, mm.index - 40), mm.index)
+          .replace(/<[^>]*>/g, ' ')
+          .replace(/&[a-z]+;/g, ' ')
+          .replace(/[`"'*’]/g, '')
+          .trimEnd();
+        const word = (lead.match(/([A-Za-z]+)[\s:,(\[]*$/) ?? [])[1]?.toLowerCase();
+        if (word && DATING.includes(word)) continue;
+        if (VERSION_SWEEP_EXCEPTIONS.find((e) => e.match.test(line))) continue;
+      }
+      out.push(
+        `${file}:${lineNo} names @filelayer/core \`${value}\`; packages/core/package.json is ` +
+          `${VERSION}, so the current line is ${MINOR}.\n      > ${line.trim().slice(0, 150)}\n` +
+          (ahead
+            ? '      A line that has not shipped cannot be named as the current one.'
+            : '      `bump:version` rewrites x.y.z only: write the current minor here, or put a dating ' +
+              'word in front of the package name if this is history.'),
+      );
+    }
   }
   return out;
 }
@@ -1227,6 +1271,25 @@ const SWEEP_CONTROLS = [
     text: 'The current release is 0.13.0 and the schema may change.',
     why: 'plain prose stating a stale version as the present state.',
   },
+  {
+    hits: true,
+    file: 'fixture.md',
+    text: '> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.13 receives security fixes only.',
+    why: 'the README line that said 0.37 while 0.38.0 was prepared (N308): a minor with no patch, '
+      + 'which the three-number shape cannot read.',
+  },
+  {
+    hits: true,
+    file: 'fixture.html',
+    text: '      <div>\n        <h2>@filelayer/core 0.13</h2>',
+    why: 'the site footer heading, the same defect on fifty-four pages.',
+  },
+  {
+    hits: true,
+    file: 'fixture.md',
+    text: '> released. `@filelayer/core`\n> 0.13 receives security fixes only.',
+    why: 'the README notice reflowed so the minor starts the next quoted line (06).',
+  },
   // --- must be ACCEPTED -----------------------------------------------------
   {
     hits: false,
@@ -1274,6 +1337,24 @@ const SWEEP_CONTROLS = [
     text: `The current release is ${VERSION}.`,
     why: 'a current-state claim that is correct. The sweep must pass it without '
       + 'needing a dating word.',
+  },
+  {
+    hits: false,
+    file: 'fixture.md',
+    text: `\`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')} receives security fixes only.`,
+    why: 'the current minor, which is what the README must say.',
+  },
+  {
+    hits: false,
+    file: 'fixture.md',
+    text: 'The group revocation was fixed in @filelayer/core 0.13, and nothing else moved.',
+    why: 'a minor dated by the word in front of the package name: history, never rewritten.',
+  },
+  {
+    hits: false,
+    file: 'fixture.md',
+    text: `Install \`@filelayer/core\` ${VERSION} from npm.`,
+    why: 'a full version is the other shape\'s to judge; the minor shape must not read its first two numbers.',
   },
 ];
 
