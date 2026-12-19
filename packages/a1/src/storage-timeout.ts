@@ -9,6 +9,13 @@ import { FilelayerError } from './errors.ts';
 export const S3_CALL_TIMEOUT_MS = 10_000;
 /** The most all the store calls of one request may take together; past it, the next is refused at once. */
 export const S3_REQUEST_BUDGET_MS = 20_000;
+/**
+ * The budget a best-effort cleanup after a failure (abort an upload, delete a stray object) runs with,
+ * as a FRESH budget of its own, so it still runs when the request's own budget is already spent -- it
+ * is undoing the request's half-done work, and leaving it is an orphan a sweep must chase. Bounded so
+ * the cleanup cannot itself hang forever.
+ */
+export const S3_CLEANUP_BUDGET_MS = 5_000;
 
 const budget = new AsyncLocalStorage<{ deadline: number }>();
 
@@ -19,6 +26,19 @@ const budget = new AsyncLocalStorage<{ deadline: number }>();
  */
 export function withS3Budget<T>(fn: () => Promise<T>, budgetMs: number = S3_REQUEST_BUDGET_MS): Promise<T> {
   return budget.run({ deadline: Date.now() + budgetMs }, fn);
+}
+
+/**
+ * Run a best-effort cleanup with a fresh, short budget of its own, so a spent request budget does not
+ * starve it. It replaces the budget in scope for the cleanup only; the request's budget is unchanged.
+ */
+export function withS3CleanupBudget<T>(fn: () => Promise<T>): Promise<T> {
+  return withS3Budget(fn, S3_CLEANUP_BUDGET_MS);
+}
+
+/** Whether a whole-request store budget is in scope right now. For tests that the handler enters one. */
+export function s3BudgetInScope(): boolean {
+  return budget.getStore() !== undefined;
 }
 
 /**

@@ -106,7 +106,7 @@ export class S3Storage implements SigningStorage {
     const res = await this.#fetch('POST', key, { uploads: '' }, undefined, { 'content-type': contentType });
     if (!res.ok) throw await s3Error('CreateMultipartUpload', res);
     // Unescaped here and in the listing alike, so the two spellings of one id compare equal.
-    const raw = xmlTag(await res.text(), 'UploadId');
+    const raw = xmlTag(await readText(res), 'UploadId');
     const id = raw === null ? null : unescapeXml(raw);
     if (!id) throw new Error('s3: CreateMultipartUpload answered no UploadId');
     return id;
@@ -119,7 +119,7 @@ export class S3Storage implements SigningStorage {
       const res = await this.#fetch('GET', key, { uploadId, ...(marker ? { 'part-number-marker': marker } : {}) });
       if (res.status === 404) throw new UploadGone(`s3: ListParts: no upload ${uploadId.slice(0, 24)}`);
       if (!res.ok) throw await s3Error('ListParts', res);
-      const xml = await res.text();
+      const xml = await readText(res);
       for (const m of xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)) {
         const p = m[1]!;
         parts.push({ partNumber: Number(xmlTag(p, 'PartNumber')), size: Number(xmlTag(p, 'Size')), etag: unescapeXml(xmlTag(p, 'ETag') ?? '') });
@@ -133,7 +133,7 @@ export class S3Storage implements SigningStorage {
   async completeMultipart(key: string, uploadId: string, parts: UploadedPart[]): Promise<void> {
     const body = `<CompleteMultipartUpload>${parts.map((p) => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
     const res = await this.#fetch('POST', key, { uploadId }, new TextEncoder().encode(body), { 'content-type': 'application/xml' });
-    const text = await res.text();
+    const text = await readText(res);
     // S3 can answer 200 with an error inside the body.
     if (!res.ok || /<Error>/.test(text)) throw new Error(`s3: CompleteMultipartUpload failed: ${xmlTag(text, 'Code') ?? res.status}`);
   }
@@ -189,7 +189,7 @@ export class S3Storage implements SigningStorage {
     for (;;) {
       const res = await this.#fetch('GET', '', { 'list-type': '2', prefix: this.#o.prefix + prefix, ...(token ? { 'continuation-token': token } : {}) });
       if (!res.ok) throw await s3Error('ListObjectsV2', res);
-      const xml = await res.text();
+      const xml = await readText(res);
       for (const m of xml.matchAll(/<Key>([\s\S]*?)<\/Key>/g)) keys.push(unescapeXml(m[1]!).slice(this.#o.prefix.length));
       token = xmlTag(xml, 'NextContinuationToken') ?? '';
       if (xmlTag(xml, 'IsTruncated') !== 'true' || !token) return keys;
@@ -204,7 +204,7 @@ export class S3Storage implements SigningStorage {
     for (;;) {
       const res = await this.#fetch('GET', '', { uploads: '', prefix: this.#o.prefix + prefix, ...(keyMarker ? { 'key-marker': keyMarker, 'upload-id-marker': idMarker } : {}) });
       if (!res.ok) throw await s3Error('ListMultipartUploads', res);
-      const xml = await res.text();
+      const xml = await readText(res);
       for (const m of xml.matchAll(/<Upload>([\s\S]*?)<\/Upload>/g)) {
         out.push({ key: unescapeXml(xmlTag(m[1]!, 'Key') ?? '').slice(this.#o.prefix.length), uploadId: unescapeXml(xmlTag(m[1]!, 'UploadId') ?? ''), initiated: new Date(xmlTag(m[1]!, 'Initiated') ?? Number.NaN) });
       }
@@ -268,7 +268,7 @@ export class S3Storage implements SigningStorage {
       // repeating is safe. Every other failure -- a redirect (a wrong region), a transport error --
       // is passed on unchanged, so the diagnostics tool can still tell them apart and the message is
       // not lost (N250-A).
-      if (signal?.aborted || (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError'))) {
+      if (signal?.aborted || isStoreTimeout(e)) {
         throw new FilelayerError('storage_unavailable', 'Storage did not answer within the time limit.');
       }
       throw e;
@@ -308,7 +308,41 @@ function escapeXml(s: string): string {
 function unescapeXml(s: string): string {
   return s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#34;/g, '"').replace(/&amp;/g, '&');
 }
+/**
+ * True when an error is our own time limit firing: an abort by the per-call deadline or the budget.
+ * A body-read abort can arrive as a DOMException, as a plain Error named AbortError, or wrapped with
+ * the abort as its `cause`, so all three are checked.
+ */
+function isStoreTimeout(e: unknown): boolean {
+  const named = (x: unknown): boolean =>
+    typeof x === 'object' && x !== null && 'name' in x &&
+    ((x as { name: unknown }).name === 'TimeoutError' || (x as { name: unknown }).name === 'AbortError');
+  return named(e) || named((e as { cause?: unknown } | null | undefined)?.cause);
+}
+
+/**
+ * Read a response's body as text, turning our own time limit into storage_unavailable. The body is
+ * read AFTER fetch resolves (fetch resolves on the headers), so a store that sends the headers and
+ * then stalls the body aborts here, outside #fetch's own try -- without this, that abort would escape
+ * raw as a 500 instead of the retryable storage_unavailable the limit is meant to give (N250-A/N278).
+ */
+async function readText(res: Response): Promise<string> {
+  try {
+    return await res.text();
+  } catch (e) {
+    if (isStoreTimeout(e)) throw new FilelayerError('storage_unavailable', 'Storage did not answer within the time limit.');
+    throw e;
+  }
+}
+
 async function s3Error(op: string, res: Response): Promise<Error> {
-  const text = await res.text().catch(() => '');
+  // A stall reading even an error body is the time limit; let readText map it to storage_unavailable.
+  let text: string;
+  try {
+    text = await readText(res);
+  } catch (e) {
+    if (e instanceof FilelayerError) return e;
+    text = '';
+  }
   return new Error(`s3: ${op} failed with ${res.status} ${xmlTag(text, 'Code') ?? ''}`.trim());
 }

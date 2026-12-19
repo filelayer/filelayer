@@ -13,6 +13,7 @@ import { inTransaction, type Database } from './db.ts';
 import { instrument } from './timing.ts';
 import { resolveSettings, seconds, type ResolvedSettings } from './settings.ts';
 import { TooLarge, UploadGone, signs, type ByteRange, type StorageAdapter, type UploadedPart } from './storage.ts';
+import { withS3CleanupBudget } from './storage-timeout.ts';
 import { checkPart } from './validate.ts';
 
 /** Create or update Filelayer's tables, in schema "filelayer". Run it at deploy time with migrations: 'deploy'. */
@@ -683,8 +684,11 @@ export class Core {
           uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
       } catch (e) {
         if (storeUploadId !== null && signs(this.storage)) {
+          const signing = this.storage;
           const written = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1 AND project_id = $2`, [uploadId, this.projectId]).then((r) => r.rows.length > 0, () => true);
-          if (!written) await this.storage.abortMultipart(key, storeUploadId).catch(() => {});
+          // A fresh budget of its own: this undoes the request's own half-made store upload, and it must run even
+          // when the request's store budget is already spent, or the store upload is left orphaned (N278).
+          if (!written) await withS3CleanupBudget(() => signing.abortMultipart(key, storeUploadId!)).catch(() => {});
         }
         throw e;
       }
@@ -937,7 +941,9 @@ export class Core {
       throw e;
     }
     if (written !== t.n) {
-      await this.storage.delete(t.key!);
+      // Best-effort, with a fresh budget of its own, so a spent budget neither leaves the wrong-size object nor
+      // hides the real error (upload_size_mismatch) behind a storage_unavailable (N278).
+      await withS3CleanupBudget(() => this.storage.delete(t.key!)).catch(() => {});
       throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: written } });
     }
   }
