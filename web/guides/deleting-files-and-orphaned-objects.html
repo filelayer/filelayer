@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "@filelayer/core",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "0.37.3"
+    "softwareVersion": "0.38.0"
   },
   "author": {
     "@type": "Organization",
@@ -87,7 +87,7 @@
 </div>
 
 <main id="main" class="wrap">
-<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.37.3, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.0, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
 <article class="guide">
 <h1>How do I delete a file without leaving orphaned objects in S3?</h1>
 <p>The usual answer is right and well covered: Postgres and S3 do not share a transaction, so every delete is two deletes, and when only one of them runs the two systems drift apart. Run a periodic job that compares the bucket with the database and removes the difference. Several good write-ups say exactly this.</p>
@@ -209,7 +209,7 @@ assert.equal(typeof planned.truncated, 'boolean');</code></pre>
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.37.3</a>. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.38.0</a>. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·

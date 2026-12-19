@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "@filelayer/core",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "0.37.3"
+    "softwareVersion": "0.38.0"
   },
   "author": {
     "@type": "Organization",
@@ -87,7 +87,7 @@
 </div>
 
 <main id="main" class="wrap">
-<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.37.3, the earlier library, with a different API. For filelayer 1.0, read <a href="/guides/private-files-per-workspace">Private files per customer workspace</a>.</p></aside>
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.0, the earlier library, with a different API. For filelayer 1.0, read <a href="/guides/private-files-per-workspace">Private files per customer workspace</a>.</p></aside>
 <article class="guide">
 <h1>How do I do multi-tenant file access control?</h1>
 <p>The usual answer is a good one: put <code>tenant_id</code> on every table, turn on Row-Level Security, set a session variable per request, and index on <code>(tenant_id, …)</code>. The better tutorials also tell you to use <code>FORCE ROW LEVEL SECURITY</code>, to keep <code>BYPASSRLS</code> off your application role, and to never take the tenant from the client. All of that is right and this guide does not argue with any of it.</p>
@@ -178,7 +178,7 @@ await assert.rejects(
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.37.3</a>. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.38.0</a>. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·

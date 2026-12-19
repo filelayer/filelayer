@@ -19,7 +19,7 @@ library is entitled to know what has already moved underneath it.
 
 ---
 
-## [Unreleased]
+## [0.38.0] - 2026-12-19
 
 Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug: if your app deleted a user's row from the `actor` table with SQL, the share links and permissions that user had given kept working, and the ones you had already stopped by soft-deleting the user worked again. If your app has ever done that, upgrading is not enough: apply migration 017, then run the query below to find the access that came back.
 

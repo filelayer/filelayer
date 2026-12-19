@@ -9,7 +9,7 @@ error code or a format. Each change, and what to do about it, is listed in
 [CHANGELOG.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md).
 From 1.0.0 the API follows semantic versioning.
 
-[`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core) 0.37.3 is
+[`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core) 0.38.0 is
 the earlier library, with a different API. It is an alpha too.
 
 ## Should you depend on this?

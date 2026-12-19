@@ -60,7 +60,7 @@ Every prediction we had written in the library's favour failed its own pass rule
 
 The bet failed. An agent asked to build user files gained nothing measurable from our library and paid about 2.4 times more for the first build. Making it easier did not rescue it: ready-made routes still cost more than writing the code, and a page written for agents still left most runs reaching past the public API.
 
-A number we had published failed too. Our homepage and README said the alternatives take several times as many lines of code. That counted lines, and what an agent pays to integrate turned out to point the other way. We removed the line from the homepage and the README on 5 December 2026, retired the page that carried it the same day, and removed it from the npm page of @filelayer/core with 0.37.3 on 16 December.
+A number we had published failed too. Our homepage and README said the alternatives take several times as many lines of code. That counted lines, and what an agent pays to integrate turned out to point the other way. We removed the line from the homepage and the README on 5 December 2026, retired the page that carried it the same day, and removed it from the npm page of @filelayer/core with 0.38.0 on 16 December.
 
 And discovery read zero again: 0 of 20 questions across both sets. An agent cannot choose what it never sees.
 
