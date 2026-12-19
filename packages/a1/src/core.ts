@@ -761,13 +761,29 @@ export class Core {
       if (head.size !== declared) {
         return this.#deny(p, action, new FilelayerError('upload_size_mismatch', undefined, { details: { declared, received: head.size } }), { uploadId: u.id, fileId: u.file_id });
       }
-      await inTransaction(this.db, async (tx) => {
-        const claimed = await tx.query(`UPDATE filelayer.upload_session SET state = 'completed', closed_at = now() WHERE id = $1 AND state = 'open' RETURNING id`, [u.id]);
-        if (!claimed.rows.length) return;
+      const claimed = await inTransaction(this.db, async (tx) => {
+        const c = await tx.query(`UPDATE filelayer.upload_session SET state = 'completed', closed_at = now() WHERE id = $1 AND state = 'open' RETURNING id`, [u.id]);
+        if (!c.rows.length) return false;
         await tx.query(`UPDATE filelayer.file_version SET state = 'ready' WHERE id = $1`, [u.version_id]);
         await tx.query(`UPDATE filelayer.file SET state = 'ready', current_version_id = $2, updated_at = now() WHERE id = $1 AND state = 'uploading'`, [u.file_id, u.version_id]);
         await this.#grantAccess(tx, p, u.file_id, u.requested_access);
+        return true;
       });
+      if (!claimed) {
+        // Another operation closed the session between the checks above and this UPDATE. A second
+        // complete finished the same file: idempotent success, so fall through. An abort cancelled
+        // it: this call completed nothing, and returning the file would hand back a phantom (size 0,
+        // or none at all), so it must fail as a late complete does (N230) -- after deleting any bytes
+        // it wrote just before losing, so an aborted upload leaves no orphan in the store (case c).
+        const now = await this.#sessionState(u.id);
+        if (now !== 'completed') {
+          if (now === 'aborted') {
+            await this.storage.delete(u.storage_key);
+            if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+          }
+          this.#mustBeOpen({ ...u, state: now });
+        }
+      }
       await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
       return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
     },
@@ -785,11 +801,16 @@ export class Core {
         const r = await tx.query(`UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now() WHERE id = $1 AND state = 'open' RETURNING id`, [u.id]);
         return r.rows.length > 0;
       });
-      if (claimed) {
-        if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
-        await this.storage.delete(u.storage_key);
-        if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+      if (!claimed) {
+        // A complete crossed this abort and closed the session first. The bytes below are a
+        // finished file's, so they must not be deleted, and this call did not abort anything:
+        // answer as a late abort would (upload_closed), without the 'allow' audit (N219).
+        this.#mustBeOpen({ ...u, state: await this.#sessionState(u.id) });
+        return;
       }
+      if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
+      await this.storage.delete(u.storage_key);
+      if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
       await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
     },
   };
