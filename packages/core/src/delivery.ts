@@ -49,6 +49,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Filelayer } from './filelayer.ts';
 import type { Principal } from './authz.ts';
 import { FilelayerError } from './errors.ts';
+import { clip } from './argument-checks.ts';
 // `storage.ts` imports nothing from here, so this direction is not a cycle.
 // `FsUploadRejected` is a value (the route does an `instanceof`); `FsStorage`
 // is needed only as a type.
@@ -972,7 +973,7 @@ async function resolveCaller(fl: Filelayer, caller: RouteCaller): Promise<Princi
     reason: 'unknown_actor',
     actorId: null,
     fileId: null,
-    context: { as: String(caller.as).slice(0, 128) },
+    context: { as: clip(String(caller.as)) },
   });
   throw new FilelayerError('not_found', 'unknown_actor');
 }

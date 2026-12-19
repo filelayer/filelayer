@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "@filelayer/core",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "0.38.0"
+    "softwareVersion": "0.38.1"
   },
   "author": {
     "@type": "Organization",
@@ -87,7 +87,7 @@
 </div>
 
 <main id="main" class="wrap">
-<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.0, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.1, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
 <article class="guide">
 <h1>Should I redirect to a presigned URL or proxy private files myself?</h1>
 <p>The usual answer is redirect, and it is a good one. Your server authorizes the request, mints a short-lived presigned URL, and sends a <code>302</code>. The bytes go straight from the object store to the client, you pay no egress through your own infrastructure, and the whole thing is about fifteen lines. For most private files, most of the time, that is the right trade.</p>
@@ -195,7 +195,7 @@ await fl.files.stat(id, { as: 'auditor' }); // throws 404</code></pre>
     <a href="/trust">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.38.0</a>. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.38.1</a>. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·

@@ -98,7 +98,7 @@ import {
   type StreamedDelivery,
 } from './delivery.ts';
 import { FilelayerError } from './errors.ts';
-import { CAPABILITIES, ORG_ROLES, VISIBILITIES, checkExternalId, decodeCursor, encodeCursor, guardInputErrors, listCapability, listLimit, oneOf } from './argument-checks.ts';
+import { CAPABILITIES, ORG_ROLES, VISIBILITIES, checkExternalId, decodeCursor, encodeCursor, guardInputErrors, listCapability, listLimit, oneOf, refuseLoneSurrogate } from './argument-checks.ts';
 import { MEMBERSHIP_BY_EXTERNAL_ID } from './facade-keys.ts';
 
 // Declared in `errors.ts` so that `delivery.ts` can classify errors without
@@ -741,6 +741,7 @@ export class Filelayer {
     name?: string,
     opts: { ownerActorId?: string } = {},
   ): Promise<{ id: string }> {
+    if (typeof externalId === 'string') refuseLoneSurrogate('externalId', externalId);
     // THE THREE STATEMENTS BELOW USED TO BE THREE TRANSACTIONS.
     //
     // The org INSERT committed on its own. If the membership INSERT then failed
@@ -785,6 +786,7 @@ export class Filelayer {
   }
 
   async createActor(externalId: string): Promise<{ id: string }> {
+    if (typeof externalId === 'string') refuseLoneSurrogate('externalId', externalId);
     const { rows } = await this.db.query<{ id: string }>(
       `INSERT INTO actor (project_id, external_id)
        VALUES (coalesce($2::uuid, '${DEFAULT_PROJECT_ID}'::uuid), $1) RETURNING id`,
