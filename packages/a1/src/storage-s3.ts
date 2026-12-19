@@ -5,6 +5,8 @@
 // and R2.
 import { createHash, createHmac } from 'node:crypto';
 import { TooLarge, UploadGone, concat, type ByteRange, type SignedPut, type SigningStorage, type StoredObject, type UploadedPart } from './storage.ts';
+import { FilelayerError } from './errors.ts';
+import { s3CallTimeoutMs } from './storage-timeout.ts';
 
 export interface S3Options {
   /** e.g. https://<account>.r2.cloudflarestorage.com, or https://s3.eu-central-1.amazonaws.com. No path. */
@@ -151,7 +153,9 @@ export class S3Storage implements SigningStorage {
       if (size > limit) throw new TooLarge();
       chunks.push(chunk);
     }
-    const res = await this.#fetch('PUT', key, {}, concat(chunks), { 'content-type': contentType });
+    // No fixed deadline: this is the file's own bytes going up, and a big one is slow for a good
+    // reason. A no-progress limit belongs here instead, and is kept for later (N250-A).
+    const res = await this.#fetch('PUT', key, {}, concat(chunks), { 'content-type': contentType }, { noDeadline: true });
     if (!res.ok) throw await s3Error('PutObject', res);
     return size;
   }
@@ -166,7 +170,9 @@ export class S3Storage implements SigningStorage {
   }
 
   async read(key: string, range?: ByteRange): Promise<ReadableStream<Uint8Array>> {
-    const res = await this.#fetch('GET', key, {}, undefined, range ? { range: `bytes=${range.start}-${range.end}` } : {});
+    // No fixed deadline: the body is the file's bytes, streamed to the caller over as long as the
+    // download takes; a fixed limit would cut a large one mid-stream (N250-A).
+    const res = await this.#fetch('GET', key, {}, undefined, range ? { range: `bytes=${range.start}-${range.end}` } : {}, { noDeadline: true });
     if (!res.ok || !res.body) throw await s3Error('GetObject', res);
     return res.body;
   }
@@ -225,7 +231,7 @@ export class S3Storage implements SigningStorage {
     return createHmac('sha256', k).update(toSign).digest('hex');
   }
 
-  async #fetch(method: string, key: string, query: Record<string, string> = {}, body?: Uint8Array, extra: Record<string, string> = {}): Promise<Response> {
+  async #fetch(method: string, key: string, query: Record<string, string> = {}, body?: Uint8Array, extra: Record<string, string> = {}, opts: { noDeadline?: boolean } = {}): Promise<Response> {
     const { url, canonicalUri } = this.#objectUrl(key);
     const amzDate = amzDateOf(new Date());
     const scope = `${amzDate.slice(0, 8)}/${this.#o.region}/s3/aws4_request`;
@@ -241,13 +247,32 @@ export class S3Storage implements SigningStorage {
     // Ask for the bytes as stored. Without this, an edge that compresses text-like types (R2 with an
     // SVG, measured in CI) answers a HEAD without content-length, and the size reads as 0.
     wire['accept-encoding'] = 'identity';
+    // A time limit on the call, unless the caller opts out (a byte transfer -- write, read -- whose
+    // length is the file's, not the store's slowness; those need a no-progress limit, not a fixed one,
+    // kept for later). A control call that does not answer in time, or a transport failure, is
+    // storage_unavailable: retryable, not an internal fault, so a stalled store does not hold the
+    // request (and in Managed its database connection) open (N250-A).
+    const timeoutMs = opts.noDeadline ? undefined : s3CallTimeoutMs();
+    const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
     // Never follow a redirect: the signature covers this request, not wherever a 3xx points.
-    return fetch(cqs ? `${url.origin}${canonicalUri}?${cqs}` : `${url.origin}${canonicalUri}`, {
-      method,
-      headers: wire,
-      redirect: 'error',
-      ...(body && method !== 'GET' && method !== 'HEAD' ? { body: body as unknown as BodyInit } : {}),
-    });
+    try {
+      return await fetch(cqs ? `${url.origin}${canonicalUri}?${cqs}` : `${url.origin}${canonicalUri}`, {
+        method,
+        headers: wire,
+        redirect: 'error',
+        ...(signal ? { signal } : {}),
+        ...(body && method !== 'GET' && method !== 'HEAD' ? { body: body as unknown as BodyInit } : {}),
+      });
+    } catch (e) {
+      // Only our own time limit turns into storage_unavailable: the store did not answer in time, so
+      // repeating is safe. Every other failure -- a redirect (a wrong region), a transport error --
+      // is passed on unchanged, so the diagnostics tool can still tell them apart and the message is
+      // not lost (N250-A).
+      if (signal?.aborted || (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError'))) {
+        throw new FilelayerError('storage_unavailable', 'Storage did not answer within the time limit.');
+      }
+      throw e;
+    }
   }
 }
 

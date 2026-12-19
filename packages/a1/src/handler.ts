@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { ROUTES, type ActorContext, type OperationName } from './generated/api.ts';
 import { SCHEMAS } from './generated/schemas.ts';
 import { FilelayerError } from './errors.ts';
+import { withS3Budget } from './storage-timeout.ts';
 import type { Core, Delivery } from './core.ts';
 
 /** What the handler needs from whatever answers the operations: the core (self-hosted) or the Managed client. */
@@ -66,7 +67,11 @@ export function createFetchHandler(core: HandlerCore, resolveActor: ResolveActor
         // Managed: ready() first, in a transaction of its own, so what it writes does not depend on
         // whether this request commits. Self-hosted keeps calling it from each operation.
         await core.beforeRequest();
-        response = withId(await core.inRequest(() => route(core, resolve, request), requestId), requestId);
+        // One whole-request budget covers all the store calls this request makes, inside the
+        // transaction and after it, so a stalled store cannot hold the request -- and its database
+        // connection -- open past the budget (N250-A). A background job or a direct call is not
+        // wrapped here, so a long sweep keeps only the per-call ceiling.
+        response = withId(await withS3Budget(() => core.inRequest(() => route(core, resolve, request), requestId)), requestId);
       } catch (e) {
         response = errorResponse(e, requestId);
       }
