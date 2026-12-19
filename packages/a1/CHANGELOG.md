@@ -4,7 +4,7 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
-## 1.0.0-alpha.3 (unreleased)
+## 1.0.0-alpha.3 (20 December 2026)
 
 This release fixes a security bug with a narrow condition: if your app passes
 Filelayer ids that contain malformed text, two different users could be
