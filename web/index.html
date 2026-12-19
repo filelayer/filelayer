@@ -153,7 +153,7 @@
           <p class="hd-line is3">404 not_found. The same answer as a link that never existed.</p>
         </div>
         <p class="small">A simulation, with the answers the published alpha gives. Filelayer 1.0 is in alpha ·
-          open source, <span class="nw">Apache-2.0</span>. A download URL already issued keeps working for its 60 seconds.</p>
+          open source, <span class="nw">Apache-2.0</span>. A download URL already issued keeps working until it expires, 60 seconds by default.</p>
       </div>
       <div>
         <ol class="hd-log" aria-label="What Filelayer records">
@@ -187,7 +187,7 @@
   <div class="hd-two">
     <div>
       <h3>Say who is asking</h3>
-      <p>From your own session. <code>npx filelayer init</code> writes this file and the route; here, for Clerk.</p>
+      <p>From your own session. <code>npx filelayer init --apply</code> writes this file and the route; here, for Clerk.</p>
       <pre data-init="next.clerk:lib/filelayer.ts" tabindex="0"><code>resolveActor: async () =&gt; {
   const { userId, orgId, orgRole } = await auth();
   if (!userId || !orgId) return null;
