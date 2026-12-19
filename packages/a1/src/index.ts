@@ -85,6 +85,8 @@ export function filelayer(options: FilelayerOptions) {
     shares: core.shares,
     links: core.links,
     jobs: core.jobs,
+    /** Empty the project's trash for good; the app's server only. */
+    trash: core.trash,
     /** The audit trail: list for an admin's screen (also through the handler), export for the app's server only. */
     audit: core.auditTrail,
     handlers: { fetch, next, express },

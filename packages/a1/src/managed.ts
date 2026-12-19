@@ -273,6 +273,13 @@ export class ManagedCore {
     },
   };
 
+  // Emptying the trash is the service's: it runs the purge, and the app's key does not reach it.
+  readonly trash: Core['trash'] = {
+    empty: async () => {
+      throw new FilelayerError('forbidden', 'In Managed, the trash is emptied by the service, not from the app.');
+    },
+  };
+
   // The service runs the jobs on its own schedule; calling them from the app does nothing.
   readonly jobs = {
     run: async (): Promise<JobsResult> => ({ purged: 0, expired: 0, orphans: 0, audit: 0, storeFailures: 0, more: false, oldestPendingAt: null }),

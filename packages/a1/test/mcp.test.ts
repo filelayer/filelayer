@@ -118,7 +118,7 @@ function credentialsIn(home: string): { path: string; token: string } {
   return { path, token };
 }
 
-test('MCP-1 (d): 06\'s attack, prove_isolation with a-file and b-file on the credentials file and baseUrl on a local server, sends nothing', { timeout: 30_000 }, async () => {
+test('MCP-1 (d): prove_isolation with a-file and b-file on the credentials file and baseUrl on a local server, sends nothing', { timeout: 30_000 }, async () => {
   const home = temp();
   const { path, token } = credentialsIn(home);
   const evil = await listener();
@@ -186,7 +186,7 @@ test('MCP-1 (c): prove_isolation refuses a session header holding fl_acct_, fl_l
   } finally { await client.close(); await evil.close(); }
 });
 
-test('N67: a message whose jsonrpc is not "2.0" gets -32600, and the server keeps serving', { timeout: 30_000 }, async () => {
+test('a message whose jsonrpc is not "2.0" gets -32600, and the server keeps serving', { timeout: 30_000 }, async () => {
   const { spawn } = await import('node:child_process');
   const child = spawn(process.execPath, [CLI, 'mcp'], { cwd: temp(), env: { PATH: process.env['PATH'] ?? '', HOME: temp() }, stdio: ['pipe', 'pipe', 'ignore'] });
   const lines: string[] = [];

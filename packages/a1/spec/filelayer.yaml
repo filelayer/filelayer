@@ -350,8 +350,8 @@ types:
 
   AuditAction:
     type: string
-    description: "The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output)."
-    enum: [upload.create, upload.complete, upload.abort, upload.expire, file.list, file.get, file.download, file.trash, file.restore, file.access, file.purge, share.create, share.list, share.revoke, link.download, audit.list, audit.export, audit.retention, settings.register]
+    description: "The operation's audit name; upload.expire and file.purge for what jobs.run removes; trash.empty for a trashed file trash.empty made due now; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output)."
+    enum: [upload.create, upload.complete, upload.abort, upload.expire, file.list, file.get, file.download, file.trash, file.restore, file.access, file.purge, trash.empty, share.create, share.list, share.revoke, link.download, audit.list, audit.export, audit.retention, settings.register]
   AuditEvent:
     description: "An event as audit.list shows it, to a reader in one workspace."
     type: object
@@ -1324,6 +1324,19 @@ sdk:
       the auditRetention it runs with). A purge and its file.purge event are written together, with one
       time.
     returns: "{ purged, expired, orphans, audit, storeFailures, more, oldestPendingAt }: how many files, uploads, store uploads and audit events (past auditRetention) each step removed; how many store calls failed (their rows stay for the next run); more, true when a step stopped at limit or maxMs with overdue work left, so call again; and oldestPendingAt, when the oldest overdue work still there fell due, or null. Counts only: no names, no keys. A delete the store keeps refusing shows in storeFailures and oldestPendingAt, not in more."
+  trash:
+    summary: >-
+      fl.trash.empty({ scope: "project" }): empty the project's trash for good, the app's server
+      only; the mounted handler never serves it. Every file trashed at or before the cutoff becomes
+      due now, and the next jobs.run purges it, the bytes included; until then it is still counted
+      as stored. The first call fixes the cutoff (the database's time) and returns it as before;
+      pass it back unchanged with { scope: "project", before } while more is true, so a file trashed
+      meanwhile is not swept up. limit (default 1000) caps the files one call marks. Each batch is
+      one short transaction, with a trash.empty event per file. A file already due keeps its time
+      and is not counted; a file under retention is counted in held and heldBytes and left alone.
+      Once marked, a file cannot be restored. In Managed the service empties the trash, and the
+      call is refused with forbidden.
+    returns: "{ before, marked, bytes, held, heldBytes, more }: the cutoff; the files and bytes this call marked due (not yet removed); the files and bytes under retention it left; whether to call again."
   migrate:
     summary: "migrate(database): create or update Filelayer's tables, in the schema filelayer. Run at deploy time with migrations deploy."
     import: "import { migrate } from '{{package}}'"

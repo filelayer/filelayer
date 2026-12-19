@@ -20,6 +20,16 @@ format; each entry says what to change.
   filtered it. Unknown or malformed options are refused with
   `invalid_argument`; before, they were ignored. Nothing to change if you call
   `jobs.run()` and read `purged`, `expired`, `orphans` or `audit`.
+- New: `fl.trash.empty({ scope: "project" })` empties the project's trash for
+  good, from the app's server only; the mounted handler does not serve it. Every
+  file trashed at or before the cutoff becomes due now and the next `jobs.run`
+  purges it. The first call fixes the cutoff and returns it as `before`; pass it
+  back while `more` is true, so a file trashed meanwhile is kept. The result
+  counts what was marked (`marked`, `bytes`) and what retention holds back
+  (`held`, `heldBytes`), which is left alone. A marked file cannot be restored:
+  a restore that loses the race answers `not_found` and changes nothing. In
+  Managed the service empties the trash, and the call is refused with
+  `forbidden`.
 - A call to S3-compatible storage that does not answer now fails with
   `storage_unavailable` (503, retryable) instead of holding the request open.
   Each control call (start, list or abort an upload; head; delete) has a
@@ -39,8 +49,7 @@ format; each entry says what to change.
 - An id or name with a lone (unpaired) surrogate is now rejected with
   `invalid_argument` naming the field, in self-hosted as well as Managed, where
   before the self-hosted validators let it through. Such text is malformed
-  UTF-16 that can fold two distinct ids into one, so one workspace's member
-  could be read as another's and see a private file. Well-formed non-ASCII --
+  UTF-16. Well-formed non-ASCII --
   accents, Japanese, whole emoji -- is unaffected.
 - A `rate_limited` (429) is now waited out rather than thrown straight away. A
   429 means the request was not processed, so repeating it is safe; the SDK and

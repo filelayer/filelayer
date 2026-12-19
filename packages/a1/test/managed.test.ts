@@ -221,7 +221,7 @@ test("the browser's credentials and Filelayer-* headers never reach the API; the
   assert.equal(h['filelayer-role'], 'member');
 });
 
-test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay distinct, a lone surrogate is invalid_argument not internal (N242, N244)', async () => {
+test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay distinct, a lone surrogate is invalid_argument not internal', async () => {
   const fl = app(api.keys.a);
   const sentUser = async (user: string): Promise<string> => {
     const before = api.seen.length;
@@ -267,7 +267,7 @@ test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay 
   }
 });
 
-test('a 429 is retried after Retry-After, the same request each time, so an idempotency key is kept (N238, SDK)', async () => {
+test('a 429 is retried after Retry-After, the same request each time, so an idempotency key is kept', async () => {
   let injected = 0;
   const keysSeen: (string | undefined)[] = [];
   const real = globalThis.fetch;
@@ -292,7 +292,7 @@ test('a 429 is retried after Retry-After, the same request each time, so an idem
   assert.deepEqual(keysSeen, ['idem-n238', 'idem-n238'], 'the retry carried the same idempotency key');
 });
 
-test('the mounted handler forwards a 429 with its Retry-After and does not retry: the browser client is the one layer that waits (N256)', async () => {
+test('the mounted handler forwards a 429 with its Retry-After and does not retry: the browser client is the one layer that waits', async () => {
   let calls = 0;
   const real = globalThis.fetch;
   const spy: typeof fetch = async (input, init) => {
@@ -317,7 +317,7 @@ test('the mounted handler forwards a 429 with its Retry-After and does not retry
   assert.equal(calls, 1, 'the handler called the service once and did not retry');
 });
 
-test('an id query filter crosses as a Filelayer-Query-* header, percent-encoded and out of the query string (N229)', async () => {
+test('an id query filter crosses as a Filelayer-Query-* header, percent-encoded and out of the query string', async () => {
   const fl = app(api.keys.a);
   const actor = { user: 'ana', workspace: 'acme', role: 'owner' as const };
   const grab = async (run: () => Promise<unknown>) => {

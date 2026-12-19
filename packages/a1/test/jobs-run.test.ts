@@ -60,7 +60,7 @@ async function overdue(db: PGlite, name: string, hoursAgo: number) {
 }
 const one = async <T>(db: PGlite, sql: string, params: unknown[] = []) => (await db.query<T>(sql, params)).rows[0]!;
 
-test('Managed: the store is never called while a transaction is open (N252, 09 point 6)', async () => {
+test('Managed: the store is never called while a transaction is open', async () => {
   const db = new PGlite();
   await migrate(db);
   await db.exec(`CREATE ROLE filelayer_app NOLOGIN; CREATE ROLE filelayer_maintenance NOLOGIN;`);
@@ -97,7 +97,7 @@ test('Managed: the store is never called while a transaction is open (N252, 09 p
   assert.equal((await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id WHERE f.state = 'purged' AND v.state <> 'purged'`)).n, 0, 'every purged file\'s bytes are marked removed');
 });
 
-test('a purge and its file.purge event commit together, with one time (N252, 09 point 7)', async () => {
+test('a purge and its file.purge event commit together, with one time', async () => {
   const { storage } = watchedStore();
   const { db, core, handle } = await selfHosted(storage);
   await upload(handle, 'a.txt');
@@ -116,7 +116,7 @@ test('a purge and its file.purge event commit together, with one time (N252, 09 
   assert.equal(t.recorded.toISOString(), t.changed.toISOString(), 'the event carries the time of the change');
 });
 
-test('limit caps a call, more says to call again, oldestPendingAt names what is left (N252, points 2 and 3)', async () => {
+test('limit caps a call, more says to call again, oldestPendingAt names what is left', async () => {
   const { storage } = watchedStore();
   const { db, core, handle } = await selfHosted(storage);
   for (const n of ['a', 'b', 'c']) await upload(handle, `${n}.txt`);
@@ -134,7 +134,7 @@ test('limit caps a call, more says to call again, oldestPendingAt names what is 
   assert.equal(second.oldestPendingAt, null);
 });
 
-test('maxMs stops a call cleanly between steps, and the next call finishes the work (N252, point 2)', async () => {
+test('maxMs stops a call cleanly between steps, and the next call finishes the work', async () => {
   const { storage } = watchedStore(() => new Promise((r) => setTimeout(r, 40)));
   const { db, core, handle } = await selfHosted(storage);
   for (const n of ['a', 'b', 'c', 'd', 'e']) await upload(handle, `${n}.txt`);
@@ -150,7 +150,7 @@ test('maxMs stops a call cleanly between steps, and the next call finishes the w
   assert.equal((await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer.file WHERE state <> 'purged'`)).n, 0);
 });
 
-test('a delete the store refuses is counted, kept for the next run, and does not make more spin (N252, point 3)', async () => {
+test('a delete the store refuses is counted, kept for the next run, and does not make more spin', async () => {
   let refuse = true;
   const { storage } = watchedStore(async () => { if (refuse) throw new Error('store refused, for the test'); });
   const { db, core, handle } = await selfHosted(storage);
@@ -167,7 +167,7 @@ test('a delete the store refuses is counted, kept for the next run, and does not
   assert.equal(again.oldestPendingAt, null, 'the next run removed the bytes');
 });
 
-test('dryRun counts what steps 1 and 2 would do and writes nothing (N252, point 4)', async () => {
+test('dryRun counts what steps 1 and 2 would do and writes nothing', async () => {
   const { storage, calls } = watchedStore();
   const { db, core, handle } = await selfHosted(storage);
   await upload(handle, 'a.txt');
@@ -191,7 +191,7 @@ test('dryRun counts what steps 1 and 2 would do and writes nothing (N252, point 
   assert.deepEqual(calls, [], 'the store was not called');
 });
 
-test('jobs.run refuses options it does not know or cannot use (N252)', async () => {
+test('jobs.run refuses options it does not know or cannot use', async () => {
   const { core } = await selfHosted(new MemoryStorage());
   for (const [bad, param] of [[{ foo: 1 }, 'options.foo'], [{ limit: 0 }, 'options.limit'], [{ maxMs: 1.5 }, 'options.maxMs'], [{ dryRun: 'yes' }, 'options.dryRun'], [null, 'options']] as const) {
     await assert.rejects(core.jobs.run(bad), (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === param, JSON.stringify(bad));
@@ -213,7 +213,7 @@ function listingStore(listing: Array<{ key: string; uploadId: string; initiated:
   return { storage, asked };
 }
 
-test('the orphan step aborts only under the deployment\'s own prefix, whatever the store lists (N252, 00)', async () => {
+test('the orphan step aborts only under the deployment\'s own prefix, whatever the store lists', async () => {
   const old = new Date(Date.now() - 72 * 3600 * 1000);
   // A store that ignored the prefix: in Managed's shared bucket, the second is another project's.
   const { storage, asked } = listingStore([
@@ -227,7 +227,7 @@ test('the orphan step aborts only under the deployment\'s own prefix, whatever t
   assert.equal(r.orphans, 1);
 });
 
-test('sweepOrphans false leaves the orphan step out: the store is not even listed (N252, 09)', async () => {
+test('sweepOrphans false leaves the orphan step out: the store is not even listed', async () => {
   const { storage, asked } = listingStore([{ key: 'w/ws1/f/a/v/1', uploadId: 'mine', initiated: new Date(0) }]);
   const { core } = await selfHosted(storage);
   const r = await core.jobs.run({ sweepOrphans: false });
@@ -236,7 +236,7 @@ test('sweepOrphans false leaves the orphan step out: the store is not even liste
   await assert.rejects(core.jobs.run({ sweepOrphans: 'no' }), (e: unknown) => e instanceof FilelayerError && e.param === 'options.sweepOrphans');
 });
 
-test('a service core with noteRetention false records nothing about retention, and still trims by what the app recorded (N300, 09)', async () => {
+test('a service core with noteRetention false records nothing about retention, and still trims by what the app recorded', async () => {
   const storage = new MemoryStorage();
   const { db } = await selfHosted(storage);
   const base = { database: db, storage, publicUrl: APP, signingSecret: 'jobs-signing-secret' };

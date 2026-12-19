@@ -138,6 +138,37 @@ function jobsOptions(options: unknown): { limit: number; maxMs: number | undefin
   }
   return { limit: whole('limit', 1) ?? 100, maxMs: whole('maxMs', 1), dryRun: o['dryRun'] === true, sweepOrphans: o['sweepOrphans'] !== false, orphanAgeSeconds: whole('orphanAgeSeconds', 0) };
 }
+/** What trash.empty did in one call. marked and bytes are what it MARKED due now, not what is removed yet. */
+export interface TrashEmptyResult {
+  /** The cutoff: files trashed at or before it. Pass it back unchanged on the next call. */
+  before: string;
+  marked: number;
+  bytes: number;
+  /** Trashed before the cutoff, under retention (retain_until in the future): counted, not touched. */
+  held: number;
+  heldBytes: number;
+  /** True when this call stopped at its limit and another call should follow, with the same before. */
+  more: boolean;
+}
+
+function trashOptions(options: unknown): { limit: number; before: Date | undefined } {
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new FilelayerError('invalid_argument', 'The options must be an object, with scope: "project".', { param: 'options' });
+  const o = options as Record<string, unknown>;
+  for (const k of Object.keys(o)) {
+    if (!['scope', 'before', 'limit'].includes(k)) throw new FilelayerError('invalid_argument', `trash.empty has no option ${JSON.stringify(k)}.`, { param: `options.${k}` });
+  }
+  // The scope is never implied: emptying a whole project must be asked for by name.
+  if (o['scope'] !== 'project') throw new FilelayerError('invalid_argument', 'scope must be "project": trash.empty empties the whole project\'s trash, and says so.', { param: 'options.scope' });
+  let before: Date | undefined;
+  if (o['before'] !== undefined) {
+    const v = o['before'];
+    before = typeof v === 'string' ? new Date(v) : new Date(NaN);
+    if (Number.isNaN(before.getTime())) throw new FilelayerError('invalid_argument', 'before must be the before of an earlier trash.empty result, unchanged.', { param: 'options.before' });
+  }
+  const l = o['limit'];
+  if (l !== undefined && (typeof l !== 'number' || !Number.isInteger(l) || l < 1)) throw new FilelayerError('invalid_argument', 'limit must be a whole number, at least 1.', { param: 'options.limit' });
+  return { limit: (l as number | undefined) ?? 1000, before };
+}
 const SIGNED_PART_MINUTES = 15;
 const PART_SIZE = 8 * 1024 * 1024;
 const MAX_PARTS = 10_000;
@@ -630,10 +661,16 @@ export class Core {
       if (f.purge_after && f.purge_after.getTime() <= Date.now()) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
       const refusal = this.#mayManage(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
-      await inTransaction(this.db, async (tx) => {
-        await tx.query(`UPDATE filelayer.file SET state = 'ready', trashed_at = NULL, trashed_by = NULL, purge_after = NULL, updated_at = now() WHERE id = $1 AND state = 'trashed'`, [f.id]);
+      // The update decides, not the read above: trash.empty or jobs.run may have made the file due,
+      // or purged it, since. Then nothing changes and the answer is the same not_found as a file
+      // already past purgeAfter: one of the two wins, never half of each.
+      const restored = await inTransaction(this.db, async (tx) => {
+        const r = await tx.query(`UPDATE filelayer.file SET state = 'ready', trashed_at = NULL, trashed_by = NULL, purge_after = NULL, updated_at = now() WHERE id = $1 AND state = 'trashed' AND (purge_after IS NULL OR purge_after > now()) RETURNING id`, [f.id]);
+        if (r.rows.length === 0) return false;
         await tx.query(`DELETE FROM filelayer.job WHERE file_id = $1 AND kind = 'purge_file' AND state = 'queued'`, [f.id]);
+        return true;
       });
+      if (!restored) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
       await this.audit(p, action, 'allow', { fileId: f.id });
       return this.#fileObject((await this.#file(f.id, p.workspaceId))!);
     },
@@ -1348,6 +1385,61 @@ export class Core {
           }
         },
       };
+    },
+  };
+
+  readonly trash = {
+    /**
+     * Empty the project's trash for good: every file trashed at or before the cutoff becomes due now,
+     * so the next jobs.run purges it through its one purge path. The first call fixes the cutoff
+     * (the database's now) and returns it as before; the calls that follow pass it back, so a file
+     * trashed while they run is not swept up. Each batch is one short transaction that marks its
+     * files, moves their purge job and writes a trash.empty event per file. purge_after only moves
+     * earlier: a file already due keeps its time and is not counted. A file under retention is
+     * counted in held and heldBytes and left alone. Once marked, files.restore refuses the file.
+     * The app's server only: the mounted handler never serves it.
+     */
+    empty: async (options: unknown): Promise<TrashEmptyResult> => {
+      const o = trashOptions(options);
+      await this.ready();
+      const tx = <T>(fn: () => Promise<T>): Promise<T> => this.inRequest(fn);
+      const before = o.before ?? (await tx(() => this.db.query<{ now: Date }>('SELECT now() AS now'))).rows[0]!.now;
+      const r: TrashEmptyResult = { before: before.toISOString(), marked: 0, bytes: 0, held: 0, heldBytes: 0, more: false };
+      let left = o.limit;
+      while (left > 0) {
+        const n = Math.min(left, JOBS_BATCH);
+        const row = (await tx(() => this.db.query<{ n: number; bytes: string }>(
+          `WITH m AS (
+             UPDATE filelayer.file SET purge_after = now(), updated_at = now()
+              WHERE id IN (SELECT id FROM filelayer.file
+                            WHERE project_id = $2 AND state = 'trashed' AND trashed_at <= $3 AND purge_after > now()
+                              AND (retain_until IS NULL OR retain_until <= now())
+                            ORDER BY trashed_at, id LIMIT $1 FOR UPDATE SKIP LOCKED)
+              RETURNING id, workspace_id, current_version_id),
+           j AS (UPDATE filelayer.job SET run_after = now() WHERE file_id IN (SELECT id FROM m) AND kind = 'purge_file' AND state = 'queued'),
+           a AS (INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, file_id, occurred_at)
+                 SELECT $2, m.workspace_id, NULL, 'trash.empty', 'allow', m.id, clock_timestamp() FROM m)
+           SELECT count(*)::int AS n, coalesce(sum(v.size_bytes), 0)::text AS bytes
+             FROM m LEFT JOIN filelayer.file_version v ON v.id = m.current_version_id`,
+          [n, this.projectId, before]))).rows[0]!;
+        r.marked += row.n;
+        r.bytes += Number(row.bytes);
+        left -= row.n;
+        if (row.n < n) break;
+      }
+      if (left === 0) {
+        // Stopped at the limit: is anything left to mark under this cutoff?
+        r.more = (await tx(() => this.db.query<{ more: boolean }>(
+          `SELECT EXISTS (SELECT 1 FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND trashed_at <= $2 AND purge_after > now()
+                            AND (retain_until IS NULL OR retain_until <= now())) AS more`, [this.projectId, before]))).rows[0]!.more;
+      }
+      const held = (await tx(() => this.db.query<{ n: number; bytes: string }>(
+        `SELECT count(*)::int AS n, coalesce(sum(v.size_bytes), 0)::text AS bytes
+           FROM filelayer.file f LEFT JOIN filelayer.file_version v ON v.id = f.current_version_id
+          WHERE f.project_id = $1 AND f.state = 'trashed' AND f.trashed_at <= $2 AND f.retain_until > now()`, [this.projectId, before]))).rows[0]!;
+      r.held = held.n;
+      r.heldBytes = Number(held.bytes);
+      return r;
     },
   };
 

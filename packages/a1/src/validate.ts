@@ -12,7 +12,7 @@ const LONE_SURROGATE = /\p{Cs}/u;
  * True if `s` holds an unpaired (lone) surrogate: malformed UTF-16 that the AppId pattern lets
  * through (a surrogate is not a control character), yet that would make encodeURIComponent throw,
  * break JSON and storage, and -- the reason it is rejected -- can fold two different ids into one,
- * so one workspace's member could be read as another's and see a private file (N244). A whole emoji
+ * so two users, or two workspaces, could become one. A whole emoji
  * is a surrogate pair, a single code point under the /u flag, and does not match.
  */
 export function hasLoneSurrogate(s: string): boolean {
@@ -31,7 +31,7 @@ function loneSurrogateAt(value: unknown, prefix = ''): string | undefined {
     for (const [k, v] of Object.entries(value)) {
       const here = prefix ? `${prefix}.${k}` : k;
       // The key itself, not only the value: a lone surrogate in a metadata key is encoded on the way
-      // to the store and throws there, which the schema (a pattern on values) cannot see (N259).
+      // to the store and throws there, which the schema (a pattern on values) cannot see.
       if (hasLoneSurrogate(k)) return here;
       const at = loneSurrogateAt(v, here);
       if (at !== undefined) return at;
@@ -46,7 +46,7 @@ export function checkPart(key: InputKey, value: unknown, where: string): void {
   if (v(value)) {
     // The schema passed, but its string patterns cannot see a lone surrogate (it is not a control
     // character). Reject it here, in the one check both the self-hosted and the Managed paths run,
-    // so the value is never stored, sent or encoded, and the field is named without the value (N244).
+    // so the value is never stored, sent or encoded, and the field is named without the value.
     const bad = loneSurrogateAt(value);
     if (bad !== undefined) {
       const field = [where, bad].filter((x) => x !== '').join('.');

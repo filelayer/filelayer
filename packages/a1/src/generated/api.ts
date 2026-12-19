@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 1bfcef26a764c908). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 4c326fe0eb70ede1). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -196,8 +196,8 @@ export type Share = {
   active: boolean;
 };
 
-/** The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output). */
-export type AuditAction = "upload.create" | "upload.complete" | "upload.abort" | "upload.expire" | "file.list" | "file.get" | "file.download" | "file.trash" | "file.restore" | "file.access" | "file.purge" | "share.create" | "share.list" | "share.revoke" | "link.download" | "audit.list" | "audit.export" | "audit.retention" | "settings.register";
+/** The operation's audit name; upload.expire and file.purge for what jobs.run removes; trash.empty for a trashed file trash.empty made due now; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output). */
+export type AuditAction = "upload.create" | "upload.complete" | "upload.abort" | "upload.expire" | "file.list" | "file.get" | "file.download" | "file.trash" | "file.restore" | "file.access" | "file.purge" | "trash.empty" | "share.create" | "share.list" | "share.revoke" | "link.download" | "audit.list" | "audit.export" | "audit.retention" | "settings.register";
 
 /** An event as audit.list shows it, to a reader in one workspace. */
 export type AuditEvent = {

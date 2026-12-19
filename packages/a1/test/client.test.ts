@@ -279,7 +279,7 @@ test('client: audit.list reads the workspace\'s trail for an admin, with its fil
   assert.notEqual(next.events[0]!.id, page.events[0]!.id);
 });
 
-test('the browser client waits out a 429 and still completes the upload (N238)', async () => {
+test('the browser client waits out a 429 and still completes the upload', async () => {
   const t = team();
   const { client } = await app(t.ana);
   let injected = 0;

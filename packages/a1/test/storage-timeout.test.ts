@@ -19,7 +19,7 @@ import { createLocalS3 } from './support/local-s3.mjs';
 
 const store = s3({ endpoint: 'https://r2.example', bucket: 'b', region: 'auto', accessKeyId: 'k', secretAccessKey: 's' });
 
-test('a control call to an unresponsive store is storage_unavailable, retryable, and carries a deadline signal (N250-A)', async () => {
+test('a control call to an unresponsive store is storage_unavailable, retryable, and carries a deadline signal', async () => {
   const real = globalThis.fetch;
   let sawSignal = false;
   globalThis.fetch = (async (_url: unknown, init: RequestInit = {}) => {
@@ -32,7 +32,7 @@ test('a control call to an unresponsive store is storage_unavailable, retryable,
   } finally { globalThis.fetch = real; }
 });
 
-test('once the whole-request budget is spent, the next control call is refused without reaching the store (N250-A)', async () => {
+test('once the whole-request budget is spent, the next control call is refused without reaching the store', async () => {
   const real = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = (async () => { calls++; return new Response(null, { status: 200 }); }) as typeof fetch;
@@ -42,7 +42,7 @@ test('once the whole-request budget is spent, the next control call is refused w
   } finally { globalThis.fetch = real; }
 });
 
-test('a byte transfer is exempt from the fixed deadline: read and the upload PUT carry no deadline signal (N250-A/N286)', async () => {
+test('a byte transfer is exempt from the fixed deadline: read and the upload PUT carry no deadline signal', async () => {
   const real = globalThis.fetch;
   const signals: Array<unknown> = [];
   globalThis.fetch = (async (_url: unknown, init: RequestInit = {}) => {
@@ -58,7 +58,7 @@ test('a byte transfer is exempt from the fixed deadline: read and the upload PUT
   } finally { globalThis.fetch = real; }
 });
 
-test('a byte transfer does not spend the budget: read, the upload PUT and a failed PUT\'s error body leave it whole (N285/N293)', async () => {
+test('a byte transfer does not spend the budget: read, the upload PUT and a failed PUT\'s error body leave it whole', async () => {
   // The signal test above shows no fixed deadline is set; this shows the time is not charged either.
   // Remove the noDeadline guard in #fetch's finally, or the one passed to s3Error for PutObject, and
   // the budget goes down here.
@@ -81,7 +81,7 @@ test('a byte transfer does not spend the budget: read, the upload PUT and a fail
   } finally { globalThis.fetch = real; }
 });
 
-test('every control-call body read maps a mid-body stall to storage_unavailable, not a raw 500 (N278)', async () => {
+test('every control-call body read maps a mid-body stall to storage_unavailable, not a raw 500', async () => {
   // The body is read after fetch resolves (fetch resolves on the headers), in res.text(), outside
   // #fetch's own try. Each of the five control reads must map the abort; a table so none is missed.
   const hung = createServer((_req, res) => {
@@ -110,7 +110,7 @@ test('every control-call body read maps a mid-body stall to storage_unavailable,
   } finally { hung.close(); }
 });
 
-test('the per-call ceiling holds: ten seconds ordinarily, the larger limit for completing, never past the budget (N286)', () => {
+test('the per-call ceiling holds: ten seconds ordinarily, the larger limit for completing, never past the budget', () => {
   // No budget in scope (a job, a direct call): the ceiling alone applies.
   assert.equal(s3CallTimeoutMs(), S3_CALL_TIMEOUT_MS);
   assert.equal(s3CallTimeoutMs(S3_COMPLETE_TIMEOUT_MS), S3_COMPLETE_TIMEOUT_MS);
@@ -122,7 +122,7 @@ test('the per-call ceiling holds: ten seconds ordinarily, the larger limit for c
   }, 100_000);
 });
 
-test('completeMultipart asks #fetch for its larger ceiling, not the ordinary ten seconds (N286)', async () => {
+test('completeMultipart asks #fetch for its larger ceiling, not the ordinary ten seconds', async () => {
   // Not the function in isolation (s3CallTimeoutMs is unit-tested above) but that completeMultipart
   // passes it: remove the { perCallMs } argument and this goes red. We read the deadline completeMultipart
   // sets by intercepting AbortSignal.timeout, which #fetch calls with the computed ms.
@@ -147,7 +147,7 @@ test('completeMultipart asks #fetch for its larger ceiling, not the ordinary ten
   }
 });
 
-test('many pages of slow bodies cannot outrun the budget: the body-read time counts too (N293)', async () => {
+test('many pages of slow bodies cannot outrun the budget: the body-read time counts too', async () => {
   // fetch() resolves at the headers, so #fetch alone counts only up to there; a paged operation
   // (listParts loops) with a slow body read page after page would otherwise never spend the budget,
   // holding the request -- in Managed, its database connection -- open. The body-read time must count.
@@ -180,7 +180,7 @@ test('many pages of slow bodies cannot outrun the budget: the body-read time cou
   } finally { srv.close(); }
 });
 
-test('wall-clock time outside store calls does not spend the budget; a store call does (N285)', async () => {
+test('wall-clock time outside store calls does not spend the budget; a store call does', async () => {
   await withS3Budget(async () => {
     const r0 = s3BudgetRemainingMs();
     assert.equal(r0, S3_REQUEST_BUDGET_MS, 'a fresh budget is whole');
@@ -193,7 +193,7 @@ test('wall-clock time outside store calls does not spend the budget; a store cal
   }, S3_REQUEST_BUDGET_MS);
 });
 
-test('the mounted handler enters a whole-request store budget for the request (N278)', async () => {
+test('the mounted handler enters a whole-request store budget for the request', async () => {
   const db = new PGlite();
   await migrate(db as never);
   let scoped: boolean | null = null;
@@ -216,7 +216,7 @@ test('the mounted handler enters a whole-request store budget for the request (N
   assert.equal(scoped, true, 'a store budget was in scope while the handler wrote the bytes');
 });
 
-test('a cleanup gets a fresh budget of its own even when the request budget is already spent (N278)', async () => {
+test('a cleanup gets a fresh budget of its own even when the request budget is already spent', async () => {
   const real = globalThis.fetch;
   let deletes = 0;
   globalThis.fetch = (async () => { deletes++; return new Response(null, { status: 204 }); }) as typeof fetch;
@@ -230,7 +230,7 @@ test('a cleanup gets a fresh budget of its own even when the request budget is a
   } finally { globalThis.fetch = real; }
 });
 
-test('core runs the write-path rollback (delete) under the cleanup budget, not the request budget (N278)', async () => {
+test('core runs the write-path rollback (delete) under the cleanup budget, not the request budget', async () => {
   // Site core.ts:940. A wrong-size object is deleted in a catch; the delete must run under the fresh
   // ~5s cleanup budget, not the ~20s request budget -- so if the cleanup-budget wrapper is removed, the remaining
   // seen here jumps to the request budget and this fails.
@@ -257,7 +257,7 @@ test('core runs the write-path rollback (delete) under the cleanup budget, not t
   assert.ok(remainingAtDelete !== null && remainingAtDelete <= S3_CLEANUP_BUDGET_MS, `the rollback delete ran under the cleanup budget (saw ${remainingAtDelete} ms left, want <= ${S3_CLEANUP_BUDGET_MS})`);
 });
 
-test('core runs the create-path rollback (abortMultipart) under the cleanup budget, not the request budget (N278)', async () => {
+test('core runs the create-path rollback (abortMultipart) under the cleanup budget, not the request budget', async () => {
   // Site core.ts:687, on a signing store. createMultipart succeeds, the row insert fails, and the
   // store upload is aborted in the catch -- under the fresh cleanup budget, not the request budget.
   const ls3 = createLocalS3({ accessKeyId: 'AK', secretAccessKey: 'sk', bucket: 'b' });

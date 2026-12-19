@@ -379,7 +379,7 @@ test('M4-B: in a repository, an ignore rule that git applies elsewhere (info/exc
 });
 
 
-test('N68: git runs with core.fsmonitor and core.hooksPath off, so a folder that brings its own .git/config runs nothing', async () => {
+test('git runs with core.fsmonitor and core.hooksPath off, so a folder that brings its own .git/config runs nothing', async () => {
   const { gitIgnores } = await import('../src/build-tools/account.ts');
   const cwd = gitRepo();
   const marker = join(cwd, 'RAN');
@@ -392,7 +392,7 @@ test('N68: git runs with core.fsmonitor and core.hooksPath off, so a folder that
   assert.equal(existsSync(marker), false, 'the fsmonitor of the folder did not run');
 });
 
-test('N69: a missing folder in envFile is refused before keys.create: no key is left in the service written nowhere', async () => {
+test('a missing folder in envFile is refused before keys.create: no key is left in the service written nowhere', async () => {
   const { env } = await signedIn('ned@example.com');
   const cwd = temp();
   const keys = svc.keys.size;
@@ -426,7 +426,7 @@ test('M4-C: login tightens an existing ~/.config/filelayer of this user to 700; 
   assert.ok(!diagnose({}, { cwd, env: {} }).findings.some((f) => f.id === 'key_file_readable'));
 });
 
-test('N65: keys list never carries a key, even if the service sent one; the spec\'s listed key has no key field', async () => {
+test('keys list never carries a key, even if the service sent one; the spec\'s listed key has no key field', async () => {
   const { env } = await signedIn('pia@example.com');
   const cwd = temp();
   const project = (await run('projects_create', { name: 'n65' }, { cwd, apiUrl: svc.url, env })).output as { id: string };
@@ -524,7 +524,7 @@ test('diagnose with a requestId asks diagnostics.request with the app\'s key, on
   assert.equal(svc.seen.length, before);
 });
 
-test('N93: the key of diagnostics.request never follows a redirect, and never goes to an API address that is not https (or this machine)', async () => {
+test('the key of diagnostics.request never follows a redirect, and never goes to an API address that is not https (or this machine)', async () => {
   const { accountCallWithKey } = await import('../src/build-tools/account.ts');
   const { generateApiKey } = await import('../src/keys.ts');
   const key = generateApiKey('test');
@@ -570,14 +570,14 @@ test('testProjects: an account has up to 20 test projects, refused past that wit
   } finally { await small.close(); }
 });
 
-test('N96: the spec says for each limit whether used and max are of the account or of the project', async () => {
+test('the spec says for each limit whether used and max are of the account or of the project', async () => {
   const { SCHEMAS } = await import('../src/generated/schemas.ts');
   const limit = (SCHEMAS as unknown as { $defs: Record<string, { properties: Record<string, { enum?: string[]; description?: string }> }> }).$defs['PlanLimitDetails']!.properties['limit']!;
   assert.deepEqual(limit.enum, ['units', 'storage', 'spend', 'projects', 'testProjects', 'keys', 'members']);
   assert.match(limit.description!, /Every limit is of the account except keys, which is of the project/);
 });
 
-test('N94 and N95: diagnose names the API it asked, and uses an answer only if it is the RequestRecord of the requestId asked', async () => {
+test('diagnose names the API it asked, and uses an answer only if it is the RequestRecord of the requestId asked', async () => {
   const { lookupRequest } = await import('../src/build-tools/diagnose.ts');
   const { generateApiKey } = await import('../src/keys.ts');
   const cwd = temp();
@@ -598,7 +598,7 @@ test('N94 and N95: diagnose names the API it asked, and uses an answer only if i
   }
 });
 
-test('N97: the record\'s at is an ISO 8601 UTC time of bounded length, operation an operation name, and an unknown code is shown as null', async () => {
+test('the record\'s at is an ISO 8601 UTC time of bounded length, operation an operation name, and an unknown code is shown as null', async () => {
   const { lookupRequest } = await import('../src/build-tools/diagnose.ts');
   const { generateApiKey } = await import('../src/keys.ts');
   const cwd = temp();
@@ -618,7 +618,7 @@ test('N97: the record\'s at is an ISO 8601 UTC time of bounded length, operation
   assert.ok(!JSON.stringify(odd).includes('ignore_previous'));
 });
 
-test('N98: a code named like a property of every object ("constructor", "__proto__", "toString") is not an error code anywhere; a 4xx is an error even with its code nulled', async () => {
+test('a code named like a property of every object ("constructor", "__proto__", "toString") is not an error code anywhere; a 4xx is an error even with its code nulled', async () => {
   const { diagnose, lookupRequest } = await import('../src/build-tools/diagnose.ts');
   const { accountCallWithKey } = await import('../src/build-tools/account.ts');
   const { generateApiKey } = await import('../src/keys.ts');
@@ -653,7 +653,7 @@ test('N98: a code named like a property of every object ("constructor", "__proto
   assert.equal(fine.finding.severity, 'ok');
 });
 
-test('N98, second layer: the fix of a request finding comes only from an own error code, even if a record got past the first check', async () => {
+test('second layer: the fix of a request finding comes only from an own error code, even if a record got past the first check', async () => {
   const { fixFor } = await import('../src/build-tools/diagnose.ts');
   const { ERRORS } = await import('../src/generated/api.ts');
   for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'no_such_code', '', null, undefined]) assert.equal(fixFor(code as string | null | undefined), '', String(code));

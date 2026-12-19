@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 1bfcef26a764c908). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 4c326fe0eb70ede1). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -712,7 +712,7 @@ export const SCHEMAS = {
     },
     "AuditAction": {
       "type": "string",
-      "description": "The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output).",
+      "description": "The operation's audit name; upload.expire and file.purge for what jobs.run removes; trash.empty for a trashed file trash.empty made due now; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output).",
       "enum": [
         "upload.create",
         "upload.complete",
@@ -725,6 +725,7 @@ export const SCHEMAS = {
         "file.restore",
         "file.access",
         "file.purge",
+        "trash.empty",
         "share.create",
         "share.list",
         "share.revoke",
