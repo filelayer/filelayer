@@ -996,6 +996,18 @@ const VERSION_SWEEP_EXCEPTIONS = [
       + 'written by its author: the date follows the version instead of preceding it. It matches '
       + 'SEMANTICS.md §12, measured against 0.8.0 on 3 October 2026.',
   },
+  {
+    match: /npm page of @filelayer\/core with 0\.37\.3 on 16 December/,
+    why: 'a HISTORICAL statement in a dated climb dispatch (climb/001): the release the change went out '
+      + 'with, on its date. `with` is not a dating word, so the sweep read it as current and two '
+      + 'version bumps moved it to 0.38.0 and then 0.38.1, which made it false.',
+  },
+  {
+    match: /from schema version 17, `0\.38\.0`\)/,
+    why: 'a HISTORICAL statement in SEMANTICS.md: the release that brought schema version 17. The '
+      + 'schema number sits between the dating word and the version, so the sweep read it as current '
+      + 'and the 0.38.1 bump moved it.',
+  },
 ];
 
 /**
