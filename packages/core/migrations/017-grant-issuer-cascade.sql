@@ -11,9 +11,10 @@
 -- WHAT IT COSTS WHILE IT RUNS. Dropping and re-adding the key takes an ACCESS
 -- EXCLUSIVE lock on file_grant until COMMIT, and re-adding it reads every row to
 -- check it; the index is then built under that same lock. No row is changed.
--- Measured on PostgreSQL 17 with 1,000,000 grants on a laptop: 0.7 s for the
--- key, 1.0 s for the index, so file_grant is locked for about 2 s per million
--- grants. Adding the key NOT VALID and validating it in a second transaction
+-- Measured once, on one laptop, with PostgreSQL 17 and 1,000,000 grants:
+-- 0.7 s for the key and 1.0 s for the index, so file_grant was locked for
+-- about 2 s. Your hardware and table will differ: time it on a copy of your
+-- database before you run it on the real one. Adding the key NOT VALID and validating it in a second transaction
 -- would shorten the lock by about 0.4 s per million, and is not done here: the
 -- drop needs the same lock anyway, and the index build holds it longer.
 --

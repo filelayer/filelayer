@@ -1499,9 +1499,10 @@ changes its `ON DELETE` action, and one index is added so that deleting an
 actor finds the grants they issued without reading the whole table. No row is
 changed, but `file_grant` is locked against reads and writes until the
 migration commits: re-adding the key reads every row to check it, and the index
-is built under the same lock. Measured on PostgreSQL 17 with 1,000,000 grants:
-about 2 seconds in all. Run it when a pause of that order per million grants
-is acceptable.
+is built under the same lock. Measured once, on one laptop, with PostgreSQL 17
+and 1,000,000 grants: about 2 seconds in all. Your hardware and table will
+differ, so time it on a copy of your database first, and run it when a pause of
+that length is acceptable.
 
 `file_grant.created_by` was `ON DELETE SET NULL (created_by)`. A grant with no
 `created_by` is one your server issued, and liveness does not look for an
