@@ -486,6 +486,8 @@ body:is(.home, .pricing, .doc) .colophon .fine { font-size: 0.85rem; }
 @media (max-width: 480px) {
   body:is(.home, .pricing, .doc) .nav a[href="/guides/add-file-uploads"] { display: none; }
   body.home h1 { font-size: min(2.375rem, 9.3vw); }
+  /* One item a line, so the second typeface arriving does not move the page. */
+  .hd-top .hd-cta { flex-direction: column; align-items: flex-start; }
   body:is(.home, .pricing, .doc) .nav { gap: 0.8rem; font-size: 0.85rem; }
   body:is(.home, .pricing, .doc) .brand { font-size: 1.1rem; gap: 0.45rem; }
   body:is(.home, .pricing, .doc) .masthead { gap: 0.6rem; }
