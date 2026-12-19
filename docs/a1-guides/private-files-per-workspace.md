@@ -63,7 +63,7 @@ You give it two real sessions, user A in workspace A and user B in workspace B. 
   - Done carefully, this is correct.
   - The cost is that the check lives in every route that touches files, and a new route can forget it.
 - **Supabase Storage with row level security.**
-  - The policy lives in the database: without a policy, uploads are refused, so a new route cannot forget it ([Storage access control](https://supabase.com/docs/guides/storage/security/access-control)).
+  - The policy lives in the database. In a private bucket, Storage refuses every file operation until a policy allows it, so a new route that sends the user's own token is still checked. A server route that uses a secret key is not: those requests skip every policy ([Storage access control](https://supabase.com/docs/guides/storage/security/access-control), updated 9 Dec 2026, checked 19 Dec 2026).
   - The cost: the tenant model is written as path conventions and SQL policies that you maintain, and a policy that covers a whole bucket, such as `using (bucket_id = 'avatars')`, lets any client list every file in it.
 - **UploadThing.**
   - Private files with short-lived signed URLs on paid plans, with nothing to run ([Regions and ACL](https://docs.uploadthing.com/regions-and-acl)).
@@ -74,4 +74,4 @@ You give it two real sessions, user A in workspace A and user B in workspace B. 
 - Filelayer 1.0.0-alpha.2 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/spec/filelayer.yaml
 - Filelayer 1.0.0-alpha.2, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/src/core.ts
 - UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)
-- Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026)
+- Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026, checked 19 Dec 2026)
