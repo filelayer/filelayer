@@ -235,3 +235,37 @@ test('sweepOrphans false leaves the orphan step out: the store is not even liste
   assert.equal(r.orphans, 0);
   await assert.rejects(core.jobs.run({ sweepOrphans: 'no' }), (e: unknown) => e instanceof FilelayerError && e.param === 'options.sweepOrphans');
 });
+
+test('a service core with noteRetention false records nothing about retention, and still trims by what the app recorded (N300, 09)', async () => {
+  const storage = new MemoryStorage();
+  const { db } = await selfHosted(storage);
+  const base = { database: db, storage, publicUrl: APP, signingSecret: 'jobs-signing-secret' };
+  // The app's core runs with 90d: that is what the project has seen.
+  await new Core({ ...base, settings: { auditRetention: '90d' } }).ready();
+  await db.query(`INSERT INTO filelayer.audit_event (project_id, action, decision, recorded_at) SELECT id, 'probe-old', 'allow', now() - interval '400 days' FROM filelayer.project`);
+  const seen = async () => (await db.query(`SELECT value, last_seen FROM filelayer.audit_retention_seen ORDER BY value`)).rows;
+  const retentionEvents = async () => (await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer.audit_event WHERE action = 'audit.retention'`)).n;
+  const everything = async () => (await db.query(`SELECT
+      (SELECT json_agg(json_build_object('v', value, 't', last_seen) ORDER BY value) FROM filelayer.audit_retention_seen) AS seen,
+      (SELECT json_agg(json_build_object('a', action, 'r', recorded_at) ORDER BY id) FROM filelayer.audit_event) AS events,
+      (SELECT count(*) FROM filelayer.project_secret) AS secrets,
+      (SELECT count(*) FROM filelayer.storage_location) AS locations`)).rows[0];
+
+  // dryRun from a fresh service core: nothing at all, its first use included.
+  const before = await everything();
+  const dry = await new Core({ ...base, noteRetention: false }).jobs.run({ dryRun: true });
+  assert.equal(dry.purged, 0);
+  assert.deepEqual(await everything(), before, 'a dry run of a service core wrote nothing, its setup included');
+
+  // A real run from another fresh service core, built without settings like the cron's.
+  const seenBefore = await seen();
+  const eventsBefore = await retentionEvents();
+  const r = await new Core({ ...base, noteRetention: false }).jobs.run();
+  assert.deepEqual(await seen(), seenBefore, 'audit_retention_seen is as the app left it');
+  assert.equal(await retentionEvents(), eventsBefore, 'no audit.retention event the customer would see');
+  assert.equal(r.audit, 1, 'the 400-day-old event is trimmed by the 90 days the app recorded');
+
+  // Without the option, the same core records 'none' -- the defect the option exists for.
+  await new Core({ ...base }).jobs.run();
+  assert.ok((await seen()).some((row) => (row as { value: string }).value === 'none'), 'a core without settings that notes records none');
+});

@@ -29,6 +29,14 @@ export interface CoreOptions {
   /** Managed: the plan's audit window in days. The window in force is the shorter of it and auditRetention, never under 30. */
   auditRetentionCapDays?: number;
   /**
+   * Managed, for the service's own cores (the jobs cron): false and this core never records the
+   * auditRetention it runs with, nor writes an audit.retention event, in ready() or jobs.run; it reads
+   * the values the app's cores recorded and applies their window. A core built without settings
+   * would otherwise record 'none' on every run, keep the project's whole trail, and show the customer
+   * a change nobody made (N300). Default true.
+   */
+  noteRetention?: boolean;
+  /**
    * Managed: the region of this core's database and bucket, an id from the service's list (any
    * lower-case id; no fixed set). The project must already exist there with this region; the core
    * never creates it, and its tokens are refused by a core of another region.
@@ -196,6 +204,7 @@ export class Core {
   #locationId: string | null = null;
   #auditKey: Buffer | null = null;
   readonly #auditRetentionCapDays: number | null;
+  readonly #noteRetention: boolean;
 
   /** Set when the database is project-scoped (Managed): every request runs in its transaction. */
   readonly #scoped: ProjectScopedDatabase | null;
@@ -230,6 +239,7 @@ export class Core {
     ({ keys: this.#secrets, current: this.#kid } = signingKeys(options.signingSecret));
     if (options.auditRetentionCapDays !== undefined && (!Number.isInteger(options.auditRetentionCapDays) || options.auditRetentionCapDays < AUDIT_RETENTION_MIN_DAYS)) throw new Error(`filelayer: auditRetentionCapDays must be a whole number of days, at least ${AUDIT_RETENTION_MIN_DAYS}`);
     this.#auditRetentionCapDays = options.auditRetentionCapDays ?? null;
+    this.#noteRetention = options.noteRetention !== false;
   }
 
   /**
@@ -1173,6 +1183,8 @@ export class Core {
     const rows = async () => (await this.db.query<{ value: string; recent: boolean; last_seen: Date }>(
       `SELECT value, last_seen > now() - interval '7 days' AS recent, last_seen FROM filelayer.audit_retention_seen WHERE project_id = $1 ORDER BY last_seen DESC`, [this.projectId])).rows;
     const before = await rows();
+    // A core that does not note (the service's): the window of what the app's cores recorded, nothing written.
+    if (!this.#noteRetention) return this.#retentionWindow(before.filter((r) => r.recent).map((r) => r.value));
     await this.db.query(
       `INSERT INTO filelayer.audit_retention_seen (project_id, value, last_seen) VALUES ($1, $2, now())
        ON CONFLICT (project_id, value) DO UPDATE SET last_seen = now()`, [this.projectId, value]);
