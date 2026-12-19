@@ -207,7 +207,8 @@
           "page": "/compare/uploadthing",
           "cells": [
             {
-              "text": "What the audit log records is not stated in its documentation",
+              "text": "its pricing lists 7 days of audit log retention on the 2GB App plan and 30 days on the 100GB App and Usage Based plans",
+              "caveat": "What the audit log records is not stated in its documentation",
               "sources": [
                 "https://uploadthing.com/pricing"
               ],
@@ -469,7 +470,13 @@
                 "https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html",
                 "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html"
               ],
-              "checked": "18 Dec 2026"
+              "checked": "18 Dec 2026",
+              "omitted": [
+                {
+                  "text": "S3 can record requests in two ways",
+                  "why": "It introduces the two ways, and the cell gives both."
+                }
+              ]
             },
             {
               "text": "your code runs where you run it; the storage is Amazon S3, which AWS describes as \"an object storage service\"",

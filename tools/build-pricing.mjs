@@ -77,13 +77,53 @@ const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const sentence = (t) => `${cell(cap(t))}${/[.!?]"?$/.test(t) ? '' : '.'}`;
 const NOT_STATED = 'not stated in its documentation';
 /** A cell's caveats: none, one, or a list, each one sentence of the same fact. */
-const caveats = (x) => [x.caveat ?? []].flat();
+const caveats = (x) => (x.caveat === undefined ? [] : Array.isArray(x.caveat) ? x.caveat : [x.caveat]);
+const isText = (q) => typeof q === 'string' && q.trim() !== '';
+/**
+ * Words that limit a fact. They do not decide what a cell must quote (it
+ * quotes every sentence); they only bar a sentence that has one from being
+ * declared as omitted.
+ */
+const LIMIT = /\b(not|no|only|must|doesn't|cannot|admins?|up to|off by default|extra charge|premium|enterprise|plans?|pricing|retention|retain(?:s|ed)?|\d+[- ](?:hour|day|week|month|year)s?)\b/i;
+const ABBREVIATION = /(?:^|[\s("])(?:e\.g|i\.e|etc|vs|cf|Inc|Ltd|Corp|Co|No|S\.L|U\.S|U\.K)\.$/;
+
+/**
+ * The sentences of a fact. A full stop inside quotation marks ends nothing,
+ * unless the quotation closes right after it and a new sentence follows; an
+ * abbreviation ends nothing. Where it is in doubt it does not cut, and the
+ * cell then has to quote the longer piece.
+ */
+export function sentencesOf(claim) {
+  const t = claim.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+  const out = [];
+  let from = 0;
+  let quoted = false;
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === '"') quoted = !quoted;
+    const stop = /[.!?]/.test(t[i]) || (t[i] === '"' && /[.!?]/.test(t[i - 1] ?? ''));
+    if (!stop || quoted || !/^ [A-Z0-9"`]/.test(t.slice(i + 1)) || ABBREVIATION.test(t.slice(from, i + 1))) continue;
+    out.push(t.slice(from, i + 1));
+    from = i + 2;
+  }
+  return [...out, t.slice(from)].filter(Boolean);
+}
+/** The same sentence, whatever its first letter's case and with or without its full stop. */
+const same = (q) => { const t = q.replace(/\s+/g, ' ').trim().replace(/\.$/, ''); return t.charAt(0).toLowerCase() + t.slice(1); };
 const FACT_LABELS = ['Access record', 'Self-hosting', 'Licence'];
-/** The words that make a clause a limit on its fact. A list, so a limit said in other words is the reviewer's to see. */
-const LIMIT = /\b(not|no|only|must|doesn't|cannot|admins?|up to|off by default|extra charge|premium|enterprise)\b/i;
 
 /** The fact on a /compare page that a cell of the second table quotes, or undefined. */
 const factOf = (pages, row, label) => factBlocks(pages[row.page] ?? '').find((b) => b.name === row.name)?.facts[label];
+
+/**
+ * The quotes about another product that its /compare fact gives word for word.
+ * A figure in one of them ("the 2GB App plan") is that vendor's, with its
+ * source and date beside it, so it is not looked up in web/pricing.json. A
+ * quote the fact does not give is not in this list, and Filelayer's never are.
+ */
+const vendorQuotes = (copy, pages) => (copy.compare?.facts?.rows ?? []).filter((r) => r.name !== 'Filelayer').flatMap((r) => r.cells.flatMap((x, i) => {
+  const given = sentencesOf(factOf(pages, r, FACT_LABELS[i])?.claim ?? '').map(same);
+  return [x.text, ...caveats(x)].filter((q) => isText(q) && given.includes(same(q)));
+}));
 
 /** The page: the plans as cards above the article, the rest of it below. */
 export function render(p, c, proofs, pages = compareSources()) {
@@ -302,7 +342,9 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
     if (allowed.has(n) && !harmless.has(n)) out.push(`${CALC} writes ${m[0]}, a number from ${PRICING}; read it from the file`);
   }
   // The words carry no figure of their own.
-  const words = JSON.stringify({ ...copy, about: '' });
+  let words = JSON.stringify({ ...copy, about: '' });
+  const vendor = vendorQuotes(copy, compareSources ?? {});
+  for (const q of vendor) words = words.replace(JSON.stringify(q), '""');
   for (const m of words.matchAll(/\$\s?\d|\d[\d,.]*\s*(?:USD|EUR|units?\b|GB\b|MiB\b|KB\b|per cent|%)/g)) out.push(`${COPY} carries a figure of its own ("${m[0]}"); figures come from ${PRICING}`);
   // Which operations count is said in the open, beside the units (D105).
   const counts = copy.units?.countsText ?? '';
@@ -360,15 +402,20 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   // ", not who asked" cut from Cloudinary, and "a record of access checks"
   // lifted out of "FGA's documentation does not state a record of access
   // checks", which says the opposite. So:
-  //   - the Filelayer row quotes its fact whole (text, then caveat);
-  //   - any other quote starts where a clause starts (the start of the fact,
-  //     or after ". ", "; " or ": ") and ends where one ends (before "." or
-  //     ";", or at the end of the fact);
-  //   - every clause of the fact that limits it (LIMIT, above) is in the
-  //     cell: a limit is never left behind. The words for who may read a
-  //     record, for how long, on which plan and at what charge were added on
-  //     19 December 2026: without them, Box's "an enterprise admin or co-admin
-  //     reads it, with up to one year of history" could be dropped unseen.
+  //   - each quote in a cell is a whole sentence of its fact, once;
+  //   - each sentence of the fact is in the cell, or is declared in the cell's
+  //     "omitted", word for word and with the reason. No list of words decides
+  //     it: the first version had one, and Box's "with up to one year of
+  //     history" and UploadThing's retention went unseen;
+  //   - a declared omission is refused if its fact no longer gives it, if the
+  //     cell quotes it, or if it limits the fact (LIMIT, above), so declaring
+  //     is not a way to drop a limit;
+  //   - the Filelayer row omits nothing.
+  //
+  // Each quote is text and not empty, checked before anything searches for it
+  // (N211, 19 December 2026: a number or null crashed the check, and an empty
+  // string ran it out of memory).
+  let malformed = false;
   const f = k?.facts;
   if (k && !f) out.push(`${COPY}: the comparison has no table of access record, self-hosting and licence`);
   if (f) {
@@ -384,9 +431,14 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
       r.cells.forEach((x, i) => {
         const label = FACT_LABELS[i];
         const where = `the access cell of ${r.name} under "${label}"`;
+        const notText = [x.text, ...caveats(x)].filter((q) => !isText(q));
+        if (notText.length) {
+          malformed = true;
+          return out.push(`${COPY}: ${where} has a quote that is not text, or is empty (${JSON.stringify(notText[0])}); the cell's text and each caveat are a sentence`);
+        }
         const fact = factOf(pages, r, label);
         if (!fact) return out.push(`${COPY}: ${where}: ${r.page} gives ${r.name} no "${label}"`);
-        if (x.text === NOT_STATED && !x.sources && !x.checked && !x.caveat) {
+        if (x.text === NOT_STATED && !x.sources && !x.checked && !x.caveat && !x.omitted) {
           if (fact.body !== `${NOT_STATED}.`) out.push(`${COPY}: ${where} says "${NOT_STATED}", and ${r.page} states it`);
           return;
         }
@@ -394,38 +446,36 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
         for (const u of x.sources ?? []) if (!fact.links.some((l) => l.url === u)) out.push(`${COPY}: ${where} cites ${u}, which its fact on ${r.page} does not link`);
         if (r.name !== 'Filelayer' && !x.checked) out.push(`${COPY}: ${where} has no date: a fact about another product says when it was checked`);
         else if ((x.checked ?? null) !== fact.checked) out.push(`${COPY}: ${where} says checked ${x.checked}, and ${r.page} says ${fact.checked}`);
-        const claim = fact.claim.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
-        const both = (a, b) => a === b || a.charAt(0).toLowerCase() + a.slice(1) === b.charAt(0).toLowerCase() + b.slice(1);
-        const quotes = [x.text, ...caveats(x)].map((q) => q.replace(/\s+/g, ' '));
-        for (const t of quotes) {
-          if (/[.!?]["')]?\s+\S/.test(t)) out.push(`${COPY}: ${where} has more than one sentence ("${t}"); a cell quotes one, and each caveat is one`);
-          const lower = t.charAt(0).toLowerCase() + t.slice(1);
-          const at = [];
-          for (const v of new Set([t, lower])) for (let i = claim.indexOf(v); i >= 0; i = claim.indexOf(v, i + 1)) at.push([i, i + v.length]);
-          if (!at.length) { out.push(`${COPY}: ${where} says "${t}", and its fact on ${r.page} does not`); continue; }
-          const starts = (i) => i === 0 || /[.;:] $/.test(claim.slice(0, i));
-          const ends = (j) => j === claim.length || /^[.;]( |$)/.test(claim.slice(j));
-          if (!at.some(([i, j]) => starts(i) && ends(j))) out.push(`${COPY}: ${where} quotes "${t}" from inside a clause of its fact on ${r.page}; a quote starts and ends where a clause does`);
+        const given = sentencesOf(fact.claim);
+        const has = (q) => given.some((g) => same(g) === same(q));
+        const said = new Set();
+        for (const q of [x.text, ...caveats(x)]) {
+          if (said.has(same(q))) out.push(`${COPY}: ${where} repeats "${q}"`);
+          said.add(same(q));
+          if (!has(q)) out.push(`${COPY}: ${where} says "${q}", which is not a whole sentence of its fact on ${r.page}`);
         }
-        if (r.name === 'Filelayer') {
-          const whole = quotes.map((q) => (/[.!?]"?$/.test(q) ? q : `${q}.`)).join(' ');
-          if (!both(whole, claim) && !both(whole, `${claim}.`)) out.push(`${COPY}: ${where} does not quote its fact whole; the Filelayer row says all of what its /compare page says`);
-        } else {
-          const said = quotes.join(' ').toLowerCase();
-          for (const c of claim.split(/(?<=[.;:])\s+/)) {
-            if (!LIMIT.test(c)) continue;
-            const need = c.replace(/[.;:]$/, '').toLowerCase();
-            if (!said.includes(need)) out.push(`${COPY}: ${where} leaves out "${c.replace(/[.;:]$/, '')}", a limit its fact on ${r.page} gives`);
-          }
+        const omitted = x.omitted === undefined ? [] : [x.omitted].flat();
+        if (x.omitted !== undefined && r.name === 'Filelayer') out.push(`${COPY}: ${where} declares an omission; the Filelayer row omits nothing`);
+        const declared = new Set();
+        for (const o of omitted) {
+          if (!isText(o?.text) || !isText(o?.why)) { out.push(`${COPY}: ${where} declares an omission without its sentence or without a reason (${JSON.stringify(o)})`); continue; }
+          declared.add(same(o.text));
+          if (!has(o.text)) out.push(`${COPY}: ${where} declares it omits "${o.text}", which is not a sentence of its fact on ${r.page}`);
+          if (said.has(same(o.text))) out.push(`${COPY}: ${where} declares it omits "${o.text}", and quotes it`);
+          if (LIMIT.test(o.text)) out.push(`${COPY}: ${where} declares it omits "${o.text}", which limits the fact ("${LIMIT.exec(o.text)[0]}"); quote it`);
         }
+        for (const g of given) if (!said.has(same(g)) && !declared.has(same(g))) out.push(`${COPY}: ${where} leaves out "${g}", which its fact on ${r.page} gives; quote it, or declare it in "omitted" with the reason`);
       });
     }
     for (const [href, md] of Object.entries(pages))
       for (const b of factBlocks(md)) if (!f.rows.some((r) => r.name === b.name)) out.push(`${COPY}: ${b.name}, on ${href}, has no row in the access table`);
   }
   // Every figure on the page comes from the pricing file.
+  if (malformed) return out; // a cell that is not text cannot be rendered, and is refused above
   const want = render(p, copy, proofs, pages);
-  const text = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+  let ours = html;
+  for (const q of vendor) ours = ours.replace(`>${sentence(q)}<`, '><');
+  const text = ours.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
   for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(USD|units?|GB-month|GB|MiB|KB)\b|per million units/g)) {
     if (!m[1]) continue;
     const n = Number(m[1].replace(/,/g, ''));
@@ -506,21 +556,50 @@ function selfTest() {
     ['a Vercel Blob access cell without how long each plan keeps', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.shift(); }],
     ['an S3 access cell without CloudTrail, off by default and at an extra charge', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Building it yourself on S3').cells[0].caveat.pop(); }],
     ['a second caveat its fact does not give', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.push('It keeps no list of readers'); }],
+    ['an UploadThing access cell without its retention', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'UploadThing').cells[0]; x.text = x.caveat; delete x.caveat; }, 'leaves out "its pricing lists 7 days'],
+    ['a GB figure in an UploadThing quote that its fact does not give', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'UploadThing').cells[0]; x.text = x.text.replace('2GB', '3GB'); }, 'carries a figure of its own'],
+    ['a GB figure in the Filelayer row', (b) => { b.copy.compare.facts.rows[0].cells[1].text += ' with 7 GB free'; }, 'carries a figure of its own'],
+    ['the UploadThing plans written elsewhere on the page', (b) => { b.html = b.html.replace('</article>', '<p>On the 2GB App plan.</p></article>'); }, 'which is not a value of'],
+    ['an omission not declared', (b) => { delete b.copy.compare.facts.rows.find((r) => r.name === 'Building it yourself on S3').cells[0].omitted; }, 'leaves out "S3 can record requests in two ways."'],
+    ['a declared omission with no reason', (b) => { delete b.copy.compare.facts.rows.find((r) => r.name === 'Building it yourself on S3').cells[0].omitted[0].why; }, 'without a reason'],
+    ['a declared omission its fact no longer gives', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Building it yourself on S3').cells[0].omitted.push({ text: 'S3 records every request', why: 'old' }); }, 'is not a sentence of its fact'],
+    ['a declared omission the cell quotes', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0]; x.omitted = [{ text: x.text, why: 'long' }]; }, ', and quotes it'],
+    ['a declared omission that limits the fact', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0]; x.omitted = [{ text: x.caveat.shift(), why: 'long' }]; }, 'which limits the fact'],
+    ['a Supabase self-hosting cell cut inside its quotation', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Supabase Storage').cells[1]; x.text = x.text.replace(/, server, or cloud infrastructure\."$/, ''); }, 'is not a whole sentence'],
+    ['an S3 caveat cut before its second quotation', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Building it yourself on S3').cells[0]; x.caveat[0] = x.caveat[0].replace(/, and "server logging.*$/, ''); }, 'is not a whole sentence'],
+    ['an omission declared in the Filelayer row', (b) => { const x = b.copy.compare.facts.rows[0].cells[0]; x.omitted = [{ text: x.caveat, why: 'long' }]; delete x.caveat; }, 'the Filelayer row omits nothing'],
+    ['a caveat that is null', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Egnyte').cells[0].caveat = null; }, 'is not text'],
+    ['a caveat that is a number', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.push(7); }, 'is not text'],
+    ['a caveat that is a nested list', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0]; x.caveat = [x.caveat]; }, 'is not text'],
+    ['a caveat that is empty', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.push(''); }, 'is not text'],
+    ['the same caveat twice', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0]; x.caveat.push(x.caveat[0]); }, 'repeats'],
+    ['a caveat that repeats the text of its cell', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0]; x.caveat.push(x.text); }, 'repeats'],
     ['a Box self-hosting cell cut inside its clause ("hosted by Box")', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Box Platform').cells[1].text = 'hosted by Box'; }],
     ['a Supabase access cell without its clause "the log field reference lists no user field for them"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Supabase Storage').cells[0]; x.text = x.text.replace(/; the log field reference lists no user field for them$/, ''); }],
   ];
-  for (const [what, change] of cases) {
+  for (const [what, change, reason = ''] of cases) {
     const b = { ...base, copy: JSON.parse(JSON.stringify(base.copy)) };
     change(b);
     // Refused for its own reason: any change to the words also makes the page
     // differ from what they render, and that alone proves nothing about the rule.
-    if (!problems(b).filter((x) => !x.includes(' is not what ')).length) bad.push(`${what} was accepted`);
+    if (!problems(b).some((x) => !x.includes(' is not what ') && x.includes(reason))) bad.push(`${what} was accepted`);
   }
   const withoutProof = { ...base.proofs, words: base.proofs.words.map((w) => (w.word === 'Portable' ? { ...w, href: null, evidence: [] } : w)) };
   const withProof = { ...base.proofs, words: base.proofs.words.map((w) => (w.word === 'Portable' ? { ...w, href: '/x', evidence: [{ url: '/x' }] } : w)) };
   const q = base.copy.faq.find((f) => f.proof === 'Portable')?.q;
   if (q && render(p, base.copy, withoutProof).includes(esc(q))) bad.push('a question resting on Portable is shown without its proof');
   if (q && !render(p, base.copy, withProof).includes(esc(q))) bad.push('a question resting on Portable is not shown with its proof');
+  // The sentences are cut where they end, and nowhere else.
+  for (const [claim, n] of [
+    ['AWS says "Logs are late. Some are lost." and keeps none. Your code does.', 2],
+    ['yes: "Install and run it. Then use it." Storage is included.', 2],
+    ['it takes e.g. Postgres or Node.js. Nothing else.', 2],
+    ['Apache-2.0.', 1],
+  ]) if (sentencesOf(claim).length !== n) bad.push(`"${claim}" is cut into ${sentencesOf(claim).length} sentences, not ${n}`);
+  for (const [page, name, label, n] of [['/compare/build-it-yourself-on-s3', 'Building it yourself on S3', 'Access record', 4], ['/compare/supabase-storage', 'Supabase Storage', 'Access record', 3], ['/compare/supabase-storage', 'Supabase Storage', 'Self-hosting', 1]]) {
+    const got = sentencesOf(factOf(base.compareSources, { page, name }, label)?.claim ?? '');
+    if (got.length !== n) bad.push(`the fact ${label} of ${name} is cut into ${got.length} sentences, not ${n}`);
+  }
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
   console.log(`build-pricing --self-test: the page, the calculator and ${PRICING} agree; every comparison cell is quoted from its page, and every access, self-hosting and licence cell from its product's fact, with that fact's sources and date; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
 }
