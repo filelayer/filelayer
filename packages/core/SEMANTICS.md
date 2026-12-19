@@ -252,10 +252,13 @@ is re-issued.
 
 ### Hard deletes
 
-Not part of the model, and not reachable either. `audit_event.org_id` is
-`ON DELETE CASCADE`, but the `audit_no_delete` rule rewrites the cascade to
-nothing, so `DELETE FROM org` fails its own referential-integrity check and the
-org row survives with its chain intact. Use soft delete.
+Not part of the model. `DELETE FROM org` does succeed: it removes the org, its
+files' rows and their grants, leaves the bytes in your bucket, and keeps the
+audit events. Use soft delete.
+
+For an actor, use soft delete as well and keep the row: their grants and links
+refer to it. To remove a person's identifier, `softDeleteActor`, then replace the
+row's `external_id`.
 
 ---
 

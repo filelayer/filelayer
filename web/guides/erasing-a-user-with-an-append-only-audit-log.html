@@ -13,7 +13,7 @@
 -->
 
 <title>How do I delete a user's data when my audit log is append-only?</title>
-<meta name="description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file…">
+<meta name="description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard…">
 
 <link rel="canonical" href="https://filelayer.dev/guides/erasing-a-user-with-an-append-only-audit-log">
 <link rel="stylesheet" href="/styles.css">
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/guides/erasing-a-user-with-an-append-only-audit-log">
 <meta property="og:title" content="How do I delete a user's data when my audit log is append-only?">
-<meta property="og:description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file…">
+<meta property="og:description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="How do I delete a user's data when my audit log is append-only?">
-<meta name="twitter:description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file…">
+<meta name="twitter:description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "How do I delete a user's data when my audit log is append-only?",
-  "description": "A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file…",
+  "description": "A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard…",
   "url": "https://filelayer.dev/guides/erasing-a-user-with-an-append-only-audit-log",
   "inLanguage": "en",
   "isPartOf": {
@@ -90,11 +90,11 @@
 <aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.37.3, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
 <article class="guide">
 <h1>How do I delete a user's data when my audit log is append-only?</h1>
-<p>A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file they ever opened, and you built it so it cannot be changed. This page shows how to remove one person's events from an append-only, hash-chained log and still verify it, and what that does not do: it is not legal erasure, which is a question for your counsel.</p>
+<p>A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard part: it records every file they ever opened, and you built it so it cannot be changed. This page shows how to remove one person's events from an append-only, hash-chained log and still verify it, and what that does not do: it is not legal erasure, which is a question for your counsel.</p>
 <p>The advice you will find is about rows: encrypt each subject's fields under a per-subject key and destroy the key, or blank the personal columns and leave the hashes alone. Both are reasonable and neither is about <strong>files</strong>, which is the harder case, because the bytes live outside the database and the thing you have to reconcile is a log of access to them.</p>
 <p>Everything below is reproduced by <a href="https://github.com/filelayer/filelayer/blob/main/docs/guides/erasing-a-user-with-an-append-only-audit-log.proof.mjs" rel="noopener"><code>erasing-a-user-with-an-append-only-audit-log.proof.mjs</code></a>, which starts a real PostgreSQL. Every output block below is copied from a run of it, and every claim with a number attached is asserted there. Three claims are NOT: that a rule does not stop <code>TRUNCATE</code>, what sealing costs, and the concurrent-append defect, which belongs to <a href="/guides/tamper-evident-file-audit">another page</a> and is proved there.</p>
 <h2 id="the-short-answer">The short answer</h2>
-<ol><li>Delete the rows. Ordinary.</li>
+<ol><li><strong>End the access they gave, then remove their identifier.</strong> Revoke what they shared first, so a link they created does not outlive them, and keep any row that other records point to.</li>
 <li>Delete the objects, and reconcile what the database thinks exists with what the bucket holds — that is <a href="/guides/deleting-files-and-orphaned-objects">a different page</a>, and it is where most erasure scripts actually fail.</li>
 <li><strong>Remove their audit events and attest every hole, in one transaction.</strong> One person's events are scattered, so removing them makes several holes, and a checkpoint attesting one says nothing about the others. The unit is a contiguous run.</li></ol>
 <hr>
@@ -189,8 +189,15 @@ it claims removed_count                1, and 2 were removed</code></pre>
 <hr>
 <h2 id="if-you-would-rather-not-build-it">If you would rather not build it</h2>
 <p><a href="https://filelayer.dev" rel="noopener">Filelayer</a> ships this shape.</p>
+<p><strong>Keep the person's <code>actor</code> row; do not delete it.</strong> Their grants and links refer to it. Soft-delete them instead, which stops their access and everything they shared, and then remove the identifier from the row. Removing them from an organization does not cut the links they created: that is a role change, not a departure. First:</p>
 <pre><code class="lang-ts">const org = (await fl.ids.orgId('acme'))!;
 const erika = await fl.ids.ensureActor('erika');
+
+// Their access, and everything they shared, stops. Then the row keeps no
+// identifier. db is the database you gave Filelayer.
+await fl.softDeleteActor(erika);
+await db.query(`UPDATE actor SET external_id = 'erased:' || id WHERE id = $1`, [erika]);
+await assert.rejects(fl.shares.redeem(link.secret)); // the link they made is dead
 
 const { removed, checkpoints } = await fl.eraseActorFromAuditChain(org, erika, {
   note: 'erasure request, ticket 4471',
@@ -211,7 +218,8 @@ assert.equal(v.valid, true);
 // so `attestedGaps` comes back lower. See &quot;a run at the end of the chain&quot;.
 assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.length);</code></pre>
 <p>That block is executed by <code>npm run check:docs</code> on every commit.</p>
-<p>It erases nothing else: files, grants, memberships and your own tables are yours. And it is not itself audited, deliberately — the event recording it would name the person you were asked to remove, which is why the <code>note</code> is required and a blank one is refused.</p>
+<p>Do the first two lines before removing their audit events, because <code>softDeleteActor()</code> writes one. Do not call <code>restoreActor()</code> on that row afterwards: it would bring the links back. <code>eraseActorFromAuditChain()</code> works on one organization at a time, so run it for every organization they were in, including the ones they had already left.</p>
+<p><code>eraseActorFromAuditChain()</code> erases nothing else: files, grants, memberships and your own tables are yours, and grants follow the sequence above. Events recorded by other people can still carry their internal id, for example the one that added them as a member; with the identifier gone from the row, Filelayer no longer ties that id to a person. If your own tables store it, remove it there too. And it is not itself audited, deliberately — the event recording it would name the person you were asked to remove, which is why the <code>note</code> is required and a blank one is refused.</p>
 <p>It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha — <a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md" rel="noopener">the trust page</a> has the numbers, including the ones sitting at zero.</p>
 <hr>
 <h2 id="related">Related</h2>

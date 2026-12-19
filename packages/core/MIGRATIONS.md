@@ -1510,7 +1510,7 @@ text of `forbidden`, which `err.fix` and `errors.json` return.
   that be impossible than documented. Note the limit of "verified by
   recomputation": replay detects edits and interior deletions, not truncation of
   the most recent events. See Entry 6.
-- **Audit log retention.** There is none. `audit_event` grows without bound, and
-  erasing a tenant's history is not a supported operation — the `ON DELETE
-  CASCADE` from `org` is itself a `DELETE` that the rule rewrites away, so
-  deleting an org row fails its own referential-integrity check.
+- **Audit log retention.** Nothing trims `audit_event` for you: it grows until
+  you call `trimAuditChain()` or `eraseActorFromAuditChain()`. Deleting an `org`
+  row keeps that tenant's audit events; to remove them, trim the chain first.
+  See the 0.16.0 entry.
