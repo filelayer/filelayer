@@ -830,15 +830,23 @@ test('lists: pages and cursors', async () => {
   assert.equal((await call(fl, 'files.list', { as: t.ana, query: { limit: 0 } })).status, 400);
 });
 
-test('uploads: a name with NUL or a control character is refused before anything is written', async () => {
+test('uploads: a name with NUL, a control character or a lone surrogate is refused before anything is written', async () => {
   const fl = instance();
   const t = team();
   const openBefore = localS3 ? localS3.uploads.size : 0;
-  for (const name of ['a\u0000b.pdf', 'a\u0007b.pdf', 'a/b.pdf']) {
+  // The last is a lone (unpaired) surrogate: malformed text the name pattern alone does not catch,
+  // and it must be a named invalid_argument (body.name), never a 500 (N244).
+  for (const name of ['a\u0000b.pdf', 'a\u0007b.pdf', 'a/b.pdf', 'a\ud800b.pdf']) {
     const a = await call(fl, 'uploads.create', { as: t.ana, body: { name, size: 10 } });
     assert.equal(a.status, 400, JSON.stringify(name));
     assert.equal(a.json.error.param, 'body.name');
   }
+  // A lone surrogate in a metadata KEY (not just a value) is the same named invalid_argument, never a
+  // 500: the key is encoded on the way to the store, where the schema's value pattern cannot see it (N259).
+  const key = await call(fl, 'uploads.create', { as: t.ana, body: { name: 'ok.pdf', size: 10, metadata: { 'a\ud800b': 'v' } } });
+  assert.equal(key.status, 400, 'a metadata key with a lone surrogate is refused');
+  assert.equal(key.json.error.code, 'invalid_argument');
+  assert.ok(String(key.json.error.param).startsWith('body.metadata.'), key.json.error.param);
   assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
   if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
 });
@@ -859,6 +867,20 @@ test('the role is never assumed: an actor without one is refused', { skip: Boole
   await assert.rejects(fl.files.list({ actor: { user: t.ana.user, workspace: t.ws } } as never), (e: { code?: string }) => e.code === 'actor_role_missing');
   // A role that is there but wrong is an invalid argument naming the field.
   await assert.rejects(fl.files.list({ actor: { user: t.ana.user, workspace: t.ws, role: 'boss' } } as never), (e: { code?: string; param?: string }) => e.code === 'invalid_argument' && e.param === 'actor.role');
+  // A lone (unpaired) surrogate in an actor id is malformed text the AppId pattern misses (it is no
+  // control character); it could fold two distinct users or workspaces into one and leak a private
+  // file, so it is invalid_argument, the field named, the value in neither message nor logs. This
+  // is the self-hosted path; managed.test.ts covers the same on the Managed path (N244).
+  for (const [param, actor] of [
+    ['actor.user', { user: 'a\ud800b', workspace: t.ws, role: 'member' }],
+    ['actor.workspace', { user: t.ana.user, workspace: 'w\udc00', role: 'member' }],
+  ] as const) {
+    await assert.rejects(
+      fl.files.list({ actor } as never),
+      (e: { code?: string; param?: string; message?: string }) => e.code === 'invalid_argument' && e.param === param && !/[\ud800-\udfff]/.test(e.message ?? ''),
+      param,
+    );
+  }
 });
 
 test('jobs: trashed bytes are removed after purgeAfter, expired uploads are closed, orphans aborted', { skip: REMOTE ? true : MANAGED ? 'Managed: the service runs the jobs, not the app; needs the database' : false }, async () => {
