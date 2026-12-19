@@ -22,6 +22,11 @@
  * version wrote into a fixture app (docs/a1-guides/init/, tools/a1-init.mjs);
  * those files are compiled too, one set per capture.
  *
+ * The home page's code is held the same way (19 Dec 2026). On web/index.html a
+ * <pre data-file="path"> is a whole file and is compiled; a <pre
+ * data-init="capture:path"> quotes a file init wrote, and every line of it must
+ * stand in that file, in order and together. A <pre> that is neither is refused.
+ *
  * --self-test breaks an example on purpose (a call the package does not have,
  * an option of the wrong type, an import that does not exist) and checks that
  * each one fails.
@@ -76,6 +81,25 @@ export function initSets(dir = join(ROOT, 'docs/a1-guides/init')) {
     const files = Object.entries(written).filter(([path]) => /\.tsx?$/.test(path)).map(([path, code]) => ({ path, code }));
     return { name: `init.${f.replace(/\.json$/, '')}`, files };
   });
+}
+
+/** The code on the home page: the files to compile, and what is wrong with the rest. */
+export function homeCode(html, capture = (name) => JSON.parse(readFileSync(join(ROOT, 'docs/a1-guides/init', `${name}.json`), 'utf8')).written) {
+  const sets = [];
+  const problems = [];
+  const flat = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+  for (const [, attrs, body] of html.matchAll(/<pre\b([^>]*)>([\s\S]*?)<\/pre>/g)) {
+    const code = body.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    const file = /\bdata-file="([^"]+)"/.exec(attrs)?.[1];
+    const init = /\bdata-init="([^":]+):([^"]+)"/.exec(attrs);
+    if (file) sets.push({ name: `home.${file}`, files: [{ path: file, code }] });
+    else if (init) {
+      const source = capture(init[1])[init[2]];
+      if (!source) problems.push(`web/index.html quotes ${init[2]}, which init did not write for ${init[1]}`);
+      else if (!flat(code) || !`\n${flat(source)}\n`.includes(`\n${flat(code)}\n`)) problems.push(`web/index.html quotes ${init[2]} for ${init[1]}, and the quote is not in that file`);
+    } else problems.push(`web/index.html has a <pre> with neither data-file nor data-init: ${flat(code).slice(0, 60)}`);
+  }
+  return { sets, problems };
 }
 
 const importsOf = (code) => [...code.matchAll(/(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,]+\s+from\s+)?["']([^"']+)["']/g)].map((m) => m[1]);
@@ -187,7 +211,9 @@ try {
   execFileSync('npm', ['install', '--silent', '--no-audit', '--no-fund', `${PKG}@${VERSION}`, 'typescript@5.9', '@types/node@22', '@types/react@19'], { cwd: root, stdio: 'pipe' });
   const installed = JSON.parse(readFileSync(join(root, 'node_modules', PKG, 'package.json'), 'utf8')).version;
   if (installed !== VERSION) throw new Error(`npm installed ${PKG}@${installed}, not ${VERSION}`);
-  const sets = [...exampleSets(A1.spec), ...initSets()];
+  const homeHtml = readFileSync(join(ROOT, 'web/index.html'), 'utf8');
+  const home = homeCode(homeHtml);
+  const sets = [...exampleSets(A1.spec), ...initSets(), ...home.sets];
 
   if (process.argv.includes('--self-test')) {
     const base = sets.find((s) => s.files.some((f) => f.code.includes(`from "${PKG}"`)));
@@ -209,12 +235,18 @@ try {
         console.error(`  self-test FAILED: ${what} compiled`);
       }
     }
+    const quote = homeHtml.match(/<pre[^>]*data-init[\s\S]*?<\/pre>/)?.[0];
+    const filed = homeHtml.match(/<pre[^>]*data-file[\s\S]*?<\/pre>/)?.[0];
+    if (quote && homeCode(quote).problems.length) { bad++; console.error('  self-test FAILED: the quote on the home page is refused as published'); }
+    if (quote && !homeCode(quote.replace('return null;', 'return {};')).problems.length) { bad++; console.error('  self-test FAILED: a changed quote of init was accepted'); }
+    if (!homeCode('<pre><code>await fl.x();</code></pre>').problems.length) { bad++; console.error('  self-test FAILED: a home page <pre> that names no source was accepted'); }
+    if (filed && !check(root, homeCode(filed.replace('files.unshare', 'files.cutLink')).sets).length) { bad++; console.error('  self-test FAILED: a home page file with a call the client does not have compiled'); }
     if (bad) process.exit(1);
-    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail.`);
+    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused.`);
     process.exit(0);
   }
 
-  const failures = check(root, sets);
+  const failures = [...home.problems.map((p) => ({ name: 'home page', out: p })), ...check(root, sets)];
   if (failures.length) {
     console.error(`a1-examples-typecheck: FAILED, ${failures.length} of ${sets.length} example set(s) do not compile against ${PKG}@${VERSION} from npm\n`);
     for (const f of failures) console.error(`  - ${f.name}\n${f.out.replace(/^/gm, '      ')}`);

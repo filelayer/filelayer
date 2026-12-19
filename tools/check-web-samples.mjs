@@ -198,7 +198,10 @@ const problems = [];
 // check:a1-examples compiles. A page with no <pre> at all is that case. A page
 // that has <pre> blocks and yields fewer than MIN_BLOCKS is still presumed to be
 // an extractor that stopped matching.
-const PRE = (html.match(/<pre\b/g) || []).length;
+// A <pre data-file> or <pre data-init> shows the filelayer 1.0 package, not
+// this library: tools/a1-examples-typecheck.mjs compiles or matches those, and
+// refuses any <pre> that is neither.
+const PRE = (html.match(/<pre\b(?![^>]*\bdata-(?:file|init)=)/g) || []).length;
 
 if (PRE > 0 && samples.length < MIN_BLOCKS) {
   problems.push(
@@ -266,7 +269,7 @@ if (failed.length) {
 }
 
 if (PRE === 0) {
-  console.log(`check-web-samples: clean. web/index.html carries no code samples; ${controls.length} negative controls correct.`);
+  console.log(`check-web-samples: clean. web/index.html carries no @filelayer/core samples; ${controls.length} negative controls correct.`);
   process.exit(0);
 }
 console.log(

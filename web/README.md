@@ -6,6 +6,7 @@ The public site for Filelayer. **One page, no framework, no build step.**
 web/
   index.html    the homepage — all copy lives here
   styles.css    one stylesheet, no preprocessor
+  fonts/        the home page's two typefaces and their licences
   robots.txt    deliberately permissive, including to AI crawlers
   sitemap.xml
   og.png        the Open Graph card, 1200×630 — check-web.mjs enforces both
@@ -26,7 +27,10 @@ this project is trying to earn. `tools/check-web.mjs` fails the build if a
 runtime dependencies and one maintainer. A site that needs `npm ci` before
 anyone can fix a typo is a site that stops getting typos fixed.
 
-**No webfont.** System stack. The page renders on the first paint.
+**No third-party font.** The home page has two typefaces, Archivo and Martian
+Mono (SIL OFL 1.1), served from `web/fonts/` with their licences and drawn with
+`font-display: swap`, so text shows on the first paint. Every other page uses
+the system stack.
 
 ---
 
