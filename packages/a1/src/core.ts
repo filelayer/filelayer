@@ -778,12 +778,18 @@ export class Core {
       const action = ROUTES['uploads.abort'].audit;
       const u = await this.#upload(p, uploadId, action, true);
       this.#mustBeOpen(u);
-      await inTransaction(this.db, async (tx) => {
-        await tx.query(`UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now() WHERE id = $1 AND state = 'open'`, [u.id]);
+      // Claim the session in the same statement that checks it is still open. A complete that
+      // crossed this abort has already set it 'completed' and written the file; then this UPDATE
+      // changes no row, and the bytes below are a finished file's and must not be deleted (N219).
+      const claimed = await inTransaction(this.db, async (tx) => {
+        const r = await tx.query(`UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now() WHERE id = $1 AND state = 'open' RETURNING id`, [u.id]);
+        return r.rows.length > 0;
       });
-      if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
-      await this.storage.delete(u.storage_key);
-      if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+      if (claimed) {
+        if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
+        await this.storage.delete(u.storage_key);
+        if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+      }
       await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
     },
   };
