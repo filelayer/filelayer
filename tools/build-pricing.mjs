@@ -125,6 +125,16 @@ const vendorQuotes = (copy, pages) => (copy.compare?.facts?.rows ?? []).filter((
   return [x.text, ...caveats(x)].filter((q) => isText(q) && given.includes(same(q)));
 }));
 
+/**
+ * The cells of the access table with a quote that is not text, or is empty, as
+ * sentences. Asked before anything searches for a quote or renders it, by the
+ * check and by --write: --write used to render first and crash on one.
+ */
+const notTextCells = (copy) => (copy.compare?.facts?.rows ?? []).flatMap((r) => r.cells.flatMap((x, i) => {
+  const bad = [x.text, ...caveats(x)].filter((q) => !isText(q));
+  return bad.length ? [`${COPY}: the access cell of ${r.name} under "${FACT_LABELS[i]}" has a quote that is not text, or is empty (${JSON.stringify(bad[0])}); the cell's text and each caveat are a sentence`] : [];
+}));
+
 /** The page: the plans as cards above the article, the rest of it below. */
 export function render(p, c, proofs, pages = compareSources()) {
   const plans = Object.entries(p.plans);
@@ -415,7 +425,8 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   // Each quote is text and not empty, checked before anything searches for it
   // (N211, 19 December 2026: a number or null crashed the check, and an empty
   // string ran it out of memory).
-  let malformed = false;
+  const malformed = notTextCells(copy);
+  out.push(...malformed);
   const f = k?.facts;
   if (k && !f) out.push(`${COPY}: the comparison has no table of access record, self-hosting and licence`);
   if (f) {
@@ -431,11 +442,7 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
       r.cells.forEach((x, i) => {
         const label = FACT_LABELS[i];
         const where = `the access cell of ${r.name} under "${label}"`;
-        const notText = [x.text, ...caveats(x)].filter((q) => !isText(q));
-        if (notText.length) {
-          malformed = true;
-          return out.push(`${COPY}: ${where} has a quote that is not text, or is empty (${JSON.stringify(notText[0])}); the cell's text and each caveat are a sentence`);
-        }
+        if ([x.text, ...caveats(x)].some((q) => !isText(q))) return; // refused above
         const fact = factOf(pages, r, label);
         if (!fact) return out.push(`${COPY}: ${where}: ${r.page} gives ${r.name} no "${label}"`);
         if (x.text === NOT_STATED && !x.sources && !x.checked && !x.caveat && !x.omitted) {
@@ -471,7 +478,7 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
       for (const b of factBlocks(md)) if (!f.rows.some((r) => r.name === b.name)) out.push(`${COPY}: ${b.name}, on ${href}, has no row in the access table`);
   }
   // Every figure on the page comes from the pricing file.
-  if (malformed) return out; // a cell that is not text cannot be rendered, and is refused above
+  if (malformed.length) return out; // a cell that is not text cannot be rendered, and is refused above
   const want = render(p, copy, proofs, pages);
   let ours = html;
   for (const q of vendor) ours = ours.replace(`>${sentence(q)}<`, '><');
@@ -569,6 +576,7 @@ function selfTest() {
     ['an S3 caveat cut before its second quotation', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Building it yourself on S3').cells[0]; x.caveat[0] = x.caveat[0].replace(/, and "server logging.*$/, ''); }, 'is not a whole sentence'],
     ['an omission declared in the Filelayer row', (b) => { const x = b.copy.compare.facts.rows[0].cells[0]; x.omitted = [{ text: x.caveat, why: 'long' }]; delete x.caveat; }, 'the Filelayer row omits nothing'],
     ['a caveat that is null', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Egnyte').cells[0].caveat = null; }, 'is not text'],
+    ['a caveat that is null in a row whose page does not exist', (b) => { const r = b.copy.compare.facts.rows.find((x) => x.name === 'Egnyte'); r.page = '/compare/nope'; r.cells[0].caveat = null; }, 'is not text'],
     ['a caveat that is a number', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.push(7); }, 'is not text'],
     ['a caveat that is a nested list', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0]; x.caveat = [x.caveat]; }, 'is not text'],
     ['a caveat that is empty', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.push(''); }, 'is not text'],
@@ -608,6 +616,8 @@ const args = process.argv.slice(2);
 if (args.includes('--self-test')) selfTest();
 else if (args.includes('--write')) {
   const b = current();
+  const unreadable = notTextCells(b.copy);
+  if (unreadable.length) { for (const l of unreadable) console.error(`build-pricing: ${l}`); process.exit(1); }
   writeFileSync(join(ROOT, OUT), render(JSON.parse(b.pricingText), b.copy, b.proofs));
   const left = problems(current());
   if (left.length) { for (const l of left) console.error(`build-pricing: ${l}`); process.exit(1); }
