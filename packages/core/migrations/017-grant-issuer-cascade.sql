@@ -43,14 +43,17 @@ DO $$
 DECLARE
     fk text;
 BEGIN
+    -- Asked first: a database created whole from schema.sql at 17 has no row
+    -- for 16, and "apply the outstanding migrations" would send its owner
+    -- looking for migrations that do not exist.
+    IF EXISTS (SELECT 1 FROM filelayer_schema_version WHERE version >= 17) THEN
+        RAISE EXCEPTION
+            'filelayer migration 017 is already applied: filelayer_schema_version has version 17. Nothing to do.';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM filelayer_schema_version WHERE version = 16) THEN
         RAISE EXCEPTION
             'filelayer migration 017: this database is not at schema version 16. Apply the outstanding migrations first; schemaStatus(db) lists them.'
             USING ERRCODE = 'undefined_object';
-    END IF;
-    IF EXISTS (SELECT 1 FROM filelayer_schema_version WHERE version >= 17) THEN
-        RAISE EXCEPTION
-            'filelayer migration 017 is already applied: filelayer_schema_version has version 17. Nothing to do.';
     END IF;
 
     SELECT c.conname INTO fk

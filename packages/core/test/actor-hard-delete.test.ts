@@ -211,6 +211,31 @@ describe('deleting an org row still works with the issuer key cascading', () => 
   });
 });
 
+describe("migration 017's guards", () => {
+  it('on a database created whole at version 17 it says already applied, not that migrations are outstanding', async () => {
+    const s = await newWorld();
+    await assert.rejects(() => s.db.exec!(MIGRATION_017), /already applied/);
+  });
+
+  it('on a database at version 15 it refuses, and writes neither the key nor version 17', async () => {
+    const s = await newWorld();
+    await toSchema16(s.db);
+    await s.db.query(`DELETE FROM filelayer_schema_version WHERE version = 16`);
+    await s.db.query(
+      `INSERT INTO filelayer_schema_version (version, introduced_in, note)
+       VALUES (15, '0.33.0', 'test: a database at schema version 15') ON CONFLICT (version) DO NOTHING`,
+    );
+    await assert.rejects(() => s.db.exec!(MIGRATION_017), /not at schema version 16/);
+    await s.db.query('ROLLBACK'); // what a migration runner does with a file that raised
+    assert.match(await issuerOnDelete(s.db), /ON DELETE SET NULL \(created_by\)$/, 'the key is untouched');
+    const { rows } = await s.db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM filelayer_schema_version WHERE version = 17`);
+    assert.equal(Number(rows[0]!.n), 0, 'version 17 is not recorded');
+    const idx = await s.db.query(`SELECT 1 FROM pg_indexes WHERE indexname = 'grant_created_by_idx'`);
+    assert.equal(idx.rows.length, 0, 'the index is not built');
+  });
+});
+
 describe('migration 017 on a database that held the old key', () => {
   it('applies to version 16, sets CASCADE, records version 17, and refuses a second run', async () => {
     const s = await world({ schema16: true });
