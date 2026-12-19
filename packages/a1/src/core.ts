@@ -777,10 +777,11 @@ export class Core {
         // it wrote just before losing, so an aborted upload leaves no orphan in the store (case c).
         const now = await this.#sessionState(u.id);
         if (now !== 'completed') {
-          if (now === 'aborted') {
-            await this.storage.delete(u.storage_key);
-            if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
-          }
+          // The upload is gone -- aborted, or expired by the sweep. This complete may have written
+          // the assembled object just before it lost, so delete the bytes it wrote, in either store
+          // order, rather than leave an orphan for the collector. Then fail as a late complete does.
+          await this.storage.delete(u.storage_key);
+          if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
           this.#mustBeOpen({ ...u, state: now });
         }
       }

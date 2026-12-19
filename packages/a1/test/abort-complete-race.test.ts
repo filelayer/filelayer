@@ -123,6 +123,21 @@ function seamOnObjectHead(storage: { head: (k: string) => Promise<unknown> }, fi
   };
 }
 
+/** Run `fire` once, just before storage.write stores the assembled object (not a part), so the
+ *  crossing operation completes entirely before the object exists. */
+function seamBeforeObjectWrite(storage: { write: (...a: any[]) => Promise<number> }, fire: () => Promise<void>): void {
+  const real = storage.write.bind(storage);
+  let done = false;
+  storage.write = async (key: string, ...rest: any[]) => {
+    if (!done && !/\.part-\d+$/.test(key)) {
+      done = true;
+      storage.write = real;
+      await fire();
+    }
+    return real(key, ...rest);
+  };
+}
+
 test('complete wins, abort loses: the file is kept and the late abort audits nothing (N219)', async () => {
   const h = await harness();
   try {
@@ -148,9 +163,10 @@ test('complete wins, abort loses: the file is kept and the late abort audits not
   } finally { await h.close(); }
 });
 
-test('abort wins, complete loses: no file, no orphan bytes, and complete audits nothing (N230)', async () => {
-  // Multipart on a non-signing store, so complete assembles and writes the object itself before it
-  // loses -- the case where orphan bytes could be left behind.
+test('abort wins before complete writes: no file, no orphan bytes, complete audits nothing (N230, case c)', async () => {
+  // Multipart on a non-signing store, so complete assembles and writes the object itself. The whole
+  // abort runs BEFORE that write, so abort cannot delete what complete is about to write: only
+  // complete's own cleanup can, which is what makes the orphan (case c) observable.
   const h = await harness({ multipartThresholdBytes: 5 * 1024 * 1024 });
   try {
     const b = h.bytes(5 * 1024 * 1024 + 16);
@@ -161,8 +177,7 @@ test('abort wins, complete loses: no file, no orphan bytes, and complete audits 
       assert.equal(await h.put(part.put.url, part.put.headers, b.subarray(from, from + part.size)), 200);
     }
 
-    // After complete has written the assembled object and is about to claim the row, an abort wins.
-    seamOnObjectHead(h.storage, async () => { assert.equal((await h.fetchJson('DELETE', `/uploads/${id}`)).status, 204); });
+    seamBeforeObjectWrite(h.storage, async () => { assert.equal((await h.fetchJson('DELETE', `/uploads/${id}`)).status, 204); });
 
     const done = await h.fetchJson('POST', `/uploads/${id}/complete`);
     assert.equal(done.status, 409, `complete that lost to abort must answer upload_closed, got ${JSON.stringify(done.json)}`);
@@ -170,9 +185,31 @@ test('abort wins, complete loses: no file, no orphan bytes, and complete audits 
 
     const fileId: string = (await h.fetchJson('GET', `/uploads/${id}`)).json.fileId;
     assert.equal((await h.content(fileId)).status, 404, 'an aborted upload has no downloadable file');
-    assert.equal((await objectsInStore(h.dir)).length, 0, 'an aborted upload must leave no orphan bytes in the store');
+    assert.equal((await objectsInStore(h.dir)).length, 0, 'an aborted upload must leave no orphan bytes, even the object complete wrote after abort ran');
     assert.equal(await h.allows('upload.abort'), 1);
     assert.equal(await h.allows('upload.complete'), 0, 'the complete that failed must not audit allow');
+  } finally { await h.close(); }
+});
+
+test('upload expires before complete writes: no orphan bytes, complete fails (N230, case c)', async () => {
+  // The same orphan, by the other terminal state: the sweep expires the upload before complete
+  // writes the assembled object. The bytes complete then writes must not be left for the collector.
+  const h = await harness({ multipartThresholdBytes: 5 * 1024 * 1024 });
+  try {
+    const b = h.bytes(5 * 1024 * 1024 + 16);
+    const { id, json } = await h.create(b.length);
+    for (const part of json.parts) {
+      const from = (part.partNumber - 1) * json.partSize;
+      assert.equal(await h.put(part.put.url, part.put.headers, b.subarray(from, from + part.size)), 200);
+    }
+
+    seamBeforeObjectWrite(h.storage, async () => { await h.db.query(`UPDATE filelayer.upload_session SET state = 'expired', closed_at = now() WHERE state = 'open'`); });
+
+    const done = await h.fetchJson('POST', `/uploads/${id}/complete`);
+    assert.equal(done.status, 410, `complete on an expired upload: ${JSON.stringify(done.json)}`);
+    assert.equal(done.json.error.code, 'upload_expired');
+    assert.equal((await objectsInStore(h.dir)).length, 0, 'an expired upload must leave no orphan bytes');
+    assert.equal(await h.allows('upload.complete'), 0, 'a complete that did not complete must not audit allow');
   } finally { await h.close(); }
 });
 
