@@ -45,9 +45,11 @@ Filelayer is a TypeScript library that stores your app's user files in your own 
   stored: check which of your users used it, and whose files they are.
 
 - The audit log cuts a long user or organization id at 128 characters. If
-  the cut fell in the middle of an emoji, a call naming a user or an
-  organization that does not exist failed with `invalid_argument` and was not
-  recorded. It is now recorded.
+  the cut fell in the middle of an emoji, a call that should have been refused
+  with `not_found` failed with `invalid_argument` and was not recorded. This
+  happened when the call named a user or an organization that does not exist,
+  or stored a file for a user who is not a member of the organization. Those
+  calls now answer `not_found` and are recorded.
 
 ## [0.38.0] - 2026-12-19
 
