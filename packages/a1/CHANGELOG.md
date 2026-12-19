@@ -8,13 +8,18 @@ format; each entry says what to change.
 
 - A call to S3-compatible storage that does not answer now fails with
   `storage_unavailable` (503, retryable) instead of holding the request open.
-  Each control call (start, list, complete or abort an upload; head; delete)
-  has a ten-second limit, and all the store calls of one request share a
-  twenty-second budget, so a stalled bucket cannot pin a request -- in Managed,
-  the database connection it is using -- open without end. A byte transfer (the
-  upload PUT, a download) is exempt from the fixed limit, since its length is
-  the file's, not the store's slowness. Self-hosted only; Managed uploads and
-  downloads go straight to the store over signed URLs.
+  Each control call (start, list or abort an upload; head; delete) has a
+  ten-second limit, and all the store calls of one request share a twenty-second
+  budget, so a stalled bucket cannot pin a request -- in Managed, the database
+  connection it is using -- open without end. The budget counts only time spent
+  inside store calls, so a slow database does not spend it and is not blamed on
+  the store. A byte transfer (the upload PUT, a download) is exempt from the
+  fixed limit, since its length is the file's, not the store's slowness.
+  Completing a multipart upload has a larger limit of its own (the store
+  assembles the parts), bounded by what is left of the request's budget;
+  completing is idempotent, so a `storage_unavailable` while completing is safe
+  to repeat. Self-hosted only; Managed uploads and downloads go straight to the
+  store over signed URLs.
 - An id or name with a lone (unpaired) surrogate is now rejected with
   `invalid_argument` naming the field, in self-hosted as well as Managed, where
   before the self-hosted validators let it through. Such text is malformed

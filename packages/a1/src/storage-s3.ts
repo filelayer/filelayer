@@ -6,7 +6,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { TooLarge, UploadGone, concat, type ByteRange, type SignedPut, type SigningStorage, type StoredObject, type UploadedPart } from './storage.ts';
 import { FilelayerError } from './errors.ts';
-import { s3CallTimeoutMs } from './storage-timeout.ts';
+import { s3CallTimeoutMs, addS3Used, S3_COMPLETE_TIMEOUT_MS } from './storage-timeout.ts';
 
 export interface S3Options {
   /** e.g. https://<account>.r2.cloudflarestorage.com, or https://s3.eu-central-1.amazonaws.com. No path. */
@@ -132,7 +132,8 @@ export class S3Storage implements SigningStorage {
 
   async completeMultipart(key: string, uploadId: string, parts: UploadedPart[]): Promise<void> {
     const body = `<CompleteMultipartUpload>${parts.map((p) => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
-    const res = await this.#fetch('POST', key, { uploadId }, new TextEncoder().encode(body), { 'content-type': 'application/xml' });
+    // A larger ceiling than an ordinary call: assembling a big multipart can take minutes (N286).
+    const res = await this.#fetch('POST', key, { uploadId }, new TextEncoder().encode(body), { 'content-type': 'application/xml' }, { perCallMs: S3_COMPLETE_TIMEOUT_MS });
     const text = await readText(res);
     // S3 can answer 200 with an error inside the body.
     if (!res.ok || /<Error>/.test(text)) throw new Error(`s3: CompleteMultipartUpload failed: ${xmlTag(text, 'Code') ?? res.status}`);
@@ -231,7 +232,7 @@ export class S3Storage implements SigningStorage {
     return createHmac('sha256', k).update(toSign).digest('hex');
   }
 
-  async #fetch(method: string, key: string, query: Record<string, string> = {}, body?: Uint8Array, extra: Record<string, string> = {}, opts: { noDeadline?: boolean } = {}): Promise<Response> {
+  async #fetch(method: string, key: string, query: Record<string, string> = {}, body?: Uint8Array, extra: Record<string, string> = {}, opts: { noDeadline?: boolean; perCallMs?: number } = {}): Promise<Response> {
     const { url, canonicalUri } = this.#objectUrl(key);
     const amzDate = amzDateOf(new Date());
     const scope = `${amzDate.slice(0, 8)}/${this.#o.region}/s3/aws4_request`;
@@ -252,8 +253,11 @@ export class S3Storage implements SigningStorage {
     // kept for later). A control call that does not answer in time, or a transport failure, is
     // storage_unavailable: retryable, not an internal fault, so a stalled store does not hold the
     // request (and in Managed its database connection) open (N250-A).
-    const timeoutMs = opts.noDeadline ? undefined : s3CallTimeoutMs();
+    // s3CallTimeoutMs may throw storage_unavailable here (the budget is already spent): that is the
+    // right answer and must propagate before any time is counted, so it is outside the try below.
+    const timeoutMs = opts.noDeadline ? undefined : s3CallTimeoutMs(opts.perCallMs);
     const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+    const start = Date.now();
     // Never follow a redirect: the signature covers this request, not wherever a 3xx points.
     try {
       return await fetch(cqs ? `${url.origin}${canonicalUri}?${cqs}` : `${url.origin}${canonicalUri}`, {
@@ -272,6 +276,11 @@ export class S3Storage implements SigningStorage {
         throw new FilelayerError('storage_unavailable', 'Storage did not answer within the time limit.');
       }
       throw e;
+    } finally {
+      // Count only the time a store call took toward the request's budget -- never the wall clock
+      // around it -- so a slow database cannot spend it (N285). A byte transfer is off the budget: a
+      // big upload or download is slow for a good reason and would otherwise eat the whole budget.
+      if (!opts.noDeadline) addS3Used(Date.now() - start);
     }
   }
 }
