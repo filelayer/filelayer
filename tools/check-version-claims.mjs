@@ -1124,7 +1124,7 @@ function sweepVersions(entries) {
     //
     // A `>` right after a line break is read as space: the README notice is a
     // blockquote, and a reflow that put the number on the next line ("`@filelayer/core`\n> 0.37")
-    // would otherwise hide it (06's case, 19 December 2026).
+    // would otherwise hide it (found in review, 19 December 2026).
     const MINOR = VERSION.split('.').slice(0, 2).join('.');
     const MINOR_SHAPE = /@filelayer\/core`?(?:<\/[a-z0-9]+>)?(?:\s|&nbsp;|(?<=\n[ \t]*)>)+(?:<[a-z0-9]+[^>]*>)?`?v?(0\.\d+)(?![\d.]*\d|\.\d)/g;
     const mre = new RegExp(MINOR_SHAPE.source, MINOR_SHAPE.flags);
@@ -1288,7 +1288,7 @@ const SWEEP_CONTROLS = [
     hits: true,
     file: 'fixture.md',
     text: '> released. `@filelayer/core`\n> 0.13 receives security fixes only.',
-    why: 'the README notice reflowed so the minor starts the next quoted line (06).',
+    why: 'the README notice reflowed so the minor starts the next quoted line.',
   },
   // --- must be ACCEPTED -----------------------------------------------------
   {

@@ -44,13 +44,10 @@ Filelayer is a TypeScript library that stores your app's user files in your own 
   No rows means nothing to do. A row means an id with that character was
   stored: check which of your users used it, and whose files they are.
 
-### Fixed
-
-- A refusal of an unknown user, owner or org whose id was longer than 128
-  characters, with an emoji across the 128th, answered `invalid_argument`
-  instead of `not_found`, and its audit event was not written: the id was cut
-  for the event inside the emoji. The cut now keeps whole characters. Every
-  version from 0.12.0 to 0.38.0 has it.
+- The audit log cuts a long user or organization id at 128 characters. If
+  the cut fell in the middle of an emoji, a call naming a user or an
+  organization that does not exist failed with `invalid_argument` and was not
+  recorded. It is now recorded.
 
 ## [0.38.0] - 2026-12-19
 
