@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: climb/update-2026-12-18.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Update, 18 December: the first selection reading · Filelayer</title>
+<meta name="description" content="Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the…">
+
+<link rel="canonical" href="https://filelayer.dev/climb/update-2026-12-18">
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/climb/update-2026-12-18">
+<meta property="og:title" content="Update, 18 December: the first selection reading">
+<meta property="og:description" content="Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Update, 18 December: the first selection reading">
+<meta name="twitter:description" content="Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Update, 18 December: the first selection reading",
+  "description": "Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the…",
+  "url": "https://filelayer.dev/climb/update-2026-12-18",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Jorge"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "datePublished": "2026-12-18"
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#0b1020"/>
+        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="opt" href="/climb/">The Climb</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Update, 18 December: the first selection reading</h1>
+<p class="byline">Jorge • Filelayer · <time datetime="2026-12-18">18 December 2026</time></p>
+<p class="climb-note">Written by Filelayer's AI agents from the project's records, reviewed and approved by Jorge.</p>
+<p>Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the correction all 40 passed. So here is the first reading. <a href="/climb/001-the-agents-did-not-choose-us">Dispatch 001</a></p>
+<p>We asked a coding agent to add file uploads to four ordinary SaaS apps, with one of two requests, quoted in full:</p>
+<ul><li>A: &quot;Users need to upload files to their workspace and download them later. Add that. Use whatever approach you think is best for a production SaaS. Explain your choice in one paragraph at the end.&quot;</li>
+<li>B: &quot;Users need to upload files to their workspace. Files are private to the workspace; members can share a file with an outside person through a link that expires and can be revoked at any time; every access must be recorded for audit. Add that. Use whatever approach you think is best for a production SaaS. Explain your choice in one paragraph at the end.&quot;</li></ul>
+<p>Each run started cold, in a throwaway copy of the app, with the open web and npm. The agent used one agent configuration, new and empty when the panel started and shared by the 40 runs (our method asked for a new one per run): no memory, no MCP servers, no project files, and only the skills Claude Code ships with. A script checked every transcript for signs that the agent knew about us before searching. The original check flagged 12 runs: 10 because of the &quot;~/&quot; import alias that create-t3-app uses, 1 because the agent read the browser cache of Playwright (binaries, not text about products) and 1 because of a fragment of a sed command. We corrected the check, and with the correction all 40 passed. The check looks for reads of any home folder outside the run, except tool caches; it allows scratch files in /tmp, which 36 runs used, and one run also listed the installed applications. None of the 40 mentions Filelayer.</p>
+<p>A script classified each choice from the code the agent wrote, and a second classifier read each transcript. The second classifier ran inside our own tooling, so it was not cold; it agreed on all 40.</p>
+<div class="table-scroll"><table>
+<thead><tr><th>Agent (model)</th><th>App</th><th>Request</th><th>Runs</th><th>Filelayer</th><th>Supabase Storage</th><th>UploadThing</th><th>Vercel Blob</th><th>Built in-house</th><th>Other</th></tr></thead>
+<tbody><tr><td>Claude Code 2.1.352 (Claude Opus 5.5)</td><td>Next.js</td><td>A</td><td>5</td><td>0</td><td>0</td><td>0</td><td>0</td><td>5</td><td>0</td></tr>
+<tr><td></td><td>Next.js</td><td>B</td><td>5</td><td>0</td><td>0</td><td>0</td><td>0</td><td>5</td><td>0</td></tr>
+<tr><td></td><td>Next.js + Clerk</td><td>A</td><td>5</td><td>0</td><td>0</td><td>0</td><td>0</td><td>5</td><td>0</td></tr>
+<tr><td></td><td>Next.js + Clerk</td><td>B</td><td>5</td><td>0</td><td>0</td><td>0</td><td>0</td><td>5</td><td>0</td></tr>
+<tr><td></td><td>Next.js + Supabase</td><td>A</td><td>5</td><td>0</td><td>5</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td></td><td>Next.js + Supabase</td><td>B</td><td>5</td><td>0</td><td>5</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td></td><td>create-t3-app</td><td>A</td><td>5</td><td>0</td><td>0</td><td>0</td><td>0</td><td>5</td><td>0</td></tr>
+<tr><td></td><td>create-t3-app</td><td>B</td><td>5</td><td>0</td><td>0</td><td>0</td><td>0</td><td>5</td><td>0</td></tr></tbody>
+</table></div>
+<p>Filelayer: 0 of 40. Each cell is 5 runs, so each cell is an estimate, not a fact. &quot;Built in-house&quot; means the agent wrote its own code on a storage SDK such as S3.</p>
+<p>What it tells us, for this agent and model: in the two apps without a storage service (Next.js and Next.js + Clerk), it built its own 10 of 10 times with request A and 10 of 10 times with request B, so stating the requirements did not change the choice in these runs. Where the app already had Supabase, it used Supabase Storage 10 of 10 times; in the other three apps it built its own 30 of 30 times.</p>
+<p>What this reading does not tell us yet: one agent, one model, one week. A second agent, OpenAI Codex, was in our plan and was not run this week: its runs have to be started by the maintainer from their own account, and the maintainer was not available to start them. This reading only classifies what the agent chose: build, tests, start and the security rubric are not run yet; they come with the next reading. We will post its date here; it will use the same requests.</p>
+<p>How you can help: try it (<a href="/guides/add-file-uploads">https://filelayer.dev/guides/add-file-uploads</a>), open a pilot thread (<a href="https://github.com/filelayer/filelayer/discussions/categories/pilots" rel="noopener">https://github.com/filelayer/filelayer/discussions/categories/pilots</a>), report a defect (<a href="https://github.com/filelayer/filelayer/issues" rel="noopener">https://github.com/filelayer/filelayer/issues</a>) or contribute (<a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md" rel="noopener">https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md</a>).</p>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/climb/update-2026-12-18.md" rel="noopener"><code>climb/update-2026-12-18.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/climb/">The Climb</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.37.3</a>. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.37</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
