@@ -21,7 +21,7 @@ library is entitled to know what has already moved underneath it.
 
 ## [Unreleased]
 
-Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug with a narrow condition: if your app passes Filelayer user ids that contain malformed text, two different users could be treated as one, and one could open, share or delete the other's private files. Ids from an auth provider, UUIDs and ordinary names, emoji included, are not affected. There is no schema change.
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug with a narrow condition: if your app passes Filelayer user ids that contain malformed text, two different users could be treated as one, and one could read, share and delete the other's private files. Ids from an auth provider, UUIDs and ordinary names, emoji included, are not affected. There is no schema change.
 
 ### Security: two malformed user ids could be read as the same user
 
@@ -43,6 +43,14 @@ Filelayer is a TypeScript library that stores your app's user files in your own 
 
   No rows means nothing to do. A row means an id with that character was
   stored: check which of your users used it, and whose files they are.
+
+### Fixed
+
+- A refusal of an unknown user, owner or org whose id was longer than 128
+  characters, with an emoji across the 128th, answered `invalid_argument`
+  instead of `not_found`, and its audit event was not written: the id was cut
+  for the event inside the emoji. The cut now keeps whole characters. Every
+  version from 0.12.0 to 0.38.0 has it.
 
 ## [0.38.0] - 2026-12-19
 

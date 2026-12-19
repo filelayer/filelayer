@@ -63,7 +63,7 @@ import {
   type ShareSubject,
 } from './filelayer.ts';
 import { DEFAULT_PROJECT_ID } from './store.ts';
-import { ORG_ROLES, checkExternalId, decodeCursor, guardInputErrors, listCapability, listLimit, oneOf, refuseLoneSurrogate } from './argument-checks.ts';
+import { ORG_ROLES, checkExternalId, clip, decodeCursor, guardInputErrors, listCapability, listLimit, oneOf, refuseLoneSurrogate } from './argument-checks.ts';
 import { MEMBERSHIP_BY_EXTERNAL_ID } from './facade-keys.ts';
 import type { Capability, FileVisibility, OrgRole, Principal } from './authz.ts';
 
@@ -436,7 +436,7 @@ class Identities {
       reason: 'unknown_org',
       actorId: null,
       fileId: null,
-      context: { org: String(externalId).slice(0, 128) },
+      context: { org: clip(String(externalId)) },
     });
   }
 
@@ -603,7 +603,7 @@ export class FilesApi {
           fileId: null,
           // The owner's own id, so a refusal of somebody never registered
           // still says who it was.
-          context: { operation: 'files.put', owner: String(opts.owner).slice(0, 128) },
+          context: { operation: 'files.put', owner: clip(String(opts.owner)) },
         });
         throw new FilelayerError('not_found', 'no_membership');
       }
@@ -874,7 +874,7 @@ async function resolveActorOrDeny(
     reason: 'unknown_actor',
     actorId: null,
     fileId,
-    context: { as: String(as).slice(0, 128) },
+    context: { as: clip(String(as)) },
   });
   throw new FilelayerError('not_found', 'unknown_actor');
 }

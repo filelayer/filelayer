@@ -168,6 +168,18 @@ export function refuseLoneSurrogate(field: string, value: string): void {
  * exists or not; checked only on the path that runs for a real org, it was a
  * 400 there and a 404 on a missing one.
  */
+/**
+ * The first `n` UTF-16 units of `s`, for an audit event's context, without
+ * splitting a character: a cut that falls between the two halves of a
+ * surrogate pair drops the first half. Half of an emoji is a lone surrogate,
+ * which the database refuses, and the refusal's event was then lost and the
+ * call answered invalid_argument instead of its own refusal.
+ */
+export function clip(s: string, n = 128): string {
+  const c = s.slice(0, n);
+  return /[\ud800-\udbff]$/.test(c) ? c.slice(0, -1) : c;
+}
+
 export function checkExternalId(field: string, value: unknown): string {
   if (typeof value !== 'string' || value === '' || value.includes('\u0000')) {
     throw new FilelayerError('invalid_argument', `${field} must be a non-empty string with no NUL byte.`);
