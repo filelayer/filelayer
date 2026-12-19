@@ -231,6 +231,31 @@ test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay 
   }
 });
 
+test('a 429 is retried after Retry-After, the same request each time, so an idempotency key is kept (N238, SDK)', async () => {
+  let injected = 0;
+  const keysSeen: (string | undefined)[] = [];
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.endsWith('/v1/uploads') && (init?.method ?? 'GET') === 'POST') {
+      keysSeen.push((init?.headers as Record<string, string> | undefined)?.['idempotency-key']);
+      if (injected === 0) {
+        injected++;
+        return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '0' } });
+      }
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const created = await fl.uploads.create(
+    { actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'x.txt', size: 5, contentType: 'text/plain; charset=utf-8' },
+    { idempotencyKey: 'idem-n238' },
+  );
+  assert.ok((created as { id: string }).id.startsWith('upl_'));
+  assert.equal(injected, 1, 'the 429 was injected exactly once');
+  assert.deepEqual(keysSeen, ['idem-n238', 'idem-n238'], 'the retry carried the same idempotency key');
+});
+
 test('an id query filter crosses as a Filelayer-Query-* header, percent-encoded and out of the query string (N229)', async () => {
   const fl = app(api.keys.a);
   const actor = { user: 'ana', workspace: 'acme', role: 'owner' as const };

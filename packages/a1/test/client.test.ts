@@ -278,3 +278,27 @@ test('client: audit.list reads the workspace\'s trail for an admin, with its fil
   assert.equal(next.events.length, 1);
   assert.notEqual(next.events[0]!.id, page.events[0]!.id);
 });
+
+test('the browser client waits out a 429 and still completes the upload (N238)', async () => {
+  const t = team();
+  const { client } = await app(t.ana);
+  let injected = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    // Rate-limit the create exactly once: the client must wait Retry-After and send it again.
+    if (injected === 0 && url.endsWith('/uploads') && method === 'POST') {
+      injected++;
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '0' } });
+    }
+    return real(input, init);
+  }) as typeof fetch;
+  try {
+    const got = await client.upload(blob(10));
+    assert.match(got.id, /^file_/);
+    assert.equal(injected, 1, 'the 429 was injected once and the create was retried');
+  } finally {
+    globalThis.fetch = real;
+  }
+});

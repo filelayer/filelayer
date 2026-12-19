@@ -9,6 +9,7 @@ import { apiKeyFormat } from './keys.ts';
 import { createHash } from 'node:crypto';
 import { decodeId } from './ids.ts';
 import { resolveSettings } from './settings.ts';
+import { RETRY_ATTEMPTS, retryAfterMs, sleep } from './retry.ts';
 import { checkPart, hasLoneSurrogate } from './validate.ts';
 
 export interface ManagedOptions {
@@ -174,6 +175,13 @@ export class ManagedCore {
     // The service has none for this project (a new project, or forgotten): register again, once.
     if (response.status === 409 && (await peekCode(response)) === ('settings_not_registered' satisfies ErrorCode)) {
       this.#registered = null;
+      response = await send();
+    }
+    // Rate limited (429): the service did not process the request, so repeating it is safe -- the
+    // actor's checks and any idempotency key are the same on each send. Wait what Retry-After asks,
+    // up to a cap, a bounded number of times (N238).
+    for (let attempt = 0; response.status === 429 && attempt < RETRY_ATTEMPTS; attempt++) {
+      await sleep(retryAfterMs(response.headers.get('retry-after')));
       response = await send();
     }
     if (response.status >= 400) throw await apiError(response);
