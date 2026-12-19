@@ -1,0 +1,70 @@
+-- =============================================================================
+-- 017 — a grant goes when the actor who issued it is deleted
+-- =============================================================================
+--
+-- Schema version 16 -> 17. Introduced in 0.38.0.
+--
+-- Run this inside a transaction. One foreign key changes its ON DELETE action;
+-- no row is read or written until an actor is deleted.
+--
+-- -----------------------------------------------------------------------------
+-- WHAT IT CHANGES
+-- -----------------------------------------------------------------------------
+--
+-- `file_grant.created_by` was `ON DELETE SET NULL (created_by)`. A grant with
+-- no `created_by` is one the control plane issued, and liveness does not ask
+-- whether its issuer is still there, so deleting an actor's row left every
+-- grant that actor had issued live -- including the ones `softDeleteActor()`
+-- had suspended. It is now `ON DELETE CASCADE`: deleting the row deletes the
+-- grants that actor issued, and `parent_grant_id`'s own cascade takes the
+-- grants delegated below them.
+--
+-- WHAT IT DOES NOT CHANGE: a database where an actor row was already deleted.
+-- Those grants already have `created_by` NULL and nothing in the database
+-- remembers who issued them. MIGRATIONS.md entry 17 has the query that lists
+-- them; your server's own grants are in the same list, so read it before you
+-- revoke anything.
+-- =============================================================================
+
+BEGIN;
+
+DO $$
+DECLARE
+    fk text;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM filelayer_schema_version WHERE version = 16) THEN
+        RAISE EXCEPTION
+            'filelayer migration 017: this database is not at schema version 16. Apply the outstanding migrations first; schemaStatus(db) lists them.'
+            USING ERRCODE = 'undefined_object';
+    END IF;
+    IF EXISTS (SELECT 1 FROM filelayer_schema_version WHERE version >= 17) THEN
+        RAISE EXCEPTION
+            'filelayer migration 017 is already applied: filelayer_schema_version has version 17. Nothing to do.';
+    END IF;
+
+    SELECT c.conname INTO fk
+      FROM pg_constraint c
+     WHERE c.conrelid = 'file_grant'::regclass
+       AND c.contype = 'f'
+       AND c.confrelid = 'actor'::regclass
+       AND c.conkey = ARRAY[
+             (SELECT attnum FROM pg_attribute WHERE attrelid = 'file_grant'::regclass AND attname = 'created_by'),
+             (SELECT attnum FROM pg_attribute WHERE attrelid = 'file_grant'::regclass AND attname = 'project_id')
+           ]::int2[];
+    IF fk IS NULL THEN
+        RAISE EXCEPTION
+            'filelayer migration 017: file_grant has no foreign key (created_by, project_id) -> actor. This database does not have the 0.37 schema; do not apply this file to it.';
+    END IF;
+
+    EXECUTE format('ALTER TABLE file_grant DROP CONSTRAINT %I', fk);
+    EXECUTE format(
+        'ALTER TABLE file_grant ADD CONSTRAINT %I FOREIGN KEY (created_by, project_id) REFERENCES actor (id, project_id) ON DELETE CASCADE',
+        fk);
+END;
+$$;
+
+INSERT INTO filelayer_schema_version (version, introduced_in, note) VALUES
+    (17, '0.38.0', 'file_grant.created_by is ON DELETE CASCADE: deleting an actor deletes the grants that actor issued')
+ON CONFLICT (version) DO NOTHING;
+
+COMMIT;

@@ -1492,6 +1492,38 @@ Documentation and tests only. The schema is still version 16, and no answer,
 status or default changes. The one line of `src/` that differs is the catalogue
 text of `forbidden`, which `err.fix` and `errors.json` return.
 
+### Entry 17 — `0.37.x` → `0.38.0`: a grant goes when the actor who issued it is deleted
+
+`migrations/017-grant-issuer-cascade.sql`. Transactional. One foreign key
+changes its `ON DELETE` action; no row is read or written by the migration.
+
+`file_grant.created_by` was `ON DELETE SET NULL (created_by)`. A grant with no
+`created_by` is one your server issued, and liveness does not look for an
+issuer it does not have, so `DELETE FROM actor` left every grant that person
+had issued live: their share links, public links, grants to people, orgs and
+roles, and everything delegated below them. That included the grants
+`softDeleteActor()` had suspended, which the delete made live again. A grant
+carrying `delete` let its holder delete the file.
+
+From `0.38.0` the key is `ON DELETE CASCADE`. Deleting an actor's row deletes
+the grants that actor issued, and `parent_grant_id`'s cascade takes the grants
+delegated below them. `softDeleteActor()` is unchanged and is still the way to
+remove a person: it is reversible, and it keeps the row their audit events
+point to.
+
+**The migration does not repair a database where an actor row was already
+deleted.** Those grants already have `created_by` NULL, and nothing records who
+issued them. If your application ever ran `DELETE FROM actor`, list the grants
+with no issuer and read each one before you revoke it, because the grants your
+own server issued are in the same list:
+
+```sql
+SELECT id, file_id, subject_type, created_at FROM file_grant
+ WHERE created_by IS NULL AND revoked_at IS NULL;
+```
+
+If you never deleted an actor row, the migration changes nothing you can see.
+
 ---
 
 ## 4. What is not covered here
