@@ -11,7 +11,7 @@ description: Private files per customer workspace with Supabase Storage and row-
 ## What each option is
 
 **Supabase Storage.** File storage in Supabase's hosted platform, next to its Postgres database and its auth.
-- Access control is Postgres row-level security: policies on the `storage.objects` table control every file operation, uploads, downloads and listing included. Storage denies every operation on files until a policy allows it. ([Storage access control](https://supabase.com/docs/guides/storage/security/access-control), updated 9 Dec 2026, checked 17 Dec 2026)
+- Access control is Postgres row-level security: policies on the `storage.objects` table control uploading, listing, moving, copying, updating, deleting and creating signed URLs, and downloads from a private bucket with the user's token. Storage denies every file operation until a policy allows it. Three things are not checked against the policies: requests made with a secret key, downloads from a public bucket, and the use of a signed URL, whose policies were checked when it was created. ([Storage access control](https://supabase.com/docs/guides/storage/security/access-control), updated 9 Dec 2026, checked 19 Dec 2026)
 - Private files are served through signed URLs, or through an authenticated endpoint that takes the user's token. ([Serving assets](https://supabase.com/docs/guides/storage/serving/downloads), updated 5 Nov 2026, checked 9 Dec 2026)
 - A CDN, image optimization and resumable uploads over TUS are part of the service; image resizing is on the Pro Plan and above. ([Storage](https://supabase.com/docs/guides/storage), updated 23 Nov 2026; [Image transformations](https://supabase.com/docs/guides/storage/serving/image-transformations))
 
@@ -23,7 +23,7 @@ description: Private files per customer workspace with Supabase Storage and row-
 |---|---|---|
 | Where the rules live | SQL policies on `storage.objects` that you write, often keyed on the object's path and the user's JWT | One model in the library: owner, workspace, role and access per file |
 | Workspaces and roles | Your path conventions and your SQL helpers | The workspace and the role your `resolveActor` returns on each request |
-| A new route that forgets the check | The database still applies the policy | The routes the library mounts apply the check; code that reads your bucket directly is not covered |
+| A new route that forgets the check | The database still applies the policy, unless the route uses a secret key: those requests skip every policy | The routes the library mounts apply the check; code that reads your bucket directly is not covered |
 | Revoking one share link | You can't revoke a single signed URL. You delete, move or rename the object, which ends every URL for it, or rotate and revoke the Storage signing key, which ends all of them; copies already cached may be served until a CDN purge ([Signing keys](https://supabase.com/docs/guides/storage/security/signing-keys); [Uploads FAQ](https://supabase.com/docs/guides/storage/uploads/faq); [Serving assets](https://supabase.com/docs/guides/storage/serving/downloads)) | `shares.revoke` stops that link on the next request; the file and other links are untouched |
 | Delete and undo | Your choice | Trash for 30 days by default, and `files.restore` |
 | Testing that workspaces stay apart | Tests you write against your policies | `npx filelayer prove_isolation`, with two real sessions in two workspaces |
@@ -34,7 +34,7 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 
 - **It is a hosted platform.** Database, auth and storage in one service: no bucket to configure, no Postgres to run, no library to upgrade. Filelayer today runs on your Postgres and your bucket, and you operate both. Its managed service is not open yet.
 - **A CDN, and image transformations on the Pro Plan and above.** Filelayer has neither; you add a CDN and an image service yourself.
-- **Rules that live in the database and fail closed.** With no policy, nobody gets access, and every client that connects as an ordinary role is bound by the policies.
+- **Rules that live in the database and fail closed.** With no policy, Storage refuses every file operation in a private bucket that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.
 - **You may already have it.** If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.
 - **Many clients and languages.** Supabase has client libraries for the browser, mobile and several server languages ([reference](https://supabase.com/docs/reference): JavaScript, Flutter, C#, Swift, Kotlin, Python). Filelayer is TypeScript on Node.js.
 - **A large, widely used platform** with documentation and a community to match. Filelayer is an alpha.
@@ -74,7 +74,7 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 
 ## Sources
 
-- Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026, checked 17 Dec 2026)
+- Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026, checked 19 Dec 2026)
 - Supabase, Serving assets from Storage: https://supabase.com/docs/guides/storage/serving/downloads (updated 5 Nov 2026, checked 9 Dec 2026)
 - Supabase, Storage signing keys: https://supabase.com/docs/guides/storage/security/signing-keys (read 10 Dec 2026, Director's watch)
 - Supabase, Uploads FAQ: https://supabase.com/docs/guides/storage/uploads/faq (updated 29 Nov 2026)
