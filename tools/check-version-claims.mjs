@@ -1112,7 +1112,7 @@ function sweepVersions(entries) {
       );
     }
 
-    // THE MINOR, WRITTEN WITHOUT ITS PATCH (19 December 2026, N308). Both
+    // THE MINOR, WRITTEN WITHOUT ITS PATCH (19 December 2026). Both
     // READMEs said "`@filelayer/core` 0.37 receives security fixes only" and the
     // site footer "@filelayer/core 0.37" while 0.38.0 was being prepared. The
     // shape above needs three numbers, so it never read them, and
@@ -1275,7 +1275,7 @@ const SWEEP_CONTROLS = [
     hits: true,
     file: 'fixture.md',
     text: '> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.13 receives security fixes only.',
-    why: 'the README line that said 0.37 while 0.38.0 was prepared (N308): a minor with no patch, '
+    why: 'the README line that said 0.37 while 0.38.0 was prepared: a minor with no patch, '
       + 'which the three-number shape cannot read.',
   },
   {
