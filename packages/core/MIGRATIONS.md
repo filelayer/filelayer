@@ -1512,10 +1512,12 @@ roles, and everything delegated below them. That included the grants
 `softDeleteActor()` had suspended, which the delete made live again. A grant
 carrying `delete` let its holder delete the file, for good.
 
-From `0.38.0` the key is `ON DELETE CASCADE`. Deleting an actor's row deletes
-the grants that actor issued, and `parent_grant_id`'s cascade takes the grants
-delegated below them. `softDeleteActor()` is unchanged and is still the way to
-remove a person: it keeps the row their audit events point to.
+From schema version 17 the key is `ON DELETE CASCADE`. Upgrading the package
+without applying this file leaves the old behaviour in place. Deleting an
+actor's row deletes the grants that actor issued, and `parent_grant_id`'s
+cascade takes the grants delegated below them. `softDeleteActor()` is unchanged
+and is still the way to remove a person: it keeps the row their audit events
+point to.
 
 **The migration does not repair a database where an actor row was already
 deleted.** Those grants stay live. If your application ever ran

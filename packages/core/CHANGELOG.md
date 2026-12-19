@@ -21,7 +21,9 @@ library is entitled to know what has already moved underneath it.
 
 ## [0.38.0] - 2026-12-19
 
-Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug: if your app deleted a user's row from the `actor` table with SQL, the share links and permissions that user had given kept working, and the ones you had already stopped by soft-deleting the user worked again. If your app has ever done that, upgrading is not enough: apply migration 017, then run the query below to find the access that came back.
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug: if your app deleted a user's row from the `actor` table with SQL, the share links and permissions that user had given kept working, and the ones you had already stopped by soft-deleting the user worked again. Upgrading the package is not enough: every existing database needs migration 017, or the bug is still there. If your app has ever deleted such a row, also run the query below to find the access that came back.
+
+`npm update` does not move a `^0.37` range to 0.38: install it with `npm install @filelayer/core@0.38.0`.
 
 ### Security: deleting an actor's row left the access they had given alive, or brought it back
 
@@ -32,7 +34,8 @@ Filelayer is a TypeScript library that stores your app's user files in your own 
   `softDeleteActor()` had suspended. A grant carrying `delete` let its holder
   delete the file, for good. Every version from 0.3.0 to 0.37.3 has it.
 - The key is now `ON DELETE CASCADE`: deleting the row deletes the grants that
-  actor issued, and the delegated grants below them. Schema version 17;
+  actor issued, and the delegated grants below them. The fix is in the schema
+  (version 17), not in the code: on an existing database it starts when you
   apply `migrations/017-grant-issuer-cascade.sql` (`MIGRATIONS.md` entry 17).
 - **The migration does not repair a database where an actor row was already
   deleted.** Those grants stay live. If your application ever ran

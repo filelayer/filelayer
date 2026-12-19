@@ -83,8 +83,8 @@ Four details in there are load-bearing:
 | skipped | 38 |
 | suites | 174 |
 
-Run as root, the figures move by one: one fewer passing and one more skipped;
-the reason is below: a check in `test/fs-storage.test.ts` that needs an
+Run as root, the figures move by one: one fewer passing and one more skipped,
+because of a check in `test/fs-storage.test.ts` that needs an
 unreadable directory, which root cannot be denied. That column is not
 printed here because nobody has measured it for this release, and a figure
 worked out rather than observed is not one to compare your own run against.

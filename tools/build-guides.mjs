@@ -2023,7 +2023,7 @@ function a1LlmsSection() {
   return [
     `## Pages for the next version: ${A1.spec.info.package} ${A1.version}`,
     '',
-    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` 0.37, which the rest of this file describes. It runs on your own Postgres and bucket; Filelayer Managed is not open yet. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
+    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')}, which the rest of this file describes. It runs on your own Postgres and bucket; Filelayer Managed is not open yet. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
     '',
     ...items,
     ...others,

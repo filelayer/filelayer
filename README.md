@@ -13,7 +13,7 @@
 
 > **New projects: `npm install filelayer`.** [`filelayer`](https://www.npmjs.com/package/filelayer)
 > is the next version of Filelayer, in alpha, with a new API, documented at
-> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.37 receives security
+> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.38 receives security
 > fixes only.
 
 Per-file permissions, links you can take back, and an audit trail of every

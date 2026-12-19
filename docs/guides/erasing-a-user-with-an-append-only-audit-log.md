@@ -329,8 +329,9 @@ reads as a grant your server issued: they kept working, and the ones a soft
 delete had stopped worked again. **This page used to tell you to delete the
 rows. If you did, upgrading does not close that access:** run the query in
 [`MIGRATIONS.md`, entry 17](https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md).
-From `0.38.0` deleting the row deletes what they issued, but the row is still
-the one to keep: their audit events point to it.
+From `0.38.0`, once its migration 017 is applied, deleting the row deletes what
+they issued, but the row is still the one to keep: their audit events point to
+it.
 Soft-delete them, which stops their access and everything they shared, and then
 remove the identifier from the row. Removing them from an organization does not
 cut the links they created: that is a role change, not a departure. First:

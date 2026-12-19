@@ -13,7 +13,7 @@ Eight of the nine are now done. The ninth is the one we cannot build.
 | | What it asked for | State |
 |---|---|---|
 | 1 | A real open-source licence | **Done.** Apache-2.0. `LICENSE` and `NOTICE` ship in the tarball, and CI fails if either is missing from it |
-| 2 | Published to npm | **Done.** `@filelayer/core`, twenty-one releases |
+| 2 | Published to npm | **Done.** `@filelayer/core` |
 | 3 | The test suite in the published tree, with public CI | **Done.** 879 tests ship in the tarball and run from an install; twelve public CI jobs |
 | 4 | The storage adapter proven against live R2 and S3 | **Done.** Both, on every commit. Twelve tests each, a thirteenth nightly |
 | 5 | A transaction-aware `Queryable`, with the audit write in the same transaction as the mutation | **Done.** The log cannot disagree with the decision it records |
