@@ -76,7 +76,11 @@ const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 /** A quoted sentence, capitalised and closed with a full stop unless it already ends in one. */
 const sentence = (t) => `${cell(cap(t))}${/[.!?]"?$/.test(t) ? '' : '.'}`;
 const NOT_STATED = 'not stated in its documentation';
+/** A cell's caveats: none, one, or a list, each one sentence of the same fact. */
+const caveats = (x) => [x.caveat ?? []].flat();
 const FACT_LABELS = ['Access record', 'Self-hosting', 'Licence'];
+/** The words that make a clause a limit on its fact. A list, so a limit said in other words is the reviewer's to see. */
+const LIMIT = /\b(not|no|only|must|doesn't|cannot|admins?|up to|off by default|extra charge|premium|enterprise)\b/i;
 
 /** The fact on a /compare page that a cell of the second table quotes, or undefined. */
 const factOf = (pages, row, label) => factBlocks(pages[row.page] ?? '').find((b) => b.name === row.name)?.facts[label];
@@ -158,7 +162,7 @@ export function render(p, c, proofs, pages = compareSources()) {
         const fact = factOf(pages, r, f.columns[i]);
         const label = (u) => fact?.links.find((l) => l.url === u)?.text ?? u;
         const src = x.sources?.length ? `<span class="src">${x.sources.length > 1 ? 'Sources' : 'Source'}: ${x.sources.map((u) => `<a href="${esc(u)}">${cell(label(u))}</a>`).join(', ')}${x.checked ? `, checked ${esc(x.checked)}` : ''}</span>` : '';
-        return `<td data-label="${esc(f.columns[i])}">${sentence(x.text)}${x.caveat ? `<span class="caveat">${sentence(x.caveat)}</span>` : ''}${src}</td>`;
+        return `<td data-label="${esc(f.columns[i])}">${sentence(x.text)}${caveats(x).map((q) => `<span class="caveat">${sentence(q)}</span>`).join('')}${src}</td>`;
       });
       after.push(`<tr${us ? ' class="us"' : ''}><th scope="row">${esc(r.name)}${us ? '' : `<a href="${esc(r.page)}">${esc(k.link)}</a>`}</th>${tds.join('')}</tr>`);
     }
@@ -344,9 +348,9 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   // cell here names the product's page and is found, word for word, in that
   // product's fact for its column, not elsewhere on the page; it carries the
   // fact's own sources (a subset of the fact's links) and, for another
-  // product, the fact's date. A cell is one sentence, plus at most one
-  // caveat sentence from the same fact: a second claim cannot ride along
-  // inside a sourced cell. "Not stated in its documentation" stands alone,
+  // product, the fact's date. A cell is one sentence, plus the
+  // caveats its fact needs, each one sentence of that same fact: a claim from
+  // anywhere else cannot ride along inside a sourced cell. "Not stated in its documentation" stands alone,
   // and only where the fact says exactly that. Every product on every
   // /compare page has its row.
   //
@@ -360,8 +364,11 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   //   - any other quote starts where a clause starts (the start of the fact,
   //     or after ". ", "; " or ": ") and ends where one ends (before "." or
   //     ";", or at the end of the fact);
-  //   - every clause of the fact that limits it (not, no, only, must,
-  //     doesn't, cannot) is in the cell: a limit is never left behind.
+  //   - every clause of the fact that limits it (LIMIT, above) is in the
+  //     cell: a limit is never left behind. The words for who may read a
+  //     record, for how long, on which plan and at what charge were added on
+  //     19 December 2026: without them, Box's "an enterprise admin or co-admin
+  //     reads it, with up to one year of history" could be dropped unseen.
   const f = k?.facts;
   if (k && !f) out.push(`${COPY}: the comparison has no table of access record, self-hosting and licence`);
   if (f) {
@@ -389,9 +396,9 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
         else if ((x.checked ?? null) !== fact.checked) out.push(`${COPY}: ${where} says checked ${x.checked}, and ${r.page} says ${fact.checked}`);
         const claim = fact.claim.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
         const both = (a, b) => a === b || a.charAt(0).toLowerCase() + a.slice(1) === b.charAt(0).toLowerCase() + b.slice(1);
-        const quotes = [x.text, x.caveat].filter((q) => q !== undefined).map((q) => q.replace(/\s+/g, ' '));
+        const quotes = [x.text, ...caveats(x)].map((q) => q.replace(/\s+/g, ' '));
         for (const t of quotes) {
-          if (/[.!?]["')]?\s+\S/.test(t)) out.push(`${COPY}: ${where} has more than one sentence ("${t}"); a cell quotes one, and one caveat`);
+          if (/[.!?]["')]?\s+\S/.test(t)) out.push(`${COPY}: ${where} has more than one sentence ("${t}"); a cell quotes one, and each caveat is one`);
           const lower = t.charAt(0).toLowerCase() + t.slice(1);
           const at = [];
           for (const v of new Set([t, lower])) for (let i = claim.indexOf(v); i >= 0; i = claim.indexOf(v, i + 1)) at.push([i, i + v.length]);
@@ -406,7 +413,7 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
         } else {
           const said = quotes.join(' ').toLowerCase();
           for (const c of claim.split(/(?<=[.;:])\s+/)) {
-            if (!/\b(not|no|only|must|doesn't|cannot)\b/i.test(c)) continue;
+            if (!LIMIT.test(c)) continue;
             const need = c.replace(/[.;:]$/, '').toLowerCase();
             if (!said.includes(need)) out.push(`${COPY}: ${where} leaves out "${c.replace(/[.;:]$/, '')}", a limit its fact on ${r.page} gives`);
           }
@@ -494,6 +501,11 @@ function selfTest() {
     ['an Egnyte access cell without its caveat', (b) => { delete b.copy.compare.facts.rows.find((r) => r.name === 'Egnyte').cells[0].caveat; }],
     ['a Cloudinary access cell cut before ", not who asked"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Cloudinary').cells[0]; x.text = x.text.replace(/, not who asked$/, ''); }],
     ['a WorkOS FGA access cell lifted from inside "does not state a record of access checks"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'WorkOS FGA').cells[0]; x.text = 'a record of access checks'; delete x.caveat; }],
+    ['a Box access cell without its clause "an enterprise admin or co-admin reads it, with up to one year of history"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Box Platform').cells[0]; x.text = x.text.replace(/; an enterprise admin or co-admin reads it, with up to one year of history$/, ''); }],
+    ['a Cloudinary access cell without its clause on the premium offering', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Cloudinary').cells[0]; x.text = x.text.slice(x.text.indexOf('; ') + 2); }],
+    ['a Vercel Blob access cell without how long each plan keeps', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.shift(); }],
+    ['an S3 access cell without CloudTrail, off by default and at an extra charge', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Building it yourself on S3').cells[0].caveat.pop(); }],
+    ['a second caveat its fact does not give', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.push('It keeps no list of readers'); }],
     ['a Box self-hosting cell cut inside its clause ("hosted by Box")', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Box Platform').cells[1].text = 'hosted by Box'; }],
     ['a Supabase access cell without its clause "the log field reference lists no user field for them"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Supabase Storage').cells[0]; x.text = x.text.replace(/; the log field reference lists no user field for them$/, ''); }],
   ];

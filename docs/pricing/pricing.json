@@ -232,9 +232,13 @@
           "cells": [
             {
               "text": "Observability has a Blob tab with data transfer, download volume, cache activity and API operations, which can be broken down by user agent, edge region and client IP",
-              "caveat": "A list of who read each blob is not stated in its documentation",
+              "caveat": [
+                "The longest range Observability can read depends on the plan: 12 hours on Hobby, 1 day on Pro, 3 days on Enterprise and 30 days with Observability Plus",
+                "A list of who read each blob is not stated in its documentation"
+              ],
               "sources": [
-                "https://vercel.com/docs/observability/insights"
+                "https://vercel.com/docs/observability/insights",
+                "https://vercel.com/docs/observability"
               ],
               "checked": "18 Dec 2026"
             },
@@ -259,10 +263,14 @@
               "text": "Storage requests appear in the project's logs, with the request URL, method and IP address; the log field reference lists no user field for them",
               "sources": [
                 "https://supabase.com/docs/guides/telemetry/logs",
-                "https://supabase.com/docs/guides/observability/log-field-reference"
+                "https://supabase.com/docs/guides/observability/log-field-reference",
+                "https://supabase.com/docs/guides/security/platform-audit-logs"
               ],
               "checked": "18 Dec 2026",
-              "caveat": "The retention its documentation gives is for \"API and database logs\", by plan: 1 day on Free, 7 on Pro, 28 on Team and 90 on Enterprise; a figure for Storage logs is not stated"
+              "caveat": [
+                "The retention its documentation gives is for \"API and database logs\", by plan: 1 day on Free, 7 on Pro, 28 on Team and 90 on Enterprise; a figure for Storage logs is not stated",
+                "Platform Audit Logs, on Team and Enterprise, record organization members' dashboard and Platform API actions"
+              ]
             },
             {
               "text": "yes: \"Install and run your own Supabase on your computer, server, or cloud infrastructure.\"",
@@ -451,11 +459,15 @@
           "cells": [
             {
               "text": "Which of your users opened which file is a record your own code writes",
-              "caveat": "Server access logs are off by default (\"By default, Amazon S3 doesn't collect server access logs\") and record each request with the AWS requester, not your app's user, and \"server logging is not meant to be a complete accounting of all requests\"",
+              "caveat": [
+                "Server access logs are off by default (\"By default, Amazon S3 doesn't collect server access logs\") and record each request with the AWS requester, not your app's user, and \"server logging is not meant to be a complete accounting of all requests\"",
+                "CloudTrail data events can record object reads; they are off by default, at an extra charge"
+              ],
               "sources": [
                 "https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html",
                 "https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-server-access-logging.html",
-                "https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html"
+                "https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html",
+                "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html"
               ],
               "checked": "18 Dec 2026"
             },
