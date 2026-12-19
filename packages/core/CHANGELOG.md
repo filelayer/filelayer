@@ -19,6 +19,31 @@ library is entitled to know what has already moved underneath it.
 
 ---
 
+## [Unreleased]
+
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug with a narrow condition: if your app passes Filelayer user ids that contain malformed text, two different users could be treated as one, and one could open, share or delete the other's private files. Ids from an auth provider, UUIDs and ordinary names, emoji included, are not affected. There is no schema change.
+
+### Security: two malformed user ids could be read as the same user
+
+- A user id with half of an emoji in it (an unpaired UTF-16 surrogate, which
+  JavaScript's `slice()` can leave when it cuts a name) was stored with the
+  character U+FFFD in its place. Two ids that differed only there became one
+  user. Such an id is now refused with `invalid_argument`. Every version from
+  0.3.0 to 0.38.0 has it.
+- Organizations were not exposed in the same way: creating a second one whose
+  id was stored the same was refused with `org_exists`. Those ids are now
+  refused too.
+- Upgrading does not separate ids that were already stored as one. To find
+  them:
+
+  ```sql
+  SELECT id, external_id FROM actor WHERE position(chr(65533) in external_id) > 0;
+  SELECT id, external_id FROM org   WHERE position(chr(65533) in external_id) > 0;
+  ```
+
+  No rows means nothing to do. A row means an id with that character was
+  stored: check which of your users used it, and whose files they are.
+
 ## [0.38.0] - 2026-12-19
 
 Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug: if your app deleted a user's row from the `actor` table with SQL, the share links and permissions that user had given kept working, and the ones you had already stopped by soft-deleting the user worked again. Upgrading the package is not enough: every existing database needs migration 017, or the bug is still there. If your app has ever deleted such a row, also run the query below to find the access that came back.
