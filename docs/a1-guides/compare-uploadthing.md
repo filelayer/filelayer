@@ -36,7 +36,7 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 ## What Filelayer adds
 
 - **The permission is part of the file.** Owner, workspace, role and access decide every list, download and share link, with one API.
-- **Share links you can take back one by one**, with an expiry and a download cap.
+- **Share links you can take back one by one.** They expire, and can carry a download cap.
 - **Isolation you can test in your own app** with `npx filelayer prove_isolation`, using two real sessions in two workspaces. It checks these cases in your running app and nothing more; it is not a security audit.
 - **Your Postgres and your bucket.** The records and the bytes stay in infrastructure you already run.
 

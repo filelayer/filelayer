@@ -38,7 +38,7 @@
       Filelayer makes. Downloads of public files are not recorded, and a URL
       already issued is recorded when it is issued, not when it is used.
     - The object bucket must be private. Filelayer cannot make it private.
-    - Share links in filelayer 1.0 carry an expiry and a download cap. No
+    - Share links in filelayer 1.0 expire, and can carry a download cap. No
       password: do not add one back.
     - filelayer 1.0 ships MCP tool definitions, not an MCP server.
     - Filelayer Managed is not open. Nothing on this page may say or imply it
@@ -237,7 +237,7 @@ export async function takeItBack(shareId: string) {
   </article>
   <article>
     <h3>A link has to stop working now</h3>
-    <p>Share links carry an expiry and a download cap. Revoke one and the next request is refused.</p>
+    <p>Share links expire, and can carry a download cap. Revoke one and the next request is refused.</p>
   </article>
   <article>
     <h3>An avatar and a contract, one model</h3>
