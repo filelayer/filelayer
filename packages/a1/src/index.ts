@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import type { ActorContext, Settings } from './generated/api.ts';
 import { Core, type SigningSecret } from './core.ts';
-export { migrate, signingSecretFrom, type SigningSecret } from './core.ts';
+export { migrate, signingSecretFrom, type SigningSecret, type JobsResult } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { bodyKind, createFetchHandler, errorResponse, type ResolveActor } from './handler.ts';
 import { resolveSettings } from './settings.ts';

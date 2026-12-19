@@ -6,6 +6,17 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.3 (unreleased)
 
+- `jobs.run` works in short transactions and never calls the store while one
+  is open: each batch takes its rows, changes their state and writes their
+  audit events in one statement, and the store is called between batches. Before,
+  with a project-scoped database the whole run was one transaction, so a slow
+  store held a database connection for all of it. A purge and its `file.purge`
+  event now commit together, with one time. New options: `maxMs` (a time cap,
+  checked between batches) and `dryRun` (count what the purge and expiry steps
+  would do, write nothing). New in the result: `storeFailures`, `more` (call
+  again) and `oldestPendingAt`. Unknown or malformed options are refused with
+  `invalid_argument`; before, they were ignored. Nothing to change if you call
+  `jobs.run()` and read `purged`, `expired`, `orphans` or `audit`.
 - A call to S3-compatible storage that does not answer now fails with
   `storage_unavailable` (503, retryable) instead of holding the request open.
   Each control call (start, list or abort an upload; head; delete) has a

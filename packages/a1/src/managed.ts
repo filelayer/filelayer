@@ -2,7 +2,7 @@
 // project's key. The handler mounted in the app is the same one as self-hosted (origin rule,
 // resolveActor, role check, body checks); only what answers each operation changes. The browser
 // never calls the API: its cookies, Authorization and Filelayer-* headers never leave the app.
-import type { Core, Delivery } from './core.ts';
+import type { Core, Delivery, JobsResult } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { ERRORS, ROUTES, type ActorContext, type ErrorCode, type OperationName, type Settings } from './generated/api.ts';
 import { apiKeyFormat, isAccountToken } from './keys.ts';
@@ -275,7 +275,7 @@ export class ManagedCore {
 
   // The service runs the jobs on its own schedule; calling them from the app does nothing.
   readonly jobs = {
-    run: async () => ({ purged: 0, expired: 0, orphans: 0, audit: 0 }),
+    run: async (): Promise<JobsResult> => ({ purged: 0, expired: 0, orphans: 0, audit: 0, storeFailures: 0, more: false, oldestPendingAt: null }),
   };
 
   readonly auditTrail: Core['auditTrail'] = {

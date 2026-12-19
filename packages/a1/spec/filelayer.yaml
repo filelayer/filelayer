@@ -1313,8 +1313,15 @@ sdk:
       a schedule (a cron job or a scheduled Worker). orphanAgeSeconds (default 48 hours: the
       longest an upload can stay open, 24 hours, plus a day) is how old an open store upload must be
       before it counts as an orphan. Below 24 hours, two deployments sharing a bucket can abort each
-      other's live uploads: give each deployment its own bucket or prefix.
-    returns: "{ purged, expired, orphans, audit }: how many files, uploads, store uploads and audit events (past auditRetention) each step removed."
+      other's live uploads: give each deployment its own bucket or prefix. It works in short
+      transactions and never calls the store while one is open, so call it outside a request's
+      transaction. limit (default 100) caps the rows each step takes in one call; maxMs caps the
+      time, checked between batches (a batch already taken is finished). dryRun counts what the
+      purge and expiry steps would do, up to limit, and writes nothing: not the database, not the
+      store, not the audit trail (on a core's first use, its one-time setup still runs and records
+      the auditRetention it runs with). A purge and its file.purge event are written together, with one
+      time.
+    returns: "{ purged, expired, orphans, audit, storeFailures, more, oldestPendingAt }: how many files, uploads, store uploads and audit events (past auditRetention) each step removed; how many store calls failed (their rows stay for the next run); more, true when a step stopped at limit or maxMs with overdue work left, so call again; and oldestPendingAt, when the oldest overdue work still there fell due, or null. Counts only: no names, no keys. A delete the store keeps refusing shows in storeFailures and oldestPendingAt, not in more."
   migrate:
     summary: "migrate(database): create or update Filelayer's tables, in the schema filelayer. Run at deploy time with migrations deploy."
     import: "import { migrate } from '{{package}}'"
