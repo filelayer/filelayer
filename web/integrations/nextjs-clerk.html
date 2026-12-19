@@ -295,6 +295,8 @@ export async function GET(request: Request) {
 // { &quot;crons&quot;: [{ &quot;path&quot;: &quot;/api/cron/filelayer-jobs&quot;, &quot;schedule&quot;: &quot;0 3 * * *&quot; }] }</code></pre>
 <h2 id="limits-of-this-release">Limits of this release</h2>
 <ul><li><strong>Needs Clerk Organizations.</strong> A user with no active organization can't upload or list. Personal accounts without organizations are not covered by this setup.</li>
+<li><strong>Two tabs on different organizations share one session.</strong> Clerk keeps an active organization for each tab, but its session cookie is one per browser and follows the active tab (<a href="https://clerk.com/docs/guides/organizations/overview" rel="noopener">Organizations</a>). Filelayer's browser client sends only that cookie. If a tab showing organization A starts an upload while B is the active one, the file is stored in B, with no error. The user is a member of both, but with access <code>workspace</code> the members of B can see it.</li>
+<li><strong>Removing someone from an organization doesn't revoke the links they made.</strong> Their own access ends once their current Clerk session token expires, within 60 seconds (<a href="https://clerk.com/docs/guides/how-clerk-works/overview" rel="noopener">How Clerk works</a>). Their links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked. An admin can revoke links to files with access <code>workspace</code>, but by default can't see another member's private files, or list or revoke the links to them. A lower <code>linkLifetimeDefault</code> and <code>linkLifetimeMax</code> shorten that time for new links.</li>
 <li><strong>Sharing with a specific person outside the organization</strong> is next. Today: a link that expires, with a download limit, that you can revoke.</li>
 <li><strong>The audit trail is written but cannot be read</strong> through the API yet.</li>
 <li><strong>No thumbnails, virus scanning or text extraction.</strong></li>
@@ -306,6 +308,8 @@ export async function GET(request: Request) {
 <h2 id="sources">Sources</h2>
 <ul><li>Filelayer 1.0.0-alpha.2 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/spec/filelayer.yaml</li>
 <li>Prove isolation: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/docs/PROVE-ISOLATION.md</li>
+<li>Clerk, Organizations: https://clerk.com/docs/guides/organizations/overview (checked 19 Dec 2026)</li>
+<li>Clerk, How Clerk works: https://clerk.com/docs/guides/how-clerk-works/overview (checked 19 Dec 2026)</li>
 <li>Vercel, Private storage: https://vercel.com/docs/vercel-blob/private-storage (last updated 15 Sep 2026)</li>
 <li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)</li></ul>
 </article>

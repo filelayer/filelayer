@@ -65,6 +65,8 @@ On Vercel, migrate in the deploy step and run the cleanup on a schedule:
 ## Limits of this release
 
 - **Needs Clerk Organizations.** A user with no active organization can't upload or list. Personal accounts without organizations are not covered by this setup.
+- **Two tabs on different organizations share one session.** Clerk keeps an active organization for each tab, but its session cookie is one per browser and follows the active tab ([Organizations](https://clerk.com/docs/guides/organizations/overview)). Filelayer's browser client sends only that cookie. If a tab showing organization A starts an upload while B is the active one, the file is stored in B, with no error. The user is a member of both, but with access `workspace` the members of B can see it.
+- **Removing someone from an organization doesn't revoke the links they made.** Their own access ends once their current Clerk session token expires, within 60 seconds ([How Clerk works](https://clerk.com/docs/guides/how-clerk-works/overview)). Their links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked. An admin can revoke links to files with access `workspace`, but by default can't see another member's private files, or list or revoke the links to them. A lower `linkLifetimeDefault` and `linkLifetimeMax` shorten that time for new links.
 - **Sharing with a specific person outside the organization** is next. Today: a link that expires, with a download limit, that you can revoke.
 - **The audit trail is written but cannot be read** through the API yet.
 - **No thumbnails, virus scanning or text extraction.**
@@ -80,5 +82,7 @@ On Vercel, migrate in the deploy step and run the cleanup on a schedule:
 
 - Filelayer 1.0.0-alpha.2 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/spec/filelayer.yaml
 - Prove isolation: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/docs/PROVE-ISOLATION.md
+- Clerk, Organizations: https://clerk.com/docs/guides/organizations/overview (checked 19 Dec 2026)
+- Clerk, How Clerk works: https://clerk.com/docs/guides/how-clerk-works/overview (checked 19 Dec 2026)
 - Vercel, Private storage: https://vercel.com/docs/vercel-blob/private-storage (last updated 15 Sep 2026)
 - UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)
