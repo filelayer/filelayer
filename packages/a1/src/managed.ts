@@ -130,9 +130,12 @@ export class ManagedCore {
   /** One operation over HTTPS. The actor goes in Filelayer-* headers; the key only in Authorization. */
   async #call(op: OperationName, params: Record<string, unknown>, options: unknown, meta: Meta = {}, deliver?: { range: string | null; method?: 'GET' | 'HEAD' }): Promise<Response> {
     const route = ROUTES[op];
-    const path = route.path.replace(/\{(\w+)\}/g, (_m, k: string) => encodeURIComponent(checkedParam(k, params[k])));
+    // Managed's path, not the handler's: a share link's secret goes in a header and a public file's
+    // name is not sent, so neither is in the service's log of request paths.
+    const path = route.managedPath.replace(/\{(\w+)\}/g, (_m, k: string) => encodeURIComponent(checkedParam(k, params[k])));
     const { actor, ...rest } = (options && typeof options === 'object' ? options : {}) as { actor?: ActorContext } & Record<string, unknown>;
     const headers: Record<string, string> = { authorization: `Bearer ${this.#key}` };
+    for (const [k, header] of Object.entries(route.managedHeaders as Record<string, string>)) headers[header] = checkedParam(k, params[k]);
     if (actor !== undefined || route.actor === 'required') {
       // The same checks as self-hosted, before anything is sent.
       if (actor && typeof actor === 'object' && !Array.isArray(actor) && (actor as { role?: unknown }).role === undefined) throw new FilelayerError('actor_role_missing');
@@ -218,7 +221,12 @@ export class ManagedCore {
   };
 
   readonly public = {
-    content: (fileId: unknown, range: string | null, method: 'GET' | 'HEAD', name = '') => this.#deliver('public.content', { fileId, name }, {}, range, method),
+    // The name is checked as before, so the app answers a malformed one the same way, but it is not
+    // sent: Managed's API is asked for the id alone (GET /p/{fileId}).
+    content: async (fileId: unknown, range: string | null, method: 'GET' | 'HEAD', name = '') => {
+      checkedParam('name', name);
+      return this.#deliver('public.content', { fileId }, {}, range, method);
+    },
   };
 
   // The service runs the jobs on its own schedule; calling them from the app does nothing.

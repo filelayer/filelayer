@@ -87,6 +87,10 @@ export function emitTypes(spec, hash) {
   const routes = Object.fromEntries(Object.entries(spec.operations).map(([name, op]) => [name, {
     method: op.http.method,
     path: op.http.path,
+    // Where Managed's API is asked, when that differs from the handler's URL: no secret and no
+    // file name in a path the service logs (the secret goes in a header, the name is left out).
+    managedPath: op.http.managed?.path ?? op.http.path,
+    managedHeaders: op.http.managed?.headers ?? {},
     success: op.http.success,
     actor: op.actor,
     audit: op.audit,
@@ -268,6 +272,7 @@ export function emitOpenApi(spec, hash) {
       'x-filelayer-audit': op.audit,
       'x-filelayer-sdk': op.sdk,
       ...(h.servedBy ? { 'x-filelayer-served-by': h.servedBy } : {}),
+      ...(h.managed ? { 'x-filelayer-managed': { path: h.managed.path, ...(h.managed.headers ? { headers: h.managed.headers } : {}), ...(h.managed.omit ? { omit: h.managed.omit } : {}) } } : {}),
       ...(op.internal ? { 'x-filelayer-internal': true } : {}),
     };
     (paths[h.path] ??= {})[h.method.toLowerCase()] = operation;

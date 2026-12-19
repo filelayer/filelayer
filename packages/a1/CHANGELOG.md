@@ -6,6 +6,14 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.3 (unreleased)
 
+- Managed: no share link secret and no file name in a path the service is
+  asked at. The SDK asks for a share link at `GET /v1/l` with the secret in
+  the `Filelayer-Link-Secret` header, and for a public file at
+  `GET /v1/p/{fileId}`, without the name; the disposition comes from the
+  stored name. The URLs your app's handler serves do not change
+  (`<mount>/l/<secret>`, `<mount>/p/<id>/<name>`), and self-hosted behaves as
+  before. An SDK from 1.0.0-alpha.2 or earlier asks at the old paths, which
+  Managed refuses: update before using Managed.
 - The README no longer calls `@filelayer/core` (0.x) the stable library: it
   is an alpha too. The README inside the 1.0.0-alpha.2 tarball still says
   "stable".

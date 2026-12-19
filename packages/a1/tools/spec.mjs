@@ -12,6 +12,8 @@ export const SPEC_PATH = fileURLToPath(new URL('../spec/filelayer.yaml', import.
 
 const SECTIONS = ['spec', 'slice', 'info', 'conventions', 'settings', 'types', 'errors', 'globalErrors',
   'operations', 'sdk', 'buildTools', 'guides', 'generation'];
+/** Path parameters that never go in a path Managed's API is asked at: a credential, and the customer's data. */
+export const PRIVATE_PATH_PARAMS = ['secret', 'name'];
 const OP_KEYS = ['summary', 'sdk', 'http', 'actor', 'allowed', 'audit', 'input', 'output', 'errors', 'examples'];
 const DOC_ONLY = new Set(['what', 'laterThanA1']);
 
@@ -150,6 +152,25 @@ export function checkSpec(spec) {
     const pathParams = [...h.path.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]).sort();
     const declared = Object.keys(input.path?.properties ?? {}).sort();
     if (pathParams.join() !== declared.join()) fail(`${name}: path params [${pathParams}] != declared [${declared}]`);
+    // Managed's API may be asked at a path of its own (http.managed): each path parameter goes in
+    // that path, in a header, or nowhere (omit), exactly once.
+    const m = h.managed;
+    if (m !== undefined) {
+      if (!m || typeof m.path !== 'string' || !m.path.startsWith('/')) fail(`${name}: http.managed.path must be a path`);
+      const inPath = [...String(m?.path ?? '').matchAll(/\{([a-zA-Z]+)\}/g)].map((x) => x[1]);
+      const inHeaders = Object.keys(m?.headers ?? {});
+      const omitted = m?.omit ?? [];
+      for (const [p, hdr] of Object.entries(m?.headers ?? {})) if (!/^filelayer-[a-z-]+$/.test(String(hdr))) fail(`${name}: http.managed header for ${p} must be filelayer-*, lower case`);
+      const placed = [...inPath, ...inHeaders, ...omitted].sort();
+      if (placed.join() !== declared.join()) fail(`${name}: http.managed places [${placed}], the path params are [${declared}]; each goes in the path, a header or omit, once`);
+    }
+    // No secret and no file name in a path Managed's API is asked at: the service keeps a log of
+    // request paths, and a share link's secret is a credential while a file name is the
+    // customer's data. The handler's own URL may keep them; it is served by the customer's app.
+    const managedPath = m?.path ?? h.path;
+    for (const p of [...managedPath.matchAll(/\{([a-zA-Z]+)\}/g)].map((x) => x[1])) {
+      if (PRIVATE_PATH_PARAMS.includes(p)) fail(`${name}: {${p}} is in the path Managed's API is asked at (${managedPath}); put it in a header (http.managed.headers) or leave it out (http.managed.omit)`);
+    }
     if (!op.examples?.length) fail(`${name}: no example`);
     const success = Array.isArray(h.success) ? h.success : [h.success];
     for (const ex of op.examples ?? []) {
