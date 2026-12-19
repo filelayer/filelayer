@@ -29,7 +29,11 @@ function loneSurrogateAt(value: unknown, prefix = ''): string | undefined {
     }
   } else if (value && typeof value === 'object') {
     for (const [k, v] of Object.entries(value)) {
-      const at = loneSurrogateAt(v, prefix ? `${prefix}.${k}` : k);
+      const here = prefix ? `${prefix}.${k}` : k;
+      // The key itself, not only the value: a lone surrogate in a metadata key is encoded on the way
+      // to the store and throws there, which the schema (a pattern on values) cannot see (N259).
+      if (hasLoneSurrogate(k)) return here;
+      const at = loneSurrogateAt(v, here);
       if (at !== undefined) return at;
     }
   }
