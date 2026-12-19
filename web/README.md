@@ -35,10 +35,9 @@ Mono (SIL OFL 1.1), served from `web/fonts/` with their licences and drawn with
 
 ## The one visual idea
 
-Colour is an answer. `--yes` (green) is a request that is answered and `--no`
-(red) one that is refused. On the home page that is a share link before and
-after it is revoked; on every other page it is the page itself, so the header is
-green and the 404 page's is red. /pricing has no access to show, and no colour.
+Colour is an answer. `--yes` (green) is the home page's 200, and `--no` (red) is
+a 404: the home page's share link once it is revoked, and the 404 page. No other
+page has a colour; their headers are ink.
 
 If a future edit uses `--yes` for a button that has nothing to do with an
 access decision, the idea is gone and this becomes another dev-tool landing

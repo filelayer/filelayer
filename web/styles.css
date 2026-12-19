@@ -3,11 +3,10 @@
    =============================================================================
    ONE VISUAL IDEA, and it is the product's: a line that decides.
 
-   Colour is an answer. `--yes` (green) is a request that is answered and `--no`
-   (red) one that is refused: an access, a share link, or the page itself,
-   which is why every page has a green header and the 404 page a red one.
-   Everything else is ink on paper, buttons included. If a future edit uses
-   green for a button, the idea is gone.
+   Colour is an answer. `--yes` (green) is the home page's 200 and `--no` (red)
+   a 404: the home page's revoked link, and the 404 page. Everything else is
+   ink and paper, headers and buttons included. If a future edit uses green for
+   a button or a header, the idea is gone.
 
    No framework, no build step. Two typefaces, served from web/fonts/. Content
    renders without JavaScript, because AI crawlers do not reliably execute it
@@ -604,21 +603,23 @@ body.pricing .guide-foot { margin: 0; border-top: 2px solid var(--ink); padding-
    EVERY OTHER PAGE  (body.doc, 19 December 2026)
    =============================================================================
    Guides, comparisons, the blog, the Climb and the legal pages, in the home
-   page's design. One band of colour holds the header and the title, and the
-   rest is black on white. The band is the answer the page was served with:
-   green for a page that is there, red (body.gone) for the 404 page.
+   page's design. One band of ink, cut on the diagonal, holds the header and the
+   title, and the rest is black on white. The band of the 404 page (body.gone)
+   is red, the colour the home page gives a 404.
    ========================================================================== */
-body.doc { --band: var(--yes); --in: clamp(0px, 24vw - 120px, 400px); }
-body.gone { --band: var(--no); }
+body.doc { --band: var(--ink); --on: #ffffff; --in: clamp(0px, 24vw - 120px, 400px); }
+body.gone { --band: var(--no); --on: var(--ink); }
+body.doc .masthead, .doc .masthead a { color: var(--on); }
+.doc .brand svg path { fill: var(--on); }
 .doc > .skip + .wrap, .doc .earlier, .doc .guide > h1 { background: var(--band); }
 .doc main.wrap { max-width: none; padding: 0; }
 .doc .guide, .doc .guide-foot { max-width: none; margin: 0; padding: 0; }
 .doc .guide { padding-bottom: clamp(48px, 7vw, 110px); }
 .doc .guide > * { max-width: 44rem; margin-inline: calc(var(--side) + var(--in)) var(--side); }
 .doc .earlier { max-width: none; margin: 0; padding: 0.4rem var(--side) 0; }
-.doc .earlier p { max-width: 60rem; padding: 0.8rem 0; border-radius: 0; background: none; color: var(--ink); border-block: 2px solid var(--ink); font-size: 1rem; }
+.doc .earlier p { max-width: 60rem; padding: 0.8rem 0; border-radius: 0; background: none; color: var(--on); border-block: 2px solid var(--on); font-size: 1rem; }
 .doc .earlier a { color: inherit; }
-.doc .guide > h1 { max-width: none; margin: -1px 0 clamp(36px, 5vw, 72px); padding: clamp(28px, 5vw, 80px) var(--side) calc(clamp(30px, 4vw, 60px) + 3vw); font-weight: 800; font-stretch: 108%; font-size: clamp(2.2rem, 6vw, 5.9rem); line-height: 0.96; letter-spacing: -0.045em; text-wrap: balance; overflow-wrap: break-word; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 3vw), 0 100%); }
+.doc .guide > h1 { max-width: none; color: var(--on); margin: -1px 0 clamp(36px, 5vw, 72px); padding: clamp(28px, 5vw, 80px) var(--side) calc(clamp(30px, 4vw, 60px) + 3vw); font-weight: 800; font-stretch: 108%; font-size: clamp(2.5rem, 7.6vw, 7.75rem); line-height: 0.92; letter-spacing: -0.05em; text-wrap: balance; overflow-wrap: break-word; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 3vw), 0 100%); }
 .doc .guide > h2 { margin-top: clamp(48px, 6vw, 84px); margin-bottom: 1.1rem; padding-top: 0; font-weight: 800; font-size: clamp(1.65rem, 2.7vw, 2.6rem); line-height: 1.04; letter-spacing: -0.04em; text-wrap: balance; }
 .doc .guide > h3 { margin-top: 2.4rem; margin-bottom: 0.6rem; font-weight: 750; font-size: 1.3rem; line-height: 1.2; letter-spacing: -0.02em; }
 .doc .guide > p { margin-bottom: 1.1rem; }
