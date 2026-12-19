@@ -14,9 +14,10 @@
 -- Measured once, on one laptop, with PostgreSQL 17 and 1,000,000 grants:
 -- 0.7 s for the key and 1.0 s for the index, so file_grant was locked for
 -- about 2 s. Your hardware and table will differ: time it on a copy of your
--- database before you run it on the real one. Adding the key NOT VALID and validating it in a second transaction
--- would shorten the lock by about 0.4 s per million, and is not done here: the
--- drop needs the same lock anyway, and the index build holds it longer.
+-- database before you run it on the real one. Adding the key NOT VALID and
+-- validating it in a second transaction would shorten the lock by about 0.4 s
+-- per million, and is not done here: the drop needs the same lock anyway, and
+-- the index build holds it longer.
 --
 -- -----------------------------------------------------------------------------
 -- WHAT IT CHANGES
@@ -31,10 +32,9 @@
 -- grants delegated below them.
 --
 -- WHAT IT DOES NOT CHANGE: a database where an actor row was already deleted.
--- Those grants already have `created_by` NULL and nothing in the database
--- remembers who issued them. MIGRATIONS.md entry 17 has the query that lists
--- them; your server's own grants are in the same list, so read it before you
--- revoke anything.
+-- Those grants already have `created_by` NULL and stay live. MIGRATIONS.md
+-- entry 17 has the query that finds them, using the audit events that recorded
+-- who issued each one. Run it after this file.
 -- =============================================================================
 
 BEGIN;

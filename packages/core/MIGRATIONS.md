@@ -1510,26 +1510,42 @@ issuer it does not have, so `DELETE FROM actor` left every grant that person
 had issued live: their share links, public links, grants to people, orgs and
 roles, and everything delegated below them. That included the grants
 `softDeleteActor()` had suspended, which the delete made live again. A grant
-carrying `delete` let its holder delete the file.
+carrying `delete` let its holder delete the file, for good.
 
 From `0.38.0` the key is `ON DELETE CASCADE`. Deleting an actor's row deletes
 the grants that actor issued, and `parent_grant_id`'s cascade takes the grants
 delegated below them. `softDeleteActor()` is unchanged and is still the way to
-remove a person: it is reversible, and it keeps the row their audit events
-point to.
+remove a person: it keeps the row their audit events point to.
 
 **The migration does not repair a database where an actor row was already
-deleted.** Those grants already have `created_by` NULL, and nothing records who
-issued them. If your application ever ran `DELETE FROM actor`, list the grants
-with no issuer and read each one before you revoke it, because the grants your
-own server issued are in the same list:
+deleted.** Those grants stay live. If your application ever ran
+`DELETE FROM actor`, list the live grants with no issuer:
 
 ```sql
-SELECT id, file_id, subject_type, created_at FROM file_grant
- WHERE created_by IS NULL AND revoked_at IS NULL;
+SELECT g.id, g.org_id, g.file_id, g.subject_type, g.created_at, g.expires_at,
+       EXISTS (SELECT 1 FROM audit_event e
+                WHERE e.grant_id = g.id AND e.action = 'grant.create'
+                  AND e.decision = 'allow' AND e.actor_id IS NOT NULL) AS made_by_a_person
+  FROM file_grant g
+ WHERE g.created_by IS NULL AND grant_is_live(g.id)
+ ORDER BY made_by_a_person DESC, g.created_at;
 ```
 
+Rows with `made_by_a_person` true were issued by a user whose row is gone. To
+stop one:
+
+```sql
+UPDATE file_grant SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
+```
+
+That also stops whatever was delegated below it. Rows with `made_by_a_person`
+false are normally grants your own server issued. If you also removed that
+user's audit events, for example with `eraseActorFromAuditChain()`, their
+grants show as false too, so read those by hand.
+
 If you never deleted an actor row, the migration changes nothing you can see.
+From now on, deleting one also removes the shares other people were using
+through it.
 
 ---
 

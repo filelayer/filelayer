@@ -21,37 +21,52 @@ library is entitled to know what has already moved underneath it.
 
 ## [Unreleased]
 
-Filelayer is a library for private user files in a multi-tenant SaaS: the
-permissions, share links, audit trail and deletion around an S3-compatible
-bucket.
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug: if your app deleted a user's row from the `actor` table with SQL, the share links and permissions that user had given kept working, and the ones you had already stopped by soft-deleting the user worked again. If your app has ever done that, upgrading is not enough: apply migration 017, then run the query below to find the access that came back.
 
-### Security: deleting an actor's row made the grants they issued live again
+### Security: deleting an actor's row left the access they had given alive, or brought it back
 
 - `file_grant.created_by` was `ON DELETE SET NULL`. A grant with no issuer is
   read as one your server issued, so `DELETE FROM actor` left every grant that
   person had issued live -- share links, public links, grants to people, orgs
   and roles, and what was delegated below them -- including the ones
   `softDeleteActor()` had suspended. A grant carrying `delete` let its holder
-  delete the file. Every version from 0.3.0 to 0.37.3 has it.
+  delete the file, for good. Every version from 0.3.0 to 0.37.3 has it.
 - The key is now `ON DELETE CASCADE`: deleting the row deletes the grants that
   actor issued, and the delegated grants below them. Schema version 17;
   apply `migrations/017-grant-issuer-cascade.sql` (`MIGRATIONS.md` entry 17).
 - **The migration does not repair a database where an actor row was already
-  deleted.** If your application ever ran `DELETE FROM actor`, list the grants
-  with no issuer and read each one before revoking it, because the grants your
-  own server issued are in the same list:
+  deleted.** Those grants stay live. If your application ever ran
+  `DELETE FROM actor`, list the live grants with no issuer:
 
   ```sql
-  SELECT id, file_id, subject_type, created_at FROM file_grant
-   WHERE created_by IS NULL AND revoked_at IS NULL;
+  SELECT g.id, g.org_id, g.file_id, g.subject_type, g.created_at, g.expires_at,
+         EXISTS (SELECT 1 FROM audit_event e
+                  WHERE e.grant_id = g.id AND e.action = 'grant.create'
+                    AND e.decision = 'allow' AND e.actor_id IS NOT NULL) AS made_by_a_person
+    FROM file_grant g
+   WHERE g.created_by IS NULL AND grant_is_live(g.id)
+   ORDER BY made_by_a_person DESC, g.created_at;
   ```
+
+  Rows with `made_by_a_person` true were issued by a user whose row is gone. To
+  stop one:
+
+  ```sql
+  UPDATE file_grant SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
+  ```
+
+  That also stops whatever was delegated below it. Rows with `made_by_a_person`
+  false are normally grants your own server issued. If you also removed that
+  user's audit events, for example with `eraseActorFromAuditChain()`, their
+  grants show as false too, so read those by hand.
 
 ### Documentation: how to remove a person
 
 - The guide on erasing a user now gives the sequence for removing a person:
   `softDeleteActor()`, which stops their access and everything they shared,
   then replace the row's `external_id`, keeping the `actor` row, because their
-  grants and links refer to it. It used to say to delete the rows.
+  grants and links refer to it. It used to say to delete the rows. If you
+  followed that, see Security above.
   `LIMITATIONS.md` (entry 11), `SEMANTICS.md` and `llms.txt` say the same.
 
 ## [0.37.3] - 2026-12-15

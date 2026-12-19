@@ -19,6 +19,22 @@ import { fileURLToPath } from 'node:url';
 import type { Queryable } from '../src/db.ts';
 import { newWorld, bytes, rejects } from './helpers.ts';
 
+/**
+ * The repair queries, read out of MIGRATIONS.md entry 17 so the test runs what
+ * the page tells a reader to run, and the two cannot drift apart.
+ */
+function entry17Sql(): { find: string; stop: string } {
+  const md = readFileSync(fileURLToPath(new URL('../MIGRATIONS.md', import.meta.url)), 'utf8');
+  const at = md.indexOf('### Entry 17');
+  assert.ok(at >= 0, 'MIGRATIONS.md has entry 17');
+  const entry = md.slice(at, md.indexOf('\n---', at));
+  const blocks = [...entry.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]!.trim());
+  const find = blocks.find((b) => b.includes('made_by_a_person'));
+  const stop = blocks.find((b) => b.startsWith('UPDATE file_grant SET revoked_at'));
+  assert.ok(find && stop, 'entry 17 carries the query that finds them and the statement that stops one');
+  return { find: find!.replace(/;\s*$/, ''), stop: stop!.replace(/;\s*$/, '') };
+}
+
 const MIGRATION_017 = readFileSync(
   fileURLToPath(new URL('../migrations/017-grant-issuer-cascade.sql', import.meta.url)),
   'utf8',
@@ -244,10 +260,45 @@ describe('migration 017 on a database that held the old key', () => {
     await assert.rejects(() => s.fl.redeem(expired.secret!));
     await assert.rejects(() => s.fl.redeem(spent.secret!));
 
-    const { rows } = await s.db.query<{ id: string }>(
-      `SELECT id FROM file_grant WHERE created_by IS NULL AND revoked_at IS NULL`,
-    );
-    const found = new Set(rows.map((r) => r.id));
-    assert.ok(found.has(s.grants.link.grantId), 'the repair query in MIGRATIONS.md finds it');
+  });
+
+  it("MIGRATIONS.md's query tells a person's revived grants from the server's, and its UPDATE stops one and what hangs below it", async () => {
+    const s = await world({ schema16: true });
+    // A grant with no issuer and no grant.create event by a person: what a
+    // grant your own server issued looks like to the query.
+    const server = (await s.db.query<{ id: string }>(
+      `INSERT INTO file_grant
+       SELECT (jsonb_populate_record(NULL::file_grant, to_jsonb(g) ||
+               jsonb_build_object('id', gen_random_uuid(), 'created_by', NULL, 'idempotency_key', NULL))).*
+         FROM file_grant g WHERE g.id = $1
+       RETURNING id`, [s.grants.toOrg.grantId])).rows[0]!.id;
+
+    await s.fl.softDeleteActor(s.erika);
+    await hardDelete(s);
+    await s.db.exec!(MIGRATION_017);
+
+    const { find, stop } = entry17Sql();
+    const rows = (await s.db.query<{ id: string; made_by_a_person: boolean }>(find)).rows;
+    const byId = new Map(rows.map((r) => [r.id, Boolean(r.made_by_a_person)]));
+    const erikas = ['toBob', 'toOrg', 'toRole', 'link', 'locked', 'pub'] as const;
+    for (const k of erikas) {
+      assert.equal(byId.get(s.grants[k].grantId), true, `${k}: listed, and made by a person`);
+    }
+    assert.equal(byId.get(server), false, "the server's own grant: listed, and not made by a person");
+    assert.equal(byId.has(s.grants.delegated.grantId), false, 'the delegated link keeps its issuer, so it is not listed');
+    assert.deepEqual(rows.slice(0, erikas.length).map((r) => Boolean(r.made_by_a_person)), erikas.map(() => true),
+      'people first');
+
+    // Stop the grant Bob's link hangs from: the link stops with it.
+    assert.ok((await s.fl.redeem(s.grants.delegated.secret!)).body.byteLength > 0, 'the delegated link is live before');
+    await s.db.query(stop, [s.grants.toBob.grantId]);
+    // Bob can still read through the public grant, a separate row in the list;
+    // what is asserted is that THIS grant and the link below it are dead.
+    assert.equal(await isLive(s.db, s.grants.toBob.grantId), false);
+    assert.equal(await isLive(s.db, s.grants.delegated.grantId), false);
+    await rejects(() => s.fl.redeem(s.grants.delegated.secret!), 404);
+    const after = new Set((await s.db.query<{ id: string }>(find)).rows.map((r) => r.id));
+    assert.equal(after.has(s.grants.toBob.grantId), false, 'a stopped grant leaves the list');
+    assert.equal(after.has(server), true, "the server's grant is untouched");
   });
 });

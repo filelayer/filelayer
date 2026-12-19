@@ -77,14 +77,14 @@ Four details in there are load-bearing:
 
 | | as a normal user | as root |
 |---|---|---|
-| tests | 876 | 876 |
+| tests | 877 | 877 |
 | pass | 830 | 829 |
 | fail | **0** | **0** |
 | skipped | 38 | 39 |
 | suites | 170 | 170 |
 
 The lines will look different depending on your Node version and whether you are
-piping the output: Node 22 writes `# tests 876`, Node 24 writes `ℹ tests 876`,
+piping the output: Node 22 writes `# tests 877`, Node 24 writes `ℹ tests 877`,
 and a terminal gets ticks and timings as well. The numbers are the same. Only
 the reporter changed, and CI reads both, because reading one of them is how this
 gate first reported a passing run as a failure.
