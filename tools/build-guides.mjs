@@ -898,9 +898,9 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
 <meta name="description" content="${esc(desc)}">
 
 <link rel="canonical" href="${url}">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1fd37c">
 <meta name="color-scheme" content="light dark">
 
 <meta property="og:type" content="article">
@@ -920,7 +920,7 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
 ${JSON.stringify(ld, null, 2)}
 </script>
 </head>
-<body>
+<body class="doc">
 
 <a class="skip" href="#main"${chromeLang}>Skip to content</a>
 
