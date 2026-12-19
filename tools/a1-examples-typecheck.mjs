@@ -237,6 +237,10 @@ try {
     }
     const quote = homeHtml.match(/<pre[^>]*data-init[\s\S]*?<\/pre>/)?.[0];
     const filed = homeHtml.match(/<pre[^>]*data-file[\s\S]*?<\/pre>/)?.[0];
+    // Without its code the page has nothing to break, and the last line below
+    // would report refusals that never ran.
+    if (!quote) { bad++; console.error('  self-test FAILED: web/index.html has no <pre data-init>, so the quote controls did not run'); }
+    if (!filed) { bad++; console.error('  self-test FAILED: web/index.html has no <pre data-file>, so the compile control did not run'); }
     if (quote && homeCode(quote).problems.length) { bad++; console.error('  self-test FAILED: the quote on the home page is refused as published'); }
     if (quote && !homeCode(quote.replace('return null;', 'return {};')).problems.length) { bad++; console.error('  self-test FAILED: a changed quote of init was accepted'); }
     if (!homeCode('<pre><code>await fl.x();</code></pre>').problems.length) { bad++; console.error('  self-test FAILED: a home page <pre> that names no source was accepted'); }
