@@ -248,7 +248,7 @@ test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay 
   const ws = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
   assert.equal(ws[0]!.headers['filelayer-workspace'], encodeURIComponent('acm\u00e9 '));
   // Every call that carries an actor declares the encoding, so the service decodes the ids once and
-  // can refuse a call from an SDK too old to send it (N257).
+  // can refuse a call from an SDK too old to send it (N242).
   assert.equal(ws[0]!.headers['filelayer-actor-encoding'], 'percent');
 
   // A lone (unpaired) surrogate is the app's bad argument, not an internal fault: invalid_argument,
@@ -297,10 +297,14 @@ test('the mounted handler forwards a 429 with its Retry-After and does not retry
   const real = globalThis.fetch;
   const spy: typeof fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url.includes('/v1/')) {
-      // The service is always busy here. If the handler retried, this would be hit more than once.
+    // Only the operation is busy; settings registration reaches the real service, so the retry path
+    // for the operation itself is what this exercises. Retry-After is 1s, inside the whole retry
+    // budget: if the handler path retried, this would be hit RETRY_ATTEMPTS + 1 times, not once. (A
+    // larger Retry-After would be past the budget and give up after one send even without the guard,
+    // so it would not catch a handler that wrongly retries -- the point of this test, N256.)
+    if (url.endsWith('/v1/files') && (init?.method ?? 'GET') === 'GET') {
       calls++;
-      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '60' } });
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '1' } });
     }
     return real(input, init);
   };
@@ -308,7 +312,7 @@ test('the mounted handler forwards a 429 with its Retry-After and does not retry
   const handle = createFetchHandler(fl, () => ({ user: 'ana', workspace: 'acme', role: 'member' }));
   const res = await handle(new Request(`${APP}/api/filelayer/files`));
   assert.equal(res.status, 429, 'the 429 is passed through, not waited out');
-  assert.equal(res.headers.get('retry-after'), '60', 'the service Retry-After reaches the client');
+  assert.equal(res.headers.get('retry-after'), '1', 'the service Retry-After reaches the client');
   assert.equal((await res.json()).error.code, 'rate_limited');
   assert.equal(calls, 1, 'the handler called the service once and did not retry');
 });

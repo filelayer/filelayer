@@ -12,6 +12,20 @@ format; each entry says what to change.
   UTF-16 that can fold two distinct ids into one, so one workspace's member
   could be read as another's and see a private file. Well-formed non-ASCII --
   accents, Japanese, whole emoji -- is unaffected.
+- A `rate_limited` (429) is now waited out rather than thrown straight away. A
+  429 means the request was not processed, so repeating it is safe; the SDK and
+  the browser client wait what the response's `Retry-After` asks (plus a little
+  jitter above it, so callers handed the same value do not all return together),
+  for a bounded number of tries and no longer than ten seconds in all -- past
+  that the `rate_limited` is returned at once rather than holding the call. The
+  retry happens in one layer: a request proxied through the mounted handler is
+  retried by the browser client, not by the handler as well.
+- Managed: actor and id-filter ids cross percent-encoded, and the SDK now says
+  so with a `Filelayer-Actor-Encoding: percent` header on every call that
+  carries an actor. The service decodes each id exactly once and refuses a call
+  that carries an actor without the header, so a non-ASCII id (an accented or
+  Japanese username, an email) survives the hop intact and a mismatched SDK is
+  caught rather than silently misread. Self-hosted is unaffected.
 - Managed: no share link secret and no file name in a path the service is
   asked at. The SDK asks for a share link at `GET /v1/l` with the secret in
   the `Filelayer-Link-Secret` header, and for a public file at

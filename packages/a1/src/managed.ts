@@ -159,7 +159,7 @@ export class ManagedCore {
       headers['filelayer-role'] = actor!.role === null ? 'none' : String(actor!.role);
       // Declares that the actor ids (and the Filelayer-Query-* ids) are percent-encoded, so the
       // service decodes them once and never reads a raw non-ASCII id by mistake. The service rejects
-      // a call that carries an actor without this header, which catches an SDK too old to send it (N257).
+      // a call that carries an actor without this header, which catches an SDK too old to send it (N242).
       headers['filelayer-actor-encoding'] = 'percent';
     }
     // An id-valued query filter (uploadedBy, user) moves to a Filelayer-Query-* header, percent-
