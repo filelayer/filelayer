@@ -38,6 +38,7 @@ async function toSchema16(db: Queryable): Promise<void> {
     `ALTER TABLE file_grant ADD CONSTRAINT "${fk}" FOREIGN KEY (created_by, project_id)
        REFERENCES actor (id, project_id) ON DELETE SET NULL (created_by)`,
   );
+  await db.query(`DROP INDEX IF EXISTS grant_created_by_idx`);
   await db.query(`DELETE FROM filelayer_schema_version WHERE version = 17`);
   await db.query(
     `INSERT INTO filelayer_schema_version (version, introduced_in, note)
@@ -135,9 +136,12 @@ async function hardDelete(s: World): Promise<void> {
 }
 
 describe('deleting an actor row: what they issued stays cut', () => {
-  it('the issuer key cascades', async () => {
+  it('the issuer key cascades, and an index serves it', async () => {
     const s = await newWorld();
     assert.match(await issuerOnDelete(s.db), /ON DELETE CASCADE$/);
+    const { rows } = await s.db.query<{ def: string }>(
+      `SELECT indexdef AS def FROM pg_indexes WHERE tablename = 'file_grant' AND indexname = 'grant_created_by_idx'`);
+    assert.match(rows[0]?.def ?? '', /\(created_by, project_id\)/);
   });
 
   it('soft delete, then DELETE the row: every grant type stays cut, and the rows are gone', async () => {
@@ -197,6 +201,8 @@ describe('migration 017 on a database that held the old key', () => {
     assert.match(await issuerOnDelete(s.db), /ON DELETE SET NULL \(created_by\)$/);
     await s.db.exec!(MIGRATION_017);
     assert.match(await issuerOnDelete(s.db), /ON DELETE CASCADE$/);
+    const idx = await s.db.query(`SELECT 1 FROM pg_indexes WHERE indexname = 'grant_created_by_idx'`);
+    assert.equal(idx.rows.length, 1, 'the migration adds the index');
     const { rows } = await s.db.query<{ v: number }>(`SELECT max(version)::int AS v FROM filelayer_schema_version`);
     assert.equal(Number(rows[0]!.v), 17);
     await assert.rejects(() => s.db.exec!(MIGRATION_017), /already applied/);

@@ -1495,7 +1495,13 @@ text of `forbidden`, which `err.fix` and `errors.json` return.
 ### Entry 17 — `0.37.x` → `0.38.0`: a grant goes when the actor who issued it is deleted
 
 `migrations/017-grant-issuer-cascade.sql`. Transactional. One foreign key
-changes its `ON DELETE` action; no row is read or written by the migration.
+changes its `ON DELETE` action, and one index is added so that deleting an
+actor finds the grants they issued without reading the whole table. No row is
+changed, but `file_grant` is locked against reads and writes until the
+migration commits: re-adding the key reads every row to check it, and the index
+is built under the same lock. Measured on PostgreSQL 17 with 1,000,000 grants:
+about 2 seconds in all. Run it when a pause of that order per million grants
+is acceptable.
 
 `file_grant.created_by` was `ON DELETE SET NULL (created_by)`. A grant with no
 `created_by` is one your server issued, and liveness does not look for an

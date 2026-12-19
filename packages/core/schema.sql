@@ -691,6 +691,9 @@ CREATE INDEX grant_file_idx    ON file_grant (file_id) WHERE revoked_at IS NULL;
 CREATE INDEX grant_subject_idx ON file_grant (subject_id) WHERE revoked_at IS NULL AND subject_id IS NOT NULL;
 CREATE INDEX grant_org_idx     ON file_grant (org_id);
 CREATE INDEX grant_parent_idx  ON file_grant (parent_grant_id) WHERE parent_grant_id IS NOT NULL;
+-- Serves the ON DELETE CASCADE from actor: without it, deleting one actor reads
+-- every grant to find the ones that actor issued (migration 017).
+CREATE INDEX grant_created_by_idx ON file_grant (created_by, project_id) WHERE created_by IS NOT NULL;
 
 -- NOT partial on `revoked_at IS NULL`, deliberately, and this is the one place
 -- where that is the point rather than an oversight. `findGrantBySecret` resolves

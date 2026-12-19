@@ -4,8 +4,18 @@
 --
 -- Schema version 16 -> 17. Introduced in 0.38.0.
 --
--- Run this inside a transaction. One foreign key changes its ON DELETE action;
--- no row is read or written until an actor is deleted.
+-- Run this inside a transaction. One foreign key changes its ON DELETE action,
+-- and one index is added so that the cascade finds an actor's grants without
+-- reading the whole table.
+--
+-- WHAT IT COSTS WHILE IT RUNS. Dropping and re-adding the key takes an ACCESS
+-- EXCLUSIVE lock on file_grant until COMMIT, and re-adding it reads every row to
+-- check it; the index is then built under that same lock. No row is changed.
+-- Measured on PostgreSQL 17 with 1,000,000 grants on a laptop: 0.7 s for the
+-- key, 1.0 s for the index, so file_grant is locked for about 2 s per million
+-- grants. Adding the key NOT VALID and validating it in a second transaction
+-- would shorten the lock by about 0.4 s per million, and is not done here: the
+-- drop needs the same lock anyway, and the index build holds it longer.
 --
 -- -----------------------------------------------------------------------------
 -- WHAT IT CHANGES
@@ -62,6 +72,8 @@ BEGIN
         fk);
 END;
 $$;
+
+CREATE INDEX grant_created_by_idx ON file_grant (created_by, project_id) WHERE created_by IS NOT NULL;
 
 INSERT INTO filelayer_schema_version (version, introduced_in, note) VALUES
     (17, '0.38.0', 'file_grant.created_by is ON DELETE CASCADE: deleting an actor deletes the grants that actor issued')
