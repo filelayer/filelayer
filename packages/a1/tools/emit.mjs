@@ -416,7 +416,7 @@ function rolesMapping(spec) {
 function storageSection(spec, level = '##') {
   const st = spec.sdk.storage;
   const rows = Object.entries(st.s3.properties).map(([k, f]) => `| \`${k}\` | ${st.s3.required.includes(k) ? 'yes' : `no${f.default !== undefined ? `, default \`${JSON.stringify(f.default)}\`` : ''}`} | ${f.description ?? ''} |`);
-  return [`${level} Storage (self-hosted)`, '', st.summary, '', '```ts', String(st.example).replace(/\n$/, ''), '```', '', 's3() options:', '', '| Option | Required | What it is |', '|---|---|---|', ...rows].join('\n');
+  return [`${level} Storage (self-hosted)`, '', st.summary, '', '```ts', String(st.example).replace(/\n$/, ''), '```', '', 's3() options:', '', '| Option | Required | What it is |', '|---|---|---|', ...rows, ...(st.caution ? ['', String(st.caution).trim()] : [])].join('\n');
 }
 
 export function emitLlmsTxt(spec, hash) {

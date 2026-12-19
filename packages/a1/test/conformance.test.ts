@@ -1294,9 +1294,10 @@ test('audit.list: ids are opaque and stable, never the counter; the cursor holds
   assert.ok(!page2.events.some((e) => page1.events.some((x) => x.id === e.id)));
   // The same cursor with other filters, from another workspace, or altered: bad_cursor.
   const other: Who = { ...t.out, user: `${t.out.user}_a`, role: 'admin' };
-  // Alter a character in the MIDDLE of the base64url, not at the end: the last couple of characters
-  // carry only padding bits, so flipping them can decode to the same bytes and stay a valid cursor
-  // (a flaky 200). A middle character always changes the decoded bytes, so this is a reliable 400.
+  // Flip a character in the MIDDLE of the cursor, not the last two: in base64url the final
+  // characters are padding bits, so e.g. ...AA and ...AB decode to the same bytes and the
+  // cursor would be unchanged -- a 200, not the bad_cursor we mean to assert. A middle
+  // character is real data, so changing it always changes the decoded bytes.
   const mid = Math.floor(page1.nextCursor!.length / 2);
   const altered = page1.nextCursor!.slice(0, mid) + (page1.nextCursor![mid] === 'A' ? 'B' : 'A') + page1.nextCursor!.slice(mid + 1);
   for (const [as, query] of [[t.ada, { action: 'upload.create', limit: 2, cursor: page1.nextCursor }], [other, { action: 'upload.complete', limit: 2, cursor: page1.nextCursor }],
