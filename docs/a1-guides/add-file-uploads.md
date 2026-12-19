@@ -87,6 +87,7 @@ On one long-running server, the defaults create the tables on first use and run 
 
 - **Managed.** One API key and nothing to run is not open yet. The API is the same in both modes.
 - **Sharing with specific people** (their own identity, revocation and a record of what each person opened) is next. Today you share with links that expire, can be limited in downloads and can be revoked. See [Expiring and revocable file links](/guides/expiring-and-revocable-file-links).
+- **Removing someone from a workspace doesn't revoke the links they made.** Those links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked, and by default an admin can't revoke links to another member's private files. More in [Private files per customer workspace](/guides/private-files-per-workspace).
 - **No thumbnails, virus scanning or text extraction.**
 - **The audit log is written but cannot be read** through the API yet.
 

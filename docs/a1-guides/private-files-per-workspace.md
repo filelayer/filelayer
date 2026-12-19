@@ -54,6 +54,7 @@ You give it two real sessions, user A in workspace A and user B in workspace B. 
 
 - **Sharing a file with a specific person outside the workspace** is next. Today, use a link that expires ([guide](/guides/expiring-and-revocable-file-links)) or give that person the role `viewer` in a workspace made for them.
 - **Collections with inherited permissions** come in a later release.
+- **Removing someone from a workspace doesn't revoke the links they made.** Their own access ends on the first request where your `resolveActor` returns `role: null` for them. Their links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked. An admin can revoke links to files with access `workspace`, but by default can't see another member's private files, or list or revoke the links to them. A lower `linkLifetimeDefault` and `linkLifetimeMax` shorten that time for new links.
 - **The audit trail is written but cannot be read** through the API yet.
 - **Managed** is not open yet.
 

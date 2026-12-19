@@ -150,6 +150,7 @@ content-type: application/json
 <h2 id="what-this-release-does-not-do-yet">What this release does not do yet</h2>
 <ul><li><strong>Sharing a file with a specific person outside the workspace</strong> is next. Today, use a link that expires (<a href="/guides/expiring-and-revocable-file-links">guide</a>) or give that person the role <code>viewer</code> in a workspace made for them.</li>
 <li><strong>Collections with inherited permissions</strong> come in a later release.</li>
+<li><strong>Removing someone from a workspace doesn't revoke the links they made.</strong> Their own access ends on the first request where your <code>resolveActor</code> returns <code>role: null</code> for them. Their links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked. An admin can revoke links to files with access <code>workspace</code>, but by default can't see another member's private files, or list or revoke the links to them. A lower <code>linkLifetimeDefault</code> and <code>linkLifetimeMax</code> shorten that time for new links.</li>
 <li><strong>The audit trail is written but cannot be read</strong> through the API yet.</li>
 <li><strong>Managed</strong> is not open yet.</li></ul>
 <h2 id="where-another-option-wins">Where another option wins</h2>
