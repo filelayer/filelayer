@@ -4,6 +4,35 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
+## 1.0.0-alpha.3 (unreleased)
+
+This release fixes a security bug with a narrow condition: if your app passes
+Filelayer ids that contain malformed text, two different users could be
+treated as one, and one could open the other's private files. Ids from an auth
+provider, UUIDs and ordinary names, emoji included, are not affected.
+Self-hosted apps on alpha.0, alpha.1 and alpha.2 should upgrade.
+
+- **Security:** an id with half of an emoji in it (an unpaired UTF-16
+  surrogate, which JavaScript's `slice()` can leave when it cuts a name) is now
+  refused with `invalid_argument`, in `actor.user` and `actor.workspace`. Every
+  such half is stored as the same character, U+FFFD, so two ids that differed
+  only there became one. Two users became one user, private files included;
+  two workspaces became one workspace, whose members saw each other's
+  workspace files.
+- File names and other text with an unpaired surrogate are refused in the
+  same way. The error names the field and does not repeat the value.
+- Upgrading does not separate ids that were already stored as one. To find
+  them:
+
+  ```sql
+  SELECT id, external_id FROM filelayer.actor     WHERE position(chr(65533) in external_id) > 0;
+  SELECT id, external_id FROM filelayer.workspace WHERE position(chr(65533) in external_id) > 0;
+  ```
+
+  No rows means nothing to do. A row means an id with that character was
+  stored: check which of your users or workspaces used it, and whose files
+  they are.
+
 ## 1.0.0-alpha.2 (11 December 2026)
 
 - Upload and download URLs in the format of 1.0.0-alpha.0 (two parts, no
