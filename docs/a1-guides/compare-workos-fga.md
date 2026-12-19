@@ -6,7 +6,7 @@ description: WorkOS FGA decides whether a user may act on a resource, with hiera
 
 # Filelayer and WorkOS FGA
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.2`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 These two are often mentioned together and answer different questions, so this page says what each covers rather than which is better.
 
@@ -71,4 +71,4 @@ These two are often mentioned together and answer different questions, so this p
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`
+- Filelayer 1.0.0-alpha.3 specification, tag `filelayer-v1.0.0-alpha.3`

@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.2"
+    "softwareVersion": "1.0.0-alpha.3"
   },
   "author": {
     "@type": "Organization",
@@ -89,7 +89,7 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs Vercel Blob: when owner-only is not enough</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.2</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
 <p>If your Next.js app is on Vercel, Vercel Blob is the storage already in your platform, and Vercel publishes a prompt that a coding agent can follow to build a private file library on it. For files that belong to the person who uploaded them, that is a sound design. This page is about what comes next: files that belong to a customer workspace, are shared with someone and taken back, and can be deleted and restored.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Vercel Blob, private storage.</strong> Private Blob stores require authentication for every read and write; a private blob's URL is not publicly accessible. Your app serves a private file through a route that authenticates the request, fetches the blob with the SDK and streams it back. (<a href="https://vercel.com/docs/vercel-blob/private-storage" rel="noopener">Private storage</a>, last updated 15 Sep 2026; private stores generally available since 30 Jun 2026, <a href="https://vercel.com/changelog/vercel-private-blob-is-now-generally-available" rel="noopener">changelog</a>)</p>
@@ -143,7 +143,7 @@
 <li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
 <li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
-<li>Filelayer 1.0.0-alpha.2 specification, tag <code>filelayer-v1.0.0-alpha.2</code></li></ul>
+<li>Filelayer 1.0.0-alpha.3 specification, tag <code>filelayer-v1.0.0-alpha.3</code></li></ul>
 </article>
 
 <footer class="guide-foot">
@@ -159,7 +159,7 @@
     <a href="/stability">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.3. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -193,7 +193,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>
