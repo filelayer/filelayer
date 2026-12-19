@@ -78,10 +78,10 @@ Four details in there are load-bearing:
 | | as a normal user | as root |
 |---|---|---|
 | tests | 879 | 879 |
-| pass | 830 | 829 |
+| pass | 841 | 840 |
 | fail | **0** | **0** |
 | skipped | 38 | 39 |
-| suites | 170 | 170 |
+| suites | 174 | 174 |
 
 The lines will look different depending on your Node version and whether you are
 piping the output: Node 22 writes `# tests 879`, Node 24 writes `ℹ tests 879`,
