@@ -1,10 +1,10 @@
 {
-  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition billing reads; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging stays false until card payments are switched on (chg1).",
+  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging stays false until card payments are switched on (chg1).",
   "charging": false,
   "page": {
     "title": "Pricing",
     "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with public prices for what goes past it, and a spending limit you set.",
-    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. You always know what you are paying: the prices below are the ones billing reads, and the calculator uses the same file."
+    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. The prices below are the approved prices for Managed, and the calculator uses the same file."
   },
   "selfHosted": {
     "name": "Self-hosted",
@@ -24,7 +24,7 @@
   },
   "managed": {
     "name": "Filelayer Managed",
-    "statusNotCharging": "These are the prices it opens with. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
+    "statusNotCharging": "These are its approved prices. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
     "plans": {
       "free": {
         "name": "Free",

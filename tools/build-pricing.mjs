@@ -6,7 +6,7 @@
  *     node tools/build-pricing.mjs --write            write web/pricing.html
  *     node tools/build-pricing.mjs --self-test        every refusal, seen failing on its own
  *
- * web/pricing.json is the pricing definition billing reads, served as it is at
+ * web/pricing.json is the frozen pricing definition, served as it is at
  * filelayer.dev/pricing.json and pinned here by its sha256 and version: a
  * change to a price is a new version, approved, with a new pin. The page's
  * words are docs/pricing/pricing.json; every price, allowance, unit weight and
@@ -179,7 +179,7 @@ export function render(p, c, proofs, pages = compareSources()) {
   h.push('<h2 id="questions">Questions</h2>', '<div class="pr-faq">');
   for (const f of faq) h.push(`<h3>${esc(f.q)}</h3>`, `<p>${prose(f.a)}</p>`);
   h.push('</div>', '');
-  h.push(`<p class="fine">Prices: version <code>${esc(p.version)}</code>, approved ${esc(p.approved.slice(0, 10))}. The same file, as billing reads it: <a href="/pricing.json">filelayer.dev/pricing.json</a>. The calculator's formulas: <a href="https://github.com/filelayer/filelayer/blob/main/web/pricing-calculator.js">web/pricing-calculator.js</a>.</p>`);
+  h.push(`<p class="fine">Prices: version <code>${esc(p.version)}</code>, approved ${esc(p.approved.slice(0, 10))}. The same prices as a file: <a href="/pricing.json">filelayer.dev/pricing.json</a>. The calculator's formulas: <a href="https://github.com/filelayer/filelayer/blob/main/web/pricing-calculator.js">web/pricing-calculator.js</a>.</p>`);
 
   // THE COMPARISON, every cell quoted from the comparison page it links to.
   const k = c.compare;

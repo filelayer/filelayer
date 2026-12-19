@@ -1,10 +1,10 @@
 // The Filelayer Managed price calculator on filelayer.dev/pricing.
 //
 // Every price, allowance and unit weight comes from /pricing.json, the frozen
-// pricing definition that billing reads too. This file holds the formulas and
+// pricing definition. This file holds the formulas and
 // no figure: tools/build-pricing.mjs refuses it if a number from the pricing
 // file appears here, and it computes the unit examples on the page with these
-// same functions, so the page, the calculator and billing cannot disagree.
+// same functions, so the page and the calculator cannot disagree.
 //
 // The result is an estimate from the assumptions the reader enters. It is
 // never a bill.
