@@ -157,6 +157,10 @@ export class ManagedCore {
       headers['filelayer-workspace'] = encodedHeader(String(actor!.workspace), 'actor.workspace');
       // role is a closed enum (viewer | member | admin | owner, or none): ASCII, so it is sent as is.
       headers['filelayer-role'] = actor!.role === null ? 'none' : String(actor!.role);
+      // Declares that the actor ids (and the Filelayer-Query-* ids) are percent-encoded, so the
+      // service decodes them once and never reads a raw non-ASCII id by mistake. The service rejects
+      // a call that carries an actor without this header, which catches an SDK too old to send it (N257).
+      headers['filelayer-actor-encoding'] = 'percent';
     }
     // An id-valued query filter (uploadedBy, user) moves to a Filelayer-Query-* header, percent-
     // encoded like the actor's, so a non-ASCII id survives the hop and never collides with the

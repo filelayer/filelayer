@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 4b96dcd0eb93dd43). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 8393cee6ef83d40a). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -3754,7 +3754,7 @@ components:
     apiKey:
       type: http
       scheme: bearer
-      description: "Managed: the project API key, server side only. The actor goes in the Filelayer-User, Filelayer-Workspace, Filelayer-Role headers."
+      description: "Managed: the project API key, server side only. The actor goes in the Filelayer-User, Filelayer-Workspace, Filelayer-Role headers, with Filelayer-Actor-Encoding: percent declaring they are percent-encoded; a call that carries an actor without it is refused."
     accountToken:
       type: http
       scheme: bearer

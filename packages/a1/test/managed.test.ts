@@ -247,6 +247,9 @@ test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay 
   await fl.files.list({ actor: { user: 'ana', workspace: 'acm\u00e9 ', role: 'member' } });
   const ws = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
   assert.equal(ws[0]!.headers['filelayer-workspace'], encodeURIComponent('acm\u00e9 '));
+  // Every call that carries an actor declares the encoding, so the service decodes the ids once and
+  // can refuse a call from an SDK too old to send it (N257).
+  assert.equal(ws[0]!.headers['filelayer-actor-encoding'], 'percent');
 
   // A lone (unpaired) surrogate is the app's bad argument, not an internal fault: invalid_argument,
   // the field named, the value in neither the message nor what is sent -- and nothing goes out.

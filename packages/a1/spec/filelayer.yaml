@@ -61,6 +61,7 @@ conventions:
     sdk: "the `actor` option; in the mounted handler it is the return value of resolveActor(request)"
     http:
       managed: {user: Filelayer-User, workspace: Filelayer-Workspace, role: Filelayer-Role}
+      encoding: {header: Filelayer-Actor-Encoding, value: percent, missing: invalid_argument, description: "Managed only. Every call that carries an actor sends it, declaring that Filelayer-User, Filelayer-Workspace and the Filelayer-Query-* id headers are percent-encoded. The service decodes each exactly once and refuses a call that carries an actor without it with invalid_argument, which catches an SDK too old to send it (N257)."}
       mountedHandler: "from resolveActor only; the three headers above are rejected with invalid_argument"
     firstUse: A workspace or a user is created the first time a trusted caller names it, so a refusal always has a user and a workspace to be recorded under.
     notAMember: >-

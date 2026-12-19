@@ -294,7 +294,7 @@ export function emitOpenApi(spec, hash) {
     components: {
       schemas,
       securitySchemes: {
-        apiKey: { type: 'http', scheme: 'bearer', description: `Managed: the project API key, server side only. The actor goes in the ${Object.values(spec.conventions.actor.http.managed).join(', ')} headers.` },
+        apiKey: { type: 'http', scheme: 'bearer', description: `Managed: the project API key, server side only. The actor goes in the ${Object.values(spec.conventions.actor.http.managed).join(', ')} headers, with ${spec.conventions.actor.http.encoding.header}: ${spec.conventions.actor.http.encoding.value} declaring they are percent-encoded; a call that carries an actor without it is refused.` },
         accountToken: { type: 'http', scheme: 'bearer', description: 'Managed: the account token of filelayer login (fl_acct_). Reaches the account operations (projects, keys, plan, sessions) and never a file.' },
       },
     },
