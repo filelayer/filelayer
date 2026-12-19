@@ -62,17 +62,17 @@ export function filelayer(options: FilelayerOptions) {
   if (!options || typeof options.resolveActor !== 'function') throw new FilelayerError('config_no_resolve_actor');
   const mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
   let core: Core | ManagedCore;
-  let failure: FilelayerError['code'] | null = null;
+  let failure: FilelayerError | null = null;
   try {
     core = makeCore(options, mount);
   } catch (e) {
     if (!(e instanceof FilelayerError) || !ENVIRONMENT_ERRORS.has(e.code)) throw e;
     resolveSettings(options.settings);
-    failure = e.code;
-    core = unavailable(e.code, mount, options.settings ?? {});
+    failure = e;
+    core = unavailable(e, mount, options.settings ?? {});
   }
   const handle: (request: Request, asker?: unknown) => Promise<Response> = failure
-    ? async () => errorResponse(new FilelayerError(failure!), `req_${randomBytes(12).toString('base64url')}`)
+    ? async () => errorResponse(new FilelayerError(failure!.code, failure!.message), `req_${randomBytes(12).toString('base64url')}`)
     : createFetchHandler(core, options.resolveActor);
   const fetch: Method = (request) => handle(request);
   const next: Record<'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD', Method> = { GET: fetch, POST: fetch, PUT: fetch, DELETE: fetch, HEAD: fetch };
@@ -138,8 +138,9 @@ function makeCore(options: FilelayerOptions, mount: string): Core | ManagedCore 
  * In place of a core the environment did not allow: each operation, under each namespace, rejects
  * with that error when called. Reading fl.files or fl.options at import works.
  */
-function unavailable(code: FilelayerError['code'], mount: string, settings: Settings): Core {
-  const fail = async (): Promise<never> => { throw new FilelayerError(code); };
+function unavailable(cause: FilelayerError, mount: string, settings: Settings): Core {
+  // A new error per call, with the message of the one that set this up (its stack is from setup).
+  const fail = async (): Promise<never> => { throw new FilelayerError(cause.code, cause.message); };
   const namespace = new Proxy({}, { get: (_t, name) => (typeof name === 'string' && name !== 'then' ? fail : undefined) });
   const fields: Record<string, unknown> = { mount, settings, ready: fail };
   return new Proxy({}, { get: (_t, name) => (typeof name !== 'string' || name === 'then' ? undefined : name in fields ? fields[name] : namespace) }) as Core;

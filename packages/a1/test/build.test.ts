@@ -896,7 +896,7 @@ test('init lists the variables the setup reads in .env.example, with empty value
 });
 
 test('every "npx filelayer <command>" the package tells people to run is a command the CLI has (P1 W50: keys create)', async () => {
-  const { TOOLS } = await import('../src/build-tools/cli.ts');
+  const { COMMANDS: TOOLS } = await import('../src/build-tools/cli.ts');
   const root = join(import.meta.dirname, '..');
   const texts: Record<string, string> = {
     'spec/filelayer.yaml': readFileSync(join(root, 'spec/filelayer.yaml'), 'utf8'),
@@ -907,7 +907,10 @@ test('every "npx filelayer <command>" the package tells people to run is a comma
   }
   const unknown: string[] = [];
   for (const [path, text] of Object.entries(texts)) {
-    for (const m of text.matchAll(/npx filelayer ([a-z_-]+)/g)) if (!(TOOLS as readonly string[]).includes(m[1]!)) unknown.push(`${path}: npx filelayer ${m[1]}`);
+    // Two words name one tool (keys create is keys_create), as parseArgs reads them.
+    for (const m of text.matchAll(/npx filelayer ([a-z_-]+)(?: ([a-z_-]+))?/g)) {
+      if (!(TOOLS as readonly string[]).includes(m[1]!) && !(TOOLS as readonly string[]).includes(`${m[1]}_${m[2]}`)) unknown.push(`${path}: npx filelayer ${m[1]}${m[2] ? ` ${m[2]}` : ''}`);
+    }
   }
   assert.deepEqual(unknown, []);
 });

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 a6c9a532283c3f75). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 4b96dcd0eb93dd43). Do not edit: change the spec and run npm run generate.
 
 export interface Validator {
   (value: unknown): boolean;
@@ -18,4 +18,8 @@ export declare const VALIDATORS: {
   "audit.list.query": Validator;
   "audit.export.query": Validator;
   "settings.register.body": Validator;
+  "auth.deviceStart.body": Validator;
+  "auth.deviceToken.body": Validator;
+  "projects.create.body": Validator;
+  "keys.create.body": Validator;
 };
