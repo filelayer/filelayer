@@ -145,6 +145,17 @@ export class ManagedCore {
       // role is a closed enum (viewer | member | admin | owner, or none): ASCII, so it is sent as is.
       headers['filelayer-role'] = actor!.role === null ? 'none' : String(actor!.role);
     }
+    // An id-valued query filter (uploadedBy, user) moves to a Filelayer-Query-* header, percent-
+    // encoded like the actor's, so a non-ASCII id survives the hop and never collides with the
+    // actor's own Filelayer-User; it is taken out of the query string the service would otherwise
+    // read back inexactly (N229). The service reads it with decodeURIComponent, once.
+    for (const [k, header] of Object.entries(route.managedQueryHeaders as Record<string, string>)) {
+      const value = rest[k];
+      if (value !== undefined && value !== null) {
+        headers[header] = encodedHeader(String(value), `query.${k}`);
+        delete rest[k];
+      }
+    }
     if (meta.idempotencyKey) headers['idempotency-key'] = meta.idempotencyKey;
     if (deliver?.range) headers['range'] = deliver.range;
     const method = deliver?.method ?? route.method;

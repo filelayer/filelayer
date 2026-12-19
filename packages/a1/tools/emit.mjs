@@ -91,6 +91,9 @@ export function emitTypes(spec, hash) {
     // file name in a path the service logs (the secret goes in a header, the name is left out).
     managedPath: op.http.managed?.path ?? op.http.path,
     managedHeaders: op.http.managed?.headers ?? {},
+    // Query filters that move to a Filelayer-Query-* header in Managed (percent-encoded, so a
+    // non-ASCII id survives and never collides with the actor's Filelayer-User): { queryKey: header }.
+    managedQueryHeaders: op.http.managed?.queryHeaders ?? {},
     success: op.http.success,
     actor: op.actor,
     audit: op.audit,

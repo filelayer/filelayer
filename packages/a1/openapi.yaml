@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 d3108a7d85d87567). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 a6c9a532283c3f75). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -590,6 +590,7 @@ paths:
       x-filelayer-sdk:
         server: fl.files.list
         client: files.list
+      x-filelayer-managed: {}
   /files/{fileId}:
     get:
       operationId: files.get
@@ -1716,6 +1717,7 @@ paths:
       x-filelayer-sdk:
         server: fl.audit.list
         client: audit.list
+      x-filelayer-managed: {}
   /audit/export:
     get:
       operationId: audit.export

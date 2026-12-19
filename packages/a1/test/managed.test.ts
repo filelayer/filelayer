@@ -231,6 +231,44 @@ test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay 
   }
 });
 
+test('an id query filter crosses as a Filelayer-Query-* header, percent-encoded and out of the query string (N229)', async () => {
+  const fl = app(api.keys.a);
+  const actor = { user: 'ana', workspace: 'acme', role: 'owner' as const };
+  const grab = async (run: () => Promise<unknown>) => {
+    const before = api.seen.length;
+    await run().catch(() => {});
+    const sent = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
+    assert.equal(sent.length, 1);
+    return sent[0]!;
+  };
+
+  // files.list?uploadedBy -> Filelayer-Query-Uploaded-By. A non-ASCII, edge-spaced id survives, and
+  // uploadedBy is no longer in the query string the service logs and could not read back exactly.
+  const u = 'us\u00e9r ';
+  let r = await grab(() => fl.files.list({ actor, uploadedBy: u }));
+  assert.equal(r.path, '/v1/files');
+  assert.equal(r.headers['filelayer-query-uploaded-by'], encodeURIComponent(u));
+  assert.ok(!r.search.includes('uploadedBy'), `uploadedBy must leave the query string, got ${r.search}`);
+
+  // audit.list?user -> Filelayer-Query-User. The prefix keeps it clear of the actor's own
+  // Filelayer-User: the two are different headers and never overwrite each other.
+  const who = '\u65e5\u672c';
+  r = await grab(() => fl.audit.list({ actor, user: who }));
+  assert.equal(r.path, '/v1/audit');
+  assert.equal(r.headers['filelayer-query-user'], encodeURIComponent(who));
+  assert.equal(r.headers['filelayer-user'], 'ana', "the actor's own header is untouched");
+  assert.ok(!r.search.includes('user'), `user must leave the query string, got ${r.search}`);
+
+  // The filter is encoded by the same guard as the actor: a lone surrogate is invalid_argument and
+  // nothing is sent.
+  const n = api.seen.length;
+  await assert.rejects(
+    fl.files.list({ actor, uploadedBy: 'a\ud800' }),
+    (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === 'query.uploadedBy',
+  );
+  assert.equal(api.seen.length, n, 'nothing is sent for a malformed filter');
+});
+
 test('a change from another origin is refused by the app before the API is called', async () => {
   const fl = app(api.keys.a);
   const before = api.seen.length;

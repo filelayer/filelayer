@@ -484,7 +484,7 @@ operations:
   files.list:
     summary: The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
     sdk: {server: fl.files.list, client: files.list}
-    http: {method: GET, path: /files, success: 200}
+    http: {method: GET, path: /files, success: 200, managed: {queryHeaders: {uploadedBy: filelayer-query-uploaded-by}}}
     actor: required
     allowed: "any member"
     audit: file.list
@@ -771,7 +771,7 @@ operations:
       the workspace and filters it was issued for: with others it is bad_cursor. Reading the
       trail is itself an event (audit.list).
     sdk: {server: fl.audit.list, client: audit.list}
-    http: {method: GET, path: /audit, success: 200}
+    http: {method: GET, path: /audit, success: 200, managed: {queryHeaders: {user: filelayer-query-user}}}
     actor: required
     allowed: "admins and owners"
     audit: audit.list

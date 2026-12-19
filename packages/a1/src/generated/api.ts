@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 d3108a7d85d87567). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a6c9a532283c3f75). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -700,6 +700,7 @@ export const ROUTES = {
     "path": "/uploads",
     "managedPath": "/uploads",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 201,
     "actor": "required",
     "audit": "upload.create",
@@ -721,6 +722,7 @@ export const ROUTES = {
     "path": "/uploads/{uploadId}",
     "managedPath": "/uploads/{uploadId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
     "audit": null,
@@ -738,6 +740,7 @@ export const ROUTES = {
     "path": "/uploads/{uploadId}/parts",
     "managedPath": "/uploads/{uploadId}/parts",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
     "audit": null,
@@ -756,6 +759,7 @@ export const ROUTES = {
     "path": "/uploads/{uploadId}/complete",
     "managedPath": "/uploads/{uploadId}/complete",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
     "audit": "upload.complete",
@@ -777,6 +781,7 @@ export const ROUTES = {
     "path": "/uploads/{uploadId}",
     "managedPath": "/uploads/{uploadId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 204,
     "actor": "required",
     "audit": "upload.abort",
@@ -794,6 +799,9 @@ export const ROUTES = {
     "path": "/files",
     "managedPath": "/files",
     "managedHeaders": {},
+    "managedQueryHeaders": {
+      "uploadedBy": "filelayer-query-uploaded-by"
+    },
     "success": 200,
     "actor": "required",
     "audit": "file.list",
@@ -810,6 +818,7 @@ export const ROUTES = {
     "path": "/files/{fileId}",
     "managedPath": "/files/{fileId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
     "audit": "file.get",
@@ -826,6 +835,7 @@ export const ROUTES = {
     "path": "/files/{fileId}/download-url",
     "managedPath": "/files/{fileId}/download-url",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
     "audit": "file.download",
@@ -842,6 +852,7 @@ export const ROUTES = {
     "path": "/files/{fileId}/content",
     "managedPath": "/files/{fileId}/content",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": [
       302,
       200,
@@ -863,6 +874,7 @@ export const ROUTES = {
     "path": "/files/{fileId}",
     "managedPath": "/files/{fileId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 204,
     "actor": "required",
     "audit": "file.trash",
@@ -881,6 +893,7 @@ export const ROUTES = {
     "path": "/files/{fileId}/restore",
     "managedPath": "/files/{fileId}/restore",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
     "audit": "file.restore",
@@ -898,6 +911,7 @@ export const ROUTES = {
     "path": "/files/{fileId}/access",
     "managedPath": "/files/{fileId}/access",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
     "audit": "file.access",
@@ -916,6 +930,7 @@ export const ROUTES = {
     "path": "/p/{fileId}/{name}",
     "managedPath": "/p/{fileId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": [
       200,
       206,
@@ -937,6 +952,7 @@ export const ROUTES = {
     "path": "/files/{fileId}/shares",
     "managedPath": "/files/{fileId}/shares",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 201,
     "actor": "required",
     "audit": "share.create",
@@ -955,6 +971,7 @@ export const ROUTES = {
     "path": "/files/{fileId}/shares",
     "managedPath": "/files/{fileId}/shares",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
     "audit": "share.list",
@@ -972,6 +989,7 @@ export const ROUTES = {
     "path": "/shares/{shareId}",
     "managedPath": "/shares/{shareId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 204,
     "actor": "required",
     "audit": "share.revoke",
@@ -991,6 +1009,7 @@ export const ROUTES = {
     "managedHeaders": {
       "secret": "filelayer-link-secret"
     },
+    "managedQueryHeaders": {},
     "success": [
       302,
       200,
@@ -1012,6 +1031,9 @@ export const ROUTES = {
     "path": "/audit",
     "managedPath": "/audit",
     "managedHeaders": {},
+    "managedQueryHeaders": {
+      "user": "filelayer-query-user"
+    },
     "success": 200,
     "actor": "required",
     "audit": "audit.list",
@@ -1029,6 +1051,7 @@ export const ROUTES = {
     "path": "/audit/export",
     "managedPath": "/audit/export",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "none",
     "audit": "audit.export",
@@ -1043,6 +1066,7 @@ export const ROUTES = {
     "path": "/settings/{hash}",
     "managedPath": "/settings/{hash}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 204,
     "actor": "none",
     "audit": "settings.register",
