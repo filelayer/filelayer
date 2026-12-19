@@ -33,6 +33,10 @@ Self-hosted apps on alpha.0, alpha.1 and alpha.2 should upgrade.
   stored: check which of your users or workspaces used it, and whose files
   they are.
 
+- The README no longer calls `@filelayer/core` (0.x) the stable library: it
+  is an alpha too. The README inside the 1.0.0-alpha.2 tarball still says
+  "stable".
+
 ## 1.0.0-alpha.2 (11 December 2026)
 
 - Upload and download URLs in the format of 1.0.0-alpha.0 (two parts, no
