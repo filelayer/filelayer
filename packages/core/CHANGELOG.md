@@ -25,6 +25,27 @@ Filelayer is a library for private user files in a multi-tenant SaaS: the
 permissions, share links, audit trail and deletion around an S3-compatible
 bucket.
 
+### Security: deleting an actor's row made the grants they issued live again
+
+- `file_grant.created_by` was `ON DELETE SET NULL`. A grant with no issuer is
+  read as one your server issued, so `DELETE FROM actor` left every grant that
+  person had issued live -- share links, public links, grants to people, orgs
+  and roles, and what was delegated below them -- including the ones
+  `softDeleteActor()` had suspended. A grant carrying `delete` let its holder
+  delete the file. Every version from 0.3.0 to 0.37.3 has it.
+- The key is now `ON DELETE CASCADE`: deleting the row deletes the grants that
+  actor issued, and the delegated grants below them. Schema version 17;
+  apply `migrations/017-grant-issuer-cascade.sql` (`MIGRATIONS.md` entry 17).
+- **The migration does not repair a database where an actor row was already
+  deleted.** If your application ever ran `DELETE FROM actor`, list the grants
+  with no issuer and read each one before revoking it, because the grants your
+  own server issued are in the same list:
+
+  ```sql
+  SELECT id, file_id, subject_type, created_at FROM file_grant
+   WHERE created_by IS NULL AND revoked_at IS NULL;
+  ```
+
 ### Documentation: how to remove a person
 
 - The guide on erasing a user now gives the sequence for removing a person:
