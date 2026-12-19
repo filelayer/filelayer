@@ -410,6 +410,7 @@ export async function GET(request: Request) {
 <h2 id="what-this-release-does-not-do-yet">What this release does not do yet</h2>
 <ul><li><strong>Managed.</strong> One API key and nothing to run is not open yet. The API is the same in both modes.</li>
 <li><strong>Sharing with specific people</strong> (their own identity, revocation and a record of what each person opened) is next. Today you share with links that expire, can be limited in downloads and can be revoked. See <a href="/guides/expiring-and-revocable-file-links">Expiring and revocable file links</a>.</li>
+<li><strong>Removing someone from a workspace doesn't revoke the links they made.</strong> Those links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked, and by default an admin can't revoke links to another member's private files. More in <a href="/guides/private-files-per-workspace">Private files per customer workspace</a>.</li>
 <li><strong>No thumbnails, virus scanning or text extraction.</strong></li>
 <li><strong>The audit log is written but cannot be read</strong> through the API yet.</li></ul>
 <h2 id="where-another-option-wins">Where another option wins</h2>
