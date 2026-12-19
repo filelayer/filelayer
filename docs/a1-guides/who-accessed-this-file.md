@@ -1,7 +1,7 @@
 ---
 path: /guides/who-accessed-this-file
 title: Who accessed this file?
-description: Every access decision on a file is recorded with who asked, including refusals.
+description: What Filelayer records when someone opens a file or is refused, and what it does not.
 ---
 
 # Who accessed this file?
@@ -12,7 +12,7 @@ A customer asks who opened one of their documents, or whether someone outside th
 
 ## What is recorded
 
-Each call that reaches an access decision writes exactly one audit event, allowed or refused, named after the operation, with the acting user, the workspace and the file.
+Each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, named after the operation, with the acting user, the workspace and the file, if it is in that workspace. A download through a share link is recorded too.
 
 | Event | When |
 |---|---|
@@ -26,11 +26,15 @@ Each call that reaches an access decision writes exactly one audit event, allowe
 
 **Refusals:**
 - A signed-in user who is not a member of the workspace (`role: null`) gets a 404, and the attempt is recorded with that user.
-- A refusal across workspaces is recorded in the workspace the caller acted in, never in the file owner's. One customer can't fill another customer's trail.
+- A refusal across workspaces is recorded in the workspace the caller acted in, never in the file owner's. One customer can't fill another customer's trail. The event does not name the file.
 
 ## What is not recorded
 
 - Each download of a **public** file. Making a file public is recorded; downloads of it are not.
+- A refused share link. A revoked, expired, used-up or unknown link answers 404 and writes nothing.
+- A `HEAD` request to a share link, which sends no bytes.
+- A request with no signed-in user, which gets a 401.
+- Completing an upload that is already complete. It returns the file and writes nothing.
 - Internal checks that are not a decision about a person and a file.
 - Access that bypasses Filelayer: a direct query to the database, or a read straight from the bucket. Keep the bucket private and its credentials on the server.
 - Who is behind a share link. If you need to know which person opened a document, give them their own identity. See [Expiring and revocable file links](/guides/expiring-and-revocable-file-links) for how to do that today.

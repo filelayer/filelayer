@@ -19,6 +19,6 @@
     <link href="https://filelayer.dev/climb/001-the-agents-did-not-choose-us"/>
     <id>https://filelayer.dev/climb/001-the-agents-did-not-choose-us</id>
     <updated>2026-12-16T00:00:00Z</updated>
-    <summary>Filelayer handles the files your users upload to a SaaS application: who owns each file, who in a workspace can see it, uploads straight from the browser, share links you can revoke, and a record of every access. Today it is a free, open-source library you run on your own Postgres and bucket; Filelayer Managed, the same API with one API key, is not open yet. This release is filelayer 1.0.0-alpha.2, the current alpha of that API, and the version npm install filelayer now installs: private uploads, workspace permissions, expiring share links and an access record, on your own Postgres and S3-compatible bucket.</summary>
+    <summary>Filelayer handles the files your users upload to a SaaS application: who owns each file, who in a workspace can see it, uploads straight from the browser, share links you can revoke, and a record of who accessed a file. Today it is a free, open-source library you run on your own Postgres and bucket; Filelayer Managed, the same API with one API key, is not open yet. This release is filelayer 1.0.0-alpha.2, the current alpha of that API, and the version npm install filelayer now installs: private uploads, workspace permissions, expiring share links and an access record, on your own Postgres and S3-compatible bucket.</summary>
   </entry>
 </feed>

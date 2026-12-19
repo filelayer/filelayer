@@ -176,8 +176,9 @@
   <section class="hd-cases" aria-label="Three cases">
     <div class="hd-case">
       <h3>A customer asks who opened a file</h3>
-      <p>Every access decision Filelayer makes, allowed or denied, is recorded with its reason.
-        The answer to a security review is a query in your own Postgres.</p>
+      <p>When a signed-in user opens a private file, Filelayer records who, which file and when, in
+        your own Postgres. If they are refused, that is recorded too, with the reason. So are downloads
+        through a share link.</p>
     </div>
     <div class="hd-case">
       <h3>A link has to stop working now</h3>
