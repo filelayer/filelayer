@@ -6,6 +6,12 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.3 (unreleased)
 
+- An id or name with a lone (unpaired) surrogate is now rejected with
+  `invalid_argument` naming the field, in self-hosted as well as Managed, where
+  before the self-hosted validators let it through. Such text is malformed
+  UTF-16 that can fold two distinct ids into one, so one workspace's member
+  could be read as another's and see a private file. Well-formed non-ASCII --
+  accents, Japanese, whole emoji -- is unaffected.
 - Managed: no share link secret and no file name in a path the service is
   asked at. The SDK asks for a share link at `GET /v1/l` with the secret in
   the `Filelayer-Link-Secret` header, and for a public file at

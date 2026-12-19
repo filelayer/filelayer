@@ -830,11 +830,13 @@ test('lists: pages and cursors', async () => {
   assert.equal((await call(fl, 'files.list', { as: t.ana, query: { limit: 0 } })).status, 400);
 });
 
-test('uploads: a name with NUL or a control character is refused before anything is written', async () => {
+test('uploads: a name with NUL, a control character or a lone surrogate is refused before anything is written', async () => {
   const fl = instance();
   const t = team();
   const openBefore = localS3 ? localS3.uploads.size : 0;
-  for (const name of ['a\u0000b.pdf', 'a\u0007b.pdf', 'a/b.pdf']) {
+  // The last is a lone (unpaired) surrogate: malformed text the name pattern alone does not catch,
+  // and it must be a named invalid_argument (body.name), never a 500 (N244).
+  for (const name of ['a\u0000b.pdf', 'a\u0007b.pdf', 'a/b.pdf', 'a\ud800b.pdf']) {
     const a = await call(fl, 'uploads.create', { as: t.ana, body: { name, size: 10 } });
     assert.equal(a.status, 400, JSON.stringify(name));
     assert.equal(a.json.error.param, 'body.name');
