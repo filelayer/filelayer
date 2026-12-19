@@ -157,7 +157,7 @@ export class S3Storage implements SigningStorage {
     // No fixed deadline: this is the file's own bytes going up, and a big one is slow for a good
     // reason. A no-progress limit belongs here instead, and is kept for later (N250-A).
     const res = await this.#fetch('PUT', key, {}, concat(chunks), { 'content-type': contentType }, { noDeadline: true });
-    if (!res.ok) throw await s3Error('PutObject', res);
+    if (!res.ok) throw await s3Error('PutObject', res, { noDeadline: true });
     return size;
   }
 
@@ -174,7 +174,7 @@ export class S3Storage implements SigningStorage {
     // No fixed deadline: the body is the file's bytes, streamed to the caller over as long as the
     // download takes; a fixed limit would cut a large one mid-stream (N250-A).
     const res = await this.#fetch('GET', key, {}, undefined, range ? { range: `bytes=${range.start}-${range.end}` } : {}, { noDeadline: true });
-    if (!res.ok || !res.body) throw await s3Error('GetObject', res);
+    if (!res.ok || !res.body) throw await s3Error('GetObject', res, { noDeadline: true });
     return res.body;
   }
 
@@ -335,20 +335,28 @@ function isStoreTimeout(e: unknown): boolean {
  * then stalls the body aborts here, outside #fetch's own try -- without this, that abort would escape
  * raw as a 500 instead of the retryable storage_unavailable the limit is meant to give (N250-A/N278).
  */
-async function readText(res: Response): Promise<string> {
+async function readText(res: Response, opts: { noDeadline?: boolean } = {}): Promise<string> {
+  const start = Date.now();
   try {
     return await res.text();
   } catch (e) {
     if (isStoreTimeout(e)) throw new FilelayerError('storage_unavailable', 'Storage did not answer within the time limit.');
     throw e;
+  } finally {
+    // Count the body-read time toward the request's budget too, even when it is cut: #fetch counted
+    // only up to the headers (fetch resolves there), so a slow body -- above all many pages of it --
+    // would otherwise escape the budget and hold the request, and in Managed its database connection,
+    // open (N293). No double count: #fetch's span ends at the headers, this one begins at the body. A
+    // byte transfer's error body is off the budget, like the transfer itself.
+    if (!opts.noDeadline) addS3Used(Date.now() - start);
   }
 }
 
-async function s3Error(op: string, res: Response): Promise<Error> {
+async function s3Error(op: string, res: Response, opts: { noDeadline?: boolean } = {}): Promise<Error> {
   // A stall reading even an error body is the time limit; let readText map it to storage_unavailable.
   let text: string;
   try {
-    text = await readText(res);
+    text = await readText(res, opts);
   } catch (e) {
     if (e instanceof FilelayerError) return e;
     text = '';

@@ -99,6 +99,64 @@ test('the per-call ceiling holds: ten seconds ordinarily, the larger limit for c
   }, 100_000);
 });
 
+test('completeMultipart asks #fetch for its larger ceiling, not the ordinary ten seconds (N286)', async () => {
+  // Not the function in isolation (s3CallTimeoutMs is unit-tested above) but that completeMultipart
+  // passes it: remove the { perCallMs } argument and this goes red. We read the deadline completeMultipart
+  // sets by intercepting AbortSignal.timeout, which #fetch calls with the computed ms.
+  const srv = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/xml' });
+    res.end('<CompleteMultipartUploadResult></CompleteMultipartUploadResult>');
+  });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  const port = (srv.address() as { port: number }).port;
+  const st = new S3Storage({ endpoint: `http://127.0.0.1:${port}`, bucket: 'b', region: 'auto', accessKeyId: 'k', secretAccessKey: 's', pathStyle: true });
+  const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+  const seen: number[] = [];
+  (AbortSignal as unknown as { timeout: (ms: number) => AbortSignal }).timeout = (ms: number) => { seen.push(ms); return realTimeout(ms); };
+  try {
+    // No budget in scope: an ordinary call would ask for ten seconds; completing must ask for its own larger ceiling.
+    await st.completeMultipart('k', 'u', [{ partNumber: 1, size: 1, etag: 'e' }]);
+    assert.ok(seen.includes(S3_COMPLETE_TIMEOUT_MS), `completeMultipart set its own ceiling (${S3_COMPLETE_TIMEOUT_MS} ms); saw ${JSON.stringify(seen)}`);
+    assert.ok(!seen.includes(S3_CALL_TIMEOUT_MS), `completing fell back to the ordinary ten-second ceiling; saw ${JSON.stringify(seen)}`);
+  } finally {
+    (AbortSignal as unknown as { timeout: (ms: number) => AbortSignal }).timeout = realTimeout;
+    srv.close();
+  }
+});
+
+test('many pages of slow bodies cannot outrun the budget: the body-read time counts too (N293)', async () => {
+  // fetch() resolves at the headers, so #fetch alone counts only up to there; a paged operation
+  // (listParts loops) with a slow body read page after page would otherwise never spend the budget,
+  // holding the request -- in Managed, its database connection -- open. The body-read time must count.
+  // Remove the addS3Used in readText's finally and this goes green (the loop runs to its last page).
+  const bodyMs = 500;
+  const maxPages = 8;
+  let n = 0;
+  const srv = createServer((_req, res) => {
+    n++;
+    const last = n >= maxPages;
+    res.writeHead(200, { 'content-type': 'application/xml' });
+    res.write('<ListPartsResult>'); // headers and the opening tag at once; the rest after a stall
+    setTimeout(
+      () => res.end(`<Part><PartNumber>${n}</PartNumber><ETag>e</ETag><Size>1</Size></Part><IsTruncated>${!last}</IsTruncated><NextPartNumberMarker>${n}</NextPartNumberMarker></ListPartsResult>`),
+      bodyMs,
+    );
+  });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  const port = (srv.address() as { port: number }).port;
+  const st = new S3Storage({ endpoint: `http://127.0.0.1:${port}`, bucket: 'b', region: 'auto', accessKeyId: 'k', secretAccessKey: 's', pathStyle: true });
+  try {
+    // A budget that two or three slow bodies exhaust. With the body time counted, listParts stops with
+    // storage_unavailable; without it, it would page all the way to maxPages and return.
+    await assert.rejects(
+      withS3Budget(() => st.listParts('k', 'u'), 1200),
+      (e: unknown) => e instanceof FilelayerError && e.code === 'storage_unavailable',
+      `the paged read must be cut by the budget (reached page ${n} of ${maxPages})`,
+    );
+    assert.ok(n < maxPages, `the budget cut the paging early (stopped at page ${n} of ${maxPages})`);
+  } finally { srv.close(); }
+});
+
 test('wall-clock time outside store calls does not spend the budget; a store call does (N285)', async () => {
   await withS3Budget(async () => {
     const r0 = s3BudgetRemainingMs();
