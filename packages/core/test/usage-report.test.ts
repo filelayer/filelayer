@@ -44,7 +44,7 @@ describe('usage report', () => {
     const r = await buildUsageReport(db, thisWeek());
     assert.deepEqual(validateUsageReport(r), []);
     assert.equal(r.format, 1);
-    assert.equal(r.schema_version, 16);
+    assert.equal(r.schema_version, 17);
     assert.equal(r.errors, null, 'errors are not measured in format 1, so null, not 0');
     assert.equal(r.ops.unshare, null, 'unshare leaves no row of its own, so null, not 0');
     assert.equal(r.storage_kind, null, 'no file exists, so the storage in use is unknown');
