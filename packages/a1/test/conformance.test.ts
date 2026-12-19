@@ -859,6 +859,20 @@ test('the role is never assumed: an actor without one is refused', { skip: Boole
   await assert.rejects(fl.files.list({ actor: { user: t.ana.user, workspace: t.ws } } as never), (e: { code?: string }) => e.code === 'actor_role_missing');
   // A role that is there but wrong is an invalid argument naming the field.
   await assert.rejects(fl.files.list({ actor: { user: t.ana.user, workspace: t.ws, role: 'boss' } } as never), (e: { code?: string; param?: string }) => e.code === 'invalid_argument' && e.param === 'actor.role');
+  // A lone (unpaired) surrogate in an actor id is malformed text the AppId pattern misses (it is no
+  // control character); it could fold two distinct users or workspaces into one and leak a private
+  // file, so it is invalid_argument, the field named, the value in neither message nor logs. This
+  // is the self-hosted path; managed.test.ts covers the same on the Managed path (N244).
+  for (const [param, actor] of [
+    ['actor.user', { user: 'a\ud800b', workspace: t.ws, role: 'member' }],
+    ['actor.workspace', { user: t.ana.user, workspace: 'w\udc00', role: 'member' }],
+  ] as const) {
+    await assert.rejects(
+      fl.files.list({ actor } as never),
+      (e: { code?: string; param?: string; message?: string }) => e.code === 'invalid_argument' && e.param === param && !/[\ud800-\udfff]/.test(e.message ?? ''),
+      param,
+    );
+  }
 });
 
 test('jobs: trashed bytes are removed after purgeAfter, expired uploads are closed, orphans aborted', { skip: REMOTE ? true : MANAGED ? 'Managed: the service runs the jobs, not the app; needs the database' : false }, async () => {

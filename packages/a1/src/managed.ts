@@ -9,7 +9,7 @@ import { apiKeyFormat } from './keys.ts';
 import { createHash } from 'node:crypto';
 import { decodeId } from './ids.ts';
 import { resolveSettings } from './settings.ts';
-import { checkPart } from './validate.ts';
+import { checkPart, hasLoneSurrogate } from './validate.ts';
 
 export interface ManagedOptions {
   apiKey: string;
@@ -140,8 +140,9 @@ export class ManagedCore {
       // The same checks as self-hosted, before anything is sent.
       if (actor && typeof actor === 'object' && !Array.isArray(actor) && (actor as { role?: unknown }).role === undefined) throw new FilelayerError('actor_role_missing');
       checkPart('actor', actor, 'actor');
-      headers['filelayer-user'] = String(actor!.user);
-      headers['filelayer-workspace'] = String(actor!.workspace);
+      headers['filelayer-user'] = encodedHeader(String(actor!.user), 'actor.user');
+      headers['filelayer-workspace'] = encodedHeader(String(actor!.workspace), 'actor.workspace');
+      // role is a closed enum (viewer | member | admin | owner, or none): ASCII, so it is sent as is.
       headers['filelayer-role'] = actor!.role === null ? 'none' : String(actor!.role);
     }
     if (meta.idempotencyKey) headers['idempotency-key'] = meta.idempotencyKey;
@@ -264,6 +265,21 @@ export class ManagedCore {
       };
     },
   };
+}
+
+/**
+ * A value bound for a Filelayer-* request header. An AppId may hold any non-control character -- an
+ * accent, Japanese, an emoji, a leading or trailing space -- so it is percent-encoded before it
+ * goes in a header: a header carries only a narrow byte range, and fetch trims edge whitespace, so
+ * without this "ana" and " ana", or an NFC and an NFD spelling of the same id, would reach the
+ * service as the same bytes and could not be told apart (N229, N242). The service reads it back
+ * with decodeURIComponent, once. A lone (unpaired) surrogate is not well-formed text and would make
+ * encodeURIComponent throw; that is the app's bad argument, not an internal fault, so it is
+ * invalid_argument -- and the value never enters the message or a log (N244).
+ */
+function encodedHeader(value: string, param: string): string {
+  if (hasLoneSurrogate(value)) throw new FilelayerError('invalid_argument', 'An id is not well-formed text: it contains an unpaired surrogate.', { param });
+  return encodeURIComponent(value);
 }
 
 /** Each path parameter checked against its pattern before it is put in a URL; "." and ".." never are (M2-2). */

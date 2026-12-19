@@ -188,6 +188,49 @@ test("the browser's credentials and Filelayer-* headers never reach the API; the
   assert.equal(h['filelayer-role'], 'member');
 });
 
+test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay distinct, a lone surrogate is invalid_argument not internal (N242, N244)', async () => {
+  const fl = app(api.keys.a);
+  const sentUser = async (user: string): Promise<string> => {
+    const before = api.seen.length;
+    await fl.files.list({ actor: { user, workspace: 'acme', role: 'member' } });
+    const sent = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
+    assert.equal(sent.length, 1);
+    return sent[0]!.headers['filelayer-user']!;
+  };
+  // Ids a raw header would fold together or mangle: edge whitespace (fetch trims it), an NFC and an
+  // NFD spelling of the same accent, Japanese, an emoji, an email, and an id that already holds a
+  // percent escape. Each must reach the wire as its own encodeURIComponent, and no two may collide.
+  const ids = ['ana', ' ana', 'ana ', '\u00e4', 'a\u0308', '\u65e5\u672c\u8a9e', 'a\u{1f464}b', 'ana@example.com', 'user%40raw'];
+  const wire = new Map<string, string>();
+  for (const id of ids) {
+    const w = await sentUser(id);
+    assert.equal(w, encodeURIComponent(id), id);
+    wire.set(id, w);
+  }
+  assert.equal(new Set(wire.values()).size, wire.size, 'distinct ids must send distinct header values');
+
+  // workspace travels the same way, edge whitespace and all.
+  const before = api.seen.length;
+  await fl.files.list({ actor: { user: 'ana', workspace: 'acm\u00e9 ', role: 'member' } });
+  const ws = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
+  assert.equal(ws[0]!.headers['filelayer-workspace'], encodeURIComponent('acm\u00e9 '));
+
+  // A lone (unpaired) surrogate is the app's bad argument, not an internal fault: invalid_argument,
+  // the field named, the value in neither the message nor what is sent -- and nothing goes out.
+  for (const [param, actor] of [
+    ['actor.user', { user: 'a\ud800b', workspace: 'acme', role: 'member' as const }],
+    ['actor.workspace', { user: 'ana', workspace: 'a\udc00', role: 'member' as const }],
+  ] as const) {
+    const n = api.seen.length;
+    await assert.rejects(
+      fl.files.list({ actor }),
+      (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === param && !/[\ud800-\udfff]/.test(e.message),
+      param,
+    );
+    assert.equal(api.seen.length, n, 'nothing is sent for a malformed id');
+  }
+});
+
 test('a change from another origin is refused by the app before the API is called', async () => {
   const fl = app(api.keys.a);
   const before = api.seen.length;
