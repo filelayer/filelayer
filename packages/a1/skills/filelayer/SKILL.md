@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 d3108a7d85d87567). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 f439caf052ecca5e). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -114,7 +114,7 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 
 ## Storage (self-hosted)
 
-Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
 
 ```ts
 import { s3 } from "filelayer";
@@ -142,6 +142,35 @@ s3() options:
 | `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
 | `provider` | no | What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3. |
 | `prefix` | no | Put every object under this prefix, for a bucket shared with other uses. |
+
+**On some S3-compatible servers, an upload URL can be used to read other files.** It applies
+to every upload with `s3()`: the browser sends the bytes straight to the store, and there is
+no option to send them through your server instead. Every upload is sent in parts, even a
+small file in one part, and each part signs `content-length` and `host`. A server that also
+acts on an unsigned `x-amz-copy-source` header turns the upload into a copy of another object
+-- any object your signing key can read, in this bucket or another, and the copy source can
+name a specific version with `versionId`. This is PickBucket (CVE-2026-97731; [Act Security's
+report](https://act.security/resources/pickbucket-s3-vulnerability)). Only the server can
+reject the header; signing cannot prevent it.
+
+The consequence: whoever once held a signed URL for a file can read it again after the link
+expired, was revoked, or the person left -- as long as they can still upload in that
+deployment. Treat the object key as known: it is in every signed download URL.
+
+The copy header is not the only one: these servers do not reject any unsigned `x-amz-*`
+header, so others may also take effect. We tested only `x-amz-copy-source`.
+
+What we tested: MinIO `RELEASE.2025-10-15T17-29-55Z` and the 2026-09-03 release of its fork
+silo make the copy; silo `RELEASE.2026-09-16` and Cloudflare R2 refuse it. We have not tested
+AWS S3 or B2. Act Security and the CVE record say AWS S3 refuses it with a 403. MinIO's
+open-source server is archived and has no fixed version; the fix is in forks.
+
+What to do: use a store that refuses the header (a fixed fork of MinIO, R2, or AWS S3), or put
+a proxy in front that refuses any request with an `x-amz-*` header that is not among its
+signed headers (`X-Amz-SignedHeaders` in a signed URL, `SignedHeaders` in the `Authorization`
+header). We tested the narrower rule, refusing `x-amz-copy-source`: it answered 403 and
+nothing was copied. Give the signing key access to this bucket only: it limits what a copy can
+reach, it does not stop it. `disk()` is not affected.
 
 ## When something fails
 
