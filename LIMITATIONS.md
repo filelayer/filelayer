@@ -269,6 +269,16 @@ Each one is current as of
    parameters in `params`. Do not pass request input to them directly, and do
    not return a caught error's fields to the caller: log them, and answer with
    `code` when it is a `FilelayerError` and a plain 500 when it is not.
+20. **Changes reach `main` only through a pull request, but GitHub does not
+   check who merges it.** The rule on `main` requires a pull request and
+   every required CI check, and refuses force-pushes and deletion. It requires
+   no approving review. The AI coding agents that work in this repository use
+   the maintainer's GitHub account, so to GitHub a merge by the maintainer and
+   a merge by an agent are the same thing. That only the maintainer merges is
+   enforced by the configuration the agents run under, which refuses them the
+   merge, and not by GitHub. What would close it: a GitHub account of their
+   own for the agents, and one required approving review on `main`, so that a
+   merge needs the maintainer's account.
 
 ---
 
