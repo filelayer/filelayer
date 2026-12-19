@@ -1272,8 +1272,14 @@ test('audit.list: ids are opaque and stable, never the counter; the cursor holds
   assert.ok(!page2.events.some((e) => page1.events.some((x) => x.id === e.id)));
   // The same cursor with other filters, from another workspace, or altered: bad_cursor.
   const other: Who = { ...t.out, user: `${t.out.user}_a`, role: 'admin' };
+  // Flip a character in the MIDDLE of the cursor, not the last two: in base64url the final
+  // characters are padding bits, so e.g. ...AA and ...AB decode to the same bytes and the
+  // cursor would be unchanged -- a 200, not the bad_cursor we mean to assert. A middle
+  // character is real data, so changing it always changes the decoded bytes.
+  const mid = Math.floor(page1.nextCursor!.length / 2);
+  const altered = page1.nextCursor!.slice(0, mid) + (page1.nextCursor![mid] === 'A' ? 'B' : 'A') + page1.nextCursor!.slice(mid + 1);
   for (const [as, query] of [[t.ada, { action: 'upload.create', limit: 2, cursor: page1.nextCursor }], [other, { action: 'upload.complete', limit: 2, cursor: page1.nextCursor }],
-    [t.ada, { action: 'upload.complete', limit: 2, cursor: page1.nextCursor!.slice(0, -2) + (page1.nextCursor!.endsWith('AA') ? 'AB' : 'AA') }], [t.ada, { cursor: 'eyJhIjoxODQxfQ' }]] as const) {
+    [t.ada, { action: 'upload.complete', limit: 2, cursor: altered }], [t.ada, { cursor: 'eyJhIjoxODQxfQ' }]] as const) {
     const a = await call(fl, 'audit.list', { as, query });
     assert.equal(a.status, 400, JSON.stringify(a.json));
     assert.equal(a.json.error.code, 'bad_cursor');
