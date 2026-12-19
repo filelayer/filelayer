@@ -6,7 +6,7 @@ The public site for Filelayer. **One page, no framework, no build step.**
 web/
   index.html    the homepage — all copy lives here
   styles.css    one stylesheet, no preprocessor
-  fonts/        the home page's two typefaces and their licences
+  fonts/        the site's two typefaces and their licences
   robots.txt    deliberately permissive, including to AI crawlers
   sitemap.xml
   og.png        the Open Graph card, 1200×630 — check-web.mjs enforces both
@@ -27,21 +27,20 @@ this project is trying to earn. `tools/check-web.mjs` fails the build if a
 runtime dependencies and one maintainer. A site that needs `npm ci` before
 anyone can fix a typo is a site that stops getting typos fixed.
 
-**No third-party font.** The home page has two typefaces, Archivo and Martian
+**No third-party font.** The site has two typefaces, Archivo and Martian
 Mono (SIL OFL 1.1), served from `web/fonts/` with their licences and drawn with
-`font-display: swap`, so text shows on the first paint. Every other page uses
-the system stack.
+`font-display: swap`, so text shows on the first paint.
 
 ---
 
 ## The one visual idea
 
-A line that decides. The two accent colours — `--allow` and `--deny` — mean
-exactly what they say and are used nowhere else. They mark permitted and refused
-paths in the code samples and the audit output, which is the product's entire
-behaviour rendered as colour.
+Colour is an answer. `--yes` (green) is a request that is answered and `--no`
+(red) one that is refused. On the home page that is a share link before and
+after it is revoked; on every other page it is the page itself, so the header is
+green and the 404 page's is red. /pricing has no access to show, and no colour.
 
-If a future edit uses `--allow` for a button that has nothing to do with an
+If a future edit uses `--yes` for a button that has nothing to do with an
 access decision, the idea is gone and this becomes another dev-tool landing
 page. Use `--ink` for that.
 
