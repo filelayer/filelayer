@@ -1164,6 +1164,11 @@ jobs:
     # maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
     # can run on a pull request.
     if: github.event_name != 'pull_request'
+    # The secrets live in this environment, not in the repository (N183). The
+    # condition above is in the branch's own copy of this file, so a pull request
+    # could take it out; the environment's branch policy is GitHub's, and gives
+    # the secrets only to main and to the merge queue's branches for main.
+    environment: live-storage
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -1197,7 +1202,7 @@ jobs:
           fi
 
           echo "have=false" >> "$GITHUB_OUTPUT"
-          echo "::notice title=Live S3/R2 suite SKIPPED::Not run. Missing repository secret(s): ${missing[*]}. See docs/LIVE-S3-TESTS.md. This is expected on forks."
+          echo "::notice title=Live S3/R2 suite SKIPPED::Not run. Missing secret(s) in the live-storage environment: ${missing[*]}. See docs/LIVE-S3-TESTS.md. This is expected on forks."
           {
             echo "### Live S3/R2 suite: SKIPPED - no credentials"
             echo
@@ -1205,7 +1210,7 @@ jobs:
             echo "Everything else on this build is green on its own merits; this line exists so"
             echo "that a green tick is not mistaken for one."
             echo
-            echo "Missing repository secret(s):"
+            echo "Missing secret(s) in the live-storage environment:"
             echo
             for name in "${missing[@]}"; do echo "- \`$name\`"; done
             echo
@@ -1313,6 +1318,11 @@ jobs:
     # maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
     # can run on a pull request.
     if: github.event_name != 'pull_request'
+    # The secrets live in this environment, not in the repository (N183). The
+    # condition above is in the branch's own copy of this file, so a pull request
+    # could take it out; the environment's branch policy is GitHub's, and gives
+    # the secrets only to main and to the merge queue's branches for main.
+    environment: live-storage
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -1349,7 +1359,7 @@ jobs:
           fi
 
           echo "have=false" >> "$GITHUB_OUTPUT"
-          echo "::notice title=Live AWS S3 suite SKIPPED::Not run. Missing repository secret(s): ${missing[*]}. See docs/LIVE-S3-TESTS.md. This is expected on forks."
+          echo "::notice title=Live AWS S3 suite SKIPPED::Not run. Missing secret(s) in the live-storage environment: ${missing[*]}. See docs/LIVE-S3-TESTS.md. This is expected on forks."
           {
             echo "### Live AWS S3 suite: SKIPPED - no credentials"
             echo
@@ -1357,7 +1367,7 @@ jobs:
             echo "Everything else on this build is green on its own merits; this line exists so"
             echo "that a green tick is not mistaken for one."
             echo
-            echo "Missing repository secret(s):"
+            echo "Missing secret(s) in the live-storage environment:"
             echo
             for name in "${missing[@]}"; do echo "- \`$name\`"; done
             echo
