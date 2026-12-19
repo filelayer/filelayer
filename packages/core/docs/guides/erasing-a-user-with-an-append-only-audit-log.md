@@ -327,11 +327,10 @@ const db = (fl as unknown as { db: { query(sql: string, params?: unknown[]): Pro
 left every grant and link that person had issued with no issuer, which Filelayer
 reads as a grant your server issued, so they worked again, including the ones a
 soft delete had stopped. From `0.38.0` deleting the row deletes what they
-issued, but the row is still the better thing to keep: soft deletion can be
-undone, and their audit events point to it. Soft-delete them, which stops their
-access and everything they shared, and then remove the identifier from the row.
-Removing them from an organization does not cut the links they created: that is
-a role change, not a departure. First:
+issued, but the row is still the one to keep: their audit events point to it.
+Soft-delete them, which stops their access and everything they shared, and then
+remove the identifier from the row. Removing them from an organization does not
+cut the links they created: that is a role change, not a departure. First:
 
 ```ts
 const org = (await fl.ids.orgId('acme'))!;
