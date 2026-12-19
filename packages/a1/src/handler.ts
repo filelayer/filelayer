@@ -242,5 +242,9 @@ export function errorResponse(e: unknown, requestId: string): Response {
   if (!(e instanceof FilelayerError)) console.error(`[filelayer] ${requestId}`, e);
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-request-id': requestId };
   if (error.code === 'range_not_satisfiable' && typeof error.details['size'] === 'number') headers['content-range'] = `bytes */${error.details['size']}`;
+  // A 429 the SDK forwarded carries the service's Retry-After: pass it to the client so it waits the
+  // right time rather than guessing. This handler does not wait itself; the client is the one layer
+  // that retries (N256).
+  if (error.retryAfter !== undefined) headers['retry-after'] = error.retryAfter;
   return new Response(JSON.stringify(error.toJSON(requestId)), { status: error.status ?? 500, headers });
 }

@@ -7,10 +7,18 @@ import { FilelayerError } from './errors.ts';
 import { ERRORS, ROUTES, type ActorContext, type ErrorCode, type OperationName, type Settings } from './generated/api.ts';
 import { apiKeyFormat, isAccountToken } from './keys.ts';
 import { createHash } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { decodeId } from './ids.ts';
 import { resolveSettings } from './settings.ts';
-import { RETRY_ATTEMPTS, retryAfterMs, sleep } from './retry.ts';
+import { nextRetryWait, sleep } from './retry.ts';
 import { checkPart, hasLoneSurrogate } from './validate.ts';
+
+// True while a call is being made on behalf of the mounted handler, which is proxying a request from
+// a browser or another client. That outer client is the one layer that waits out a 429 (client.ts),
+// so the SDK does not wait here as well -- it forwards the 429 with its Retry-After and lets the
+// client retry once. A direct SDK call (server code calling an operation) runs outside this and is
+// itself that one layer, so it waits (N256).
+const servingHandler = new AsyncLocalStorage<true>();
 
 export interface ManagedOptions {
   apiKey: string;
@@ -86,7 +94,7 @@ export class ManagedCore {
   }
 
   inRequest<T>(fn: () => Promise<T>): Promise<T> {
-    return fn();
+    return servingHandler.run(true, fn);
   }
 
   async beforeRequest(): Promise<void> {}
@@ -182,11 +190,19 @@ export class ManagedCore {
       response = await send();
     }
     // Rate limited (429): the service did not process the request, so repeating it is safe -- the
-    // actor's checks and any idempotency key are the same on each send. Wait what Retry-After asks,
-    // up to a cap, a bounded number of times (N238).
-    for (let attempt = 0; response.status === 429 && attempt < RETRY_ATTEMPTS; attempt++) {
-      await sleep(retryAfterMs(response.headers.get('retry-after')));
-      response = await send();
+    // actor's checks and any idempotency key are the same on each send. Wait what Retry-After asks
+    // (plus jitter, never less), until the attempts or the whole budget run out. Not here when the
+    // mounted handler is proxying: it forwards the 429 and the browser client is the one that waits,
+    // so the wait is never taken twice (N256).
+    if (!servingHandler.getStore()) {
+      let waited = 0;
+      for (let attempt = 0; response.status === 429; attempt++) {
+        const wait = nextRetryWait(attempt, waited, response.headers.get('retry-after'));
+        if (wait === null) break;
+        waited += wait;
+        await sleep(wait);
+        response = await send();
+      }
     }
     if (response.status >= 400) throw await apiError(response);
     return response;
@@ -347,8 +363,12 @@ async function apiError(r: Response): Promise<FilelayerError> {
     e = ((await r.json()) as { error?: typeof e }).error ?? {};
   } catch { /* not JSON */ }
   const code = typeof e.code === 'string' && Object.hasOwn(ERRORS, e.code) ? (e.code as ErrorCode) : 'internal';
+  // Keep Retry-After so the mounted handler can pass it to the client it is proxying for: that client
+  // is the layer that waits out the 429, and without the header it would guess (N256).
+  const retryAfter = r.headers.get('retry-after');
   return new FilelayerError(code, code === 'internal' ? undefined : e.message, {
     ...(typeof e.param === 'string' ? { param: e.param } : {}),
     ...(e.details && typeof e.details === 'object' ? { details: e.details } : {}),
+    ...(retryAfter !== null ? { retryAfter } : {}),
   });
 }

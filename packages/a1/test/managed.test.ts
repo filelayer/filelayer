@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { filelayer, FilelayerError } from '../src/index.ts';
 import { ACCOUNT_TOKEN_PATTERN, API_KEY_PATTERN, apiKeyFormat, crc32, generateAccountToken, generateApiKey, isAccountToken, keyChecksum, parseApiKey } from '../src/keys.ts';
 import { ManagedCore, settingsHash } from '../src/managed.ts';
+import { createFetchHandler } from '../src/handler.ts';
 import { startManagedService, type ManagedService } from './support/managed-service.ts';
 import { ROUTES } from '../src/generated/api.ts';
 
@@ -286,6 +287,27 @@ test('a 429 is retried after Retry-After, the same request each time, so an idem
   assert.ok((created as { id: string }).id.startsWith('upl_'));
   assert.equal(injected, 1, 'the 429 was injected exactly once');
   assert.deepEqual(keysSeen, ['idem-n238', 'idem-n238'], 'the retry carried the same idempotency key');
+});
+
+test('the mounted handler forwards a 429 with its Retry-After and does not retry: the browser client is the one layer that waits (N256)', async () => {
+  let calls = 0;
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/v1/')) {
+      // The service is always busy here. If the handler retried, this would be hit more than once.
+      calls++;
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '60' } });
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const handle = createFetchHandler(fl, () => ({ user: 'ana', workspace: 'acme', role: 'member' }));
+  const res = await handle(new Request(`${APP}/api/filelayer/files`));
+  assert.equal(res.status, 429, 'the 429 is passed through, not waited out');
+  assert.equal(res.headers.get('retry-after'), '60', 'the service Retry-After reaches the client');
+  assert.equal((await res.json()).error.code, 'rate_limited');
+  assert.equal(calls, 1, 'the handler called the service once and did not retry');
 });
 
 test('an id query filter crosses as a Filelayer-Query-* header, percent-encoded and out of the query string (N229)', async () => {

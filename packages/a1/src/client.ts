@@ -2,7 +2,7 @@
 // own session (cookies go with every request), and holds no key. Bytes go straight to the signed
 // URLs the handler gives; the app's server never carries them.
 import { FilelayerError } from './errors.ts';
-import { RETRY_ATTEMPTS, retryAfterMs, sleep } from './retry.ts';
+import { nextRetryWait, sleep } from './retry.ts';
 import { ERRORS, type Access, type AuditEvent, type AuditListOptions, type ErrorCode, type FileObject, type Metadata, type Share, type SignedPart, type SignedRequest, type Upload } from './generated/api.ts';
 
 export type { Access, AuditEvent, FileObject, Metadata, Share, Upload };
@@ -74,6 +74,7 @@ export function createClient(options: ClientOptions = {}): Client {
   const enc = encodeURIComponent;
 
   async function api<T>(method: string, path: string, body?: unknown, init: { signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<T> {
+    let waited = 0;
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(at(path), {
         method,
@@ -84,12 +85,17 @@ export function createClient(options: ClientOptions = {}): Client {
       });
       // Rate limited (429): the request was not processed, so repeating it is safe; the body is
       // identical on each try, including an idempotency key, so create and complete stay idempotent.
-      // Wait what Retry-After asks, up to a cap, a bounded number of times, and honour an abort (N238).
-      if (res.status === 429 && attempt < RETRY_ATTEMPTS) {
-        const wait = retryAfterMs(res.headers.get('retry-after'));
-        await res.body?.cancel().catch(() => {});
-        await sleep(wait, init.signal);
-        continue;
+      // This client is the one layer that waits (the mounted handler forwards the 429): wait what
+      // Retry-After asks plus jitter, until the attempts or the whole budget run out, honouring an
+      // abort; past the budget, let the 429 through at once rather than hold the caller (N256).
+      if (res.status === 429) {
+        const wait = nextRetryWait(attempt, waited, res.headers.get('retry-after'));
+        if (wait !== null) {
+          waited += wait;
+          await res.body?.cancel().catch(() => {});
+          await sleep(wait, init.signal);
+          continue;
+        }
       }
       if (res.status === 204) return undefined as T;
       const text = await res.text();
