@@ -4,7 +4,7 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
-## 1.0.0-alpha.3 (unreleased)
+## 1.0.0-alpha.4 (unreleased)
 
 - Managed: no share link secret and no file name in a path the service is
   asked at. The SDK asks for a share link at `GET /v1/l` with the secret in
@@ -12,11 +12,8 @@ format; each entry says what to change.
   `GET /v1/p/{fileId}`, without the name; the disposition comes from the
   stored name. The URLs your app's handler serves do not change
   (`<mount>/l/<secret>`, `<mount>/p/<id>/<name>`), and self-hosted behaves as
-  before. An SDK from 1.0.0-alpha.2 or earlier asks at the old paths, which
+  before. An SDK from 1.0.0-alpha.3 or earlier asks at the old paths, which
   Managed refuses: update before using Managed.
-- The README no longer calls `@filelayer/core` (0.x) the stable library: it
-  is an alpha too. The README inside the 1.0.0-alpha.2 tarball still says
-  "stable".
 - Signed URLs show nothing of the file. The handler's upload and download
   URLs (`/_put/`, `/_get/`) carry their claims encrypted: format `f2`,
   `f2.A256GCM.<kid>.<iv>.<ct>`, AES-256-GCM with a key per project derived
@@ -79,6 +76,39 @@ format; each entry says what to change.
   generates: `org:admin` is admin and `org:member` is member, and no default
   Clerk role is viewer or owner, so a custom role is mapped to give one. The
   map in the Clerk setups is typed with all four roles and says so.
+
+## 1.0.0-alpha.3 (20 December 2026)
+
+This release fixes a security bug with a narrow condition: if your app passes
+Filelayer ids that contain malformed text, two different users could be
+treated as one, and one could read, share and delete the other's private files. Ids from an auth
+provider, UUIDs and ordinary names, emoji included, are not affected.
+Self-hosted apps on alpha.0, alpha.1 and alpha.2 should upgrade.
+
+- **Security:** an id with half of an emoji in it (an unpaired UTF-16
+  surrogate, which JavaScript's `slice()` can leave when it cuts a name) is now
+  refused with `invalid_argument`, in `actor.user` and `actor.workspace`. Every
+  such half is stored as the same character, U+FFFD, so two ids that differed
+  only there became one. Two users became one user, private files included;
+  two workspaces became one workspace, whose members saw each other's
+  workspace files.
+- File names and other text with an unpaired surrogate are refused in the
+  same way. The error names the field and does not repeat the value.
+- Upgrading does not separate ids that were already stored as one. To find
+  them:
+
+  ```sql
+  SELECT id, external_id FROM filelayer.actor     WHERE position(chr(65533) in external_id) > 0;
+  SELECT id, external_id FROM filelayer.workspace WHERE position(chr(65533) in external_id) > 0;
+  ```
+
+  No rows means nothing to do. A row means an id with that character was
+  stored: check which of your users or workspaces used it, and whose files
+  they are.
+
+- The README no longer calls `@filelayer/core` (0.x) the stable library: it
+  is an alpha too. The README inside the 1.0.0-alpha.2 tarball still says
+  "stable".
 
 ## 1.0.0-alpha.2 (11 December 2026)
 
