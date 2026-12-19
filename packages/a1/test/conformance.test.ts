@@ -1294,8 +1294,13 @@ test('audit.list: ids are opaque and stable, never the counter; the cursor holds
   assert.ok(!page2.events.some((e) => page1.events.some((x) => x.id === e.id)));
   // The same cursor with other filters, from another workspace, or altered: bad_cursor.
   const other: Who = { ...t.out, user: `${t.out.user}_a`, role: 'admin' };
+  // Alter a character in the MIDDLE of the base64url, not at the end: the last couple of characters
+  // carry only padding bits, so flipping them can decode to the same bytes and stay a valid cursor
+  // (a flaky 200). A middle character always changes the decoded bytes, so this is a reliable 400.
+  const mid = Math.floor(page1.nextCursor!.length / 2);
+  const altered = page1.nextCursor!.slice(0, mid) + (page1.nextCursor![mid] === 'A' ? 'B' : 'A') + page1.nextCursor!.slice(mid + 1);
   for (const [as, query] of [[t.ada, { action: 'upload.create', limit: 2, cursor: page1.nextCursor }], [other, { action: 'upload.complete', limit: 2, cursor: page1.nextCursor }],
-    [t.ada, { action: 'upload.complete', limit: 2, cursor: page1.nextCursor!.slice(0, -2) + (page1.nextCursor!.endsWith('AA') ? 'AB' : 'AA') }], [t.ada, { cursor: 'eyJhIjoxODQxfQ' }]] as const) {
+    [t.ada, { action: 'upload.complete', limit: 2, cursor: altered }], [t.ada, { cursor: 'eyJhIjoxODQxfQ' }]] as const) {
     const a = await call(fl, 'audit.list', { as, query });
     assert.equal(a.status, 400, JSON.stringify(a.json));
     assert.equal(a.json.error.code, 'bad_cursor');
