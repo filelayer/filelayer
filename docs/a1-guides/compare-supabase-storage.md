@@ -34,7 +34,7 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 
 - **It is a hosted platform.** Database, auth and storage in one service: no bucket to configure, no Postgres to run, no library to upgrade. Filelayer today runs on your Postgres and your bucket, and you operate both. Its managed service is not open yet.
 - **A CDN, and image transformations on the Pro Plan and above.** Filelayer has neither; you add a CDN and an image service yourself.
-- **Rules that live in the database and fail closed.** With no policy, Storage refuses every file operation that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.
+- **Rules that live in the database and fail closed.** With no policy, Storage refuses every file operation in a private bucket that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.
 - **You may already have it.** If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.
 - **Many clients and languages.** Supabase has client libraries for the browser, mobile and several server languages ([reference](https://supabase.com/docs/reference): JavaScript, Flutter, C#, Swift, Kotlin, Python). Filelayer is TypeScript on Node.js.
 - **A large, widely used platform** with documentation and a community to match. Filelayer is an alpha.

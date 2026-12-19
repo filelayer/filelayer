@@ -110,7 +110,7 @@
 <h2 id="where-supabase-wins">Where Supabase wins</h2>
 <ul><li><strong>It is a hosted platform.</strong> Database, auth and storage in one service: no bucket to configure, no Postgres to run, no library to upgrade. Filelayer today runs on your Postgres and your bucket, and you operate both. Its managed service is not open yet.</li>
 <li><strong>A CDN, and image transformations on the Pro Plan and above.</strong> Filelayer has neither; you add a CDN and an image service yourself.</li>
-<li><strong>Rules that live in the database and fail closed.</strong> With no policy, Storage refuses every file operation that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.</li>
+<li><strong>Rules that live in the database and fail closed.</strong> With no policy, Storage refuses every file operation in a private bucket that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.</li>
 <li><strong>You may already have it.</strong> If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.</li>
 <li><strong>Many clients and languages.</strong> Supabase has client libraries for the browser, mobile and several server languages (<a href="https://supabase.com/docs/reference" rel="noopener">reference</a>: JavaScript, Flutter, C#, Swift, Kotlin, Python). Filelayer is TypeScript on Node.js.</li>
 <li><strong>A large, widely used platform</strong> with documentation and a community to match. Filelayer is an alpha.</li></ul>
