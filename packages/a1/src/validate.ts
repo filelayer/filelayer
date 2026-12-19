@@ -11,9 +11,8 @@ const LONE_SURROGATE = /\p{Cs}/u;
 /**
  * True if `s` holds an unpaired (lone) surrogate: malformed UTF-16 that the AppId pattern lets
  * through (a surrogate is not a control character), yet that would make encodeURIComponent throw,
- * break JSON and storage, and -- the reason it is rejected -- can fold two different ids into one:
- * each lone surrogate is stored as U+FFFD, so two users became one user, private files included, and
- * two workspaces one workspace, whose members saw each other's workspace files. A whole emoji
+ * break JSON and storage, and -- the reason it is rejected -- can fold two different ids into one,
+ * so two users, or two workspaces, could become one. A whole emoji
  * is a surrogate pair, a single code point under the /u flag, and does not match.
  */
 export function hasLoneSurrogate(s: string): boolean {
@@ -32,7 +31,7 @@ function loneSurrogateAt(value: unknown, prefix = ''): string | undefined {
     for (const [k, v] of Object.entries(value)) {
       const here = prefix ? `${prefix}.${k}` : k;
       // The key itself, not only the value: a lone surrogate in a metadata key is encoded on the way
-      // to the store and throws there, which the schema (a pattern on values) cannot see (N259).
+      // to the store and throws there, which the schema (a pattern on values) cannot see.
       if (hasLoneSurrogate(k)) return here;
       const at = loneSurrogateAt(v, here);
       if (at !== undefined) return at;

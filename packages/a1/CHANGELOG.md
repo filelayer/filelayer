@@ -8,7 +8,7 @@ format; each entry says what to change.
 
 This release fixes a security bug with a narrow condition: if your app passes
 Filelayer ids that contain malformed text, two different users could be
-treated as one, and one could open the other's private files. Ids from an auth
+treated as one, and one could read, share and delete the other's private files. Ids from an auth
 provider, UUIDs and ordinary names, emoji included, are not affected.
 Self-hosted apps on alpha.0, alpha.1 and alpha.2 should upgrade.
 
