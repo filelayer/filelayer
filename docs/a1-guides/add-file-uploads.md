@@ -33,7 +33,7 @@ This guide adds file uploads to a Next.js App Router app that already has sign-i
 
 {{init: next.clerk}}
 
-`npx filelayer init --apply` (shown above: the real output with alpha.2) detects Next.js and your auth library and writes the Filelayer setup file and the route that mounts the handler, and prints the environment variables to fill in. Run it without `--apply` first to see what it would write.
+`npx filelayer init --apply` (shown above: the real output with alpha.3) detects Next.js and your auth library and writes the Filelayer setup file and the route that mounts the handler, and prints the environment variables to fill in. Run it without `--apply` first to see what it would write.
 
 ## 2. Tell it who is asking
 

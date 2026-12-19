@@ -198,7 +198,7 @@ Deploy: run npm run migrate (node scripts/filelayer-migrate.mts) before the app 
 Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { &quot;crons&quot;: [{ &quot;path&quot;: &quot;/api/cron/filelayer-jobs&quot;, &quot;schedule&quot;: &quot;0 3 * * *&quot; }] }, once a day; more often if your Vercel plan allows. Elsewhere, call that route on a schedule with Authorization: Bearer &lt;CRON_SECRET&gt;.
 Keep /api/cron/filelayer-jobs out of the Clerk middleware (its matcher), so the scheduler reaches the route and the route checks the secret itself.
 Start the app and run npx filelayer check.</code></pre>
-<p><code>npx filelayer init --apply</code> (shown above: the real output with alpha.2) detects Next.js and your auth library and writes the Filelayer setup file and the route that mounts the handler, and prints the environment variables to fill in. Run it without <code>--apply</code> first to see what it would write.</p>
+<p><code>npx filelayer init --apply</code> (shown above: the real output with alpha.3) detects Next.js and your auth library and writes the Filelayer setup file and the route that mounts the handler, and prints the environment variables to fill in. Run it without <code>--apply</code> first to see what it would write.</p>
 <h2 id="2-tell-it-who-is-asking">2. Tell it who is asking</h2>
 <p>Your app already knows who is signed in. Filelayer asks your app on every request for three things: the user, the workspace and the role. It keeps no member list of its own.</p>
 <p>The function that does it is <code>resolveActor</code>, in the <code>lib/filelayer.ts</code> that init wrote above. With Auth.js, init writes this one instead:</p>
