@@ -450,6 +450,13 @@ if (existsSync(join(WEB, 'og.png'))) {
       const want = path === 'index' ? root : path.endsWith('/index') ? `${root}${path.slice(0, -'/index'.length)}/` : `${root}${path}`;
       const got = /<link rel="canonical" href="([^"]+)"/i.exec(html)?.[1];
       if (got && got !== want) fail(label, `canonical is ${got}; this page is served at ${want}`);
+      // A fixed version of a legal text (tools/legal-versions.mjs) is linked from
+      // the page in force and asks not to be indexed, so it is in no sitemap.
+      // Both or neither: a noindex on any other page would hide it unnoticed.
+      const fixedVersion = /^web\/managed\/[a-z-]+-v\d+\.html$/.test(label);
+      const hidden = /<meta name="robots" content="noindex"/i.test(html);
+      if (fixedVersion !== hidden && label !== 'web/404.html') fail(label, fixedVersion ? 'a fixed version of a legal text must ask not to be indexed' : 'asks not to be indexed; only the not-found page and the fixed versions of a legal text do');
+      if (fixedVersion) { if (locs.has(want)) fail(label, `${want} is in web/sitemap.xml, and the page asks not to be indexed`); continue; }
       if (label !== 'web/404.html' && !locs.has(want)) fail(label, `${want} is not in web/sitemap.xml. Run \`npm run build:guides\` after tracking the page.`);
     }
   }

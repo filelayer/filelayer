@@ -39,9 +39,14 @@
  *
  *     node tools/check-live-pages.mjs --self-test   the comparator, against fixtures
  *
+ *   6. Every version in web/managed/versions.json answers on the live site: its
+ *      page 200, and its exact text with the bytes whose sha256 is recorded.
+ *      A customer's acceptance points at them.
+ *
  * Network: plain GETs to the site, nothing else.
  */
 
+import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -206,9 +211,21 @@ for (const w of proofs.words) {
   }
 }
 
+// 6. Every published version of a legal text: bytes, not decoded text.
+const legalVersions = JSON.parse(readFileSync(join(ROOT, 'web/managed/versions.json'), 'utf8')).versions;
+for (const v of legalVersions) {
+  const at = (u) => u.replace('https://filelayer.dev', BASE);
+  const pageAt = await get(at(v.url));
+  if (pageAt.status !== 200) problems.push(`${v.url} answered ${pageAt.status}; a published version keeps its address`);
+  const res = await fetch(at(v.textUrl), { redirect: 'manual', headers: { 'user-agent': 'filelayer-check-live-pages' } });
+  const got = createHash('sha256').update(Buffer.from(await res.arrayBuffer())).digest('hex');
+  if (res.status !== 200) problems.push(`${v.textUrl} answered ${res.status}; a published version keeps its address`);
+  else if (got !== v.sha256) problems.push(`${v.textUrl} serves sha256 ${got}, and version ${v.version} of ${v.document} is ${v.sha256}`);
+}
+
 if (problems.length) {
   console.error(`check-live-pages: FAILED against ${BASE}\n`);
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log(`check-live-pages: clean. ${ghost} answered 404; ${checked} sitemap URL(s) answered 200, each with its own <title>, a canonical equal to its sitemap URL, and the tree's scripts plus at most the analytics beacon; ${proofsChecked} proof URL(s) answered with their anchors.`);
+console.log(`check-live-pages: clean. ${ghost} answered 404; ${checked} sitemap URL(s) answered 200, each with its own <title>, a canonical equal to its sitemap URL, and the tree's scripts plus at most the analytics beacon; ${proofsChecked} proof URL(s) answered with their anchors; ${legalVersions.length} legal text(s) at their permanent address, byte for byte.`);

@@ -78,7 +78,7 @@
     "check:content-paths": "node tools/content-paths.mjs --self-test",
     "check:content-automerge": "node tools/check-content-automerge.mjs && node tools/check-content-automerge.mjs --self-test",
     "check:proof-record": "node tools/proof-record.mjs --self-test",
-    "check:managed-legal": "node tools/managed-legal.mjs --self-test && node tools/managed-legal.mjs",
+    "check:managed-legal": "node tools/managed-legal.mjs --self-test && node tools/managed-legal.mjs && node tools/legal-versions.mjs --self-test && node tools/legal-versions.mjs",
     "check:pricing": "node tools/build-pricing.mjs --self-test && node tools/build-pricing.mjs",
     "live:pages": "node tools/check-live-pages.mjs",
     "check:guide-api": "node tools/check-guide-api.mjs --self-test && node tools/check-guide-api.mjs",

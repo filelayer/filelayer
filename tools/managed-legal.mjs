@@ -8,6 +8,8 @@
  *         page would carry a line of the internal procedure
  *     node tools/managed-legal.mjs --write --sources <dir> --internal <dir>
  *         write legal/managed/*.md, only with approved fills
+ *         with --out <dir>, write them there and touch nothing else: how the texts of
+ *         a version that is announced and not in force yet are made
  *     node tools/managed-legal.mjs --self-test           every rule and every refusal, on a synthetic text
  *
  * The texts (terms, privacy, data processing agreement, acceptable use) are
@@ -36,6 +38,10 @@
  * reviewed text, of the fills and of the page, and the check fails on a page
  * that is not exactly what was recorded, or on a page or entry without the
  * other. tools/build-guides.mjs renders each page under /managed/.
+ *
+ * Once a text has published versions (tools/legal-versions.mjs), its entry says
+ * which one the page shows, and the page is held to that version's bytes there:
+ * the pins and fills above are then those of the next version.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -241,17 +247,19 @@ function readSources(dir) {
 
 function check() {
   const problems = [];
+  const versioned = [];
   const manifest = existsSync(join(ROOT, MANIFEST)) ? readJson(MANIFEST) : { pages: [] };
   const onDisk = existsSync(join(ROOT, DIR)) ? readdirSync(join(ROOT, DIR)).filter((f) => f.endsWith('.md')) : [];
   for (const e of manifest.pages) {
     const p = join(ROOT, DIR, `${e.slug}.md`);
     if (!existsSync(p)) { problems.push(`${DIR}/${e.slug}.md is in the manifest and not on disk`); continue; }
     if (sha(readFileSync(p, 'utf8')) !== e.pageSha) problems.push(`${DIR}/${e.slug}.md is not the page that was generated (edited by hand?)`);
+    if (e.version !== undefined) { versioned.push(e); continue; } // held to that version by tools/legal-versions.mjs
     if (!e.sourceSha.startsWith(PINS[e.from] ?? '?')) problems.push(`${e.slug}: generated from ${e.from} ${e.sourceSha.slice(0, 12)}, not the reviewed text`);
     if (manifest.fillsStatus !== 'approved') problems.push(`${e.slug}: generated with fills that are not approved`);
   }
   for (const f of onDisk) if (!manifest.pages.some((e) => `${e.slug}.md` === f)) problems.push(`${DIR}/${f} is not in the manifest`);
-  if (manifest.pages.length) {
+  if (manifest.pages.length > versioned.length) {
     const fills = readJson(FILLS);
     if (sha(JSON.stringify(fills)) !== manifest.fillsSha) problems.push(`${FILLS} changed since the pages were generated`);
   }
@@ -333,6 +341,16 @@ function main() {
       const pages = pagesFrom(sources, fills, internal);
       if (args.includes('--write')) {
         if (fills.status !== 'approved' || !fills.approvedBy) refuse(FILLS, `status is ${JSON.stringify(fills.status)}: pages are written only from approved fills, with the decision that approved them in approvedBy`);
+        const outAt = args.indexOf('--out');
+        if (outAt >= 0) {
+          const dir = args[outAt + 1];
+          if (!dir) refuse('--out', 'needs a folder');
+          mkdirSync(dir, { recursive: true });
+          for (const p of pages) writeFileSync(join(dir, `${p.slug}.md`), p.md);
+          console.log(`managed-legal: ${pages.length} text(s) written to ${dir}; nothing published.`);
+          return;
+        }
+        if (readJson(MANIFEST).pages.some((e) => e.version !== undefined)) refuse(MANIFEST, 'these texts have published versions: write the next one with --out and record it with tools/legal-versions.mjs');
         mkdirSync(join(ROOT, DIR), { recursive: true });
         for (const p of pages) writeFileSync(join(ROOT, DIR, `${p.slug}.md`), p.md);
         writeFileSync(join(ROOT, MANIFEST), `${JSON.stringify({ about: 'Written by tools/managed-legal.mjs. Do not edit.', fillsStatus: fills.status, fillsSha: sha(JSON.stringify(fills)), approvedBy: fills.approvedBy, pages: pages.map((p) => ({ slug: p.slug, route: p.route ?? `/managed/${p.slug}`, from: p.from, lang: p.lang, section: p.section ?? null, sourceSha: p.sourceSha, pageSha: sha(p.md) })) }, null, 2)}\n`);

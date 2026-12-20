@@ -68,6 +68,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAll as compareFacts, selfTest as compareFactsSelfTest } from './check-compare-facts.mjs';
+import { DOCS, fileOf, publicList, readRegister } from './legal-versions.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const SRC = join(ROOT, 'docs', 'guides');
@@ -774,7 +775,7 @@ const clip = (s, n) => {
 // A PAGE IN ANOTHER LANGUAGE (the Spanish legal notice, 4 Dec 2026) says so in
 // <html lang> and in the JSON-LD; the header and footer stay in English and
 // carry lang="en" themselves, so a screen reader switches voice correctly.
-function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null, earlier = false }) {
+function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null, earlier = false, noindex = false }) {
   const chromeLang = lang === 'en' ? '' : ' lang="en"';
   // Every page's Quickstart is filelayer 1.0's, as the header's is (17 December
   // 2026). A page about the 1.0 package answers "should you depend on this?"
@@ -897,7 +898,7 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
 <title>${esc(pageTitle)}</title>
 <meta name="description" content="${esc(desc)}">
 
-<link rel="canonical" href="${url}">
+<link rel="canonical" href="${url}">${noindex ? '\n<meta name="robots" content="noindex">' : ''}
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 <meta name="theme-color" content="#0a0f0c">
@@ -1005,6 +1006,50 @@ const MANAGED_LEGAL = existsSync(join(ROOT, 'legal/managed/manifest.json'))
   ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({ ...p, route: p.route ?? `/managed/${p.slug}` }))
   : [];
 
+// THEIR PUBLISHED VERSIONS (tools/legal-versions.mjs). Each has a page at an
+// address that never changes and, beside it, its exact text: the bytes whose
+// sha256 a sign-up records. The document's own page says which version it
+// shows, links the others, and announces one that does not apply yet.
+const LEGAL = readRegister(ROOT);
+const LEGAL_VERSIONS = (LEGAL.register?.versions ?? []).flatMap((v) => Object.entries(DOCS[v.doc]).map(([lang, slug]) => {
+  const file = fileOf(slug, v.version);
+  return { ...v, lang, slug, file, route: `/managed/${file}`, textRoute: `/managed/${file}.txt`, text: LEGAL.texts[`${file}.md`], sha: v.texts[lang] };
+}));
+const legalDate = (iso, lang) => `<time datetime="${iso}">${new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time>`;
+const LEGAL_WORDS = {
+  en: {
+    shows: (v) => `Version ${v.version}, which applies from ${legalDate(v.effective, 'en')}. Its permanent address: <a href="${v.route}">${SITE}${v.route}</a>.`,
+    next: (v) => `<a href="${v.route}">Version ${v.version}</a> applies from ${legalDate(v.effective, 'en')}.`,
+    earlier: (l) => `Earlier versions: ${l}.`,
+    fixed: (v, after) => `Version ${v.version}, at its permanent address. It applies from ${legalDate(v.effective, 'en')}${after ? ` until <a href="${after.route}">version ${after.version}</a> does, on ${legalDate(after.effective, 'en')}` : ''}.`,
+    exact: (v) => `<a href="${v.textRoute}">Exact text</a>, SHA-256 <code>${v.sha}</code>. <a href="/managed/${v.slug}">The version shown today</a>.`,
+    title: (t, n) => `${t}, version ${n}`,
+  },
+  es: {
+    shows: (v) => `Versión ${v.version}, que se aplica desde el ${legalDate(v.effective, 'es')}. Su dirección permanente: <a href="${v.route}">${SITE}${v.route}</a>.`,
+    next: (v) => `La <a href="${v.route}">versión ${v.version}</a> se aplica desde el ${legalDate(v.effective, 'es')}.`,
+    earlier: (l) => `Versiones anteriores: ${l}.`,
+    fixed: (v, after) => `Versión ${v.version}, en su dirección permanente. Se aplica desde el ${legalDate(v.effective, 'es')}${after ? ` hasta que se aplique la <a href="${after.route}">versión ${after.version}</a>, el ${legalDate(after.effective, 'es')}` : ''}.`,
+    exact: (v) => `<a href="${v.textRoute}">Texto exacto</a>, SHA-256 <code>${v.sha}</code>. <a href="/managed/${v.slug}">La versión que se muestra hoy</a>.`,
+    title: (t, n) => `${t}, versión ${n}`,
+  },
+};
+/** The lines above a legal text about its versions: none for a text that has none. */
+function legalVersionNote(s) {
+  const p = (x) => `<p class="fine">${x}</p>\n`;
+  const of = (slug) => LEGAL_VERSIONS.filter((v) => v.slug === slug);
+  if (s.legalVersion) {
+    const v = s.legalVersion;
+    return p(LEGAL_WORDS[v.lang].fixed(v, of(v.slug).find((x) => x.version === v.version + 1))) + p(LEGAL_WORDS[v.lang].exact(v));
+  }
+  const all = of(s.src.replace(/^legal\/managed\//, '').replace(/\.md$/, ''));
+  if (!all.length) return '';
+  const W = LEGAL_WORDS[all[0].lang];
+  const n = LEGAL.register.inForce[all[0].doc];
+  const before = all.filter((v) => v.version < n).map((v) => `<a href="${v.route}">${v.version}</a>`).join(', ');
+  return p(W.shows(all[n - 1])) + all.filter((v) => v.version > n).map((v) => p(W.next(v))).join('') + (before ? p(W.earlier(before)) : '');
+}
+
 const sources = [
   ...readdirSync(SRC)
     .filter((f) => f.endsWith('.md'))
@@ -1110,6 +1155,16 @@ const sources = [
         ...(p.lang === 'en' ? {} : { lang: p.lang }),
       }))
     : []),
+  ...LEGAL_VERSIONS.map((v) => ({
+    src: `legal/managed/versions/${v.file}.md`,
+    out: `managed/${v.file}.html`,
+    url: `${SITE}${v.route}`,
+    slug: null,
+    isGuide: false,
+    isIndex: false,
+    legalVersion: v,
+    ...(v.lang === 'en' ? {} : { lang: v.lang }),
+  })),
 ];
 
 // THE BLOG (D070, 21 Nov 2026): filelayer.dev/blog is the original home of the
@@ -1391,8 +1446,9 @@ for (const s of [...sources, ...a1Sources]) {
   const raw = readFileSync(join(ROOT, s.src), 'utf8');
   const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
   const rendered = render(md, s.src);
-  const { title, lede, ids } = rendered;
-  const html = s.src.startsWith('legal/managed/') ? `${managedNotice(s.lang ?? 'en')}\n${rendered.html}` : s.isIndex ? cardify(rendered.html) : rendered.html;
+  const { lede, ids } = rendered;
+  const title = s.legalVersion ? LEGAL_WORDS[s.legalVersion.lang].title(rendered.title, s.legalVersion.version) : rendered.title;
+  const html = s.src.startsWith('legal/managed/') ? `${managedNotice(s.lang ?? 'en')}\n${legalVersionNote(s)}${rendered.html}` : s.isIndex ? cardify(rendered.html) : rendered.html;
   built.push({
     ...s,
     title,
@@ -1406,6 +1462,8 @@ for (const s of [...sources, ...a1Sources]) {
       body: html,
       lang: s.lang,
       earlier: !s.a1 && teachesEarlier(s.src, s.isIndex),
+      // A fixed version would compete in a search with the text in force.
+      noindex: Boolean(s.legalVersion),
       // Only a page that puts in examples from the specification says its code comes from there.
       software: s.a1
         ? {
@@ -1824,6 +1882,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
       // A page this generator builds is served at its url (the legal notices
       // link each other this way).
       if (built.some((x) => new URL(x.url).pathname === href.split('#')[0])) continue;
+      if (LEGAL_VERSIONS.some((v) => v.textRoute === href)) continue;
       if (href === '/blog/' && posts.length) continue;
       if ((href === '/climb/' || href === '/climb/feed.xml') && climbJson) continue;
       if (href.startsWith('/climb/') && built.some((x) => x.isClimbPage && href.split('#')[0] === `/climb/${x.climbSlug}`)) continue;
@@ -1967,6 +2026,8 @@ const sitemapEntries = execFileSync('git', ['ls-files', '-z', '--', 'web'], {
   .filter((f) => f.endsWith('.html'))
   // The not-found page is not content and asks not to be indexed.
   .filter((f) => f !== 'web/404.html')
+  // A fixed version of a legal text asks not to be indexed either: the page in force is the one to find.
+  .filter((f) => !LEGAL_VERSIONS.some((v) => f === `web/managed/${v.file}.html`))
   .map(pageUrl)
   // Root first, then alphabetically, which is what the previous ordering
   // produced and what keeps the diff on this file readable.
@@ -2038,6 +2099,8 @@ const artifacts = [
   ...built.map((b) => ({ path: join('web', b.out), text: b.text })),
   ...(A1 ? ['llms.txt', 'packages/core/llms.txt'].map((p) => ({ path: p, text: withA1Section(p) })) : []),
   { path: join('web', 'sitemap.xml'), text: sitemap },
+  ...LEGAL_VERSIONS.map((v) => ({ path: join('web', 'managed', `${v.file}.txt`), text: v.text })),
+  ...(LEGAL.register ? [{ path: join('web', 'managed', 'versions.json'), text: `${JSON.stringify(publicList(LEGAL.register, SITE), null, 2)}\n` }] : []),
   ...verbatim.map((v) => ({ path: v.path, text: readFileSync(join(ROOT, v.from), 'utf8') })),
 ];
 
@@ -2046,6 +2109,9 @@ if (CHECK) {
   const builtPaths = new Set(artifacts.map((a) => a.path.split('\\').join('/')));
   for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web/blog'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)) {
     if (!builtPaths.has(f)) stale.push(`${f}: tracked, but no post under blog/ renders to it. Remove it with the post.`);
+  }
+  for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web/managed'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)) {
+    if (!builtPaths.has(f)) stale.push(`${f}: tracked, and nothing under legal/managed/ renders to it.`);
   }
   for (const a of artifacts) {
     const full = join(ROOT, a.path);
