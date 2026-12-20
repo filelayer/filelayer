@@ -60,6 +60,27 @@
     "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted. Refused requests to share links and public files are not counted either.",
     "visitorsText": "On Free, share links and public files stop opening when your account has used {visitors} of the month's units, which is {visitorsFree}, so that visitors cannot use up the units your own app needs. They open again on the first day of the next month, at 00:00 UTC. On Pro, they stop opening at your spending limit, and with a limit of 0, when the month's included units are used. They open again when what the month has cost beyond the plan's price is below your limit again: when a new month starts, at 00:00 UTC, or when you raise the limit."
   },
+  "scenarios": {
+    "title": "From a side project to a document platform",
+    "intro": "Five kinds of product, each with the usage we assumed for it, priced with the same formula as the calculator below. Move the slider, then change any figure in the calculator.",
+    "note": "Illustrative product archetypes. Not actual customers or estimates of their infrastructure spend.",
+    "estimates": "Estimates, not quotes: the month comes from these assumptions and the prices in /pricing.json.",
+    "loadLabel": "not yet load-tested at this scale",
+    "proNotOpen": "Needs Pro, which cannot be bought yet.",
+    "noBackup": "None of these is a production setup: Filelayer does not keep a backup copy of your files.",
+    "sameFormula": "Past the last one, the same formula keeps applying.",
+    "slider": "Kind of product",
+    "baseline": "Profiles and prices were written in the same session on 20 December 2026; this is their first version.",
+    "assumptionNames": {
+      "activeUsers": "Active users",
+      "uploadsPerMonth": "Uploads a month",
+      "avgUploadBytes": "Typical upload",
+      "downloadsPerMonth": "Downloads a month",
+      "metadataCallsPerMonth": "Metadata calls a month",
+      "storedGb": "Stored"
+    },
+    "usersAreContext": "Active users are context: the price follows storage and units."
+  },
   "calculator": {
     "intro": "An estimate of one month, from the figures you enter and the prices in /pricing.json. It is not a bill.",
     "noscript": "The calculator needs JavaScript. The prices and the unit examples above are complete without it."
