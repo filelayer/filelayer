@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>The Filelayer Climb</title>
-  <subtitle>We are building file infrastructure that a coding agent can discover, evaluate and implement without us, and we publish whether it works. Six camps, each with a pass criterion written before we climb it. Updated every Monday and at each gate.</subtitle>
+  <title>Filelayer Dispatches</title>
+  <subtitle>Notes from building Filelayer: releases, security fixes, measurements and corrections.</subtitle>
   <link href="https://filelayer.dev/climb/"/>
   <link rel="self" href="https://filelayer.dev/climb/feed.xml"/>
   <id>https://filelayer.dev/climb/</id>
@@ -12,20 +12,20 @@
     <link href="https://filelayer.dev/climb/002-try-to-break-into-your-own-app"/>
     <id>https://filelayer.dev/climb/002-try-to-break-into-your-own-app</id>
     <updated>2026-12-20T00:00:00Z</updated>
-    <summary>If your app stores files for several customers, one question matters more than the rest: can a user of one company open a file of another? Filelayer, an open-source TypeScript library for your users' files, comes with a command that tries it on your own app.</summary>
+    <summary>A command that tries to open one customer's files as another, on your own app.</summary>
   </entry>
   <entry>
     <title>Update, 18 December: the first selection reading</title>
     <link href="https://filelayer.dev/climb/update-2026-12-18"/>
     <id>https://filelayer.dev/climb/update-2026-12-18</id>
     <updated>2026-12-18T00:00:00Z</updated>
-    <summary>Correction, 20 December 2026. This page said the runs had no MCP servers. That was wrong. The account used for the runs brought ten connections with it, offered to the agent in all 40 runs: nine to services connected to that account, such as notes, mail and files, and one that reads the account's other coding sessions. One was used: in 14 of the 40 runs the agent asked the maintainer's notes app for notes about the task, before installing anything. The other nine were never used. Our validity check did not look for this, so the runs it passed include those 14. None of the answers contains the word &quot;filelayer&quot;. We cannot rule out that they influenced a choice. In the 26 runs that did not use it, the pattern is the same: Filelayer 0 of 26, built in-house 17 of 17 in the three apps without Supabase, and Supabase Storage 9 of 9 in the app with it. The next reading will run without those connections.</summary>
+    <summary>How a coding agent added file uploads to four SaaS apps. Corrected on 20 December 2026.</summary>
   </entry>
   <entry>
     <title>Dispatch 001: The agents did not choose us, so we changed route</title>
     <link href="https://filelayer.dev/climb/001-the-agents-did-not-choose-us"/>
     <id>https://filelayer.dev/climb/001-the-agents-did-not-choose-us</id>
     <updated>2026-12-16T00:00:00Z</updated>
-    <summary>Filelayer handles the files your users upload to a SaaS application: who owns each file, who in a workspace can see it, uploads straight from the browser, share links you can revoke, and a record of who accessed a file. Today it is a free, open-source library you run on your own Postgres and bucket; Filelayer Managed, the same API with one API key, is not open yet. This release is filelayer 1.0.0-alpha.2, the current alpha of that API, and the version npm install filelayer now installs: private uploads, workspace permissions, expiring share links and an access record, on your own Postgres and S3-compatible bucket.</summary>
+    <summary>Why Filelayer is becoming a managed service, with the library still free to run yourself.</summary>
   </entry>
 </feed>

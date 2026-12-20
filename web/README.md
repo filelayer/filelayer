@@ -64,7 +64,6 @@ a correction already:
 - **Filelayer cannot make your bucket private.** That remains the reader's job.
 - No CDN on the default byte path, no `Range` in the shipped routes, no
   transformations, no direct browser-to-storage upload.
-- **Zero known production deployments.**
 
 ---
 

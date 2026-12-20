@@ -8,8 +8,7 @@ rather hear about one from you than from a customer.
 
 Read this before you decide how much to trust us.
 
-- Filelayer is **pre-1.0 (`0.38.2`) and has never been run in production by
-  anyone**, including us.
+- Filelayer is **pre-1.0 (`0.38.2`)**: the API and the schema can still change.
 - The authorization core is covered by a property suite and an adversarial
   suite, both of which run in CI on every change.
 - The S3/R2 storage adapter **runs against live Cloudflare R2 and live AWS S3 in
@@ -17,7 +16,6 @@ Read this before you decide how much to trust us.
   addition to a local, signature-verifying S3 implementation. What is still
   unmeasured is load, and anything outside one region and one bucket
   configuration per provider.
-- The database schema may still change before 1.0.
 
 The complete, current list of things we know are missing or weak is
 [`LIMITATIONS.md`](LIMITATIONS.md). It is maintained as part of the release and
@@ -39,8 +37,8 @@ Report it privately, by either route:
 - **Email:** `security@filelayer.dev`. GitHub Security Advisories remain the
   preferred route.
 
-Filelayer has one maintainer, Jorge Urios; [`TRUST.md`](TRUST.md#who-maintains-this)
-says who he is and what happens if he stops. Reports reach him directly.
+Reports go directly to Jorge Urios, who maintains Filelayer.
+[`TRUST.md`](TRUST.md#who-maintains-this) says who he is.
 
 We do not currently run a bug bounty and have no budget for one. We will say so
 plainly rather than imply a reward that does not exist.
@@ -107,8 +105,7 @@ Advisories. No plan, paid or not, receives them earlier.
 We will:
 
 - keep your report private until an advisory is published;
-- publish a GitHub Security Advisory for every confirmed vulnerability, even if
-  the affected version had no known users. A quietly patched auth bug is how a
+- publish a GitHub Security Advisory for every confirmed vulnerability. A quietly patched auth bug is how a
   project teaches people not to trust its changelog;
 - record the finding in
   [`packages/core/CHANGELOG.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md), which already

@@ -766,7 +766,7 @@ console.log(response.status, response.headers.get('content-range')); // 206 byte
 
 ### Next.js App Router, Hono and other `Request` frameworks on Node
 
-Cloudflare Workers is not supported yet (the library does not bundle for workerd), and Deno and Bun are not run in CI, so neither is claimed; both are tracked in [ROADMAP](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md).
+Cloudflare Workers is not supported (the library does not bundle for workerd), and Deno and Bun are not run in CI, so neither is claimed; both are tracked in [ROADMAP](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md).
 
 **`deliveryHandler(fl)` cannot be mounted on them.** It is a
 `node:http` handler: it takes `(req, res)` and writes to a `ServerResponse`.
