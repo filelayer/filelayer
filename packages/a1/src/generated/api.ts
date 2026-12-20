@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ece8e9ad32ad0459). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 28c55a3044c68507). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;

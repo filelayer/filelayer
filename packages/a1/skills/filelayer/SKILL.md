@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 ece8e9ad32ad0459). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 28c55a3044c68507). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -99,7 +99,7 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 
 ## Storage (self-hosted)
 
-Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk. With s3(), uploads are refused (storage_unsafe) on a store that acts on an unsigned x-amz-copy-source header, which would let an upload URL copy another object into the upload; the store is asked once per process, and `filelayer check` says whether it is affected. A storage adapter of your own that signs upload URLs is not asked: it has to refuse unsigned x-amz-* headers itself.
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk. Some S3-compatible servers are refused. With s3(), the browser sends the bytes straight to the storage. On a server with the flaw known as PickBucket (https://act.security/resources/pickbucket-s3-vulnerability), an upload URL can be used to copy any object your key can read. Filelayer tests the storage before the first upload, with two objects under `filelayer-probe/` that it removes, and answers `storage_unsafe` on such a server. Only `x-amz-copy-source` is tested, and only with `s3()`: an adapter of your own is not, unless it has `copiesOnUnsignedHeader()`. Fix the server, or put a proxy in front that removes any `x-amz-*` header that is not signed, or refuses the request with a 403 and an S3 error body whose code is `AccessDenied`. Give Filelayer a key that can reach only its own bucket. `disk()` and `r2()` are not affected.
 
 ```ts
 import { s3 } from "filelayer";
