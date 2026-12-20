@@ -1286,6 +1286,20 @@ export class CopyCheckUnanswered extends Error {
     super(`${what}.${proxy}`);
   }
 }
+/** The whole check, sweep and probe, must finish within this. A store that hangs would otherwise hold every
+ *  upload of the process on one pending answer (06: measured on both packages). Past it the pending answer is
+ *  forgotten, so the next upload asks again, and this one is refused as unanswered. */
+export const COPY_CHECK_LIMIT_MS = 15_000;
+function withinCopyCheckLimit(check: Promise<boolean>): Promise<boolean> {
+  return new Promise<boolean>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new CopyCheckUnanswered(`the store did not finish the check within ${COPY_CHECK_LIMIT_MS / 1000} seconds`)),
+      COPY_CHECK_LIMIT_MS,
+    );
+    (timer as { unref?: () => void }).unref?.();
+    check.then((v) => { clearTimeout(timer); resolve(v); }, (e: unknown) => { clearTimeout(timer); reject(e); });
+  });
+}
 function copyCheckCode(body: string): string | null { return /<Code>([A-Za-z]{1,40})<\/Code>/.exec(body)?.[1] ?? null; }
 function refusesCopyHeader(a: { status: number; code: string | null }): boolean {
   return (a.status === 400 || a.status === 403) && a.code !== null && COPY_REFUSALS.has(a.code);
@@ -1721,7 +1735,7 @@ export class S3Storage implements StorageAdapter {
     const id = `${this.cfg.endpoint}\n${this.cfg.bucket}\n${this.cfg.accessKeyId}`;
     let check = copyChecks.get(id);
     if (!check) {
-      check = this.probeCopyHeader();
+      check = withinCopyCheckLimit(this.probeCopyHeader());
       copyChecks.set(id, check);
       check.catch(() => { if (copyChecks.get(id) === check) copyChecks.delete(id); });
     }

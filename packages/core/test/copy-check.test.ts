@@ -5,11 +5,12 @@
 // as a pass. Each test has a store of its own, so the answer one test leaves is not another's.
 
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { describe, it } from 'node:test';
 import { createLocalS3 } from './local-s3.mjs';
 import { createTestDb } from '../src/db.ts';
 import { Filelayer, DIRECT_UPLOAD_ACKNOWLEDGEMENT } from '../src/filelayer.ts';
-import { S3Storage, COPY_PROBE_PREFIX } from '../src/storage.ts';
+import { S3Storage, COPY_PROBE_PREFIX, COPY_CHECK_LIMIT_MS } from '../src/storage.ts';
 import { rejects } from './helpers.ts';
 
 const AK = 'AKIAFILELAYERCOPY000', SK = 'copy-check-secret-key', BUCKET = 'fl-copy';
@@ -22,6 +23,22 @@ async function withStore(fn: (s3: ReturnType<typeof createLocalS3>, storage: () 
   } finally {
     await s3.close();
   }
+}
+// 06: a store that hangs must not hold every later upload of the process on one pending answer.
+async function hangingStore(): Promise<{ endpoint: string; requests: () => number; recover: () => void; close: () => Promise<void> }> {
+  let n = 0, hung = true;
+  const held: import('node:http').ServerResponse[] = [];
+  const srv = http.createServer((q, r) => {
+    n++; q.resume();
+    if (hung) { held.push(r); return; }
+    r.writeHead(503, { 'content-type': 'application/xml' }); r.end('<Error><Code>SlowDown</Code></Error>');
+  });
+  await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+  const { port } = srv.address() as import('node:net').AddressInfo;
+  return {
+    endpoint: `http://127.0.0.1:${port}`, requests: () => n, recover: () => { hung = false; },
+    close: () => { for (const r of held) r.destroy(); srv.closeAllConnections(); return new Promise<void>((ok) => srv.close(() => ok())); },
+  };
 }
 const probeRequests = (s3: ReturnType<typeof createLocalS3>) => s3.requestLog.filter((r) => r.key.startsWith(COPY_PROBE_PREFIX)).length;
 const leftovers = (s3: ReturnType<typeof createLocalS3>) => [...s3.objects.keys()].filter((k) => k.startsWith(COPY_PROBE_PREFIX));
@@ -157,4 +174,31 @@ describe('the check for unsigned copy headers: answers that say nothing (N325)',
     assert.equal(await s.probeCopyHeader(), false, 'asked again, and the refusal now holds');
     assert.deepEqual(leftovers(s3), []);
   }));
+  it('a store that hangs is refused once the check passes its time limit, and the next upload asks again (06)', { timeout: COPY_CHECK_LIMIT_MS + 10_000 }, async () => {
+    const store = await hangingStore();
+    try {
+      const mk = () => new S3Storage({ endpoint: store.endpoint, bucket: 'hang', region: 'auto', accessKeyId: 'AKHANG', secretAccessKey: 'hang-secret' });
+      const started = Date.now();
+      const first = mk().copiesOnUnsignedHeader();
+      const later = mk().copiesOnUnsignedHeader();
+      await assert.rejects(first, /did not finish the check within 15 seconds/);
+      await assert.rejects(later, /did not finish the check within 15 seconds/);
+      assert.ok(Date.now() - started < COPY_CHECK_LIMIT_MS + 3_000, 'refused at the limit');
+      store.recover();
+      const before = store.requests();
+      await assert.rejects(mk().copiesOnUnsignedHeader(), /503 SlowDown/);
+      assert.ok(store.requests() > before, 'the next upload asked the store again');
+    } finally {
+      await store.close();
+    }
+  });
+
+  it('two buckets on the same server do not share an answer (06)', async () => {
+    await withStore(async (s3, storage) => {
+      s3.setCopySource('refuse');
+      assert.equal(await storage().copiesOnUnsignedHeader(), false);
+      const other = new S3Storage({ endpoint: s3.endpoint(), bucket: 'another-bucket', region: 'auto', accessKeyId: AK, secretAccessKey: SK });
+      await assert.rejects(other.copiesOnUnsignedHeader(), /NoSuchBucket/);
+    });
+  });
 });
