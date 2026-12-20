@@ -22,7 +22,8 @@ async function store(): Promise<{ s3: LocalS3; storage: S3Storage }> {
   return { s3, storage: new S3Storage({ endpoint: s3.endpoint(), bucket: 'files', region: 'auto', accessKeyId: 'AKCOPY', secretAccessKey: 'copy-check-secret' }) };
 }
 const probeRequests = (s3: LocalS3) => s3.requestLog.filter((r) => r.key.startsWith('filelayer-probe/')).length;
-const leftovers = (s3: LocalS3) => [...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')).length + s3.uploads.size;
+const leftovers = (s3: LocalS3) => [...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')).length
+  + [...s3.uploads.values()].filter((u) => (u as { key: string }).key.startsWith('filelayer-probe/')).length;
 
 async function app(storage: S3Storage) {
   const db = new PGlite();
@@ -83,5 +84,59 @@ test('a check that gets no answer refuses that upload, and the next upload asks 
   assert.equal((await create()).status, 201, 'asked again, and the store does not copy');
   s3.setCopySource('copy');
   assert.equal((await create()).status, 201, 'the answer is kept for the process once there is one');
+  await db.close();
+});
+
+// N325. A passing error on the probe PUT itself (the one carrying the header) says nothing about the header.
+// It used to count as "does not copy", kept for the process, so a store that copies was trusted.
+for (const fault of [{ status: 503, code: 'SlowDown' }, { status: 429, code: 'TooManyRequests' }, { status: 403, code: 'AccessDenied' }, { status: 403, code: 'Forbidden' }]) {
+  test(`a store that copies, with one ${fault.status} ${fault.code} on the probe PUT, is never trusted (N325)`, async () => {
+    const { s3, storage } = await store();
+    s3.setCopySource('copy');
+    s3.injectFault({ method: 'PUT', header: 'x-amz-copy-source', times: 1, ...fault });
+    const { db, create } = await app(storage);
+    const answers = [await create(), await create(), await create()];
+    assert.ok(answers.every((r) => r.status !== 201), JSON.stringify(answers.map((r) => [r.status, r.body.error?.code])));
+    assert.equal(answers[2]!.body.error?.code, 'storage_unsafe', 'once the fault has passed, the store is found to copy');
+    assert.equal(leftovers(s3), 0);
+    await db.close();
+  });
+}
+
+test('a store that refuses the header the way R2 (403) and silo 2026-09-16 (400 AccessDenied) do is trusted (N325)', async () => {
+  for (const refusal of [{ status: 400, code: 'AccessDenied' }, { status: 403, code: 'SignatureDoesNotMatch' }, { status: 403, code: 'AccessDenied' }, { status: 501, code: 'NotImplemented' }]) {
+    const { s3, storage } = await store();
+    s3.setCopySource('refuse', refusal);
+    const { db, create } = await app(storage);
+    assert.equal((await create()).status, 201, JSON.stringify(refusal));
+    assert.equal(leftovers(s3), 0);
+    await db.close();
+  }
+});
+
+test('a refusal with no code that means one, or bytes that are neither, is no answer: refused, and asked again (N325)', async () => {
+  for (const mode of [{ copy: 'refuse' as const, refusal: { status: 403, code: 'InternalError' } }, { copy: 'mangle' as const }]) {
+    const { s3, storage } = await store();
+    s3.setCopySource(mode.copy, 'refusal' in mode ? mode.refusal : undefined);
+    const { db, create } = await app(storage);
+    for (let i = 0; i < 2; i++) {
+      const r = await create();
+      assert.equal(r.status, 503, JSON.stringify([mode, r.body]));
+      assert.equal(r.body.error?.code, 'storage_unavailable');
+    }
+    assert.equal(leftovers(s3), 0);
+    await db.close();
+  }
+});
+
+test('a refusal counts only if the same part without the header is then stored (N325)', async () => {
+  const { s3, storage } = await store();
+  s3.setCopySource('refuse', { status: 403, code: 'AccessDenied' });
+  s3.injectFault({ method: 'PUT', presigned: true, header: '!x-amz-copy-source', times: 1, status: 500, code: 'InternalError' });
+  const { db, create } = await app(storage);
+  const first = await create();
+  assert.equal(first.status, 503, JSON.stringify(first.body));
+  assert.equal((await create()).status, 201, 'asked again, and the refusal now holds');
+  assert.equal(leftovers(s3), 0);
   await db.close();
 });

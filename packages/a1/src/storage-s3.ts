@@ -25,6 +25,15 @@ export interface S3Options {
 
 const MAX_PRESIGN_SECONDS = 7 * 24 * 3600;
 
+/** N325: the answers a store that refuses an unsigned x-amz-copy-source gives. Measured: silo 2026-09-16
+ *  400 AccessDenied; R2 403 in staging (code not recorded). */
+const COPY_REFUSALS = new Set(['AccessDenied', 'SignatureDoesNotMatch', 'InvalidRequest', 'InvalidArgument']);
+function copyCheckCode(body: string): string | null { return /<Code>([A-Za-z]{1,40})<\/Code>/.exec(body)?.[1] ?? null; }
+function refusesCopyHeader(a: { status: number; code: string | null }): boolean {
+  return ((a.status === 400 || a.status === 403) && a.code !== null && COPY_REFUSALS.has(a.code)) || (a.status === 501 && a.code === 'NotImplemented');
+}
+function same(a: Uint8Array, b: Uint8Array): boolean { return a.length === b.length && a.every((x, i) => x === b[i]); }
+
 export class S3Storage implements SigningStorage {
   readonly provider: string;
   readonly signs = true as const;
@@ -107,29 +116,48 @@ export class S3Storage implements SigningStorage {
    * so an unknown is never taken for a no.
    */
   async copiesOnUnsignedHeader(): Promise<boolean> {
-    const run = `filelayer-probe/${crypto.randomUUID()}`;
-    const src = `${run}/canary`, dst = `${run}/upload`;
-    const canary = crypto.getRandomValues(new Uint8Array(16));
+    const run = `filelayer-probe/${crypto.randomUUID()}`; const src = `${run}/canary`, dst = `${run}/upload`;
+    const canary = crypto.getRandomValues(new Uint8Array(16)); const sent = new Uint8Array(canary.length);
     await this.write(src, new Blob([canary]).stream(), 'application/octet-stream', canary.length);
     let uploadId: string | null = null;
     try {
       uploadId = await this.createMultipart(dst, 'application/octet-stream');
-      const part = this.signPart(dst, uploadId, 1, canary.length, 60);
       const from = this.#objectUrl(src);
       const source = this.#o.pathStyle ? from.canonicalUri : `/${rfc3986(this.#o.bucket)}${from.canonicalUri}`;
-      const answer = await fetch(part.url, { method: 'PUT', headers: { 'x-amz-copy-source': source, 'x-amz-copy-source-range': `bytes=0-${canary.length - 1}` }, body: new Uint8Array(canary.length) });
-      await answer.arrayBuffer().catch(() => undefined);
-      if (!answer.ok) return false;
-      const parts = await this.listParts(dst, uploadId);
-      const want = createHash('md5').update(canary).digest('hex');
-      return parts.some((x) => x.etag.replace(/"/g, '') === want);
+      const send = async (header: boolean) => {
+        const part = this.signPart(dst, uploadId!, 1, sent.length, 60);
+        const answer = await fetch(part.url, { method: 'PUT', headers: header ? { 'x-amz-copy-source': source, 'x-amz-copy-source-range': `bytes=0-${canary.length - 1}` } : {}, body: sent });
+        return { ok: answer.ok, status: answer.status, code: copyCheckCode(await answer.text().catch(() => '')) };
+      };
+      // Read back by bytes, not by ETag: a store that encrypts at rest gives ETags that are not an MD5 (N325).
+      const holds = async () => {
+        await this.completeMultipart(dst, uploadId!, await this.listParts(dst, uploadId!)); uploadId = null;
+        const got = new Uint8Array(await new Response(await this.read(dst)).arrayBuffer());
+        return same(got, canary) ? 'canary' : same(got, sent) ? 'sent' : 'other';
+      };
+      // N325: only two answers decide. The part stored the canary (copies), or stored the bytes sent (does
+      // not). Or the header is refused the way a fixed store refuses it, twice, while the same part without
+      // it is stored. Any other answer -- a 429, a 5xx, a 403 with no refusal code, bytes that are neither --
+      // says nothing about the header, so it throws and the next upload asks again.
+      for (let i = 0; i < 2; i++) {
+        const a = await send(true);
+        if (a.ok) {
+          const h = await holds();
+          if (h === 'canary') return true;
+          if (h === 'sent') return false;
+          throw new Error('copy check: the probe upload holds neither the bytes sent nor the canary, so it cannot tell');
+        }
+        if (!refusesCopyHeader(a)) throw new Error(`copy check: the probe PUT answered ${a.status}${a.code ? ` ${a.code}` : ''}, which says nothing about the header`);
+      }
+      const control = await send(false);
+      if (!control.ok || (await holds()) !== 'sent') throw new Error(`copy check: the same part without the header was not stored (${control.status}), so the refusal cannot be read as one`);
+      return false;
     } finally {
       if (uploadId) await this.abortMultipart(dst, uploadId).catch(() => undefined);
+      await this.delete(dst).catch(() => undefined);
       await this.delete(src).catch(() => undefined);
     }
   }
-
-  // ---------------------------------------------------------------- multipart
 
   async createMultipart(key: string, contentType: string): Promise<string> {
     const res = await this.#fetch('POST', key, { uploads: '' }, undefined, { 'content-type': contentType });
