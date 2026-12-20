@@ -131,6 +131,16 @@ const CLAIMS = [
     note: 'LIMITATIONS 18: the same answer for an org that exists and one that does not.',
   },
   // -------------------------------------------------------------------------
+  // 0.38.2: createUpload() and completeUpload() refuse a store that copies on
+  // an unsigned x-amz-copy-source (N323). The probe is the prefix the check
+  // writes under, which no earlier release has.
+  // -------------------------------------------------------------------------
+  {
+    match: '   upload URL could copy any object your storage key can read. Since 0.38.2,',
+    probe: { kind: 'ships', file: 'dist/storage.js', text: "COPY_PROBE_PREFIX = 'filelayer-probe/'" },
+    note: 'LIMITATIONS 21: direct upload refused on a store that copies on an unsigned header.',
+  },
+  // -------------------------------------------------------------------------
   // 0.37.1: the input guard and the membership change by external id.
   // -------------------------------------------------------------------------
   {

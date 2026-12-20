@@ -77,11 +77,11 @@ Four details in there are load-bearing:
 
 | | as a normal user |
 |---|---|
-| tests | 882 |
-| pass | 844 |
+| tests | 907 |
+| pass | 869 |
 | fail | **0** |
 | skipped | 38 |
-| suites | 176 |
+| suites | 179 |
 
 Run as root, the figures move by one: one fewer passing and one more skipped,
 because of a check in `test/fs-storage.test.ts` that needs an
@@ -90,7 +90,7 @@ printed here because nobody has measured it for this release, and a figure
 worked out rather than observed is not one to compare your own run against.
 
 The lines will look different depending on your Node version and whether you are
-piping the output: Node 22 writes `# tests 882`, Node 24 writes `ℹ tests 882`,
+piping the output: Node 22 writes `# tests 907`, Node 24 writes `ℹ tests 907`,
 and a terminal gets ticks and timings as well. The numbers are the same. Only
 the reporter changed, and CI reads both, because reading one of them is how this
 gate first reported a passing run as a failure.
