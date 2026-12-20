@@ -13,7 +13,7 @@
 -->
 
 <title>Annex III. Sub-processors · Filelayer</title>
-<meta name="description" content="Stripe is not listed as a sub-processor for customer content. It processes payment and billing data under its own terms and in the roles applicable to those activities. It never…">
+<meta name="description" content="The sub-processors of Filelayer Managed: what each one does, where the data is and the basis for any transfer.">
 
 <link rel="canonical" href="https://filelayer.dev/subprocessors">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/subprocessors">
 <meta property="og:title" content="Annex III. Sub-processors">
-<meta property="og:description" content="Stripe is not listed as a sub-processor for customer content. It processes payment and billing data under its own terms and in the roles applicable to those activities. It never…">
+<meta property="og:description" content="The sub-processors of Filelayer Managed: what each one does, where the data is and the basis for any transfer.">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Annex III. Sub-processors">
-<meta name="twitter:description" content="Stripe is not listed as a sub-processor for customer content. It processes payment and billing data under its own terms and in the roles applicable to those activities. It never…">
+<meta name="twitter:description" content="The sub-processors of Filelayer Managed: what each one does, where the data is and the basis for any transfer.">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Annex III. Sub-processors",
-  "description": "Stripe is not listed as a sub-processor for customer content. It processes payment and billing data under its own terms and in the roles applicable to those activities. It never…",
+  "description": "The sub-processors of Filelayer Managed: what each one does, where the data is and the basis for any transfer.",
   "url": "https://filelayer.dev/subprocessors",
   "inLanguage": "en",
   "isPartOf": {
@@ -85,14 +85,13 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Annex III. Sub-processors</h1>
-<p class="alpha-line" role="note"><strong>Filelayer Managed is not open yet. These terms may change before it opens.</strong></p>
+<p class="alpha-line" role="note"><strong>Filelayer Managed is not open yet.</strong></p>
 <div class="table-scroll"><table>
 <thead><tr><th>Sub-processor</th><th>Service</th><th>Location of the data</th><th>Transfer basis</th></tr></thead>
-<tbody><tr><td>Cloudflare, Inc.</td><td>Object storage (R2), network, CDN and delivery</td><td>Project storage region (EU or US); global network for delivery</td><td>Applicable Chapter V GDPR mechanism, depending on contracting entity, certification and actual access; SCCs where required</td></tr>
-<tr><td>Databricks, Inc. (Neon service)</td><td>Managed database (metadata, permissions and audit) and its operational and security logs</td><td>Frankfurt instance for EU projects and US instance for US projects</td><td>Applicable Chapter V GDPR mechanism for the instance and contracting entity; SCCs where required</td></tr>
+<tbody><tr><td>Cloudflare, Inc.</td><td>Object storage (R2), network and delivery</td><td>Project storage region (EU or US) for files; global network for receiving requests, delivery and request records</td><td>Applicable Chapter V GDPR mechanism, depending on contracting entity, certification and actual access; SCCs where required</td></tr>
+<tr><td>Databricks, Inc. (Neon service)</td><td>Managed database (metadata, permissions and audit) and its operational and security logs</td><td>Frankfurt instance for EU projects and US instance for US projects. For every project, the Frankfurt instance also holds the data listed in clause 6. Neon uses Grafana Labs (United States) for infrastructure services, for projects in either region</td><td>Applicable Chapter V GDPR mechanism for the instance and contracting entity; SCCs where required</td></tr>
 <tr><td>Google LLC (Google Workspace)</td><td>Corporate email and support; customers should avoid including sensitive content in support requests</td><td>EU/US according to service configuration</td><td>Applicable Chapter V GDPR mechanism; SCCs or adequacy where applicable</td></tr></tbody>
 </table></div>
-<p>Stripe is not listed as a sub-processor for customer content. It processes payment and billing data under its own terms and in the roles applicable to those activities. It never receives customer content.</p>
 </article>
 
 <footer class="guide-foot">

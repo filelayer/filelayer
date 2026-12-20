@@ -1,5 +1,83 @@
 {
   "about": "Every published version of the Filelayer Managed legal texts. A version never changes: sha256 is of the bytes at textUrl. inForce is the version each document's own page shows.",
-  "inForce": {},
-  "versions": []
+  "inForce": {
+    "terms": 1,
+    "dpa": 1,
+    "privacy": 1,
+    "acceptable-use": 1
+  },
+  "versions": [
+    {
+      "document": "terms",
+      "language": "en",
+      "version": 1,
+      "effective": "2026-12-23",
+      "url": "https://filelayer.dev/managed/terms-v1",
+      "textUrl": "https://filelayer.dev/managed/terms-v1.txt",
+      "sha256": "545bd2bd2370e1d89890920e6249756d8b7971cf3dcdde6042502e29208a33b8"
+    },
+    {
+      "document": "terms",
+      "language": "es",
+      "version": 1,
+      "effective": "2026-12-23",
+      "url": "https://filelayer.dev/managed/terminos-v1",
+      "textUrl": "https://filelayer.dev/managed/terminos-v1.txt",
+      "sha256": "35e763b33aff6fdde9ed7266a3d835276d9584156b2d6d7c933dafc656ede644"
+    },
+    {
+      "document": "dpa",
+      "language": "en",
+      "version": 1,
+      "effective": "2026-12-23",
+      "url": "https://filelayer.dev/managed/dpa-v1",
+      "textUrl": "https://filelayer.dev/managed/dpa-v1.txt",
+      "sha256": "92835ae5186bff4e7a6edcfa312afa885b696b3ab6136c8a2a1ee6938b673569"
+    },
+    {
+      "document": "dpa",
+      "language": "es",
+      "version": 1,
+      "effective": "2026-12-23",
+      "url": "https://filelayer.dev/managed/encargo-de-tratamiento-v1",
+      "textUrl": "https://filelayer.dev/managed/encargo-de-tratamiento-v1.txt",
+      "sha256": "5ea0e3b6f34b8e9bcba2d9cec70facb02861f0dc4100ee4366ff35a2a304ea06"
+    },
+    {
+      "document": "privacy",
+      "language": "en",
+      "version": 1,
+      "effective": "2026-12-23",
+      "url": "https://filelayer.dev/managed/privacy-v1",
+      "textUrl": "https://filelayer.dev/managed/privacy-v1.txt",
+      "sha256": "ea4d50a37e690472708315f09472fd3f21550acc27efce25a88cffa7d78742dd"
+    },
+    {
+      "document": "privacy",
+      "language": "es",
+      "version": 1,
+      "effective": "2026-12-23",
+      "url": "https://filelayer.dev/managed/privacidad-v1",
+      "textUrl": "https://filelayer.dev/managed/privacidad-v1.txt",
+      "sha256": "025bf0b071f70a1a923d14671a7abc18599d1e030f8da09e77f13b69c357953f"
+    },
+    {
+      "document": "acceptable-use",
+      "language": "en",
+      "version": 1,
+      "effective": "2026-12-23",
+      "url": "https://filelayer.dev/managed/acceptable-use-v1",
+      "textUrl": "https://filelayer.dev/managed/acceptable-use-v1.txt",
+      "sha256": "7bed94362486f699be25de647a8a1a3d6b624616a0739c745aab46bff7ca6e5a"
+    },
+    {
+      "document": "acceptable-use",
+      "language": "es",
+      "version": 1,
+      "effective": "2026-12-23",
+      "url": "https://filelayer.dev/managed/uso-aceptable-v1",
+      "textUrl": "https://filelayer.dev/managed/uso-aceptable-v1.txt",
+      "sha256": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd"
+    }
+  ]
 }
