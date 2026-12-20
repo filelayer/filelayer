@@ -1,4 +1,4 @@
-// S3-compatible storage (AWS S3, R2, B2, MinIO): the browser uploads and downloads with URLs the
+// S3-compatible storage (AWS S3, R2, B2, and other S3-compatible stores): the browser uploads and downloads with URLs the
 // core signs, so the bytes never pass through the app or the Worker. Signature Version 4, written
 // against the AWS rules and verified by a local store that recomputes every signature
 // (test/support/local-s3.mjs). Carried over from the 0.37 adapter, which is tested against live S3
@@ -24,6 +24,46 @@ export interface S3Options {
 }
 
 const MAX_PRESIGN_SECONDS = 7 * 24 * 3600;
+
+/** N325: the answers that count as a store refusing an unsigned x-amz-copy-source, and only those measured or
+ *  documented: silo 2026-09-16 answers 400 AccessDenied (measured), R2 403 SignatureDoesNotMatch (measured in
+ *  staging), AWS S3 403 AccessDenied with HeadersNotSigned (documented). Others, such as InvalidRequest, can
+ *  mean "I do not understand that source" on a store that copies with another format, so they are no answer. */
+const COPY_REFUSALS = new Set(['AccessDenied', 'SignatureDoesNotMatch']);
+/** The copy check's answer per store (endpoint, bucket, key), shared by every instance in the process: an app
+ *  with several filelayer instances, or Managed with one per project, asks each store once (06, N323). */
+const copyChecks = new Map<string, Promise<boolean>>();
+/** Where the copy check writes: two objects per run, removed when it ends, and runs older than ten minutes
+ *  swept by the next check. A copy worker or reconciliation can skip this prefix. */
+export const COPY_PROBE_PREFIX = 'filelayer-probe/';
+/** Thrown when the copy check cannot read the store's answer; the message carries what the store answered. */
+export class CopyCheckUnanswered extends Error {
+  constructor(what: string, answer?: { status: number; code: string | null }) {
+    const proxy = answer?.status === 403 && answer.code === null
+      ? ' A 403 without an S3 error code is often a proxy in front of the store: it should remove x-amz-* headers that are not signed, or refuse with a 403 and an S3 AccessDenied error in XML.'
+      : '';
+    super(`${what}.${proxy}`);
+  }
+}
+/** The whole check, sweep and probe, must finish within this. A store that hangs would otherwise hold every
+ *  upload of the process on one pending answer (06: measured on both packages). Past it the pending answer is
+ *  forgotten, so the next upload asks again, and this one is refused as unanswered. */
+export const COPY_CHECK_LIMIT_MS = 15_000;
+function withinCopyCheckLimit(check: Promise<boolean>): Promise<boolean> {
+  return new Promise<boolean>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new CopyCheckUnanswered(`the store did not finish the check within ${COPY_CHECK_LIMIT_MS / 1000} seconds`)),
+      COPY_CHECK_LIMIT_MS,
+    );
+    (timer as { unref?: () => void }).unref?.();
+    check.then((v) => { clearTimeout(timer); resolve(v); }, (e: unknown) => { clearTimeout(timer); reject(e); });
+  });
+}
+function copyCheckCode(body: string): string | null { return /<Code>([A-Za-z]{1,40})<\/Code>/.exec(body)?.[1] ?? null; }
+function refusesCopyHeader(a: { status: number; code: string | null }): boolean {
+  return (a.status === 400 || a.status === 403) && a.code !== null && COPY_REFUSALS.has(a.code);
+}
+function same(a: Uint8Array, b: Uint8Array): boolean { return a.length === b.length && a.every((x, i) => x === b[i]); }
 
 export class S3Storage implements SigningStorage {
   readonly provider: string;
@@ -98,7 +138,83 @@ export class S3Storage implements SigningStorage {
     };
   }
 
-  // ---------------------------------------------------------------- multipart
+  /**
+   * N323. Does this store act on an UNSIGNED x-amz-copy-source sent with a signed part PUT (the PickBucket
+   * class)? On one that does, whoever holds an upload URL can copy into their upload any object the signing
+   * key can read, in this bucket or another. Asked once per store and process; the answer is kept, a failure
+   * is not (the next call asks again). An answer that says nothing about the header throws
+   * CopyCheckUnanswered, so an unknown is never taken for a no.
+   */
+  copiesOnUnsignedHeader(): Promise<boolean> {
+    let id: string;
+    try { id = `${this.#o.endpoint}\n${this.#o.bucket}\n${this.#o.accessKeyId}`; } catch (e) { return Promise.reject(e); }
+    let check = copyChecks.get(id);
+    if (!check) {
+      check = withinCopyCheckLimit(this.probeCopyHeader());
+      copyChecks.set(id, check);
+      check.catch(() => { if (copyChecks.get(id) === check) copyChecks.delete(id); });
+    }
+    return check;
+  }
+
+  /** What a probe cut short left (a process that stopped half way): runs older than ten minutes, by the time
+   *  in their name, so a probe running at this moment in another process is left alone. Best effort: a store
+   *  that does not list leaves them, and the probe goes on. */
+  async #sweepCopyProbes(): Promise<void> {
+    const before = Date.now() - 10 * 60_000;
+    const old = (key: string) => { const t = Number(/^(\d{13})-/.exec(key.slice(COPY_PROBE_PREFIX.length))?.[1]); return Number.isFinite(t) && t < before; };
+    try {
+      for (const key of await this.listKeys(COPY_PROBE_PREFIX)) if (old(key)) await this.delete(key);
+      for (const u of await this.listOpenUploads(COPY_PROBE_PREFIX)) if (old(u.key)) await this.abortMultipart(u.key, u.uploadId);
+    } catch { /* best effort */ }
+  }
+
+  /** The probe itself, asked every time: a canary object, a part signed for another key sent with the header
+   *  (and a range) naming the canary, then the bytes it stored. Everything it writes is removed. */
+  async probeCopyHeader(): Promise<boolean> {
+    await this.#sweepCopyProbes();
+    const run = `${COPY_PROBE_PREFIX}${Date.now()}-${crypto.randomUUID()}`; const src = `${run}/canary`, dst = `${run}/upload`;
+    const canary = crypto.getRandomValues(new Uint8Array(16)); const sent = new Uint8Array(canary.length);
+    await this.write(src, new Blob([canary]).stream(), 'application/octet-stream', canary.length);
+    let uploadId: string | null = null;
+    try {
+      uploadId = await this.createMultipart(dst, 'application/octet-stream');
+      const from = this.#objectUrl(src);
+      const source = this.#o.pathStyle ? from.canonicalUri : `/${rfc3986(this.#o.bucket)}${from.canonicalUri}`;
+      const send = async (header: boolean) => {
+        const part = this.signPart(dst, uploadId!, 1, sent.length, 60);
+        const answer = await fetch(part.url, { method: 'PUT', headers: header ? { 'x-amz-copy-source': source, 'x-amz-copy-source-range': `bytes=0-${canary.length - 1}` } : {}, body: sent });
+        return { ok: answer.ok, status: answer.status, code: copyCheckCode(await answer.text().catch(() => '')) };
+      };
+      // Read back by bytes, not by ETag: a store that encrypts at rest gives ETags that are not an MD5 (N325).
+      const holds = async () => {
+        await this.completeMultipart(dst, uploadId!, await this.listParts(dst, uploadId!)); uploadId = null;
+        const got = new Uint8Array(await new Response(await this.read(dst)).arrayBuffer());
+        return same(got, canary) ? 'canary' : same(got, sent) ? 'sent' : 'other';
+      };
+      // N325: only two answers decide. The part stored the canary (copies), or stored the bytes sent (does
+      // not). Or the header is refused the way a fixed store refuses it, twice, while the same part without
+      // it is stored. Any other answer -- a 429, a 5xx, a 403 with no refusal code, bytes that are neither --
+      // says nothing about the header, so it throws and the next upload asks again.
+      for (let i = 0; i < 2; i++) {
+        const a = await send(true);
+        if (a.ok) {
+          const h = await holds();
+          if (h === 'canary') return true;
+          if (h === 'sent') return false;
+          throw new CopyCheckUnanswered('the probe upload holds neither the bytes sent nor the canary');
+        }
+        if (!refusesCopyHeader(a)) throw new CopyCheckUnanswered(`the store answered ${a.status} ${a.code ?? 'with no S3 error code'}, which is not a refusal it can read`, a);
+      }
+      const control = await send(false);
+      if (!control.ok || (await holds()) !== 'sent') throw new CopyCheckUnanswered(`the store refused the header, but the same part without it answered ${control.status} ${control.code ?? 'with no S3 error code'}`, control);
+      return false;
+    } finally {
+      if (uploadId) await this.abortMultipart(dst, uploadId).catch(() => undefined);
+      await this.delete(dst).catch(() => undefined);
+      await this.delete(src).catch(() => undefined);
+    }
+  }
 
   async createMultipart(key: string, contentType: string): Promise<string> {
     const res = await this.#fetch('POST', key, { uploads: '' }, undefined, { 'content-type': contentType });

@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 f439caf052ecca5e). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 f8065a40c0785fa3). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -143,34 +143,16 @@ s3() options:
 | `provider` | no | What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3. |
 | `prefix` | no | Put every object under this prefix, for a bucket shared with other uses. |
 
-**On some S3-compatible servers, an upload URL can be used to read other files.** It applies
-to every upload with `s3()`: the browser sends the bytes straight to the store, and there is
-no option to send them through your server instead. Every upload is sent in parts, even a
-small file in one part, and each part signs `content-length` and `host`. A server that also
-acts on an unsigned `x-amz-copy-source` header turns the upload into a copy of another object
--- any object your signing key can read, in this bucket or another, and the copy source can
-name a specific version with `versionId`. This is PickBucket (CVE-2026-97731; [Act Security's
-report](https://act.security/resources/pickbucket-s3-vulnerability)). Only the server can
-reject the header; signing cannot prevent it.
-
-The consequence: whoever once held a signed URL for a file can read it again after the link
-expired, was revoked, or the person left -- as long as they can still upload in that
-deployment. Treat the object key as known: it is in every signed download URL.
-
-The copy header is not the only one: these servers do not reject any unsigned `x-amz-*`
-header, so others may also take effect. We tested only `x-amz-copy-source`.
-
-What we tested: MinIO `RELEASE.2025-10-15T17-29-55Z` and the 2026-09-03 release of its fork
-silo make the copy; silo `RELEASE.2026-09-16` and Cloudflare R2 refuse it. We have not tested
-AWS S3 or B2. Act Security and the CVE record say AWS S3 refuses it with a 403. MinIO's
-open-source server is archived and has no fixed version; the fix is in forks.
-
-What to do: use a store that refuses the header (a fixed fork of MinIO, R2, or AWS S3), or put
-a proxy in front that refuses any request with an `x-amz-*` header that is not among its
-signed headers (`X-Amz-SignedHeaders` in a signed URL, `SignedHeaders` in the `Authorization`
-header). We tested the narrower rule, refusing `x-amz-copy-source`: it answered 403 and
-nothing was copied. Give the signing key access to this bucket only: it limits what a copy can
-reach, it does not stop it. `disk()` is not affected.
+**Some S3-compatible servers are refused.** With `s3()`, the browser sends the bytes straight to
+the storage. On a server with the flaw known as
+[PickBucket](https://act.security/resources/pickbucket-s3-vulnerability), an upload URL can be
+used to copy any object your key can read. Filelayer tests the storage before the first upload,
+with two objects under `filelayer-probe/` that it removes, and answers `storage_unsafe` on such
+a server. Only `x-amz-copy-source` is tested, and only with `s3()`: an adapter of your own is
+not, unless it has `copiesOnUnsignedHeader()`. Fix the server, or put a proxy in front that
+removes any `x-amz-*` header that is not signed, or refuses the request with a 403 and an S3
+error body whose code is `AccessDenied`. Give Filelayer a key that can reach only its own
+bucket. `disk()` and `r2()` are not affected.
 
 ## When something fails
 
@@ -201,6 +183,7 @@ Errors are `{ error: { code, message, fix } }`. Branch on `code` only. `npx file
 | `rate_limited` | 429 | yes | Too many requests. Retry-After says when. | Wait for Retry-After and repeat the same request. |
 | `internal` | 500 | yes | A fault on our side. Nothing about the request is wrong. | Repeat the request. Report `requestId` if it keeps happening. |
 | `storage_unavailable` | 503 | yes | The storage did not answer. | Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials. |
+| `storage_unsafe` | 500 | no | The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it. | Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML. `filelayer check` says whether it is still affected. |
 | `config_api_key` | on each call | no | The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent. | Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long. |
 | `config_api_url` | on each call | no | apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it. | Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]. |
 | `config_no_backend` | on each call | no | Neither an API key nor a database and storage were given. | Set FILELAYER_API_KEY (managed), or pass `database` and `storage` (self-hosted). |

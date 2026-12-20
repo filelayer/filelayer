@@ -77,6 +77,17 @@ format; each entry says what to change.
   Clerk role is viewer or owner, so a custom role is mapped to give one. The
   map in the Clerk setups is typed with all four roles and says so.
 
+## 1.0.0-alpha.3.1 (21 December 2026)
+
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket, and decides on your own Postgres who may open each one. This release fixes a security problem for apps whose storage is a self-hosted S3-compatible server with the flaw known as PickBucket, such as the last open-source MinIO release. There, a user who could upload a file could get a copy of any object your storage key can read. If you use such a server, upgrade Filelayer **and** fix the server: after you upgrade, uploads are refused until the server is fixed. Cloudflare R2 refused the request in our tests. Backblaze B2 is untested. If a store you trust is refused with `storage_unavailable`, open an issue with the status and code. There is no schema change.
+
+- **Security:** an upload goes straight from the browser to the bucket with a signed URL. Some S3-compatible servers act on an `x-amz-copy-source` header added to that request, although it is not signed, and fill the upload with a copy of another object: another customer's file, an object Filelayer did not store, or one in another bucket. Every 1.0.0 alpha before this one has the problem, with `s3()`. `disk()` and `r2()` do not.
+- Before the first upload in each process, Filelayer now tests the storage with two small objects under `filelayer-probe/` and removes them. If the storage copies, every upload is refused with the new error `storage_unsafe` (500, do not retry). If the check gets no clear answer, the upload is refused with `storage_unavailable` (503), with the status and code the storage gave, and the next one tests again. Uploads that were open before you upgraded are checked as well.
+- The storage key needs permission to write, read and delete under `filelayer-probe/`. `npx filelayer check` runs the same test and reports `storage_unsafe` or `bucket_copy_check_failed`.
+- Only `x-amz-copy-source` is tested. A storage adapter you wrote yourself is not tested unless it has the method `copiesOnUnsignedHeader()`.
+- Upgrading does not find or remove copies already made: they look like any other upload. The [security advisory](https://github.com/filelayer/filelayer/security/advisories/GHSA-42rm-gr8p-fwh8) says what to look for in your storage logs.
+- The reference no longer names MinIO as a compatible server. We had written a warning about this on 19 December, and 1.0.0-alpha.3 was published without it.
+
 ## 1.0.0-alpha.3 (20 December 2026)
 
 This release fixes a security bug with a narrow condition: if your app passes
