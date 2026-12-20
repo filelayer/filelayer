@@ -30,7 +30,7 @@ export interface InitOutput {
 
 export function init(input: InitInput = {}, options: { cwd?: string; env?: Record<string, string | undefined> } = {}): InitOutput {
   const cwd = options.cwd ?? process.cwd();
-  // Managed is not open yet: self-hosted unless asked for, or a key is already there.
+  // Self-hosted unless asked for, or a key is already there.
   const mode = input.mode ?? (input.managed || managedKeyAround(cwd, options.env ?? process.env) ? 'managed' : 'selfHosted');
   const pkg = readPackage(cwd);
   const deps = { ...(pkg?.dependencies ?? {}), ...(pkg?.devDependencies ?? {}) };

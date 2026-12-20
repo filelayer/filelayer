@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 da80b1cecbdf9d03). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 04a7474e8249a452). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -719,7 +719,7 @@ export type FilesSetAccessOptions = {
 };
 export type FilesSetAccessResult = FileObject;
 
-/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2). */
+/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, Filelayer serves it from its own content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2). */
 
 export type PublicContentPath = {
   fileId: FileId;
@@ -1570,7 +1570,7 @@ export const ROUTES = {
 /** Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write. */
 
 export type InitInput = {
-  /** Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. Managed is not open yet. */
+  /** Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. */
   mode?: "managed" | "selfHosted";
   /** Same as mode managed. */
   managed?: boolean;
@@ -1654,7 +1654,7 @@ export type ExplainErrorResult = {
   retry?: boolean;
 };
 
-/** The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed, not open yet) for a given framework and auth library. Generated from guides.examples. */
+/** The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed) for a given framework and auth library. Generated from guides.examples. */
 
 export type ExampleInput = {
   task?: "setup" | "setupManaged" | "upload" | "list" | "share" | "publicAsset" | "deploy";

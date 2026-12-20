@@ -20,6 +20,13 @@ format; each entry says what to change.
   `migrate()` changes nothing by itself, so until `jobs.run` has gone through
   them they keep their names. Backups of your database taken before then keep
   them too. The person's actor row stays while anything of theirs uses it.
+- The package no longer says that Managed is not open: it says what Managed
+  is and that https://filelayer.dev/pricing says whether sign-ups are open,
+  which stays true on both sides of the opening. For Managed, `npx filelayer
+  init --managed --apply` takes the place of setting up a database and a
+  bucket. The reference
+  for `public.content` said a public file is served from a CDN in Managed; it
+  is served from Filelayer's own content domain, and not kept in a cache.
 - An upload given up with `uploads.abort` no longer leaves its file behind.
   Until alpha.3 the file stayed in the database with its name and owner, never
   shown and never removed; an upload a complete found expired left it the same
@@ -133,8 +140,7 @@ format; each entry says what to change.
   `https://<project>.filelayercontent.com/<token>`, without the file's name
   (it goes in Content-Disposition), and the token is contract v2,
   `2.A256GCM.<kid>.<iv>.<ct>`, with its claims encrypted the same way. The
-  content Worker accepts both versions while the issuer changes, and v1
-  goes before Managed opens.
+  content Worker accepts both versions while the issuer changes.
 - The audit trail can be read. `audit.list` (`fl.audit.list`, `client.audit.list`,
   `GET /audit`) gives admins and owners their workspace's events, newest
   first, filtered by file, user, decision, action and time. Its ids and

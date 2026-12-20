@@ -80,8 +80,12 @@ const file = await createClient().upload(input.files[0], { access: "workspace" }
   expired or abandoned uploads removed, when `/api/cron/filelayer-jobs` runs,
   once a day.
 
-Managed, where Filelayer runs the database and the storage behind one API
-key, is not open yet. The same calls will work there.
+Filelayer Managed runs the database and the storage for you, behind one API
+key. The calls are the same. Set it up with
+`npx filelayer init --managed --apply`. https://filelayer.dev/pricing says
+whether sign-ups are open and what the plan includes. Filelayer does not keep a
+backup copy of the files: keep your own copy of any file you cannot afford to
+lose.
 
 ## Check it before you ship
 

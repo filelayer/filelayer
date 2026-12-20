@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 da80b1cecbdf9d03). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 04a7474e8249a452). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -615,7 +615,7 @@ Example, make a logo public:
 
 ### `public.content`
 
-The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
+The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, Filelayer serves it from its own content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
 
 Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}): the name stays in the URL the handler serves, and the disposition comes from the stored name. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.
 

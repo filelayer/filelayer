@@ -3,17 +3,17 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 da80b1cecbdf9d03). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 04a7474e8249a452). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
-Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Managed (one API key, nothing to provision) is not open yet.
+Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Filelayer Managed runs the database and the storage for you, behind one API key: https://filelayer.dev/pricing says whether sign-ups are open.
 
 ## Private files per workspace in three steps
 
 ### 1. Set up
 
-Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. Managed is not open yet.
+Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. For Managed, run `npx filelayer init --managed --apply` instead: no database or bucket to set up. https://filelayer.dev/pricing says whether sign-ups are open.
 
 ```sh
 npm i filelayer@next pg
@@ -104,7 +104,7 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 - `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention. Server: `await fl.files.delete("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time. Server: `await fl.files.restore("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. Server: `await fl.files.setAccess("file_01jdz3v8k7t5a0q2f8x9z3e4dh", { actor, access: "public" })`
-- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
+- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, Filelayer serves it from its own content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
 - `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit. Server: `await fl.shares.link("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor, expiresIn: "7d", maxDownloads: 3 })`
 - `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets. Server: `await fl.shares.list("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request. Server: `await fl.shares.revoke("shr_01jdz3v8k6s4z9p1e7w8y2d3cg", { actor })`

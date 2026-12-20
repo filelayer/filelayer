@@ -949,7 +949,7 @@ test('prove_isolation takes its sessions as "Name: value" lines too, as DevTools
   assert.doesNotMatch(JSON.stringify(half.output), /secret-half|tok-a/);
 });
 
-test('init is self-hosted by default while Managed is not open; managed with --managed, mode managed, or a FILELAYER_API_KEY already set', async () => {
+test('init is self-hosted by default; managed with --managed, mode managed, or a FILELAYER_API_KEY already set', async () => {
   const pkg = JSON.stringify({ dependencies: { next: '15.5.0', '@clerk/nextjs': '7.0.0' } });
   const setup = (out: ReturnType<typeof init>) => out.files.find((f) => f.path === 'lib/filelayer.ts')!;
   const none = init({}, { cwd: project({ 'package.json': pkg }), env: {} });

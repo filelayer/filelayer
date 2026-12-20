@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 da80b1cecbdf9d03). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 04a7474e8249a452). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -15,7 +15,7 @@
               "managed",
               "selfHosted"
             ],
-            "description": "Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. Managed is not open yet."
+            "description": "Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true."
           },
           "managed": {
             "type": "boolean",
@@ -330,7 +330,7 @@
     },
     {
       "name": "example",
-      "description": "The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed, not open yet) for a given framework and auth library. Generated from guides.examples.",
+      "description": "The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed) for a given framework and auth library. Generated from guides.examples.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1317,7 +1317,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1331,7 +1331,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1345,7 +1345,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1361,7 +1361,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1371,7 +1371,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1381,7 +1381,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
           },
           {
             "path": "src/filelayer.ts",
