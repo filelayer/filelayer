@@ -8,6 +8,9 @@
  *     node tools/legal-versions.mjs --freeze <doc> --effective YYYY-MM-DD --approved-by "<who>, YYYY-MM-DD" [--from <dir>]
  *         record the doc's next version from <dir>/<slug>.md (default legal/managed);
  *         a doc's first version is also the one in force
+ *     node tools/legal-versions.mjs --approve "<who>, YYYY-MM-DD"
+ *         write who approved the texts, and when, in every record that says nobody has yet:
+ *         the register, the manifest and the fills. Never over an approval already there
  *     node tools/legal-versions.mjs --in-force <doc>=<n>
  *         make version n the text its page shows
  *
@@ -59,6 +62,9 @@ export const DOCS = {
 const LANGS = ['en', 'es'];
 export const fileOf = (slug, n) => `${slug}-v${n}`;
 
+/** The two other files that say who approved the texts (tools/managed-legal.mjs writes the second from the first). */
+const RECORDS = [`${DIR}/fills.json`, `${DIR}/manifest.json`];
+
 /** The register and its texts, as they are on disk, and the version the manifest says each page shows. */
 export function readRegister(root = ROOT) {
   const at = join(root, REGISTER);
@@ -66,7 +72,8 @@ export function readRegister(root = ROOT) {
   const read = (dir) => (existsSync(join(root, dir)) ? Object.fromEntries(readdirSync(join(root, dir)).filter((f) => f.endsWith('.md')).map((f) => [f, readFileSync(join(root, dir, f), 'utf8')])) : {});
   const manifest = join(root, DIR, 'manifest.json');
   const shown = existsSync(manifest) ? Object.fromEntries(JSON.parse(readFileSync(manifest, 'utf8')).pages.map((p) => [p.slug, p.version])) : {};
-  return { register, texts: read(TEXTS), pages: read(DIR), shown };
+  const records = Object.fromEntries(RECORDS.map((f) => [f, existsSync(join(root, f)) ? JSON.parse(readFileSync(join(root, f), 'utf8')) : {}]));
+  return { register, texts: read(TEXTS), pages: read(DIR), shown, records };
 }
 
 /** What a version's text may not carry: it is final. */
@@ -90,7 +97,7 @@ function unapproved(v, day) {
 }
 
 /** Everything wrong with a register. `main` is main's register, or null when it was not read. */
-export function problemsOf({ register, texts, pages, shown }, main = null) {
+export function problemsOf({ register, texts, pages, shown, records }, main = null) {
   const out = [];
   if (!register || !Array.isArray(register.versions) || typeof register.inForce !== 'object' || register.inForce === null) return [`${REGISTER}: needs "versions", a list, and "inForce"`];
   const last = {};
@@ -116,6 +123,10 @@ export function problemsOf({ register, texts, pages, shown }, main = null) {
       for (const [re, what] of UNFINISHED) { const m = re.exec(text); if (m) out.push(`${TEXTS}/${f}: carries ${what} (${m[0].slice(0, 40)})`); }
     }
     last[v.doc] = v;
+  }
+  if (register.versions.length) for (const f of RECORDS) {
+    const why = unapproved(records?.[f] ?? {}, today());
+    if (why) out.push(`${f}: ${why}`);
   }
   for (const f of Object.keys(texts)) if (!known.has(f)) out.push(`${TEXTS}/${f}: is in no version of ${REGISTER}`);
   for (const doc of Object.keys(register.inForce)) if (!last[doc]) out.push(`${REGISTER}: inForce names ${doc}, which has no version`);
@@ -200,6 +211,22 @@ function putInForce(register, doc, n) {
   write(register);
 }
 
+/** One command for the day of the approval, so no record is forgotten. */
+function approve(by) {
+  if (unapproved({ approvedBy: by }, today())) die(`--approve needs "<who>, YYYY-MM-DD", a date that has come; got ${JSON.stringify(by)}`);
+  const { register, records } = readRegister();
+  const done = [];
+  const put = (file, o) => { if (unapproved(o, today())) { o.approvedBy = by; done.push(file); } };
+  for (const v of register.versions) put(`${REGISTER} (version ${v.version} of ${v.doc})`, v);
+  const [fills, manifest] = RECORDS;
+  put(fills, records[fills]);
+  put(manifest, records[manifest]);
+  records[manifest].fillsSha = sha(JSON.stringify(records[fills])); // the manifest pins the fills, approval included
+  write(register);
+  for (const f of RECORDS) writeFileSync(join(ROOT, f), `${JSON.stringify(records[f], null, 2)}\n`);
+  console.log(done.length ? `legal-versions: "${by}" written in ${done.join(', ')}.` : 'legal-versions: every record already says who approved it; nothing written.');
+}
+
 function die(why) { console.error(`legal-versions: ${why}`); process.exit(1); }
 
 function freeze(args) {
@@ -217,6 +244,7 @@ function freeze(args) {
     texts: { ...state.texts, ...Object.fromEntries(LANGS.map((l) => [`${fileOf(DOCS[doc][l], version)}.md`, texts[l]])) },
     pages: state.pages,
     shown: state.shown,
+    records: state.records,
   };
   // A first version goes into force with this command, so its pages are about to be it.
   if (version === 1) {
@@ -266,7 +294,7 @@ function selfTest() {
     const e = (version, effective, t) => ({ doc: 'dpa', version, effective, approvedBy: 'the maintainer, 2020-01-01', texts: { en: sha(t.en), es: sha(t.es) } });
     const texts = { 'dpa-v1.md': t1.en, 'encargo-de-tratamiento-v1.md': t1.es, 'dpa-v2.md': t2.en, 'encargo-de-tratamiento-v2.md': t2.es };
     const pages = Object.fromEntries(pagesOf('dpa', 1, texts).map(([s, t]) => [`${s}.md`, t]));
-    return { register: { inForce: { dpa: 1 }, versions: [e(1, '2030-01-01', t1), e(2, '2030-03-01', t2)] }, texts, pages, shown: { dpa: 1, 'encargo-de-tratamiento': 1, subprocessors: 1, subencargados: 1, terms: undefined } };
+    return { register: { inForce: { dpa: 1 }, versions: [e(1, '2030-01-01', t1), e(2, '2030-03-01', t2)] }, texts, pages, shown: { dpa: 1, 'encargo-de-tratamiento': 1, subprocessors: 1, subencargados: 1, terms: undefined }, records: Object.fromEntries(RECORDS.map((f) => [f, { approvedBy: 'the maintainer, 2020-01-01' }])) };
   };
   const clean = make();
   const mainNow = { inForce: { dpa: 1 }, versions: [clean.register.versions[0]] };
@@ -285,6 +313,7 @@ function selfTest() {
     ['a version that applies before the last', (s) => { R(s)[1].effective = '2030-01-01'; }, /not later than/],
     ['no approval', (s) => { R(s)[1].approvedBy = ' '; }, /has no approval/],
     ['a version published before anybody approved it', (s) => { R(s)[0].approvedBy = 'not approved yet'; }, /has no approval/],
+    ...RECORDS.map((f) => [`${f} still saying nobody approved`, (s) => { s.records[f].approvedBy = 'not approved yet'; }, new RegExp(`${f.replaceAll('.', '\\.')}: has no approval`)]),
     ['one language only', (s) => { delete R(s)[1].texts.es; }, /both languages/],
     ['an unknown document', (s) => { R(s)[1].doc = 'constructor'; }, /not a document/],
     ['an extra field', (s) => { R(s)[1].note = 'x'; }, /nothing else/],
@@ -335,6 +364,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.includes('--self-test')) selfTest();
   else if (args.includes('--freeze')) freeze(args);
+  else if (args.includes('--approve')) approve(args[args.indexOf('--approve') + 1]);
   else if (args.includes('--in-force')) {
     const m = /^([\w-]+)=(\d+)$/.exec(args[args.indexOf('--in-force') + 1] ?? '');
     const { register, texts } = readRegister();
