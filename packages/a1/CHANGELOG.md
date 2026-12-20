@@ -6,6 +6,20 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.4 (unreleased)
 
+- A purge now forgets the file's name and the people who touched it. When
+  `jobs.run` purges a trashed file, or an upload that expired unfinished, the
+  file's name becomes `purged`, its metadata is emptied, and its owner, who
+  trashed it, who made each version and who made or holds each share are
+  removed, and its upload sessions lose the idempotency key and request hash
+  they kept (they stay, so `uploads.get` still answers `expired`). Until alpha.3 a purged file kept
+  its name and these references in the database after its bytes were gone.
+  The id stays, so a link to the file still answers that it is gone, and audit
+  events, which hold ids only, are kept for `auditRetention`. Files purged
+  before this version are cleaned the same way by `jobs.run`, in batches up to
+  its `limit`, after its purges and expiries; updating the package and running
+  `migrate()` changes nothing by itself, so until `jobs.run` has gone through
+  them they keep their names. Backups of your database taken before then keep
+  them too. The person's actor row stays while anything of theirs uses it.
 - Schema 7: `migrate()` adds two columns that may be null. With
   `migrations: "deploy"`, a process now accepts a database at a newer version
   when that version says it can work with this code, so a gradual deploy, or

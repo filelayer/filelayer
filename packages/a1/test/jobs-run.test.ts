@@ -35,9 +35,18 @@ function watchedStore(onDelete: (key: string) => Promise<void> = async () => {})
   return { storage, calls };
 }
 
+/** A purge replaces the file's name (N275), so these tests, which tell files apart by name, keep
+ *  each file's first name in a table of the test database. */
+async function keepNames(db: PGlite) {
+  await db.exec(`CREATE TABLE public.test_name (file_id uuid PRIMARY KEY, name text NOT NULL);
+    CREATE FUNCTION public.test_keep_name() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO public.test_name VALUES (NEW.id, NEW.name); RETURN NEW; END $$;
+    CREATE TRIGGER test_keep_name AFTER INSERT ON filelayer.file FOR EACH ROW EXECUTE FUNCTION public.test_keep_name();`);
+}
+
 async function selfHosted(storage: StorageAdapter) {
   const db = new PGlite();
   await migrate(db);
+  await keepNames(db);
   const core = new Core({ database: db, storage, publicUrl: APP, signingSecret: 'jobs-signing-secret' });
   return { db, core, handle: createFetchHandler(core, resolve) };
 }
@@ -113,7 +122,7 @@ test('a purge and its file.purge event commit together, with one time', async ()
   // recorded_at defaults to now(), the transaction's start: equal to the file's updated_at only
   // when the change and the event were written in the same transaction.
   const t = await one<{ changed: Date; recorded: Date }>(db,
-    `SELECT f.updated_at AS changed, e.recorded_at AS recorded FROM filelayer.file f JOIN filelayer.audit_event e ON e.file_id = f.id AND e.action = 'file.purge' WHERE f.name = 'a.txt'`);
+    `SELECT f.updated_at AS changed, e.recorded_at AS recorded FROM filelayer.file f JOIN filelayer.audit_event e ON e.file_id = f.id AND e.action = 'file.purge' JOIN public.test_name t ON t.file_id = f.id WHERE t.name = 'a.txt'`);
   assert.equal(t.recorded.toISOString(), t.changed.toISOString(), 'the event carries the time of the change');
 });
 
@@ -273,7 +282,7 @@ test('a service core with noteRetention false records nothing about retention, a
 
 /** The bytes of the named files still in the store (their version not yet purged). */
 const bytesLeft = async (db: PGlite, like: string) =>
-  (await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id WHERE f.name LIKE $1 AND v.state <> 'purged'`, [like])).n;
+  (await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer.file_version v JOIN public.test_name t ON t.file_id = v.file_id WHERE t.name LIKE $1 AND v.state <> 'purged'`, [like])).n;
 
 test('refused deletes that fill the limit do not keep more true: a caller looping on more stops', async () => {
   const refused = new Set<string>();
@@ -354,7 +363,7 @@ function refusingStore() {
   return { storage, refused, tries };
 }
 const keysOf = async (db: PGlite, like: string) =>
-  (await db.query<{ k: string }>(`SELECT v.storage_key AS k FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id WHERE f.name LIKE $1`, [like])).rows.map((r) => r.k);
+  (await db.query<{ k: string }>(`SELECT v.storage_key AS k FROM filelayer.file_version v JOIN public.test_name t ON t.file_id = v.file_id WHERE t.name LIKE $1`, [like])).rows.map((r) => r.k);
 
 test('N315 (1): 5 refused and 10 good, limit 5: runs on a schedule remove all 10', async () => {
   const { storage, refused } = refusingStore();

@@ -34,11 +34,16 @@ async function upload(handle: (r: Request) => Promise<Response>, name: string): 
 const trash = async (handle: (r: Request) => Promise<Response>, id: string) =>
   assert.equal((await handle(new Request(`${APP}/api/filelayer/files/${id}`, { method: 'DELETE' }))).status, 204);
 const one = async <T>(db: PGlite, sql: string, params: unknown[] = []) => (await db.query<T>(sql, params)).rows[0]!;
-const stateOf = async (db: PGlite, name: string) => (await one<{ state: string; due: boolean }>(db, `SELECT state, purge_after <= now() AS due FROM filelayer.file WHERE name = $1`, [name]));
+// A purge replaces the file's name (N275): the test keeps each file's first name in a table of its own.
+const stateOf = async (db: PGlite, name: string) => (await one<{ state: string; due: boolean }>(db,
+  `SELECT f.state, f.purge_after <= now() AS due FROM filelayer.file f JOIN public.test_name t ON t.file_id = f.id WHERE t.name = $1`, [name]));
 
 async function setUp() {
   const db = new PGlite();
   await migrate(db);
+  await db.exec(`CREATE TABLE public.test_name (file_id uuid PRIMARY KEY, name text NOT NULL);
+    CREATE FUNCTION public.test_keep_name() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO public.test_name VALUES (NEW.id, NEW.name); RETURN NEW; END $$;
+    CREATE TRIGGER test_keep_name AFTER INSERT ON filelayer.file FOR EACH ROW EXECUTE FUNCTION public.test_keep_name();`);
   const storage = new MemoryStorage();
   const core = new Core({ database: db, storage, publicUrl: APP, signingSecret: 'trash-signing-secret' });
   const handle = createFetchHandler(core, resolve);

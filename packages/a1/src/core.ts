@@ -102,6 +102,32 @@ const STORE_RETRY_MS = 300;
 export const ORPHAN_AGE_DEFAULT_SECONDS = (MULTIPART_UPLOAD_HOURS + 24) * 3600;
 
 /** Rows a jobs.run step claims per transaction: short enough that a transaction never holds rows long. */
+/** N275. What a purged file keeps of the people who touched it, and of its name: nothing. The name
+ *  becomes PURGED_NAME (the column must hold 1 to 255 characters), the metadata is emptied, and the
+ *  owner, who trashed it, who made each version, who made or holds each grant, and its upload
+ *  sessions' idempotency keys are dropped. The audit trail keeps only ids, and the actor row, the person's identity, stays while
+ *  anything else of theirs uses it (account deletion is a separate procedure). */
+export const PURGED_NAME = 'purged';
+const FORGET_FILE = `name = '${PURGED_NAME}', metadata = '{}', owner_id = NULL, trashed_by = NULL`;
+/** A purged file that FORGET_FILE has not cleaned (one purged before 1.0.0-alpha.4). Only the file's
+ *  own columns: FORGET_FILE and forgetPeople run in one statement, so a file whose columns are clean
+ *  has clean versions, shares and sessions too, and a check of those tables (two have no index on
+ *  file_id) would run over every purged file on every call. */
+const STILL_NAMES = `(name <> '${PURGED_NAME}' OR metadata <> '{}'::jsonb OR owner_id IS NOT NULL OR trashed_by IS NOT NULL)`;
+/** An upload session keeps its row, so uploads.get still answers expired and a late complete
+ *  upload_expired; it loses the caller's idempotency key and the hash of the request. Its actor_id
+ *  stays, an id like the audit trail's. */
+const FORGET_SESSION = `idempotency_key = NULL, request_hash = NULL`;
+/** CTE clauses that forget the people of the files in `cte` (a CTE returning id). With `sessions`, the
+ *  file's upload sessions too; the expire path, which is closing them in that statement, does it there. */
+function forgetPeople(cte: string, sessions = true): string {
+  return [
+    `g AS (UPDATE filelayer."grant" SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = CASE WHEN revoked_at IS NULL THEN 'file_purged' ELSE revoke_reason END,
+             subject_actor_id = NULL, created_by = NULL, idempotency_key = NULL, request_hash = NULL WHERE file_id IN (SELECT id FROM ${cte}))`,
+    `v AS (UPDATE filelayer.file_version SET created_by = NULL WHERE file_id IN (SELECT id FROM ${cte}))`,
+    ...(sessions ? [`s AS (UPDATE filelayer.upload_session SET ${FORGET_SESSION} WHERE file_id IN (SELECT id FROM ${cte}))`] : []),
+  ].join(',\n           ');
+}
 const JOBS_BATCH = 25;
 
 /** What jobs.run did, as counts: no names, no keys. */
@@ -1511,10 +1537,10 @@ export class Core {
         const n = Math.min(left, JOBS_BATCH);
         const rows = (await tx(() => this.db.query<{ id: string }>(
           `WITH f AS (
-             UPDATE filelayer.file SET state = 'purged', current_version_id = NULL, updated_at = now()
+             UPDATE filelayer.file SET state = 'purged', current_version_id = NULL, updated_at = now(), ${FORGET_FILE}
               WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'trashed' AND purge_after <= now() AND (retain_until IS NULL OR retain_until <= now()) ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
               RETURNING id, workspace_id),
-           g AS (UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_purged' WHERE file_id IN (SELECT id FROM f) AND revoked_at IS NULL),
+           ${forgetPeople('f')},
            j AS (UPDATE filelayer.job SET state = 'done', finished_at = now() WHERE file_id IN (SELECT id FROM f) AND kind = 'purge_file' AND state = 'queued'),
            a AS (INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, file_id, occurred_at)
                  SELECT $2, f.workspace_id, NULL, 'file.purge', 'allow', f.id, clock_timestamp() FROM f)
@@ -1567,10 +1593,11 @@ export class Core {
         const n = Math.min(left, JOBS_BATCH);
         const ups = (await tx(() => this.db.query<{ id: string; version_id: string; storage_key: string; store_upload_id: string | null; part_count: number | null }>(
           `WITH closed AS (
-             UPDATE filelayer.upload_session SET state = 'expired', closed_at = now()
+             UPDATE filelayer.upload_session SET state = 'expired', closed_at = now(), ${FORGET_SESSION}
               WHERE id IN (SELECT id FROM filelayer.upload_session WHERE project_id = $2 AND state = 'open' AND expires_at <= now() ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)
               RETURNING id, file_id, version_id, workspace_id, store_upload_id, part_count),
-           f AS (UPDATE filelayer.file SET state = 'purged', updated_at = now() WHERE id IN (SELECT file_id FROM closed) AND state = 'uploading'),
+           f AS (UPDATE filelayer.file SET state = 'purged', updated_at = now(), ${FORGET_FILE} WHERE id IN (SELECT file_id FROM closed) AND state = 'uploading' RETURNING id),
+           ${forgetPeople('f', false)},
            a AS (INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, file_id, upload_id, occurred_at)
                  SELECT $2, c.workspace_id, NULL, 'upload.expire', 'allow', c.file_id, c.id, clock_timestamp() FROM closed c)
            SELECT c.id, c.version_id, c.store_upload_id, c.part_count, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`,
@@ -1592,6 +1619,29 @@ export class Core {
         if (ups.length < n) break;
       }
       if (left === 0 || timeUp()) stopped = true;
+
+      // 2b. N275: files purged before this version still hold their name and people. The same
+      //     forgetting as a purge (FORGET_FILE, forgetPeople), after the purges and expiries above so
+      //     it never delays them, a batch per transaction up to limit. A file it has cleaned no longer
+      //     matches, so each call moves on and the work ends. Only state 'purged'; no audit event.
+      let oldLeft = false;
+      let forgotten = 0;
+      for (let budget = o.limit; budget > 0 && !timeUp();) {
+        const n = Math.min(budget, JOBS_BATCH);
+        const done = (await tx(() => this.db.query<{ n: number }>(
+          `WITH o AS (
+             UPDATE filelayer.file SET ${FORGET_FILE}
+              WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'purged' AND ${STILL_NAMES}
+                            ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
+              RETURNING id),
+           ${forgetPeople('o')}
+           SELECT count(*)::int AS n FROM o`, [n, this.projectId]))).rows[0]!.n;
+        forgotten += done;
+        budget -= done;
+        if (done < n) break;
+        if (budget === 0) oldLeft = true;
+      }
+      if (timeUp()) { stopped = true; oldLeft = true; }
 
       // 3. Uploads open in the store with no open upload behind them (a create that failed after the
       //    store answered, or a store call above that failed). Only those older than the longest an
@@ -1641,7 +1691,7 @@ export class Core {
       // store keeps refusing shows in storeFailures and oldestPendingAt, never here, so a caller that
       // loops while more is true stops when the store is down (N315).
       const progressed = r.purged + r.expired + r.bytesRemoved > 0;
-      r.more = progressed && stopped && r.oldestPendingAt !== null;
+      r.more = (progressed && stopped && r.oldestPendingAt !== null) || (forgotten > 0 && oldLeft);
       return r;
     },
   };

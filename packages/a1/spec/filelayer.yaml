@@ -1322,7 +1322,14 @@ sdk:
       purge and expiry steps would do, up to limit, and writes nothing: not the database, not the
       store, not the audit trail (on a core's first use, its one-time setup still runs and records
       the auditRetention it runs with). A purge and its file.purge event are written together, with one
-      time. A trashed file under retention (retain_until still ahead) is left alone, and a row
+      time. A purged file, and an upload that expired unfinished, keep neither the name nor the people:
+      the name becomes "purged", the metadata is emptied, and the owner, who trashed it, who made each
+      version and who made or holds each share are removed, and its upload sessions lose their
+      idempotency key (they stay, so uploads.get still answers expired). Its id
+      stays, so a link to it still answers that it is gone, and the audit trail keeps its events,
+      which hold ids only. The person's actor row is not deleted here. Files purged before
+      1.0.0-alpha.4 are cleaned the same way, by jobs.run (not by migrate), up to limit per call and
+      after its purges and expiries; more stays true while some are left. A trashed file under retention (retain_until still ahead) is left alone, and a row
       another run holds is that run's.
     returns: "{ purged, expired, orphans, audit, bytesRemoved, storeFailures, more, oldestPendingAt }: how many files, uploads, store uploads and audit events (past auditRetention) each step removed; how many purged files had their bytes removed from the store in this call (bytesRemoved, a purge from an earlier call included); how many store calls failed (their rows stay for the next run); more, true when a step made progress and stopped at limit or maxMs with overdue work left, so call again (a loop on it can stop with some bytes still waiting behind refused ones: the next scheduled run removes them, and oldestPendingAt shows them; with dryRun, whether more than limit is due); and oldestPendingAt, when the oldest overdue work still there fell due, or null. Counts only: no names, no keys. A delete the store keeps refusing shows in storeFailures and oldestPendingAt, not in more."
   trash:
