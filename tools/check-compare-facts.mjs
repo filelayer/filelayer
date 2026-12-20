@@ -217,7 +217,7 @@ export function selfTest(root = ROOT) {
     ['the section removed', () => s.replace(new RegExp(`${HEADING}[\\s\\S]*?(?=\\n## )`), '')],
     ['the heading twice', () => s.replace(HEADING, `${HEADING}\n\n${HEADING}`)],
     ['"not stated" with more claims and no source', () => s.replace(lic, '- Licence: not stated in its documentation, but it is surely MIT.')],
-    ['a Filelayer fact with no source', () => s.replace(/(- Self-hosting: it runs inside your app[^\n]*?) \(\[[^\]]+\]\([^)]+\)\)/, '$1')],
+    ['a Filelayer fact with no source', () => s.replace(/(- Self-hosting: yes, inside your app[^\n]*?) \(\[[^\]]+\]\([^)]+\)\)/, '$1')],
     ['a link of the section missing from Sources', () => s.split('\n').filter((l) => !(l.startsWith('- ') && l.includes(': https://') && lic.includes(l.match(/: (https:\/\/\S+)/)[1]))).join('\n')],
     ['the Sources heading removed', () => s.replace('\n## Sources\n', '\n## Further reading\n')],
     ['the Filelayer block removed', () => s.replace(/\n\*\*Filelayer\.\*\*\n(- [^\n]*\n){3}/, '\n')],

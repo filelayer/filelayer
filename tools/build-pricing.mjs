@@ -24,6 +24,7 @@
  *   - words in docs/pricing/pricing.json that carry a figure of their own;
  *   - the page saying charges are on while charging is false (until chg1);
  *   - web/pricing.html that is not exactly what the two files render;
+ *   - an amount of money in llms.txt, or no line there that says where the prices are;
  *   - a cell of either comparison table that its /compare page does not
  *     give word for word (below, at the checks).
  * A question whose answer rests on one of the four words of D094 ("proof":
@@ -166,7 +167,7 @@ export function render(p, c, proofs, pages = compareSources()) {
     const w = c.managed.plans[id];
     const items = [`${num(plan.included_units)} units included a month`, `${num(plan.included_storage_gb)} GB of storage included`];
     if (plan.overage) items.push(`Past it: ${usd(p, p.overage.per_million_units)} per million units, ${usd(p, p.overage.per_gb_month)} per GB-month`);
-    items.push(w.over);
+    items.push(fill(p, w.over), ...(w.notes ?? []));
     top.push(`  <section class="pr-card${id === plans[plans.length - 1][0] ? ' featured' : ''}" aria-labelledby="plan-${id}">`,
       w.open ? `    <span class="pr-badge">${esc(w.open.badge)}</span>` : `    <span class="pr-badge soon">${esc(c.managed.preview)}</span>`,
       `    <h2 id="plan-${id}">${esc(c.managed.name.replace(/^Filelayer /, ''))} ${esc(w.name)}</h2>`, `    <p class="for">${esc(w.for)}</p>`,
@@ -328,6 +329,27 @@ ${siteFooter()}
 `;
 }
 
+/**
+ * NO PRICE IN llms.txt, AND WHERE THE PRICES ARE.
+ *
+ * On 20 December 2026 llms.txt, which is what a coding agent reads at
+ * filelayer.dev/llms.txt, gave the two support plans as "the pricing", sent
+ * the reader to /pricing for them, where they no longer are, and did not
+ * mention Managed. Every gate passed: nothing compared the two. A copy of a
+ * price is what goes stale, so the file has none: one line names the page and
+ * the file with them, and says whether Managed is open as /pricing does.
+ */
+const LLMS = 'llms.txt';
+function llmsProblems(llms, c) {
+  const out = [];
+  const lines = llms.match(/^Pricing: .*$/gm) ?? [];
+  if (lines.length !== 1) out.push(`${LLMS} has ${lines.length} lines that start with "Pricing: "; it has one`);
+  for (const to of ['https://filelayer.dev/pricing,', 'https://filelayer.dev/pricing.json']) if (!lines[0]?.includes(to)) out.push(`${LLMS}: the pricing line does not point at ${to.replace(/,$/, '')}`);
+  if (/Filelayer Managed[^.]{0,40}not open yet/.test(llms) === Boolean(c.managed.plans.free.open)) out.push(`${LLMS} and ${COPY} do not agree on whether Managed is open`);
+  for (const m of llms.matchAll(/(?:US)?\$\s?\d[\d,.]*|\b\d[\d,.]*\s?(?:USD|EUR)\b|€\s?\d/g)) out.push(`${LLMS} gives an amount of money ("${m[0]}"); prices are in ${PRICING} only`);
+  return out;
+}
+
 /** The figures a page may show: every number in the pricing file, as the page writes them. */
 function allowedFigures(p) {
   const out = new Set();
@@ -343,7 +365,7 @@ function allowedFigures(p) {
 }
 
 /** What is wrong, as sentences. Empty when the page, the files and the calculator agree. */
-export function problems({ pricingText, copy, calcSource, html, proofs, compareSources }) {
+export function problems({ pricingText, copy, calcSource, html, proofs, compareSources, llms }) {
   const out = [];
   if (sha(pricingText) !== PRICING_SHA) out.push(`${PRICING} is not the approved pricing file (sha256 ${sha(pricingText).slice(0, 12)}, pinned ${PRICING_SHA.slice(0, 12)}): a new price is a new version, approved, with a new pin in tools/build-pricing.mjs`);
   let p;
@@ -370,6 +392,7 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   const vendor = vendorQuotes(copy, compareSources ?? {});
   for (const q of vendor) words = words.replace(JSON.stringify(q), '""');
   for (const m of words.matchAll(/\$\s?\d|\d[\d,.]*\s*(?:USD|EUR|units?\b|GB\b|MiB\b|KB\b|per cent|%)/g)) out.push(`${COPY} carries a figure of its own ("${m[0]}"); figures come from ${PRICING}`);
+  out.push(...llmsProblems(llms, copy));
   // Which operations count is said in the open, beside the units (D105).
   const counts = copy.units?.countsText ?? '';
   for (const code of ['400', '403', '404', '401', '429', '5xx']) if (!counts.includes(code)) out.push(`${COPY}: units.countsText does not say how a ${code} answer counts`);
@@ -379,7 +402,7 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
     if (w.open && p.plans?.[id]?.price_month > 0 && copy.charging === false) out.push(`${COPY}: the plan ${id} has a price and is marked open, while charging is false`);
   }
   // Every {name} in the words is one the builder fills.
-  for (const t of [copy.units?.linkText, copy.units?.visitorsText, ...(copy.faq ?? []).map((f) => f.a)]) for (const m of fill(p, t ?? '').matchAll(/\{\w+\}/g)) out.push(`${COPY}: ${m[0]} is not a figure the page can fill`);
+  for (const t of [...Object.values(copy.managed?.plans ?? {}).map((w) => w.over), copy.units?.linkText, copy.units?.visitorsText, ...(copy.faq ?? []).map((f) => f.a)]) for (const m of fill(p, t ?? '').matchAll(/\{\w+\}/g)) out.push(`${COPY}: ${m[0]} is not a figure the page can fill`);
   if (copy.charging !== false) out.push(`${COPY}: charging is ${JSON.stringify(copy.charging)}; it stays false until card payments are switched on (chg1), and this page has no words for after that yet`);
   // EVERY CELL OF THE COMPARISON IS QUOTED FROM THE COMPARISON PAGE IT CITES
   // (18 December 2026). The table sets Filelayer against seven alternatives,
@@ -526,7 +549,7 @@ function compareSources() {
 }
 
 function current() {
-  return { pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
+  return { pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), llms: read(LLMS), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
 }
 
 function selfTest() {
@@ -552,6 +575,10 @@ function selfTest() {
     ['a paid plan marked open while nothing can be charged', (b) => { b.copy.managed.plans.pro.open = { ...b.copy.managed.plans.free.open }; }, 'marked open, while charging is false'],
     ['an open plan with nowhere to go', (b) => { b.copy.managed.plans.free.open = { badge: 'Open', label: 'Create an account' }; }, 'is open without'],
     ['a {name} nobody fills', (b) => { b.copy.units.visitorsText += ' {nobody}'; }, 'is not a figure the page can fill'],
+    ['llms.txt with a price', (b) => { b.llms += '\nTeam is $99 a month.\n'; }, 'gives an amount of money'],
+    ['llms.txt with no pricing line', (b) => { b.llms = b.llms.replace(/^Pricing: .*$/m, ''); }, '0 lines that start with'],
+    ['llms.txt that does not name pricing.json', (b) => { b.llms = b.llms.replace('https://filelayer.dev/pricing.json', 'the site'); }, 'does not point at'],
+    ['llms.txt and /pricing apart on whether Managed is open', (b) => { const f = b.copy.managed.plans.free; f.open = f.open ? undefined : { badge: 'Open', label: 'Create an account', href: '/guides/add-file-uploads' }; }, 'do not agree'],
     ['a figure in the words', (b) => { b.copy = { ...b.copy, managed: { ...b.copy.managed, orderText: 'The first 5 GB are free.' } }; }],
     ['the line on which answers count, without 429', (b) => { b.copy.units.countsText = b.copy.units.countsText.replace('429', 'rate-limited'); }],
     ['charging switched on with no words for it', (b) => { b.copy = { ...b.copy, charging: true }; }],

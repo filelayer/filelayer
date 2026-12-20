@@ -106,7 +106,7 @@ A download URL lives 60 seconds by default (`downloadUrlLifetime`). Deleting mov
 
 ## Keep one user or link from using up your units
 
-On Managed, requests are counted per account, and the service sees your server's IP address, not your visitors'.
+On Managed, requests are counted per account. Calls to the API arrive from your server, so the service cannot tell your visitors apart there.
 
 - Limit requests per signed-in user in front of the Filelayer route, so that one user cannot use up the account's units.
 - Set a download limit on share links with `maxDownloads`. Set it a little higher than you need, because a retry, an email scanner or a chat preview can use one up.

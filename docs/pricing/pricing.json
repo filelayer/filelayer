@@ -34,7 +34,10 @@
           "label": "Create an account",
           "href": "/guides/add-file-uploads#on-filelayer-managed"
         },
-        "over": "Never charged. Past the included units, requests are refused until the next month. Past the included storage, new uploads are refused until there is room."
+        "over": "Never charged. Share links and public files stop at {visitors} of the units. Past the included units, requests are refused until the next month, except listing, deleting and a further {allowance} of downloads with your API key. Past the included storage, new uploads are refused until there is room.",
+        "notes": [
+          "For businesses and professionals. Filelayer does not keep a backup copy of your files."
+        ]
       },
       "pro": {
         "name": "Pro",
@@ -86,11 +89,11 @@
           }
         },
         {
-          "text": "Your app's files, in your bucket, with records in your Postgres",
+          "text": "Your app's files, on Filelayer Managed or in your own bucket and Postgres",
           "source": "/compare/box-egnyte"
         },
         {
-          "text": "The permission, storage, delivery, links and trash in one place on your own infrastructure",
+          "text": "The permission, storage, delivery, links and trash in one place",
           "source": "/compare/workos-fga"
         }
       ]
@@ -195,7 +198,7 @@
               ]
             },
             {
-              "text": "it runs inside your app, on your own Postgres and S3-compatible bucket",
+              "text": "yes, inside your app, on your own Postgres and S3-compatible bucket",
               "caveat": "Filelayer Managed runs the same API for you, and its Free plan is open",
               "sources": [
                 "/guides/add-file-uploads"

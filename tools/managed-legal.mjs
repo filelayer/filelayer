@@ -54,14 +54,14 @@ const FILLS = `${DIR}/fills.json`;
 const MANIFEST = `${DIR}/manifest.json`;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
-/** The approved texts, by the start of their sha256, as given with their approval on 13 Dec 2026 (v2.2). */
+/** The approved texts, by the start of their sha256, as approved for version 1, with the day of publication written in the privacy policy. */
 export const PINS = {
-  '02-TERMS-MANAGED.en.md': '3b380807cd94',
-  '02-TERMINOS-MANAGED.es.md': '9e04f932f304',
-  '03-PRIVACY.en.md': '8b39c166b462',
-  '03-PRIVACIDAD.es.md': 'a8f98c055133',
-  '04-DPA.en.md': '363d14e8067e',
-  '04-DPA.es.md': 'eb3198035384',
+  '02-TERMS-MANAGED.en.md': '545bd2bd2370',
+  '02-TERMINOS-MANAGED.es.md': '35e763b33aff',
+  '03-PRIVACY.en.md': 'ea4d50a37e69',
+  '03-PRIVACIDAD.es.md': '025bf0b071f7',
+  '04-DPA.en.md': 'ef70c35d928a',
+  '04-DPA.es.md': '2500fc3e6d75',
   '05-AUP-ABUSE.en.md': '7bed94362486',
   '05-USO-ACEPTABLE-ABUSO.es.md': 'a2ba7f1c2f75',
 };

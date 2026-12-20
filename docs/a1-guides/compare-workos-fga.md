@@ -46,7 +46,7 @@ These two are often mentioned together and answer different questions, so this p
 
 **Pick WorkOS FGA** if you need one permission model across your whole app, with hierarchies and inherited roles, and you will build the file storage and delivery around it.
 
-**Pick Filelayer** if the problem is user files per workspace, and you want the permission, storage, delivery, links and trash in one place on your own infrastructure.
+**Pick Filelayer** if the problem is user files per workspace, and you want the permission, storage, delivery, links and trash in one place.
 
 ## Access record, self-hosting and licence
 
@@ -57,7 +57,7 @@ These two are often mentioned together and answer different questions, so this p
 
 **Filelayer.**
 - Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
+- Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources

@@ -108,7 +108,7 @@
 <li><strong>Owner-only files.</strong> When each file belongs to the person who uploaded it, the prompt's design is complete: ownership from the session, short-lived URLs, byte checks, isolation tests.</li>
 <li><strong>Public files and media.</strong> Vercel's CDN caches every blob, and for public blobs the browser reaches the CDN directly. (<a href="https://vercel.com/docs/vercel-blob" rel="noopener">Vercel Blob</a>, last updated 26 Aug 2026)</li>
 <li><strong>Python as well as JavaScript.</strong> Vercel publishes a Python SDK. Filelayer is TypeScript on Node.js.</li>
-<li><strong>Filelayer doesn't store in Vercel Blob.</strong> It runs on Vercel, but its storage is S3, R2, B2 or disk, and it needs a Postgres database. If you want Blob as your storage, build on Blob.</li></ul>
+<li><strong>Filelayer doesn't store in Vercel Blob.</strong> It runs on Vercel. Self-hosted, its storage is S3, R2, B2 or disk, and it needs a Postgres database; Filelayer Managed brings its own. If you want Blob as your storage, build on Blob.</li></ul>
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
 <ul><li><strong>The permission is part of the file.</strong> Owner, workspace, role, access, share links with per-link revocation, and trash are one model with one API, behind one check in the routes it mounts.</li>
 <li><strong>Isolation you can test in your own app</strong>, with the scope stated above.</li>
@@ -123,7 +123,7 @@
 <li>Licence: proprietary, under the Vercel Terms of Service; the <code>@vercel/blob</code> SDK is Apache-2.0. (<a href="https://vercel.com/legal/terms" rel="noopener">Terms</a>; <a href="https://github.com/vercel/storage/blob/main/license.md" rel="noopener">vercel/storage licence</a>; checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
 <ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
-<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Vercel, Private storage: https://vercel.com/docs/vercel-blob/private-storage (last updated 15 Sep 2026; read 10 Dec 2026)</li>

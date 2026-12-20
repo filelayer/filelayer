@@ -19,6 +19,20 @@ library is entitled to know what has already moved underneath it.
 
 ---
 
+## [0.38.2] - 2026-12-21
+
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security problem for apps that use direct upload (`createUpload()`) with a self-hosted S3-compatible server that has the flaw known as PickBucket, such as the last open-source MinIO release. There, a user who could upload a file could get a copy of any object your storage key can read, if they knew its name and exact size. Apps that only use `upload()` are not affected. There is no schema change.
+
+### Security: a direct upload could copy another object on some S3-compatible servers
+
+- `createUpload()` gives the browser a signed URL for one object. Some S3-compatible servers act on an `x-amz-copy-source` header added to that request, although it is not signed, and store a copy of another object instead: another organization's file, an object Filelayer did not store, or one in another bucket. Every version from 0.10.0 to 0.38.1 has the problem.
+- Before the first `createUpload()` in each process, Filelayer now tests the storage, with two small objects under `filelayer-probe/` that it removes. If the storage copies, the call is refused with the new error `storage_unsafe`. If the test gets no clear answer, that call fails and the next one tests again. `completeUpload()` checks too, so an upload opened before you upgraded is covered.
+- `upload()` is unchanged, and works on an affected server.
+- The storage key needs permission to write, read and delete under `filelayer-probe/`. `npx filelayer doctor` runs the same test and reports it as "unsigned copy headers".
+- Only `x-amz-copy-source` is tested. Fix the server as well: upgrade it, or put a proxy in front, as the advisory explains.
+- Upgrading does not find or remove copies already made: they look like any other upload. The [security advisory](https://github.com/filelayer/filelayer/security/advisories/GHSA-42rm-gr8p-fwh8) says what to look for in your storage logs.
+- The same release of `filelayer`, 1.0.0-alpha.3.1, fixes this there, where it affects every upload with `s3()`.
+
 ## [0.38.1] - 2026-12-20
 
 Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug with a narrow condition: if your app passes Filelayer user ids that contain malformed text, two different users could be treated as one, and one could read, share and delete the other's private files. Ids from an auth provider, UUIDs and ordinary names, emoji included, are not affected. There is no schema change.

@@ -16,13 +16,13 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 
 **Egnyte.** An enterprise file platform with a public API for folders, permissions (effective permissions included), links, audit reporting and webhooks. Partner apps go through certification ([Getting started](https://developers.egnyte.com/docs/read/Getting_Started)), and the API is not available on Trial, Legacy Office or Team plans ([API getting started](https://developers.egnyte.com/integration/cfs/api-docs/getting-started)). ([Permissions API](https://developers.egnyte.com/integration/cfs/api-docs/permissions-api), read 10 Dec 2026)
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your SaaS app, on your Postgres and your S3, R2 or B2 bucket; Filelayer Managed runs it for you. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account, viewer or user interface.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your SaaS app, on your Postgres and your S3, R2 or B2 bucket; Filelayer Managed runs it for you. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account for your users, and no viewer or user interface.
 
 ## Who each is built around
 
 | | Box, Egnyte | Filelayer |
 |---|---|---|
-| Whose files | Content in the vendor's cloud, organized in its folders and accounts | Your app's files, in your bucket, with records in your Postgres |
+| Whose files | Content in the vendor's cloud, organized in its folders and accounts | Your app's files, on Filelayer Managed or in your own bucket and Postgres |
 | Who the users are | Accounts in the platform (Box also has service accounts) | Your app's own users and workspaces, from your session |
 | What your app does | Embeds or integrates the platform's content, previews and permissions | Calls an API and mounts routes; the user interface is yours |
 | Permissions, sharing, audit | The platform's own, rich | Four roles per workspace, per-file access, share links with revocation, trash |
@@ -35,7 +35,7 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 
 ## What Filelayer adds
 
-- **Infrastructure embedded in your SaaS app.** The files belong to your app's users and workspaces, live in your bucket and follow your app's own sessions, with no second account system.
+- **Infrastructure embedded in your SaaS app.** The files belong to your app's users and workspaces and follow your app's own sessions, with no second account system for them. Self-hosted, they live in your bucket.
 - **The permission is part of the file**: owner, workspace, role, access, share links with per-link revocation, and trash, in one API.
 - **Isolation you can test in your own app** with `npx filelayer prove_isolation`. It checks the cases it lists in your running app and nothing more; it is not a security audit.
 
@@ -43,7 +43,7 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 
 **Pick Box or Egnyte** if your customers want their documents in an enterprise content platform they administer, or already use one.
 
-**Pick Filelayer** if the files are part of your own product, belong to your app's users and workspaces, and should live in your infrastructure.
+**Pick Filelayer** if the files are part of your own product and belong to your app's users and workspaces.
 
 ## Access record, self-hosting and licence
 
@@ -59,7 +59,7 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 
 **Filelayer.**
 - Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
+- Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources

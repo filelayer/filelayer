@@ -1,5 +1,51 @@
 {
   "about": "Every published version of the Filelayer Managed legal texts. Written by tools/legal-versions.mjs; a version is only ever added.",
-  "inForce": {},
-  "versions": []
+  "inForce": {
+    "terms": 1,
+    "dpa": 1,
+    "privacy": 1,
+    "acceptable-use": 1
+  },
+  "versions": [
+    {
+      "doc": "terms",
+      "version": 1,
+      "effective": "2026-12-23",
+      "approvedBy": "maintainer, 2026-12-22",
+      "texts": {
+        "en": "545bd2bd2370e1d89890920e6249756d8b7971cf3dcdde6042502e29208a33b8",
+        "es": "35e763b33aff6fdde9ed7266a3d835276d9584156b2d6d7c933dafc656ede644"
+      }
+    },
+    {
+      "doc": "dpa",
+      "version": 1,
+      "effective": "2026-12-23",
+      "approvedBy": "maintainer, 2026-12-22",
+      "texts": {
+        "en": "92835ae5186bff4e7a6edcfa312afa885b696b3ab6136c8a2a1ee6938b673569",
+        "es": "5ea0e3b6f34b8e9bcba2d9cec70facb02861f0dc4100ee4366ff35a2a304ea06"
+      }
+    },
+    {
+      "doc": "privacy",
+      "version": 1,
+      "effective": "2026-12-23",
+      "approvedBy": "maintainer, 2026-12-22",
+      "texts": {
+        "en": "ea4d50a37e690472708315f09472fd3f21550acc27efce25a88cffa7d78742dd",
+        "es": "025bf0b071f70a1a923d14671a7abc18599d1e030f8da09e77f13b69c357953f"
+      }
+    },
+    {
+      "doc": "acceptable-use",
+      "version": 1,
+      "effective": "2026-12-23",
+      "approvedBy": "maintainer, 2026-12-22",
+      "texts": {
+        "en": "7bed94362486f699be25de647a8a1a3d6b624616a0739c745aab46bff7ca6e5a",
+        "es": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd"
+      }
+    }
+  ]
 }

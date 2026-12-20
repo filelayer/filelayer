@@ -1001,8 +1001,8 @@ ${siteFooter()}
 // (legal/managed/versions.json): nobody accepts a text that can still change.
 const MANAGED_OPEN = false;
 const MANAGED_NOT_OPEN = {
-  en: 'Filelayer Managed is not open yet. These terms may change before it opens.',
-  es: 'Filelayer Managed todavía no está abierto. Estas condiciones pueden cambiar antes de que abra.',
+  en: 'Filelayer Managed is not open yet.',
+  es: 'Filelayer Managed todavía no está abierto.',
 };
 // Under the title, where every other page has its note: above it, the line sat
 // squeezed between the header's band and the title's.
@@ -1011,7 +1011,7 @@ const underTitle = (html, note, file) => {
   if (at < 0) throw new Error(`build-guides: ${file}: no title to put the Managed notice under`);
   return html.slice(0, at + 6) + note + html.slice(at + 6);
 };
-const managedNotice = (lang) => MANAGED_OPEN ? '' : `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}</strong></p>`;
+const managedNotice = (lang, version = '') => MANAGED_OPEN ? '' : `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}${version && ` ${version}`}</strong></p>`;
 // The Filelayer Managed legal pages (tools/managed-legal.mjs), from their manifest.
 const MANAGED_LEGAL = existsSync(join(ROOT, 'legal/managed/manifest.json'))
   ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({ ...p, route: p.route ?? `/managed/${p.slug}` }))
@@ -1029,7 +1029,8 @@ const LEGAL_VERSIONS = (LEGAL.register?.versions ?? []).flatMap((v) => Object.en
 const legalDate = (iso, lang) => `<time datetime="${iso}">${new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time>`;
 const LEGAL_WORDS = {
   en: {
-    shows: (v) => `Version ${v.version}, which applies from ${legalDate(v.effective, 'en')}. Its permanent address: <a href="${v.route}">${SITE}${v.route}</a>.`,
+    shown: (v) => `This is version ${v.version}, which applies from ${legalDate(v.effective, 'en')}.`,
+    shows: (v) => `The permanent address of version ${v.version}: <a href="${v.route}">${SITE}${v.route}</a>.`,
     next: (v) => `<a href="${v.route}">Version ${v.version}</a> applies from ${legalDate(v.effective, 'en')}.`,
     earlier: (l) => `Earlier versions: ${l}.`,
     fixed: (v, after) => `Version ${v.version}, at its permanent address. It applies from ${legalDate(v.effective, 'en')}${after ? ` until <a href="${after.route}">version ${after.version}</a> does, on ${legalDate(after.effective, 'en')}` : ''}.`,
@@ -1037,7 +1038,8 @@ const LEGAL_WORDS = {
     title: (t, n) => `${t}, version ${n}`,
   },
   es: {
-    shows: (v) => `Versión ${v.version}, que se aplica desde el ${legalDate(v.effective, 'es')}. Su dirección permanente: <a href="${v.route}">${SITE}${v.route}</a>.`,
+    shown: (v) => `Esta es la versión ${v.version}, que se aplica desde el ${legalDate(v.effective, 'es')}.`,
+    shows: (v) => `La dirección permanente de la versión ${v.version}: <a href="${v.route}">${SITE}${v.route}</a>.`,
     next: (v) => `La <a href="${v.route}">versión ${v.version}</a> se aplica desde el ${legalDate(v.effective, 'es')}.`,
     earlier: (l) => `Versiones anteriores: ${l}.`,
     fixed: (v, after) => `Versión ${v.version}, en su dirección permanente. Se aplica desde el ${legalDate(v.effective, 'es')}${after ? ` hasta que se aplique la <a href="${after.route}">versión ${after.version}</a>, el ${legalDate(after.effective, 'es')}` : ''}.`,
@@ -1046,6 +1048,17 @@ const LEGAL_WORDS = {
   },
 };
 /** The lines under a legal text's title about its versions: none for a text that has none. */
+/** The version a document's own page shows, or undefined. */
+function legalShown(s) {
+  const all = s.legalVersion ? [] : LEGAL_VERSIONS.filter((v) => v.slug === s.src.replace(/^legal\/managed\//, '').replace(/\.md$/, ''));
+  return all.find((v) => v.version === LEGAL.register.inForce[v.doc]);
+}
+/** The line under a legal page's title: that Managed is not open, and which version the page shows. */
+function legalLine(s) {
+  const v = legalShown(s);
+  if (MANAGED_OPEN) return v ? `<p class="fine">${LEGAL_WORDS[v.lang].shown(v)}</p>` : '';
+  return managedNotice(s.lang ?? 'en', v && LEGAL_WORDS[v.lang].shown(v));
+}
 function legalVersionNote(s) {
   const p = (x) => `<p class="fine">${x}</p>\n`;
   const of = (slug) => LEGAL_VERSIONS.filter((v) => v.slug === slug);
@@ -1457,9 +1470,13 @@ for (const s of [...sources, ...a1Sources]) {
   const raw = readFileSync(join(ROOT, s.src), 'utf8');
   const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
   const rendered = render(md, s.src);
-  const { lede, ids } = rendered;
+  const { ids } = rendered;
+  // A list with no paragraph before or after it (the sub-processors) has no first sentence to describe it.
+  const lede = rendered.lede ?? (/\/(subprocessors|subencargados)\.md$/.test(s.src) ? (s.lang === 'es'
+    ? 'Los subencargados de Filelayer Managed: qué hace cada uno, dónde están los datos y en qué se basa la transferencia.'
+    : 'The sub-processors of Filelayer Managed: what each one does, where the data is and the basis for any transfer.') : null);
   const title = s.legalVersion ? LEGAL_WORDS[s.legalVersion.lang].title(rendered.title, s.legalVersion.version) : rendered.title;
-  const html = s.src.startsWith('legal/managed/') ? underTitle(rendered.html, `${MANAGED_OPEN ? '' : `${managedNotice(s.lang ?? 'en')}\n`}${legalVersionNote(s)}`, s.src) : s.isIndex ? cardify(rendered.html) : rendered.html;
+  const html = s.src.startsWith('legal/managed/') ? underTitle(rendered.html, `${legalLine(s)}\n${legalVersionNote(s)}`, s.src) : s.isIndex ? cardify(rendered.html) : rendered.html;
   built.push({
     ...s,
     title,
@@ -1796,7 +1813,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
   }
   for (const b of built) {
     // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN) until it is, and then none does.
-    if (b.src.startsWith('legal/managed/') && b.text.includes(esc(MANAGED_NOT_OPEN[b.lang ?? 'en'])) === MANAGED_OPEN) {
+    if (b.src.startsWith('legal/managed/') && b.text.includes(`role="note"><strong>${esc(MANAGED_NOT_OPEN[b.lang ?? 'en'])}`) === MANAGED_OPEN) {
       problems.push(`web/${b.out}: a Filelayer Managed legal page ${MANAGED_OPEN ? 'that still has' : 'without'} the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
     }
     // /stability answers "should you depend on this?" for 1.0 with the
@@ -2095,7 +2112,7 @@ function a1LlmsSection() {
     .map((b) => `- [${b.title}](${b.url}): ${b.description}`);
   const others = built.filter((b) => b.a1 && !b.description).map((b) => `- [${b.title}](${b.url})`);
   return [
-    `## Pages for the next version: ${A1.spec.info.package} ${A1.version}`,
+    `## Pages for ${A1.spec.info.package} ${A1.version}`,
     '',
     `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')}, which the rest of this file describes. It runs on Filelayer Managed, with one API key, or on your own Postgres and bucket. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
     '',

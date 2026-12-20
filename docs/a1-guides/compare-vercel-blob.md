@@ -39,7 +39,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 - **Owner-only files.** When each file belongs to the person who uploaded it, the prompt's design is complete: ownership from the session, short-lived URLs, byte checks, isolation tests.
 - **Public files and media.** Vercel's CDN caches every blob, and for public blobs the browser reaches the CDN directly. ([Vercel Blob](https://vercel.com/docs/vercel-blob), last updated 26 Aug 2026)
 - **Python as well as JavaScript.** Vercel publishes a Python SDK. Filelayer is TypeScript on Node.js.
-- **Filelayer doesn't store in Vercel Blob.** It runs on Vercel, but its storage is S3, R2, B2 or disk, and it needs a Postgres database. If you want Blob as your storage, build on Blob.
+- **Filelayer doesn't store in Vercel Blob.** It runs on Vercel. Self-hosted, its storage is S3, R2, B2 or disk, and it needs a Postgres database; Filelayer Managed brings its own. If you want Blob as your storage, build on Blob.
 
 ## What Filelayer adds
 
@@ -62,7 +62,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 
 **Filelayer.**
 - Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
+- Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources
