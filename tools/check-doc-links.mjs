@@ -94,7 +94,7 @@ const NOT_SCANNED = [
   {
     path: 'docs/a1-guides/vendor/README.md',
     why:
-      'the README of filelayer@1.0.0-alpha.3 exactly as npm ships it, pinned by sha256 in ' +
+      'the README of filelayer@1.0.0-alpha.3.1 exactly as npm ships it, pinned by sha256 in ' +
       'tools/a1-spec.mjs and compared byte for byte with the package. Its relative links ' +
       '(docs/REFERENCE.md, skills/filelayer/SKILL.md) are paths inside that package, which ' +
       'resolve for anyone reading it on npm and not in this repository. Only its Stability ' +
@@ -103,7 +103,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/README.md',
     why:
-      'the published filelayer@1.0.0-alpha.3 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.3.1 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -111,7 +111,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/docs/REFERENCE.md',
     why:
-      'the published filelayer@1.0.0-alpha.3 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.3.1 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -119,7 +119,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/llms-full.txt',
     why:
-      'the published filelayer@1.0.0-alpha.3 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.3.1 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -127,7 +127,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/llms.txt',
     why:
-      'the published filelayer@1.0.0-alpha.3 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.3.1 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -135,7 +135,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/skills/filelayer/SKILL.md',
     why:
-      'the published filelayer@1.0.0-alpha.3 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.3.1 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',

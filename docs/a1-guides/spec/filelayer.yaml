@@ -274,6 +274,7 @@ errors:
   rate_limited:           {status: 429, retry: true, modes: [managed], meaning: "Too many requests. Retry-After says when.", fix: "Wait for Retry-After and repeat the same request."}
   internal:               {status: 500, retry: true, meaning: "A fault on our side. Nothing about the request is wrong.", fix: "Repeat the request. Report `requestId` if it keeps happening."}
   storage_unavailable:    {status: 503, retry: true, meaning: "The storage did not answer.", fix: "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."}
+  storage_unsafe:         {status: 500, retry: false, meaning: "The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it.", fix: "Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML. `filelayer check` says whether it is still affected."}
   # Raised when filelayer() is called, never over HTTP. Each names the option to set.
   config_api_key:         { when: call, status: null, retry: false, modes: [managed], meaning: "The API key is not a Filelayer key: the prefix, the length or the checksum is wrong. Nothing was sent.", fix: "Copy the whole key again from where you got it, into FILELAYER_API_KEY or apiKey. It starts with fl_live_ or fl_test_ and is 46 characters long."}
   config_api_url:         { when: call, status: null, retry: false, modes: [managed], meaning: "apiUrl (or FILELAYER_API_URL) is not an https URL. The key would travel over it.", fix: "Leave apiUrl unset for https://api.filelayer.dev, or give an https URL. Plain http only for localhost, 127.0.0.1 and [::1]."}
@@ -311,7 +312,7 @@ operations:
           access:      {$ref: "#/types/Access", description: "Default: the defaultAccess setting. public needs allowPublic."}
           metadata:    {$ref: "#/types/Metadata"}
     output: {$ref: "#/types/Upload"}
-    errors: [forbidden, public_access_disabled, payload_too_large, unsupported_media_type, plan_limit_reached, idempotency_key_reused]
+    errors: [forbidden, public_access_disabled, payload_too_large, unsupported_media_type, plan_limit_reached, idempotency_key_reused, storage_unsafe, storage_unavailable]
     examples:
       - name: a small file
         request: {body: {name: "contract.pdf", size: 48213, contentType: "application/pdf"}}
@@ -367,7 +368,7 @@ operations:
       required: [parts]
       properties:
         parts: {type: array, items: {$ref: "#/types/SignedPart"}}
-    errors: [not_found, upload_closed, upload_expired]
+    errors: [not_found, upload_closed, upload_expired, storage_unsafe, storage_unavailable]
     examples:
       - name: sign part 3
         request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}, body: {partNumbers: [3]}}
@@ -392,7 +393,7 @@ operations:
     input:
       path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
     output: {$ref: "#/types/FileObject"}
-    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired, upload_lost]
+    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired, upload_lost, storage_unsafe, storage_unavailable]
     examples:
       - name: done
         request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}
@@ -727,7 +728,7 @@ sdk:
       properties:
         apiKey:       {type: string, description: "Managed. Default: the FILELAYER_API_KEY environment variable."}
         database:     {description: "Self-hosted. A Postgres pool or client (pg), or a PGlite instance."}
-        storage:      {description: "Self-hosted. A storage adapter: s3() for any S3-compatible bucket (AWS S3, R2, B2, MinIO), r2() for an R2 binding in a Worker, or disk(). See storage."}
+        storage:      {description: "Self-hosted. A storage adapter: s3() for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers), r2() for an R2 binding in a Worker, or disk(). See storage."}
         publicUrl:    {type: string, format: uri, description: "Self-hosted. The URL people reach the app at; share links are built on it."}
         mount:        {type: string, default: /api/filelayer, description: "Where the handler is mounted."}
         allowedOrigins: {type: array, items: {type: string, format: uri}, description: "Self-hosted. The origins whose pages may change things through the handler (a browser's request from any other is cross_site_request). The origin of publicUrl is always allowed; add the others the app is served from (www and without, a preview URL, localhost and 127.0.0.1). Each an https origin with no path, query or fragment; http only for localhost, 127.0.0.1 and [::1]. Also read from FILELAYER_ALLOWED_ORIGINS, comma-separated."}
@@ -751,7 +752,7 @@ sdk:
         migrations:   {type: string, enum: [auto, deploy], default: auto, description: "auto: Filelayer's tables are created or updated on first use (one app server). deploy: migrate(database) runs at deploy time and an instance refuses a database at another version (serverless, several instances)."}
     rule: "apiKey, or database and storage: giving both or neither is config_no_backend."
   storage:
-    summary: "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk."
+    summary: "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk. Some S3-compatible servers are refused. With s3(), the browser sends the bytes straight to the storage. On a server with the flaw known as PickBucket (https://act.security/resources/pickbucket-s3-vulnerability), an upload URL can be used to copy any object your key can read. Filelayer tests the storage before the first upload, with two objects under `filelayer-probe/` that it removes, and answers `storage_unsafe` on such a server. Only `x-amz-copy-source` is tested, and only with `s3()`: an adapter of your own is not, unless it has `copiesOnUnsignedHeader()`. Fix the server, or put a proxy in front that removes any `x-amz-*` header that is not signed, or refuses the request with a 403 and an S3 error body whose code is `AccessDenied`. Give Filelayer a key that can reach only its own bucket. `disk()` and `r2()` are not affected."
     import: "import { s3, r2, disk } from '{{package}}'"
     s3:
       type: object

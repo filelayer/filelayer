@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.3"
+    "softwareVersion": "1.0.0-alpha.3.1"
   },
   "author": {
     "@type": "Organization",
@@ -85,7 +85,7 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer and WorkOS FGA</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
 <p>These two are often mentioned together and answer different questions, so this page says what each covers rather than which is better.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>WorkOS FGA.</strong> Fine-grained authorization that extends WorkOS's role-based access control with hierarchical, resource-scoped access: resources such as workspaces, projects or apps are registered with a type, an id and a parent, and a check answers whether a user may perform an action on a resource. The hierarchy goes up to five levels, with permissions inherited down it (<a href="https://workos.com/docs/fga/resource-types" rel="noopener">Resource types</a>). For many small resources such as files, WorkOS recommends keeping them in your own database and checking access on the nearest parent that FGA manages; more than 5,000 instances of one type in one organization means contacting them (a soft limit). (<a href="https://workos.com/docs/fga" rel="noopener">FGA</a>, checked 9 Dec 2026; <a href="https://workos.com/docs/fga/high-cardinality-entities" rel="noopener">High-cardinality entities</a>; <a href="https://workos.com/docs/fga/resources" rel="noopener">Resources</a>; read 10 Dec 2026)</p>
@@ -133,7 +133,7 @@
 <li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
 <li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
-<li>Filelayer 1.0.0-alpha.3 specification, tag <code>filelayer-v1.0.0-alpha.3</code></li></ul>
+<li>Filelayer 1.0.0-alpha.3.1 specification, tag <code>filelayer-v1.0.0-alpha.3.1</code></li></ul>
 </article>
 
 <footer class="guide-foot">
@@ -149,7 +149,7 @@
     <a href="/stability">Should you depend on this?</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.3. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -183,7 +183,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>

@@ -7,10 +7,10 @@
  *     node tools/a1-spec.mjs --published  # also check against filelayer@VERSION on npm, and that it is npm's latest
  *     node tools/a1-spec.mjs --self-test
  *
- * The guides for filelayer@1.0.0-alpha.3 are generated from the specification
+ * The guides for filelayer@1.0.0-alpha.3.1 are generated from the specification
  * that version was built from (D099), not from whatever packages/a1 holds today.
  * docs/a1-guides/spec/filelayer.yaml is that file, byte for byte, from the tag
- * filelayer-v1.0.0-alpha.3. Its sha256 is pinned below, and it is the hash the
+ * filelayer-v1.0.0-alpha.3.1. Its sha256 is pinned below, and it is the hash the
  * published package names in the header of dist/generated/examples.js, so the
  * pin ties the guides to what an installer gets, not only to a tag.
  *
@@ -31,9 +31,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '1.0.0-alpha.3';
-export const TAG = 'filelayer-v1.0.0-alpha.3';
-export const PIN = 'a70df1a82bf9d80e';
+export const VERSION = '1.0.0-alpha.3.1';
+export const TAG = 'filelayer-v1.0.0-alpha.3.1';
+export const PIN = '28c55a3044c68507';
 export const YAML_PATH = 'docs/a1-guides/spec/filelayer.yaml';
 export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 
