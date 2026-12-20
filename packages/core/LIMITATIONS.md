@@ -6,7 +6,7 @@ because a limitations list that lives only in a README gets trimmed for length
 and the trimming is always in our favour.
 
 Each one is current as of
-`0.38.1`; where a limitation has been lifted since an earlier release, the
+`0.38.2`; where a limitation has been lifted since an earlier release, the
 [changelog](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md) says so.
 
 1. **`Range` is answered, with three documented edges.** The shipped routes
@@ -109,6 +109,9 @@ Each one is current as of
    runs it alongside the other three if you would rather schedule one thing. Plain `upload()` is
    unchanged and still the default: bytes through your server, no
    acknowledgement, every adapter.
+
+   On some S3-compatible servers it is refused: see 21.
+
 5. **Org admins and owners can read `private` files.** Deliberate, since retention
    and legal hold are their responsibility. But if you need to exclude the
    operator, you need envelope encryption and we do not have it.
@@ -285,6 +288,36 @@ Each one is current as of
    merge, and not by GitHub. What would close it: a GitHub account of their
    own for the agents, and one required approving review on `main`, so that a
    merge needs the maintainer's account.
+21. **On some S3-compatible servers, direct upload is refused, and only one
+   header is tested.** Servers with the flaw known as
+   [PickBucket](https://act.security/resources/pickbucket-s3-vulnerability)
+   act on an `x-amz-copy-source` header that was not signed, so a user with an
+   upload URL could copy any object your storage key can read. Since 0.38.2,
+   `createUpload()` tests the storage and answers `storage_unsafe` on such a
+   server; `upload()` still works. `filelayer` does the same since
+   1.0.0-alpha.3.1, where every upload with `s3()` is direct, so there all
+   uploads stop. What this does not cover:
+
+   - Other unsigned `x-amz-*` headers. We have not tested what they do on
+     these servers.
+   - A server that changes while your app is running. The answer is kept until
+     the process restarts.
+   - A storage adapter you wrote yourself, unless it has the method
+     `copiesOnUnsignedHeader()`.
+   - Copies made before you upgraded. They look like any other upload.
+
+   The test can also refuse a safe server. It accepts a refusal only with the
+   code `AccessDenied` or `SignatureDoesNotMatch`; with any other answer,
+   direct upload stays refused. The error gives the status and the code: if
+   this happens to you, open an issue with both.
+
+   To close it, upgrade the server, or put a proxy in front that removes any
+   `x-amz-*` header that is not signed, or refuses the request with a 403 and
+   an S3 error body whose code is `AccessDenied`. Give Filelayer a storage key that can
+   reach only its own bucket. Tested: MinIO
+   `RELEASE.2025-10-15T17-29-55Z` and silo `RELEASE.2026-09-03` copy; silo
+   `RELEASE.2026-09-16` and Cloudflare R2 refuse. Backblaze B2
+   is untested.
 
 ---
 
