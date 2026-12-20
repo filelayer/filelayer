@@ -1,4 +1,4 @@
-// N323 (reserved). On a store that acts on an UNSIGNED x-amz-copy-source sent with a signed part PUT
+// N323. On a store that acts on an UNSIGNED x-amz-copy-source sent with a signed part PUT
 // (PickBucket), an upload URL could copy another file into the upload: a part signed for one size, sent
 // with the header and a range, holds a slice of any object the signing key can read. filelayer asks the
 // store once per process, before the first signed upload, and refuses every upload on a store that copies.
