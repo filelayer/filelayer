@@ -1129,9 +1129,10 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
-  // THE PRIVACY POLICY FOR BUYERS, linked from the pricing page and the terms.
+  // THE PRIVACY POLICY, linked from the pricing page and the terms. Once Managed is open it is
+  // the one in force there, which also covers people who buy a plan or write to us.
   {
-    src: 'legal/PRIVACY.md',
+    src: MANAGED_OPEN ? 'legal/managed/privacy.md' : 'legal/PRIVACY.md',
     out: 'privacy.html',
     url: `${SITE}/privacy`,
     slug: null,
