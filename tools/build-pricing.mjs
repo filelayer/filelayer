@@ -24,6 +24,7 @@
  *   - words in docs/pricing/pricing.json that carry a figure of their own;
  *   - the page saying charges are on while charging is false (until chg1);
  *   - web/pricing.html that is not exactly what the two files render;
+ *   - an amount of money in llms.txt, or no line there that says where the prices are;
  *   - a cell of either comparison table that its /compare page does not
  *     give word for word (below, at the checks).
  * A question whose answer rests on one of the four words of D094 ("proof":
@@ -312,6 +313,27 @@ ${siteFooter()}
 `;
 }
 
+/**
+ * NO PRICE IN llms.txt, AND WHERE THE PRICES ARE.
+ *
+ * On 20 December 2026 llms.txt, which is what a coding agent reads at
+ * filelayer.dev/llms.txt, gave the two support plans as "the pricing", sent
+ * the reader to /pricing for them, where they no longer are, and did not
+ * mention Managed. Every gate passed: nothing compared the two. A copy of a
+ * price is what goes stale, so the file has none: one line names the page and
+ * the file with them, and says whether Managed is open as /pricing does.
+ */
+const LLMS = 'llms.txt';
+function llmsProblems(llms, c) {
+  const out = [];
+  const lines = llms.match(/^Pricing: .*$/gm) ?? [];
+  if (lines.length !== 1) out.push(`${LLMS} has ${lines.length} lines that start with "Pricing: "; it has one`);
+  for (const to of ['https://filelayer.dev/pricing,', 'https://filelayer.dev/pricing.json']) if (!lines[0]?.includes(to)) out.push(`${LLMS}: the pricing line does not point at ${to.replace(/,$/, '')}`);
+  if (/not open yet/.test(llms) === Boolean(c.managed.plans.free.open)) out.push(`${LLMS} and ${COPY} do not agree on whether Managed is open`);
+  for (const m of llms.matchAll(/(?:US)?\$\s?\d[\d,.]*|\b\d[\d,.]*\s?(?:USD|EUR)\b|€\s?\d/g)) out.push(`${LLMS} gives an amount of money ("${m[0]}"); prices are in ${PRICING} only`);
+  return out;
+}
+
 /** The figures a page may show: every number in the pricing file, as the page writes them. */
 function allowedFigures(p) {
   const out = new Set();
@@ -326,7 +348,7 @@ function allowedFigures(p) {
 }
 
 /** What is wrong, as sentences. Empty when the page, the files and the calculator agree. */
-export function problems({ pricingText, copy, calcSource, html, proofs, compareSources }) {
+export function problems({ pricingText, copy, calcSource, html, proofs, compareSources, llms }) {
   const out = [];
   if (sha(pricingText) !== PRICING_SHA) out.push(`${PRICING} is not the approved pricing file (sha256 ${sha(pricingText).slice(0, 12)}, pinned ${PRICING_SHA.slice(0, 12)}): a new price is a new version, approved, with a new pin in tools/build-pricing.mjs`);
   let p;
@@ -353,6 +375,7 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   const vendor = vendorQuotes(copy, compareSources ?? {});
   for (const q of vendor) words = words.replace(JSON.stringify(q), '""');
   for (const m of words.matchAll(/\$\s?\d|\d[\d,.]*\s*(?:USD|EUR|units?\b|GB\b|MiB\b|KB\b|per cent|%)/g)) out.push(`${COPY} carries a figure of its own ("${m[0]}"); figures come from ${PRICING}`);
+  out.push(...llmsProblems(llms, copy));
   // Which operations count is said in the open, beside the units (D105).
   const counts = copy.units?.countsText ?? '';
   for (const code of ['400', '403', '404', '401', '429', '5xx']) if (!counts.includes(code)) out.push(`${COPY}: units.countsText does not say how a ${code} answer counts`);
@@ -502,7 +525,7 @@ function compareSources() {
 }
 
 function current() {
-  return { pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
+  return { pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), llms: read(LLMS), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
 }
 
 function selfTest() {
@@ -525,6 +548,10 @@ function selfTest() {
     ['a pricing file with another version', (b) => { b.pricingText = b.pricingText.replace(PRICING_VERSION, 'pricing-2026-12-16'); }],
     ['a pricing file with another rounding', (b) => { b.pricingText = b.pricingText.replace('ceil, minimum 1 block', 'nearest block'); }],
     ['a price written into the calculator', (b) => { b.calcSource += '\nexport const PRO = 49;\n'; }],
+    ['llms.txt with a price', (b) => { b.llms += '\nTeam is $99 a month.\n'; }, 'gives an amount of money'],
+    ['llms.txt with no pricing line', (b) => { b.llms = b.llms.replace(/^Pricing: .*$/m, ''); }, '0 lines that start with'],
+    ['llms.txt that does not name pricing.json', (b) => { b.llms = b.llms.replace('https://filelayer.dev/pricing.json', 'the site'); }, 'does not point at'],
+    ['llms.txt that no longer says Managed is closed while /pricing does', (b) => { b.llms = b.llms.replaceAll('not open yet', 'open'); b.copy.managed.plans.free.open = undefined; }, 'do not agree'],
     ['a figure in the words', (b) => { b.copy = { ...b.copy, managed: { ...b.copy.managed, orderText: 'The first 5 GB are free.' } }; }],
     ['the line on which answers count, without 429', (b) => { b.copy.units.countsText = b.copy.units.countsText.replace('429', 'rate-limited'); }],
     ['charging switched on with no words for it', (b) => { b.copy = { ...b.copy, charging: true }; }],

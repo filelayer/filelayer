@@ -2017,7 +2017,7 @@ function a1LlmsSection() {
     .map((b) => `- [${b.title}](${b.url}): ${b.description}`);
   const others = built.filter((b) => b.a1 && !b.description).map((b) => `- [${b.title}](${b.url})`);
   return [
-    `## Pages for the next version: ${A1.spec.info.package} ${A1.version}`,
+    `## Pages for ${A1.spec.info.package} ${A1.version}`,
     '',
     `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')}, which the rest of this file describes. It runs on your own Postgres and bucket; Filelayer Managed is not open yet. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
     '',
