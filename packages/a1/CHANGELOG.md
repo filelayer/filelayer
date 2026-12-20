@@ -48,7 +48,9 @@ format; each entry says what to change.
   init --managed --apply --region eu` (or `us`) takes the place of setting up
   a database and a bucket. The reference
   for `public.content` said a public file is served from a CDN in Managed; it
-  is served from Filelayer's own content domain, and not kept in a cache.
+  is not: it goes by a redirect to a short-lived URL on the project's content
+  domain, and is not kept in a cache. B2 is no longer named as a bucket
+  `s3()` works with: it has not been tested.
 - A Managed project needs a region: `projects.create` takes `region` (`eu`
   or `us`) as required, with no default, and `npx filelayer projects create`
   and `npx filelayer init --managed --apply` stop before signing in or

@@ -62,7 +62,7 @@ const MUTATIONS = [
   ['an unknown field in an example request', 'body: {expiresIn: "7d", maxDownloads: 3}', 'body: {expiresIn: "7d", maxDownloads: 3, password: "x"}', /shares\.link\/three downloads within a week: request body/],
   ['an example status that is not a success status', "response: {status: 204}}\n\n  files.list", "response: {status: 200}}\n\n  files.list", /uploads\.abort\/abort: response status 200/],
   ['an error no operation uses', 'errors: [not_found, range_not_satisfiable]\n    examples:\n      - {name: redirect, request: {path: {fileId', 'errors: [not_found]\n    examples:\n      - {name: redirect, request: {path: {fileId', null],
-  ['a public URL that is not a URL', 'publicUrl: "https://cdn.example/p/', 'publicUrl: "cdn example/p/', /files\.setAccess\/make a logo public: response body/],
+  ['a public URL that is not a URL', 'publicUrl: "https://app.example/api/filelayer/p/', 'publicUrl: "app example/api/filelayer/p/', /files\.setAccess\/make a logo public: response body/],
   ['an access value that does not exist', 'body: {access: public}}', 'body: {access: everyone}}', /files\.setAccess\/make a logo public: request body/],
   ['a setting with a default of the wrong type', 'allowPublic:          {type: boolean, default: false', 'allowPublic:          {type: boolean, default: "no"', /setting allowPublic: default does not validate/],
   ['an unknown placeholder', "'{{package}}/client'", "'{{pakage}}/client'", /unknown placeholder \{\{pakage\}\}/],

@@ -722,12 +722,12 @@ operations:
             uploadedBy: user_ana
             version: 1
             metadata: {}
-            publicUrl: "https://cdn.example/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png"
+            publicUrl: "https://app.example/api/filelayer/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png"
             createdAt: "2026-12-03T10:00:00Z"
             updatedAt: "2026-12-03T10:02:00Z"
 
   public.content:
-    summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, Filelayer serves it from its own content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
+    summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).
     details: >-
       Answers 404 not_found, with the same body, for a file that does not exist, is not public, or
       is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and
@@ -1213,7 +1213,7 @@ sdk:
       properties:
         apiKey:       {type: string, description: "Managed. Default: the FILELAYER_API_KEY environment variable."}
         database:     {description: "Self-hosted. A Postgres pool or client (pg), or a PGlite instance."}
-        storage:      {description: "Self-hosted. A storage adapter: s3() for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage), r2() for an R2 binding in a Worker, or disk(). See storage."}
+        storage:      {description: "Self-hosted. A storage adapter: s3() for any S3-compatible bucket (AWS S3, R2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage), r2() for an R2 binding in a Worker, or disk(). See storage."}
         publicUrl:    {type: string, format: uri, description: "Self-hosted. The URL people reach the app at; share links are built on it."}
         mount:        {type: string, default: /api/filelayer, description: "Where the handler is mounted."}
         allowedOrigins: {type: array, items: {type: string, format: uri}, description: "Self-hosted. The origins whose pages may change things through the handler (a browser's request from any other is cross_site_request). The origin of publicUrl is always allowed; add the others the app is served from (www and without, a preview URL, localhost and 127.0.0.1). Each an https origin with no path, query or fragment; http only for localhost, 127.0.0.1 and [::1]. Also read from FILELAYER_ALLOWED_ORIGINS, comma-separated."}
@@ -1227,7 +1227,7 @@ sdk:
             and accepted with any key listed; drop the old key once the longest URL signed with it has
             expired. The handler's own URLs (/_get/ and /_put/) carry their claims encrypted (format
             f2, AES-256-GCM, a key per project from this secret), so neither the file's name nor its
-            storage key shows in a log. URLs that the storage signs (S3, R2, B2) are the storage's
+            storage key shows in a log. URLs that the storage signs (S3, R2) are the storage's
             format: they carry the storage key in the path and, on download, the name in the
             disposition parameter. A random 96-bit IV per URL keeps one key safe for about 2^32 URLs;
             rotate well before that. URLs of format f1 (signed but readable, issued up to
@@ -1243,7 +1243,7 @@ sdk:
         migrations:   {type: string, enum: [auto, deploy], default: auto, description: "auto: Filelayer's tables are created or updated on first use (one app server). deploy: migrate(database) runs at deploy time; an instance refuses a database at an older version, and one at a newer version unless that version says it can work with this code (serverless, several instances)."}
     rule: "apiKey, or database and storage: giving both or neither is config_no_backend."
   storage:
-    summary: "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk."
+    summary: "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk."
     caution: |
       **On some S3-compatible servers, an upload URL can be used to read other files.** It applies
       to every upload with `s3()`: the browser sends the bytes straight to the store, and there is
@@ -1263,8 +1263,9 @@ sdk:
       header, so others may also take effect. We tested only `x-amz-copy-source`.
 
       What we tested: MinIO `RELEASE.2025-10-15T17-29-55Z` and the 2026-09-03 release of its fork
-      silo make the copy; silo `RELEASE.2026-09-16` and Cloudflare R2 refuse it. We have not tested
-      AWS S3 or B2. Act Security and the CVE record say AWS S3 refuses it with a 403. MinIO's
+      silo make the copy; silo `RELEASE.2026-09-16` refuses it. Cloudflare R2 refused it in our
+      tests, and so did AWS S3 in the tests of our earlier package, @filelayer/core. We have not
+      tested Backblaze B2. Act Security and the CVE record say AWS S3 refuses it with a 403. MinIO's
       open-source server is archived and has no fixed version; the fix is in forks.
 
       What to do: use a store that refuses the header (a fixed fork of MinIO, R2, or AWS S3), or put
@@ -1279,13 +1280,13 @@ sdk:
       additionalProperties: false
       required: [endpoint, bucket, region, accessKeyId, secretAccessKey]
       properties:
-        endpoint:        {type: string, description: "The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com."}
+        endpoint:        {type: string, description: "The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com."}
         bucket:          {type: string}
         region:          {type: string, description: "auto for R2; the bucket's region elsewhere."}
         accessKeyId:     {type: string}
         secretAccessKey: {type: string}
         sessionToken:    {type: string, description: "For temporary credentials."}
-        pathStyle:       {type: boolean, default: true, description: "https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.)"}
+        pathStyle:       {type: boolean, default: true, description: "https://host/<bucket>/<key>, which R2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.)"}
         provider:        {type: string, description: "What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3."}
         prefix:          {type: string, description: "Put every object under this prefix, for a bucket shared with other uses."}
     example: |

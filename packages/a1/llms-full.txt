@@ -830,7 +830,7 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 
 ## Storage (self-hosted)
 
-Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
 
 ```ts
 import { s3 } from "filelayer";
@@ -849,13 +849,13 @@ s3() options:
 
 | Option | Required | What it is |
 |---|---|---|
-| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com. |
+| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. |
 | `bucket` | yes |  |
 | `region` | yes | auto for R2; the bucket's region elsewhere. |
 | `accessKeyId` | yes |  |
 | `secretAccessKey` | yes |  |
 | `sessionToken` | no | For temporary credentials. |
-| `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
+| `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
 | `provider` | no | What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3. |
 | `prefix` | no | Put every object under this prefix, for a bucket shared with other uses. |
 
@@ -877,8 +877,9 @@ The copy header is not the only one: these servers do not reject any unsigned `x
 header, so others may also take effect. We tested only `x-amz-copy-source`.
 
 What we tested: MinIO `RELEASE.2025-10-15T17-29-55Z` and the 2026-09-03 release of its fork
-silo make the copy; silo `RELEASE.2026-09-16` and Cloudflare R2 refuse it. We have not tested
-AWS S3 or B2. Act Security and the CVE record say AWS S3 refuses it with a 403. MinIO's
+silo make the copy; silo `RELEASE.2026-09-16` refuses it. Cloudflare R2 refused it in our
+tests, and so did AWS S3 in the tests of our earlier package, @filelayer/core. We have not
+tested Backblaze B2. Act Security and the CVE record say AWS S3 refuses it with a 403. MinIO's
 open-source server is archived and has no fixed version; the fix is in forks.
 
 What to do: use a store that refuses the header (a fixed fork of MinIO, R2, or AWS S3), or put
@@ -1404,7 +1405,7 @@ Example, make a logo public:
       "uploadedBy": "user_ana",
       "version": 1,
       "metadata": {},
-      "publicUrl": "https://cdn.example/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png",
+      "publicUrl": "https://app.example/api/filelayer/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png",
       "createdAt": "2026-12-03T10:00:00Z",
       "updatedAt": "2026-12-03T10:02:00Z"
     }
@@ -1414,7 +1415,7 @@ Example, make a logo public:
 
 ### `public.content`
 
-The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, Filelayer serves it from its own content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
+The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).
 
 Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}): the name stays in the URL the handler serves, and the disposition comes from the stored name. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.
 
@@ -2075,4 +2076,4 @@ Example, free:
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL. | Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request. |
 
-<!-- Generated from spec/filelayer.yaml (sha256 0360fb648c58726c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 5e0c484ba4363565). Do not edit: change the spec and run npm run generate. -->

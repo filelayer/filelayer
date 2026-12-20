@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 0360fb648c58726c). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 5e0c484ba4363565). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -105,7 +105,7 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 - `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention. Server: `await fl.files.delete("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time. Server: `await fl.files.restore("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. Server: `await fl.files.setAccess("file_01jdz3v8k7t5a0q2f8x9z3e4dh", { actor, access: "public" })`
-- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, Filelayer serves it from its own content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
+- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).
 - `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit. Server: `await fl.shares.link("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor, expiresIn: "7d", maxDownloads: 3 })`
 - `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets. Server: `await fl.shares.list("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request. Server: `await fl.shares.revoke("shr_01jdz3v8k6s4z9p1e7w8y2d3cg", { actor })`
@@ -127,7 +127,7 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 
 ## Storage (self-hosted)
 
-Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
 
 ```ts
 import { s3 } from "filelayer";
@@ -146,13 +146,13 @@ s3() options:
 
 | Option | Required | What it is |
 |---|---|---|
-| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com. |
+| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. |
 | `bucket` | yes |  |
 | `region` | yes | auto for R2; the bucket's region elsewhere. |
 | `accessKeyId` | yes |  |
 | `secretAccessKey` | yes |  |
 | `sessionToken` | no | For temporary credentials. |
-| `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
+| `pathStyle` | no, default `true` | https://host/<bucket>/<key>, which R2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.) |
 | `provider` | no | What the file's storage location records. Default: r2 for an R2 endpoint, otherwise s3. |
 | `prefix` | no | Put every object under this prefix, for a bucket shared with other uses. |
 
@@ -174,8 +174,9 @@ The copy header is not the only one: these servers do not reject any unsigned `x
 header, so others may also take effect. We tested only `x-amz-copy-source`.
 
 What we tested: MinIO `RELEASE.2025-10-15T17-29-55Z` and the 2026-09-03 release of its fork
-silo make the copy; silo `RELEASE.2026-09-16` and Cloudflare R2 refuse it. We have not tested
-AWS S3 or B2. Act Security and the CVE record say AWS S3 refuses it with a 403. MinIO's
+silo make the copy; silo `RELEASE.2026-09-16` refuses it. Cloudflare R2 refused it in our
+tests, and so did AWS S3 in the tests of our earlier package, @filelayer/core. We have not
+tested Backblaze B2. Act Security and the CVE record say AWS S3 refuses it with a 403. MinIO's
 open-source server is archived and has no fixed version; the fix is in forks.
 
 What to do: use a store that refuses the header (a fixed fork of MinIO, R2, or AWS S3), or put

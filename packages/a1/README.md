@@ -3,7 +3,7 @@
 The file layer for SaaS applications. Private user files per workspace:
 direct uploads, listing, downloads, share links, public assets and trash, with
 the access check and the audit record built in. It runs in your app, on your
-Postgres and an S3-compatible bucket (S3, R2 or B2).
+Postgres and an S3-compatible bucket (S3 or R2).
 
 This is a pre-release of 1.0, published under the `next` dist-tag.
 

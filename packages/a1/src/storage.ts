@@ -40,7 +40,7 @@ export interface UploadedPart {
 }
 
 /**
- * A store that signs URLs for the browser (S3, R2, B2). With one, uploads go straight to the store
+ * A store that signs URLs for the browser (S3, R2). With one, uploads go straight to the store
  * and downloads are redirects to short-lived signed URLs: the bytes never pass through the app.
  */
 export interface SigningStorage extends StorageAdapter {
