@@ -997,8 +997,8 @@ ${siteFooter()}
 // as they are and pinned, so when they apply is said by the page, not by them.
 // Every Managed legal page and its index must carry it (checked below).
 const MANAGED_NOT_OPEN = {
-  en: 'Filelayer Managed is not open yet. These terms apply from the day it opens.',
-  es: 'Filelayer Managed todavía no está abierto. Estas condiciones se aplican desde el día en que abra.',
+  en: 'Filelayer Managed is not open yet. These terms may change before it opens.',
+  es: 'Filelayer Managed todavía no está abierto. Estas condiciones pueden cambiar antes de que abra.',
 };
 const managedNotice = (lang) => `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}</strong></p>`;
 // The Filelayer Managed legal pages (tools/managed-legal.mjs), from their manifest.
