@@ -6,6 +6,8 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.4 (unreleased)
 
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release makes a Managed project's region a choice you must make, records refused share links in the audit trail, forgets a purged file's name and people, stops error answers from carrying Server-Timing, and says what the package does not do.
+
 - The package says what it does not do: `LIMITATIONS.md`, in the tarball,
   and a "Know these first" section in the README. The audit rule no longer
   says the app's database role can never change or remove events: that holds
@@ -38,7 +40,7 @@ format; each entry says what to change.
   file's name becomes `purged`, its metadata is emptied, and its owner, who
   trashed it, who made each version and who made or holds each share are
   removed, and its upload sessions lose the idempotency key and request hash
-  they kept (they stay, so `uploads.get` still answers `expired`). Until alpha.3 a purged file kept
+  they kept (they stay, so `uploads.get` still answers `expired`). Until this version a purged file kept
   its name and these references in the database after its bytes were gone.
   The id stays, so a link to the file still answers that it is gone, and audit
   events, which hold ids only, are kept for `auditRetention`. Files purged
@@ -62,7 +64,7 @@ format; each entry says what to change.
   creating anything when it is missing. Where a project's files are stored is the
   customer's choice, so Filelayer does not make it.
 - An upload given up with `uploads.abort` no longer leaves its file behind.
-  Until alpha.3 the file stayed in the database with its name and owner, never
+  Until this version the file stayed in the database with its name and owner, never
   shown and never removed; an upload a complete found expired left it the same
   way. Now abort purges the file in the same statement that closes the upload,
   with its name and people forgotten as above, and `jobs.run` does the same for
@@ -75,7 +77,7 @@ format; each entry says what to change.
   other side. A database at an older version is refused, as before. Code never
   runs its SQL on a database newer than itself. Limit: this starts with
   1.0.0-alpha.4, so it does not cover the upgrade to it. Once the database is at
-  7, a process on 1.0.0-alpha.3 that starts with `migrations: "deploy"` refuses
+  7, a process on an earlier 1.0.0 alpha that starts with `migrations: "deploy"` refuses
   it, and one with `migrations: "auto"` runs its own SQL again on it. Stop the
   processes on the earlier version before you migrate, and start the new ones
   after.
@@ -160,7 +162,7 @@ format; each entry says what to change.
   `GET /v1/p/{fileId}`, without the name; the disposition comes from the
   stored name. The URLs your app's handler serves do not change
   (`<mount>/l/<secret>`, `<mount>/p/<id>/<name>`), and self-hosted behaves as
-  before. An SDK from 1.0.0-alpha.3 or earlier asks at the old paths, which
+  before. An SDK from an earlier 1.0.0 alpha asks at the old paths, which
   Managed refuses: update before using Managed.
 - Signed URLs show nothing of the file. The handler's upload and download
   URLs (`/_put/`, `/_get/`) carry their claims encrypted: format `f2`,
@@ -224,7 +226,7 @@ format; each entry says what to change.
   Clerk role is viewer or owner, so a custom role is mapped to give one. The
   map in the Clerk setups is typed with all four roles and says so.
 
-## 1.0.0-alpha.3.1 (21 December 2026)
+## 1.0.0-alpha.3.1 (20 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket, and decides on your own Postgres who may open each one. This release fixes a security problem for apps whose storage is a self-hosted S3-compatible server with the flaw known as PickBucket, such as the last open-source MinIO release. There, a user who could upload a file could get a copy of any object your storage key can read. If you use such a server, upgrade Filelayer **and** fix the server: after you upgrade, uploads are refused until the server is fixed. Cloudflare R2 refused the request in our tests. Backblaze B2 is untested. If a store you trust is refused with `storage_unavailable`, open an issue with the status and code. There is no schema change.
 
