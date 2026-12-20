@@ -42,12 +42,11 @@ Steps 2 to 6 are the same in both.
 
 ```sh
 npm i filelayer@next
-npx filelayer login
 npx filelayer init --managed --apply
 ```
 
-- `login` prints a page and a short code. Open the page, check that the code matches, enter your email and then the 6-digit code it sends you. With a new email, the page also asks for your business details and for you to accept the [terms](/managed/terms), the [data processing agreement](/managed/dpa) and the [acceptable use policy](/managed/acceptable-use). Managed is for businesses and professionals.
-- `init --managed --apply` creates a test project and writes its key to `.env` as `FILELAYER_API_KEY`, after making sure git ignores that file. It also writes `lib/filelayer.ts` and the route that mounts the handler. Choose where the project's files are stored with `--region eu` or `--region us`. That does not keep everything there: some data of every project is stored in the EU, and every request passes through Cloudflare's global network. The full list is in clause 6 of the [data processing agreement](/managed/dpa).
+- It signs you in first: it prints a page and a short code. Open the page, check that the code matches, enter your email and then the 6-digit code it sends you. With a new email, the page also asks for your business details and for you to accept the [terms](/managed/terms), the [data processing agreement](/managed/dpa) and the [acceptable use policy](/managed/acceptable-use). Managed is for businesses and professionals.
+- It then creates a test project and writes its key to `.env` as `FILELAYER_API_KEY`, after making sure git ignores that file. It also writes `lib/filelayer.ts` and the route that mounts the handler. Choose where the project's files are stored with `--region eu` or `--region us`. That does not keep everything there: some data of every project is stored in the EU, and every request passes through Cloudflare's global network. The full list is in clause 6 of the [data processing agreement](/managed/dpa).
 - For production, create a live project (`npx filelayer projects create --name my-app --environment live --region eu`), then `npx filelayer keys create` with its id, and set that key as `FILELAYER_API_KEY` where your app is deployed. Keep it on the server.
 
 There is no database, bucket, migration or cleanup route to set up. Filelayer does not keep a backup copy of your files. Keep your own copy of any file you cannot afford to lose.
