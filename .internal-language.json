@@ -170,8 +170,8 @@
       "reason": "Byte-identical copy of the root README, which IS scanned. check:copies fails if they ever diverge, so scanning it twice would only hide which one to fix."
     },
     {
-      "glob": "legal/managed/*.md",
-      "reason": "The Filelayer Managed legal texts as the lawyer approved them, pinned by sha256 in tools/managed-legal.mjs and changed only by its declared rules. Their words are the lawyer's, in English and Spanish ('auditoría' is the Spanish for audit), and are not ours to rephrase for this register."
+      "glob": "legal/managed/**/*.md",
+      "reason": "The Filelayer Managed legal texts as the lawyer approved them, pinned by sha256 in tools/managed-legal.mjs and changed only by its declared rules, and their published versions. Their words are the lawyer's, in English and Spanish ('auditoría' is the Spanish for audit), and are not ours to rephrase for this register."
     }
   ]
 }
