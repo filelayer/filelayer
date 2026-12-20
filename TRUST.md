@@ -8,7 +8,7 @@ roles, share links that expire and can be revoked, lifecycle, and an audit trail
 that records denials.
 
 **What is tested is the authorization engine, and it is tested hard.** One
-function answers every access question. 882 tests across 176 suites, every
+function answers every access question. 905 tests across 179 suites, every
 commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the
 concurrency, audit retention and MCP server suites run against a real
 PostgreSQL 17. 26 adversarial attacks score zero breaches, and the same suite
@@ -35,13 +35,13 @@ real traffic.
 | Independent security review | **none** |
 | Load measured | First run 4 October 2026, `benchmark/load/RESULTS.md`. One machine, no network, no object store, seconds per cell |
 | Time to first stored file | Measured 25 November 2026 against `0.37.0`, `benchmark/RESULTS.md`: 5.2 s, the median of 5 cold runs on the machine named there, about half of it `npm install`, which depends on the network. From `npm install` of the **published** package to a stored byte, with a cold npm cache: **0 accounts, 0 credentials, 0 dashboards, 4 lines**. The program is asserted to appear verbatim in the quickstart that shipped in the tarball |
-| Tests | 882 across 176 suites, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17. The suite also runs on Node 22, 24 and 26, where the suites needing credentials or two connections skip themselves |
+| Tests | 905 across 179 suites, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17. The suite also runs on Node 22, 24 and 26, where the suites needing credentials or two connections skip themselves |
 | Concurrency, against a real PostgreSQL with two backends | 8 tests, every commit |
 | Adversarial suite | 26 attacks, 0 breaches |
 | Runtime dependencies | **0** |
 | Licence | Apache-2.0 |
-| Storage adapter against live Cloudflare R2 | 12 tests every commit, 13 nightly |
-| Storage adapter against live AWS S3 | 12 tests every commit, 13 nightly, `eu-north-1` only |
+| Storage adapter against live Cloudflare R2 | 14 tests every commit, 15 nightly |
+| Storage adapter against live AWS S3 | 14 tests every commit, 15 nightly, `eu-north-1` only |
 
 If any row in that table is disqualifying for you, it should be, and you can stop
 reading. We would rather you decline today for accurate reasons than adopt on a
@@ -71,7 +71,7 @@ mistakes people actually make:
 ## What runs against a real object store, and what still does not
 
 **Since 30 September 2026 the storage adapter runs against live Cloudflare R2
-on every commit.** Twelve tests per commit and a thirteenth nightly, in CI,
+on every commit.** Fourteen tests per commit and a fifteenth nightly, in CI,
 against a real bucket: put/get/head/
 delete, ranged reads, prefix listing, keys containing characters that break
 naive URL construction, a presigned GET the store actually honours, a presigned
@@ -107,7 +107,7 @@ non-zero failure count, which the first version did not.
 
 Kept current, and complete, in
 [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md) —
-twenty entries, which ship in the npm tarball. The ones most likely to
+twenty-one entries, which ship in the npm tarball. The ones most likely to
 matter:
 
 - Byte delivery proxies through your application by default, so there is no CDN
