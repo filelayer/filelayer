@@ -20,6 +20,13 @@ format; each entry says what to change.
   `migrate()` changes nothing by itself, so until `jobs.run` has gone through
   them they keep their names. Backups of your database taken before then keep
   them too. The person's actor row stays while anything of theirs uses it.
+- An upload given up with `uploads.abort` no longer leaves its file behind.
+  Until alpha.3 the file stayed in the database with its name and owner, never
+  shown and never removed; an upload a complete found expired left it the same
+  way. Now abort purges the file in the same statement that closes the upload,
+  with its name and people forgotten as above, and `jobs.run` does the same for
+  files such uploads left before this version. If the store refuses to delete
+  the parts during the abort, `jobs.run` removes them later.
 - Schema 7: `migrate()` adds two columns that may be null. With
   `migrations: "deploy"`, a process now accepts a database at a newer version
   when that version says it can work with this code, so a gradual deploy, or

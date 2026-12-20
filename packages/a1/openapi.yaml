@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 2cfebe8b30b9b98f). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 da80b1cecbdf9d03). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -25,7 +25,7 @@ paths:
           schema:
             type: string
             maxLength: 255
-          description: The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours.
+          description: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
       requestBody:
         required: true
         content:
@@ -216,7 +216,7 @@ paths:
         client: files.resume(uploadId, file)
     delete:
       operationId: uploads.abort
-      summary: Give up an upload. The parts already sent are removed and the file never appears.
+      summary: Give up an upload. The parts already sent are removed and the file never appears; its name and who made it are not kept (if the store refuses to delete the parts, jobs.run removes them later).
       tags:
         - uploads
       parameters:
@@ -1238,7 +1238,7 @@ paths:
           schema:
             type: string
             maxLength: 255
-          description: The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours.
+          description: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
       requestBody:
         required: false
         content:

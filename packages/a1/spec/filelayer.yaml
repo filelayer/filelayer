@@ -109,7 +109,7 @@ conventions:
   idempotency:
     header: Idempotency-Key
     appliesTo: [uploads.create, shares.link]
-    rule: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours."
+    rule: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
   audit:
     rule: >-
       Exactly one event per call that reaches an access decision, allowed or refused, named by the
@@ -557,7 +557,7 @@ operations:
             updatedAt: "2026-12-03T10:00:04Z"
 
   uploads.abort:
-    summary: Give up an upload. The parts already sent are removed and the file never appears.
+    summary: Give up an upload. The parts already sent are removed and the file never appears; its name and who made it are not kept (if the store refuses to delete the parts, jobs.run removes them later).
     sdk: {server: fl.uploads.abort, client: "files.upload(...).abort()"}
     http: {method: DELETE, path: "/uploads/{uploadId}", success: 204}
     actor: required
@@ -1329,7 +1329,8 @@ sdk:
       stays, so a link to it still answers that it is gone, and the audit trail keeps its events,
       which hold ids only. The person's actor row is not deleted here. Files purged before
       1.0.0-alpha.4 are cleaned the same way, by jobs.run (not by migrate), up to limit per call and
-      after its purges and expiries; more stays true while some are left. A trashed file under retention (retain_until still ahead) is left alone, and a row
+      after its purges and expiries; more stays true while some are left. The same goes for the file
+      an upload closed before 1.0.0-alpha.4 left behind (aborted, or found expired by a complete). A trashed file under retention (retain_until still ahead) is left alone, and a row
       another run holds is that run's.
     returns: "{ purged, expired, orphans, audit, bytesRemoved, storeFailures, more, oldestPendingAt }: how many files, uploads, store uploads and audit events (past auditRetention) each step removed; how many purged files had their bytes removed from the store in this call (bytesRemoved, a purge from an earlier call included); how many store calls failed (their rows stay for the next run); more, true when a step made progress and stopped at limit or maxMs with overdue work left, so call again (a loop on it can stop with some bytes still waiting behind refused ones: the next scheduled run removes them, and oldestPendingAt shows them; with dryRun, whether more than limit is due); and oldestPendingAt, when the oldest overdue work still there fell due, or null. Counts only: no names, no keys. A delete the store keeps refusing shows in storeFailures and oldestPendingAt, not in more."
   trash:

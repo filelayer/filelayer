@@ -167,3 +167,90 @@ test('the purge itself forgets, not the cleaning after it: with limit 1 the clea
   assert.equal((await left(db, old)).name, PURGED_NAME, 'the cleaning took the older file');
   assert.deepEqual(await left(db, due.id), { name: PURGED_NAME, metadata: {}, owner_id: null, trashed_by: null, versions_by: 0, sessions: 0, grants_naming: 0 });
 });
+
+// N329 (06): an upload that ends unfinished, by an abort or by a complete that finds it expired, left
+// a file 'uploading' with its name and owner for ever: jobs.run closed only open sessions and the
+// cleaning above took only purged files.
+
+const vstate = async (db: PGlite, fileId: string) => (await one<{ state: string }>(db, `SELECT state FROM filelayer.file_version WHERE file_id = $1`, [fileId])).state;
+const fileState = async (db: PGlite, fileId: string) => (await one<{ state: string }>(db, `SELECT state FROM filelayer.file WHERE id = $1`, [fileId])).state;
+const abort = (handle: (r: Request) => Promise<Response>, uploadId: string) => handle(new Request(`${APP}/api/filelayer/uploads/${uploadId}`, { method: 'DELETE' }));
+const clean = { name: PURGED_NAME, metadata: {}, owner_id: null, trashed_by: null, versions_by: 0, sessions: 0, grants_naming: 0 };
+
+test('a cancelled upload purges its file at once and forgets its name and person; the bytes go with it (N329)', async () => {
+  const { db, core, handle } = await selfHosted();
+  const uploadId = await upload(handle, 'cancelled-ana-garcia.pdf', false);
+  const f = await one<{ id: string }>(db, `SELECT id FROM filelayer.file WHERE name = 'cancelled-ana-garcia.pdf'`);
+  assert.equal((await abort(handle, uploadId)).status, 204);
+  assert.equal(await fileState(db, f.id), 'purged');
+  assert.deepEqual(await left(db, f.id), clean);
+  assert.equal((await one<{ state: string }>(db, `SELECT state FROM filelayer.upload_session WHERE file_id = $1`, [f.id])).state, 'aborted', 'the session stays, closed');
+  assert.equal(await vstate(db, f.id), 'purged', 'the store deleted the bytes, so nothing is left for jobs.run');
+  const r = await core.jobs.run();
+  assert.equal(r.bytesRemoved + r.storeFailures, 0, 'jobs.run has nothing to remove');
+  assert.equal((await abort(handle, uploadId)).status, 409, 'a second abort is late, as before');
+});
+
+test('a cancelled upload whose bytes the store refuses: the file is still forgotten, and jobs.run removes the bytes later (N329, 3)', async () => {
+  const { db, core, handle } = await selfHosted();
+  const uploadId = await upload(handle, 'refused.pdf', false);
+  const f = await one<{ id: string }>(db, `SELECT id FROM filelayer.file WHERE name = 'refused.pdf'`);
+  const storage = (core as unknown as { storage: { delete: (k: string) => Promise<void> } }).storage;
+  const real = storage.delete.bind(storage);
+  storage.delete = async () => { throw new Error('the store refuses'); };
+  assert.ok((await abort(handle, uploadId)).status >= 500, 'the store failure is the answer');
+  assert.deepEqual(await left(db, f.id), clean, 'forgotten in the same statement that closed the upload');
+  assert.equal(await vstate(db, f.id), 'pending', 'the bytes are not known to be gone');
+  storage.delete = real;
+  assert.equal((await core.jobs.run()).bytesRemoved, 1);
+  assert.equal(await vstate(db, f.id), 'purged');
+});
+
+test('files left uploading by an upload closed before this version are purged and forgotten by jobs.run; an open upload is not touched (N329, 2 and 4)', async () => {
+  const { db, core, handle } = await selfHosted();
+  // Closed the way alpha.3 closed them: the session 'aborted' (an abort) or 'expired' (a complete
+  // that found it late), the file left 'uploading' with everything in it.
+  await upload(handle, 'old-cancelled.pdf', false);
+  await upload(handle, 'old-late.pdf', false);
+  await upload(handle, 'still-open.pdf', false);
+  const id = async (n: string) => (await one<{ id: string }>(db, `SELECT id FROM filelayer.file WHERE name = $1`, [n])).id;
+  const [cancelled, late, open] = [await id('old-cancelled.pdf'), await id('old-late.pdf'), await id('still-open.pdf')];
+  await db.query(`UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now() WHERE file_id = $1`, [cancelled]);
+  await db.query(`UPDATE filelayer.upload_session SET state = 'expired', closed_at = now() WHERE file_id = $1`, [late]);
+  const openBefore = await left(db, open);
+  const audit = await auditCount(db);
+  await core.jobs.run();
+  for (const f of [cancelled, late]) {
+    assert.equal(await fileState(db, f), 'purged');
+    assert.deepEqual(await left(db, f), clean);
+  }
+  assert.equal(await fileState(db, open), 'uploading');
+  assert.deepEqual(await left(db, open), openBefore, 'an upload that can still complete keeps everything');
+  assert.equal(await auditCount(db), audit, 'no audit event for the cleaning');
+  assert.equal((await core.jobs.run()).bytesRemoved, 2, 'the next run removes what their versions held');
+  for (const f of [cancelled, late]) assert.equal(await vstate(db, f), 'purged');
+  assert.equal(await vstate(db, open), 'pending');
+});
+
+test('a complete that finds the upload expired: jobs.run purges and forgets the file it left (N329, 06\'s path)', async () => {
+  const { db, core, handle } = await selfHosted();
+  const uploadId = await upload(handle, 'late-ana-garcia.pdf', false);
+  const f = await one<{ id: string }>(db, `SELECT id FROM filelayer.file WHERE name = 'late-ana-garcia.pdf'`);
+  await db.query(`UPDATE filelayer.upload_session SET expires_at = now() - interval '1 minute'`);
+  const late = await handle(new Request(`${APP}/api/filelayer/uploads/${uploadId}/complete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
+  assert.equal(late.status, 410);
+  await core.jobs.run();
+  assert.equal(await fileState(db, f.id), 'purged');
+  assert.deepEqual(await left(db, f.id), clean);
+});
+
+test('an old purged file with nothing left but its metadata is cleaned too (06: the metadata condition had no test)', async () => {
+  const { db, core, handle } = await selfHosted();
+  const fid = await purgedTheOldWay(db, handle, 'meta-only.pdf');
+  await db.query(`UPDATE filelayer.file SET name = $2, owner_id = NULL, trashed_by = NULL, metadata = '{"client":"Ana"}' WHERE id = $1`, [fid, PURGED_NAME]);
+  await db.query(`UPDATE filelayer.file_version SET created_by = NULL WHERE file_id = $1`, [fid]);
+  await db.query(`UPDATE filelayer."grant" SET subject_actor_id = NULL, created_by = NULL, idempotency_key = NULL, request_hash = NULL WHERE file_id = $1`, [fid]);
+  await db.query(`UPDATE filelayer.upload_session SET idempotency_key = NULL, request_hash = NULL WHERE file_id = $1`, [fid]);
+  await core.jobs.run();
+  assert.deepEqual(await left(db, fid), clean);
+});

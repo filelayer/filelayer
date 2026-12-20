@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 2cfebe8b30b9b98f). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 da80b1cecbdf9d03). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -292,7 +292,7 @@ Example, done:
 
 ### `uploads.abort`
 
-Give up an upload. The parts already sent are removed and the file never appears.
+Give up an upload. The parts already sent are removed and the file never appears; its name and who made it are not kept (if the store refuses to delete the parts, jobs.run removes them later).
 
 - HTTP: `DELETE /uploads/{uploadId}`
 - Server: `fl.uploads.abort`

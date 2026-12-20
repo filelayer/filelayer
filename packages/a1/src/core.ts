@@ -934,8 +934,16 @@ export class Core {
       // Claim the session in the same statement that checks it is still open. A complete that
       // crossed this abort has already set it 'completed' and written the file; then this UPDATE
       // changes no row, and the bytes below are a finished file's and must not be deleted (N219).
+      // N329: a new file that only this upload was making is purged in the same statement, its name
+      // and people forgotten as a purge forgets them; the bytes below go after, and if the store
+      // refuses, jobs.run removes them (a purged file's version not yet purged). A new version of a
+      // file that exists leaves the file as it is.
       const claimed = await inTransaction(this.db, async (tx) => {
-        const r = await tx.query(`UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now() WHERE id = $1 AND state = 'open' RETURNING id`, [u.id]);
+        const r = await tx.query(
+          `WITH c AS (UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now(), ${FORGET_SESSION} WHERE id = $1 AND state = 'open' RETURNING id, file_id),
+                f AS (UPDATE filelayer.file SET state = 'purged', updated_at = now(), ${FORGET_FILE} WHERE id IN (SELECT file_id FROM c) AND state = 'uploading' RETURNING id),
+                ${forgetPeople('f', false)}
+           SELECT id FROM c`, [u.id]);
         return r.rows.length > 0;
       });
       if (!claimed) {
@@ -948,6 +956,8 @@ export class Core {
       if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
       await this.storage.delete(u.storage_key);
       if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+      // The bytes are gone: the purge step has nothing left to remove for this version.
+      await this.db.query(`UPDATE filelayer.file_version v SET state = 'purged' FROM filelayer.file f WHERE v.id = $1 AND f.id = v.file_id AND f.state = 'purged'`, [u.version_id]);
       await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
     },
   };
@@ -1632,6 +1642,26 @@ export class Core {
           `WITH o AS (
              UPDATE filelayer.file SET ${FORGET_FILE}
               WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'purged' AND ${STILL_NAMES}
+                            ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
+              RETURNING id),
+           ${forgetPeople('o')}
+           SELECT count(*)::int AS n FROM o`, [n, this.projectId]))).rows[0]!.n;
+        forgotten += done;
+        budget -= done;
+        if (done < n) break;
+        if (budget === 0) oldLeft = true;
+      }
+      // ... and new files left 'uploading' by an upload closed before this version (an abort, or a
+      //     complete that found the upload expired): purged and forgotten the same way, so the bytes
+      //     step removes what they hold. A file has one upload, made with it: closed means it can
+      //     no longer complete (an open or completing upload is never taken).
+      for (let budget = o.limit; budget > 0 && !timeUp();) {
+        const n = Math.min(budget, JOBS_BATCH);
+        const done = (await tx(() => this.db.query<{ n: number }>(
+          `WITH o AS (
+             UPDATE filelayer.file SET state = 'purged', updated_at = now(), ${FORGET_FILE}
+              WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'uploading'
+                              AND EXISTS (SELECT 1 FROM filelayer.upload_session u WHERE u.file_id = file.id AND u.state IN ('aborted', 'expired'))
                             ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
               RETURNING id),
            ${forgetPeople('o')}
