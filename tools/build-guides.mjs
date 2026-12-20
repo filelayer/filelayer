@@ -68,7 +68,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAll as compareFacts, selfTest as compareFactsSelfTest } from './check-compare-facts.mjs';
-import { DOCS, fileOf, publicList, readRegister } from './legal-versions.mjs';
+import { DOCS, fileOf, openingProblems, publicList, readRegister } from './legal-versions.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const SRC = join(ROOT, 'docs', 'guides');
@@ -995,10 +995,13 @@ ${siteFooter()}
 // THE LINE UNDER THE TITLE OF EVERY MANAGED LEGAL TEXT, not part of it: the texts are approved
 // as they are and pinned, so when they apply is said by the page, not by them.
 // Every Managed legal page and its index must carry it (checked below) while MANAGED_OPEN is
-// false, and none may once it is true. It is true only when sign-up works in production, and
-// then each text a sign-up accepts, and the privacy policy, needs a published version in force
-// (legal/managed/versions.json): nobody accepts a text that can still change.
-const MANAGED_OPEN = false;
+// false, and none may once it is true. It is not a switch of its own: it is whether /pricing
+// opens the Free plan (docs/pricing/pricing.json, managed.plans.free.open), because with two
+// switches /pricing could say "Create an account" while the terms said "not open yet", and
+// every check passed. Open only when sign-up works in production, and then each text needs a
+// version in force that somebody approved (openingProblems): nobody accepts a text that can
+// still change.
+const MANAGED_OPEN = Boolean(JSON.parse(readFileSync(join(ROOT, 'docs/pricing/pricing.json'), 'utf8')).managed.plans.free.open);
 const MANAGED_NOT_OPEN = {
   en: 'Filelayer Managed is not open yet.',
   es: 'Filelayer Managed todavía no está abierto.',
@@ -1714,11 +1717,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
 {
   const problems = [];
   // Open means somebody can accept these texts today, so each has a version in force that cannot change.
-  if (MANAGED_OPEN) for (const doc of Object.keys(DOCS)) {
-    const v = LEGAL_VERSIONS.find((x) => x.doc === doc && x.version === LEGAL.register?.inForce?.[doc]);
-    if (!v) problems.push(`legal/managed/versions.json: MANAGED_OPEN is true and ${doc} has no published version in force; publish the approved texts first (tools/legal-versions.mjs --freeze)`);
-    else if (v.effective > new Date().toISOString().slice(0, 10)) problems.push(`legal/managed/versions.json: MANAGED_OPEN is true and version ${v.version} of ${doc} applies from ${v.effective}, which has not come yet`);
-  }
+  if (MANAGED_OPEN) problems.push(...openingProblems(LEGAL.register, new Date().toISOString().slice(0, 10)));
   for (const b of built) {
     // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN) until it is, and then none does.
     if (b.src.startsWith('legal/managed/') && b.text.includes(`role="note"><strong>${esc(MANAGED_NOT_OPEN[b.lang ?? 'en'])}`) === MANAGED_OPEN) {

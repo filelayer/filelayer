@@ -128,6 +128,24 @@ export function problemsOf({ register, texts, pages, shown }, main = null) {
   return out;
 }
 
+/**
+ * What stops Managed from opening on `today` (YYYY-MM-DD, UTC): every document needs a version
+ * in force that already applies, and the role that approved it with the date, "<who>, YYYY-MM-DD".
+ * Until 20 December 2026 the site could open with texts marked "not approved yet".
+ */
+export function openingProblems(register, today) {
+  const out = [];
+  for (const doc of Object.keys(DOCS)) {
+    const v = register?.versions?.find((x) => x.doc === doc && x.version === register.inForce?.[doc]);
+    if (!v) { out.push(`${REGISTER}: Managed is open and ${doc} has no published version in force; publish the approved texts first (--freeze)`); continue; }
+    const name = `${REGISTER}: Managed is open and version ${v.version} of ${doc}`;
+    if (!validDate(v.effective) || v.effective > today) out.push(`${name} applies from ${v.effective}, which has not come yet`);
+    const [, who, on] = /^(.*\S), (\d{4}-\d{2}-\d{2})$/.exec(v.approvedBy ?? '') ?? [];
+    if (!who || /\bnot\b|pending/i.test(who) || !validDate(on) || on > today) out.push(`${name} has no approval ("${v.approvedBy}"); approvedBy must be who approved it and the date, "<who>, YYYY-MM-DD"`);
+  }
+  return out;
+}
+
 /** The pages that show version n of a doc: its own in each language, and those that are one section of it. */
 function pagesOf(doc, n, texts) {
   const out = [];
@@ -278,10 +296,27 @@ function selfTest() {
     const p = problemsOf(s, main ?? null);
     if (!p.some((x) => why.test(x))) bad.push(`${what} was accepted, or refused for another reason: ${p[0] ?? 'nothing'}`);
   }
+  const ready = () => ({ inForce: Object.fromEntries(Object.keys(DOCS).map((d) => [d, 1])), versions: Object.keys(DOCS).map((doc) => ({ doc, version: 1, effective: '2030-01-02', approvedBy: 'the maintainer, 2030-01-01' })) });
+  const opening = openingProblems(ready(), '2030-01-02');
+  if (opening.length) bad.push(`approved texts in force do not let Managed open: ${opening[0]}`);
+  const shut = [
+    ['a text nobody approved', (r) => { r.versions[1].approvedBy = 'not approved yet'; }, /has no approval/],
+    ['a text not approved, with a date', (r) => { r.versions[1].approvedBy = 'not approved yet, 2030-01-01'; }, /has no approval/],
+    ['an approval without its date', (r) => { r.versions[2].approvedBy = 'the maintainer'; }, /has no approval/],
+    ['an approval without who gave it', (r) => { r.versions[2].approvedBy = '2030-01-01'; }, /has no approval/],
+    ['an approval with a date to come', (r) => { r.versions[0].approvedBy = 'the maintainer, 2030-01-03'; }, /has no approval/],
+    ['a text that does not apply yet', (r) => { r.versions[3].effective = '2030-01-03'; }, /has not come yet/],
+    ['a document with no version in force', (r) => { delete r.inForce.privacy; }, /privacy has no published version/],
+  ];
+  for (const [what, change, why] of shut) {
+    const r = ready();
+    change(r);
+    if (!openingProblems(r, '2030-01-02').some((x) => why.test(x))) bad.push(`Managed could open with ${what}`);
+  }
   for (const [doc, slugs] of Object.entries(DOCS)) for (const l of LANGS) if (!PAGES.some((p) => p.slug === slugs[l] && p.lang === l && !p.section)) bad.push(`${doc}: /managed/${slugs[l]} is not a page of tools/managed-legal.mjs`);
   for (const p of PAGES) if (!p.section && !Object.values(DOCS).some((d) => d[p.lang] === p.slug)) bad.push(`/managed/${p.slug} is a legal page and no document here has it, so it would have no versions`);
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
-  console.log(`legal-versions --self-test: a clean register is accepted alone and against main, and ${cases.length} departures are each refused for their own reason.`);
+  console.log(`legal-versions --self-test: a clean register is accepted alone and against main, and ${cases.length} departures are each refused for their own reason; ${shut.length} ways to open Managed too early are refused.`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -395,6 +395,9 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   // Which operations count is said in the open, beside the units (D105).
   const counts = copy.units?.countsText ?? '';
   for (const code of ['400', '403', '404', '401', '429', '5xx']) if (!counts.includes(code)) out.push(`${COPY}: units.countsText does not say how a ${code} answer counts`);
+  // The words and the switch say the same: the switch alone also decides what the legal pages say.
+  const saysOpen = /Free plan(?: of Filelayer Managed)?(?: is open|, open now)/.test(words);
+  if (saysOpen !== Boolean(copy.managed?.plans?.free?.open)) out.push(`${COPY}: its words say the Free plan is ${saysOpen ? '' : 'not '}open and managed.plans.free.open says ${saysOpen ? 'it is not' : 'it is'}`);
   // A plan that is open has somewhere to go, and Pro charges, so it is not open while nothing can be charged.
   for (const [id, w] of Object.entries(copy.managed?.plans ?? {})) {
     if (w.open && !(w.open.badge && w.open.label && /^\/[a-z]/.test(w.open.href ?? ''))) out.push(`${COPY}: the plan ${id} is open without a badge, a label and an address on this site`);
@@ -572,6 +575,8 @@ function selfTest() {
     ['a pricing file with another rounding', (b) => { b.pricingText = b.pricingText.replace('ceil, minimum 1 block', 'nearest block'); }],
     ['a price written into the calculator', (b) => { b.calcSource += '\nexport const PRO = 49;\n'; }],
     ['a paid plan marked open while nothing can be charged', (b) => { b.copy.managed.plans.pro.open = { ...b.copy.managed.plans.free.open }; }, 'marked open, while charging is false'],
+    ['the Free plan closed while the words say it is open', (b) => { delete b.copy.managed.plans.free.open; }, 'its words say the Free plan is open'],
+    ['the Free plan open while the words do not say so', (b) => { b.copy = JSON.parse(JSON.stringify(b.copy).replace(/Free plan( of Filelayer Managed)? is open/g, 'Free plan$1 is planned').replace('a Free plan, open now,', 'a Free plan')); b.copy.managed.plans.free.open ??= { badge: 'Open', label: 'Create an account', href: '/guides/add-file-uploads' }; }, 'its words say the Free plan is not open'],
     ['an open plan with nowhere to go', (b) => { b.copy.managed.plans.free.open = { badge: 'Open', label: 'Create an account' }; }, 'is open without'],
     ['a {name} nobody fills', (b) => { b.copy.units.visitorsText += ' {nobody}'; }, 'is not a figure the page can fill'],
     ['llms.txt with a price', (b) => { b.llms += '\nTeam is $99 a month.\n'; }, 'gives an amount of money'],
