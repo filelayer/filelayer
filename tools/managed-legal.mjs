@@ -54,14 +54,14 @@ const FILLS = `${DIR}/fills.json`;
 const MANIFEST = `${DIR}/manifest.json`;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
-/** The approved texts, by the start of their sha256, as given with their approval on 13 Dec 2026 (v2.2). */
+/** The approved texts, by the start of their sha256, as approved for version 1, with the day of publication written in the privacy policy. */
 export const PINS = {
-  '02-TERMS-MANAGED.en.md': '3b380807cd94',
-  '02-TERMINOS-MANAGED.es.md': '9e04f932f304',
-  '03-PRIVACY.en.md': '8b39c166b462',
-  '03-PRIVACIDAD.es.md': 'a8f98c055133',
-  '04-DPA.en.md': '363d14e8067e',
-  '04-DPA.es.md': 'eb3198035384',
+  '02-TERMS-MANAGED.en.md': '545bd2bd2370',
+  '02-TERMINOS-MANAGED.es.md': '35e763b33aff',
+  '03-PRIVACY.en.md': 'ea4d50a37e69',
+  '03-PRIVACIDAD.es.md': '025bf0b071f7',
+  '04-DPA.en.md': 'ef70c35d928a',
+  '04-DPA.es.md': '2500fc3e6d75',
   '05-AUP-ABUSE.en.md': '7bed94362486',
   '05-USO-ACEPTABLE-ABUSO.es.md': 'a2ba7f1c2f75',
 };
@@ -120,14 +120,18 @@ export function publishedText(file, source, fill) {
   if (draft.length > 1) refuse(file, `has ${draft.length} **DRAFT**/**BORRADOR** lines`);
   if (draft.length) lines.splice(draft[0], lines[draft[0] + 1]?.trim() === '' ? 2 : 1);
   // 3. the parts that are not published
+  let cut = false;
   for (;;) {
     const at = lines.findIndex((l) => /^## .*\((not published|no se publica)\)\s*$/.test(l));
     if (at < 0) break;
     let end = lines.findIndex((l, i) => i > at && /^## /.test(l));
     if (end < 0) end = lines.length;
     lines.splice(at, end - at);
+    cut = true;
   }
-  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+  // A text with no part removed keeps its ending too: what is published is the approved file, byte for byte.
+  if (cut || source.at(-1) !== '\n') while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+  else lines.pop();
   // 4. the reviewer's notes
   const notes = [];
   for (let i = 0; i < lines.length; i++) {
@@ -281,6 +285,8 @@ function selfTest() {
   const bad = [];
   let got = null;
   try { got = publishedText('t.md', src, fill); } catch (e) { bad.push(`the synthetic text is refused: ${e.message}`); }
+  const final = '# Terms\n\nA text with nothing to fill or remove.\n\n';
+  if (publishedText('t.md', final, {}) !== final) bad.push('a text with nothing to fill or remove does not come back byte for byte');
   if (got !== null && got !== want) bad.push(`the rules give\n${got}\ninstead of\n${want}`);
   try { if (section('t.md', want, 'Part B.') !== '# Part B. Report\n\nAt abuse@example.test.\n') bad.push('a section page is not its section'); } catch (e) { bad.push(e.message); }
   const cases = [
