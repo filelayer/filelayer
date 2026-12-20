@@ -471,7 +471,7 @@ async function anonymousReadFinding(): Promise<Finding> {
  * objects under filelayer-probe/, both removed. A check that gets no answer is `unknown`, never `ok`.
  */
 async function copyHeaderFinding(): Promise<Finding> {
-  const { S3Storage } = await import('./storage.ts');
+  const { S3Storage, CopyCheckUnanswered } = await import('./storage.ts');
   try {
     const s3 = new S3Storage({
       endpoint: process.env.S3_ENDPOINT!,
@@ -481,22 +481,28 @@ async function copyHeaderFinding(): Promise<Finding> {
       secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
       ...(process.env.S3_SESSION_TOKEN ? { sessionToken: process.env.S3_SESSION_TOKEN } : {}),
     });
-    if (await s3.copiesOnUnsignedHeader()) {
+    // Asked afresh each run (not the answer a running app keeps), so a fixed store shows as fixed at once.
+    if (await s3.probeCopyHeader()) {
       return {
         name: 'unsigned copy headers',
         state: 'problem',
-        detail: 'the store acts on an unsigned x-amz-copy-source header: a direct upload URL could copy another file into the upload. createUpload() refuses on this store; upload() is not affected.',
-        fix: 'Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that does.',
+        detail: 'the store acts on an unsigned x-amz-copy-source header: a direct upload URL could copy another file into the upload. createUpload() and completeUpload() refuse on this store; upload() is not affected.',
+        fix: 'Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML.',
       };
     }
     return { name: 'unsigned copy headers', state: 'ok', detail: 'the store did not copy on an unsigned x-amz-copy-source header (two objects were written under filelayer-probe/ and removed).' };
   } catch (e) {
+    // The store DID answer, in a way the check cannot read as a copy or a refusal; the answer is in the
+    // message. A request that never reached the store carries an S3 status and code instead.
     const err = e as Error & { s3Code?: string | null; status?: number };
+    const said = e instanceof CopyCheckUnanswered
+      ? e.message
+      : `the check did not complete (${err.status ?? 'no status'}${err.s3Code ? ` ${err.s3Code}` : ''})`;
     return {
       name: 'unsigned copy headers',
       state: 'unknown',
-      detail: `the check did not complete (${err.status ?? 'no status'}${err.s3Code ? ` ${err.s3Code}` : ''}), so whether a direct upload URL could copy other files is unknown. createUpload() refuses until it can tell.`,
-      fix: 'Check that the credentials may write and delete under filelayer-probe/.',
+      detail: `${said} So whether a direct upload URL could copy other files is unknown, and createUpload() and completeUpload() refuse until it can tell.`,
+      fix: 'Read the answer above. A 403 without an S3 error code is often a proxy: make it remove unsigned x-amz-* headers, or answer 403 with an S3 AccessDenied error in XML. Also check that the credentials may write and delete under filelayer-probe/.',
     };
   }
 }

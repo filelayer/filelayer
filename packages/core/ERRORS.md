@@ -200,9 +200,9 @@ Orphan collection was asked of a storage adapter that cannot list objects.
 
 ### `storage_unsafe` — 500
 
-The storage acts on an unsigned `x-amz-copy-source` header, so a direct upload URL could be used to copy another file into the upload. `createUpload()` refuses on it.
+The storage acts on an unsigned `x-amz-copy-source` header, so a direct upload URL could be used to copy another object into the upload. `createUpload()` and `completeUpload()` refuse on it.
 
-**Fix.** Update the storage server to a version that refuses unsigned `x-amz-*` headers, or put a proxy in front of it that does. `upload()`, which sends the bytes through your server, is not affected.
+**Fix.** Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML. `upload()`, which sends the bytes through your server, is not affected.
 
 ### `direct_upload_not_enabled` — 501
 
@@ -216,6 +216,12 @@ The configured storage adapter cannot sign an upload.
 
 **Fix.** `reason` names the provider. `FsStorage` can mint a local upload token instead; `MemoryStorage` cannot sign at all.
 
+### `storage_unavailable` — 503
+
+The storage gave the check for unsigned copy headers an answer it cannot read as either a copy or a refusal; the answer (status and S3 code) is in the message. Until it can, `createUpload()` and `completeUpload()` refuse.
+
+**Fix.** Read the status and code in the message. A 403 without an S3 error code is often a proxy: make it remove unsigned x-amz-* headers, or answer 403 with an S3 AccessDenied error in XML. `npx filelayer doctor` asks again.
+
 ---
 
-32 codes. Generated for `0.38.1`.
+33 codes. Generated for `0.38.1`.

@@ -1267,12 +1267,28 @@ export interface S3Config {
 const MIN_PART_SIZE = 5 * 1024 * 1024;
 const DEFAULT_PART_SIZE = 8 * 1024 * 1024;
 
-/** N325: the answers a store that refuses an unsigned x-amz-copy-source gives. Measured: silo 2026-09-16
- *  400 AccessDenied; R2 403 in staging (code not recorded). */
-const COPY_REFUSALS = new Set(['AccessDenied', 'SignatureDoesNotMatch', 'InvalidRequest', 'InvalidArgument']);
+/** N325: the answers that count as a store refusing an unsigned x-amz-copy-source, and only those measured or
+ *  documented: silo 2026-09-16 answers 400 AccessDenied (measured), R2 403 SignatureDoesNotMatch (measured in
+ *  staging), AWS S3 403 AccessDenied with HeadersNotSigned (documented). Others, such as InvalidRequest, can
+ *  mean "I do not understand that source" on a store that copies with another format, so they are no answer. */
+const COPY_REFUSALS = new Set(['AccessDenied', 'SignatureDoesNotMatch']);
+/** The copy check's answer per store (endpoint, bucket, key), shared by every instance in the process (06, N323). */
+const copyChecks = new Map<string, Promise<boolean>>();
+/** Where the copy check writes: two objects per run, removed when it ends; runs older than ten minutes are
+ *  swept by the next check. A copy worker or reconciliation can skip this prefix. */
+export const COPY_PROBE_PREFIX = 'filelayer-probe/';
+/** Thrown when the copy check cannot read the store's answer; the message carries what the store answered. */
+export class CopyCheckUnanswered extends Error {
+  constructor(what: string, answer?: { status: number; code: string | null }) {
+    const proxy = answer?.status === 403 && answer.code === null
+      ? ' A 403 without an S3 error code is often a proxy in front of the store: it should remove x-amz-* headers that are not signed, or refuse with a 403 and an S3 AccessDenied error in XML.'
+      : '';
+    super(`${what}.${proxy}`);
+  }
+}
 function copyCheckCode(body: string): string | null { return /<Code>([A-Za-z]{1,40})<\/Code>/.exec(body)?.[1] ?? null; }
 function refusesCopyHeader(a: { status: number; code: string | null }): boolean {
-  return ((a.status === 400 || a.status === 403) && a.code !== null && COPY_REFUSALS.has(a.code)) || (a.status === 501 && a.code === 'NotImplemented');
+  return (a.status === 400 || a.status === 403) && a.code !== null && COPY_REFUSALS.has(a.code);
 }
 function same(a: Uint8Array, b: Uint8Array): boolean { return a.length === b.length && a.every((x, i) => x === b[i]); }
 
@@ -1695,14 +1711,45 @@ export class S3Storage implements StorageAdapter {
    * `content-length` < `content-type` < `host` happens to be that order.
    */
   /**
-   * N323 (proof of concept, reserved). Does this store act on an UNSIGNED `x-amz-copy-source` sent with
-   * one of our presigned PUTs (the PickBucket class)? Tried on the store itself: a canary object, a PUT
-   * presigned for another key sent with the header naming the canary, then whether that key holds the
-   * canary's bytes. Five requests; what it writes is removed. Throws if the store does not answer, so an
-   * unknown is never taken for a no.
+   * N323. Does this store act on an UNSIGNED `x-amz-copy-source` sent with one of our presigned PUTs (the
+   * PickBucket class)? On one that does, whoever holds an upload URL can copy into their upload any object the
+   * signing key can read, in this bucket or another. Asked once per store and process; the answer is kept, a
+   * failure is not (the next call asks again). An answer that says nothing about the header throws
+   * CopyCheckUnanswered, so an unknown is never taken for a no.
    */
-  async copiesOnUnsignedHeader(): Promise<boolean> {
-    const run = `filelayer-probe/${randomUUID()}`;
+  copiesOnUnsignedHeader(): Promise<boolean> {
+    const id = `${this.cfg.endpoint}\n${this.cfg.bucket}\n${this.cfg.accessKeyId}`;
+    let check = copyChecks.get(id);
+    if (!check) {
+      check = this.probeCopyHeader();
+      copyChecks.set(id, check);
+      check.catch(() => { if (copyChecks.get(id) === check) copyChecks.delete(id); });
+    }
+    return check;
+  }
+
+  /** The probe itself, asked every time: a canary object, a PUT presigned for another key sent with the header
+   *  naming the canary, then the bytes it stored. Everything it writes is removed. */
+  /** What a probe cut short left: runs older than ten minutes, by the time in their name, so a probe running
+   *  at this moment in another process is left alone. Best effort: if listing fails, the probe goes on. */
+  private async sweepCopyProbes(): Promise<void> {
+    const before = Date.now() - 10 * 60_000;
+    try {
+      let cursor: string | null = null;
+      do {
+        const page = await this.list(COPY_PROBE_PREFIX, { limit: 1000, cursor });
+        for (const e of page.entries) {
+          const t = Number(/^(\d{13})-/.exec(e.key.slice(COPY_PROBE_PREFIX.length))?.[1]);
+          if (Number.isFinite(t) && t < before) await this.delete(e.key);
+        }
+        cursor = page.cursor;
+      } while (cursor);
+    } catch { /* best effort */ }
+  }
+
+  async probeCopyHeader(): Promise<boolean> {
+    await this.sweepCopyProbes();
+    const run = `${COPY_PROBE_PREFIX}${Date.now()}-${randomUUID()}`;
     const src = `${run}/canary`, dst = `${run}/upload`;
     const canary = new Uint8Array(randomUUID().replace(/-/g, '').slice(0, 16).split('').map((c) => c.charCodeAt(0)));
     const sent = new Uint8Array(canary.length);
@@ -1729,12 +1776,12 @@ export class S3Storage implements StorageAdapter {
           const h = await holds();
           if (h === 'canary') return true;
           if (h === 'sent') return false;
-          throw new Error(`copy check: the probe upload holds ${h === 'nothing' ? 'nothing' : 'neither the bytes sent nor the canary'}, so it cannot tell`);
+          throw new CopyCheckUnanswered(`the probe upload holds ${h === 'nothing' ? 'nothing' : 'neither the bytes sent nor the canary'}`);
         }
-        if (!refusesCopyHeader(a)) throw new Error(`copy check: the probe PUT answered ${a.status}${a.code ? ` ${a.code}` : ''}, which says nothing about the header`);
+        if (!refusesCopyHeader(a)) throw new CopyCheckUnanswered(`the store answered ${a.status} ${a.code ?? 'with no S3 error code'}, which is not a refusal it can read`, a);
       }
       const control = await send(false);
-      if (!control.ok || (await holds()) !== 'sent') throw new Error(`copy check: the same PUT without the header was not stored (${control.status}), so the refusal cannot be read as one`);
+      if (!control.ok || (await holds()) !== 'sent') throw new CopyCheckUnanswered(`the store refused the header, but the same PUT without it answered ${control.status} ${control.code ?? 'with no S3 error code'}`, control);
       return false;
     } finally {
       await this.delete(dst).catch(() => undefined);

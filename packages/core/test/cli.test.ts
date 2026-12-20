@@ -458,7 +458,7 @@ describe('the CLI: the check for unsigned copy headers (N323)', () => {
       s3.setCopySource('copy');
       const copies = finding((await run(['doctor', '--json'], env(s3.endpoint()))).stdout);
       assert.equal(copies?.state, 'problem', JSON.stringify(copies));
-      assert.match(copies.detail, /createUpload\(\) refuses/);
+      assert.match(copies.detail, /createUpload\(\) and completeUpload\(\) refuse/);
       s3.setCopySource('refuse');
       assert.equal(finding((await run(['doctor', '--json'], env(s3.endpoint()))).stdout)?.state, 'ok');
       s3.setCopySource('ignore');
