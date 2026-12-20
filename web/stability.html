@@ -88,7 +88,7 @@
 <p><a href="https://www.npmjs.com/package/@filelayer/core" rel="noopener"><code>@filelayer/core</code></a> 0.38.2 is the earlier library, with a different API. It is an alpha too.</p>
 <h2 id="what-is-tested-and-how-to-check-it">What is tested, and how to check it</h2>
 <ul><li><strong>No runtime dependencies.</strong> You install <code>pg</code> for your own Postgres.</li>
-<li><strong>Run against real storage every night.</strong> The development branch runs its conformance tests against a real Cloudflare R2 bucket. The run of 20 December 2026: 211 passed, 0 failed, 6 skipped. <a href="https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson" rel="noopener">Every run is public</a>, failures included.</li>
+<li><strong>Run against real storage once a day.</strong> <code>s3()</code> is tested once a day against a real Cloudflare R2 bucket, since 18 December 2026. The run of 20 December 2026: 211 passed, 0 failed, 6 skipped. <a href="https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson" rel="noopener">Every run is public</a>, failures included.</li>
 <li><strong>You can test your own app.</strong> <code>npx filelayer prove_isolation</code> uses the sessions of two real users and tries to reach one's file as the other.</li>
 <li><strong>Signed provenance on npm.</strong> Every 1.0.0 alpha ties back to the commit and the workflow that built it.</li>
 <li><strong>Open source, Apache-2.0</strong>, with a patent grant.</li>
