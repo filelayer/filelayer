@@ -445,3 +445,40 @@ describe('the CLI: the absence of `audit` explains itself', () => {
     assert.match(r.stdout, /no `filelayer audit`/);
   });
 });
+
+describe('the CLI: the check for unsigned copy headers (N323)', () => {
+  const env = (endpoint: string) => ({ S3_ENDPOINT: endpoint, S3_BUCKET: 'fl-doctor', S3_ACCESS_KEY_ID: 'AKDOCTORCOPY', S3_SECRET_ACCESS_KEY: 'doctor-copy-secret' });
+  const finding = (stdout: string) => JSON.parse(stdout).findings.find((f: { name: string }) => f.name === 'unsigned copy headers');
+
+  it('a store that copies is a problem, one that refuses is ok, a check without an answer is unknown; nothing is left', async () => {
+    const { createLocalS3 } = await import('./local-s3.mjs');
+    const s3 = createLocalS3({ accessKeyId: 'AKDOCTORCOPY', secretAccessKey: 'doctor-copy-secret', bucket: 'fl-doctor' });
+    await s3.listen();
+    try {
+      s3.setCopySource('copy');
+      const copies = finding((await run(['doctor', '--json'], env(s3.endpoint()))).stdout);
+      assert.equal(copies?.state, 'problem', JSON.stringify(copies));
+      assert.match(copies.detail, /createUpload\(\) and completeUpload\(\) refuse/);
+      s3.setCopySource('refuse');
+      assert.equal(finding((await run(['doctor', '--json'], env(s3.endpoint()))).stdout)?.state, 'ok');
+      s3.setCopySource('ignore');
+      s3.injectFault({ method: 'PUT', status: 500, code: 'InternalError' });
+      const unknown = finding((await run(['doctor', '--json'], env(s3.endpoint()))).stdout);
+      assert.equal(unknown?.state, 'unknown', JSON.stringify(unknown));
+      s3.clearFaults();
+      assert.deepEqual([...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')), []);
+    } finally {
+      await s3.close();
+    }
+  });
+
+  it('is not asked when the credentials are not accepted: it writes, so it waits for a signed request to pass', async () => {
+    const store = await fakeStore(403);
+    try {
+      const r = await run(['doctor', '--json'], env(store.endpoint));
+      assert.equal(finding(r.stdout), undefined);
+    } finally {
+      await store.close();
+    }
+  });
+});

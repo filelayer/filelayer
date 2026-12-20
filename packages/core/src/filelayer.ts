@@ -569,6 +569,26 @@ export class Filelayer {
 
   /** Set only by `quickstart()`, which owns the database it created. */
   #closeOwned: (() => Promise<void>) | null = null;
+  /**
+   * N323: before an upload URL is minted (createUpload) or an upload completed (completeUpload), the store
+   * is asked whether it copies on an unsigned x-amz-copy-source; on one that does, both refuse rather than
+   * hand out URLs that read other objects. The adapter keeps the answer, once per store and process; a check
+   * without an answer refuses this call (storage_unavailable, with the store's status and code) and the next
+   * asks again. An adapter of the app's own that has no such check is not asked.
+   */
+  async #refuseCopyingStore(storage: unknown): Promise<void> {
+    const probe = (storage as Partial<{ copiesOnUnsignedHeader(): Promise<boolean> }>).copiesOnUnsignedHeader;
+    if (typeof probe !== 'function') return;
+    let copies: boolean;
+    try {
+      copies = await probe.call(storage);
+    } catch (e) {
+      if (e instanceof FilelayerError) throw e;
+      const said = e instanceof Error && e.message ? e.message.slice(0, 400) : 'no answer';
+      throw new FilelayerError('storage_unavailable', `The storage answered the check for unsigned copy headers, but not as a copy or a refusal: ${said}`);
+    }
+    if (copies) throw new FilelayerError('storage_unsafe', 'storage_copies_unsigned_copy_source');
+  }
 
   constructor(db: Queryable, storage: StorageAdapter, opts: FilelayerOptions = {}) {
     checkConstructorArguments(db, storage, opts);
@@ -1370,6 +1390,7 @@ export class Filelayer {
         `storage_provider:${storage.provider}`,
       );
     }
+    await this.#refuseCopyingStore(storage);
 
     // VALIDATED BEFORE THE DECISION IS ASKED FOR, because a 400 must not cost
     // an audit event that claims someone tried to create a file.
@@ -1493,6 +1514,7 @@ export class Filelayer {
    * That scoping predates this method and is what makes it expressible.
    */
   async completeUpload(principal: Principal, fileId: string): Promise<FileRecord> {
+    await this.#refuseCopyingStore(this.storage);
     const existing = await this.#transaction(async (tx, store) => {
       const decision = await authorize(store, principal, fileId, 'write');
       this.#raise(decision);
