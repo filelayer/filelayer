@@ -953,7 +953,7 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
   </p>
   <p>
     <a href="${quickstart}">Quickstart</a> ·
-    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : '/guides/'}">${climb ? 'Dispatches' : post || blogIndex ? 'All articles' : 'All guides'}</a> ·
+    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : url.includes('/compare/') ? '/compare' : '/guides/'}">${climb ? 'Dispatches' : post || blogIndex ? 'All articles' : url.includes('/compare/') ? 'All comparisons' : 'All guides'}</a> ·
     <a href="/">Filelayer</a> ·
     <a href="${trust}">What is tested</a>
   </p>
@@ -1343,13 +1343,14 @@ export function a1Body(raw, file) {
     return { body: raw.slice(m[0].length).replace(/^\n+/, ''), fm: null, replaces: fm.replaces };
   }
   for (const k of ['path', 'title', 'description']) if (!fm[k]) throw new Unsupported(file, 1, `front matter needs ${k}`, '---');
-  if (!/^\/(guides|integrations|compare)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug> or /compare/<slug>', fm.path);
+  if (!/^\/(?:(?:guides|integrations|compare)\/[a-z0-9-]+|compare)$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug>, /compare/<slug> or /compare', fm.path);
   const body = raw.slice(m[0].length).replace(/^\n+/, '');
   const h1 = /^# (.*)$/m.exec(body)?.[1];
   if (h1 !== fm.title) throw new Unsupported(file, 1, `title is not the page's h1 (${h1 ?? 'none'})`, fm.title);
   return { body, fm, replaces: fm.replaces };
 }
 
+const compareRank = (url) => (url.includes('/compare/') ? 2 : url.endsWith('/compare') ? 1 : 0);
 const a1Sources = A1 && existsSync(A1_DIR)
   ? readdirSync(A1_DIR)
       .filter((f) => f.endsWith('.md') && f !== 'README.md')
@@ -1374,8 +1375,8 @@ const a1Sources = A1 && existsSync(A1_DIR)
         };
       })
       // The comparisons come after the guides and integrations, in every list
-      // that names them (the guides index, llms.txt).
-      .sort((a, b) => Number(a.url.includes('/compare/')) - Number(b.url.includes('/compare/')))
+      // that names them (the guides index, llms.txt), and /compare opens them.
+      .sort((a, b) => compareRank(a.url) - compareRank(b.url))
   : [];
 for (const s of a1Sources) {
   const clash = sources.find((x) => x.out === s.out);
