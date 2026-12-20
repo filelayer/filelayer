@@ -1,7 +1,7 @@
 # Limitations
 
 This package receives security fixes only, so these limits stay. For
-filelayer, the current package, see its own list.
+filelayer, the current package, see https://filelayer.dev/stability.
 
 The complete list. The five to check first are in the
 [README](README.md#know-these-before-you-start); this is everything,
