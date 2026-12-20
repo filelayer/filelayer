@@ -1,7 +1,7 @@
 {
   "about": "The values for any gaps ([HUECO]) and the resolutions of any reviewer notes (ABOGADO) in the Filelayer Managed legal texts, read by tools/managed-legal.mjs. The approved texts carry neither, so every list is empty. Pages are written only when status is approved and approvedBy names the approval.",
   "status": "approved",
-  "approvedBy": "maintainer, 2026-12-22",
+  "approvedBy": "not approved yet",
   "docs": {
     "02-TERMS-MANAGED.en.md": {
       "huecos": [],
