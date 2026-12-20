@@ -193,7 +193,9 @@ async function call(fl: FL, op: OperationName, req: { path?: Record<string, stri
   const type = res.headers.get('content-type') ?? '';
   const json = type.startsWith('application/json') && bytes.length ? JSON.parse(new TextDecoder().decode(bytes)) : null;
   conforms(op, method, res.status, json);
-  assert.match(res.headers.get('server-timing') ?? '', /^total;dur=[\d.]+, db;dur=[\d.]+;desc="\d+ queries"$/, `${op}: Server-Timing`);
+  // A link's answer has none: its number of queries would tell a refused link from no link (N313).
+  if (op === 'links.content') assert.equal(res.headers.get('server-timing'), null, `${op}: no Server-Timing`);
+  else assert.match(res.headers.get('server-timing') ?? '', /^total;dur=[\d.]+, db;dur=[\d.]+;desc="\d+ queries"$/, `${op}: Server-Timing`);
   if (!covered.has(op)) covered.set(op, new Set());
   covered.get(op)!.add(res.status);
   if (res.status === 302) {

@@ -112,9 +112,13 @@ conventions:
     rule: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
   audit:
     rule: >-
-      Exactly one event per call that reaches an access decision, allowed or refused, named by the
+      One event per call that reaches an access decision, allowed or refused, named by the
       operation's `audit` field, with the acting user, the workspace, the file and the request's id
-      (x-request-id). A refusal is kept even though the call fails: in Managed it is written after the
+      (x-request-id). A shared link is the exception, as anyone holding one can send it with no
+      session: a GET on a link that exists and is refused (revoked, expired, used up, or its file
+      trashed or purged) writes a deny in the file's workspace, with no user and no request id,
+      about once per link and reason an hour; a HEAD writes nothing, allowed or refused, and neither
+      does a secret that matches no link. A refusal is kept even though the call fails: in Managed it is written after the
       request's transaction ends, in one of its own. The app's database role can add events, never
       change or remove them. Internal checks are never events. Admins and owners read their
       workspace's trail with audit.list; the app's server exports the whole project's with
@@ -362,7 +366,7 @@ types:
       at:        {$ref: "#/types/Timestamp"}
       action:    {$ref: "#/types/AuditAction"}
       decision:  {type: string, enum: [allow, deny]}
-      reason:    {type: [string, "null"], description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...). allow: null, or for file.access the access it set (access:workspace)."}
+      reason:    {type: [string, "null"], description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace)."}
       actor:     {oneOf: [{$ref: "#/types/AppId"}, {type: "null"}], description: "The app's user id. null for a link or public download, which no signed-in user makes."}
       workspace: {$ref: "#/types/AppId", description: "The reader's workspace: audit.list shows no other."}
       fileId:    {oneOf: [{$ref: "#/types/FileId"}, {type: "null"}], description: "null when the file is not this workspace's, or private is true."}
@@ -832,7 +836,8 @@ operations:
       revoked. Managed's API takes the secret in the filelayer-link-secret header, never in the
       path (GET /l), so it is not in any log of request paths; without the header, or with one of
       another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret
-      in its path, because that is the link a person opens.
+      in its path, because that is the link a person opens. A refused GET on a link that exists is
+      in the trail as the audit rule says; the visitor's answer is the same not_found.
     sdk: {server: fl.links.resolve, client: null}
     http: {method: GET, path: "/l/{secret}", success: [302, 200, 206], response: bytes, servedBy: [mountedHandler, linkDomain], managed: {path: "/l", headers: {secret: filelayer-link-secret}}}
     actor: none
@@ -847,7 +852,7 @@ operations:
       - {name: redirect, request: {path: {secret: Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk}}, response: {status: 302}}
 
   audit.list:
-    summary: "The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids."
+    summary: "The audit trail of the actor's workspace, newest first: the allowed and refused calls on its files, shares and uploads, as the audit rule says (a refused link about once per link and reason an hour). No file names or contents, only ids."
     details: >-
       For a screen of who accessed what. Only events of the actor's workspace, never events of no
       workspace (audit.export, audit.retention, settings.register). Ids of files, shares and

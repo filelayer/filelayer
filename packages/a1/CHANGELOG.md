@@ -6,6 +6,19 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.4 (unreleased)
 
+- A refused shared link is in the audit trail. A GET on a link that exists
+  and is refused writes a `link.download` deny in its file's workspace, with
+  the reason: `link_revoked` (a person revoked it), `file_trashed`
+  (trashing a file revokes its links for good, so this stays after a
+  restore), `file_purged`, `link_expired` or `link_used_up`. Anyone holding a
+  dead link can send it with no session, so it is recorded about once per
+  link and reason an hour, with no user, no request id and nothing of the
+  visitor's. A HEAD and a secret that matches no link write nothing. The
+  visitor still gets `not_found`, and a link's answer no longer carries
+  `Server-Timing`: its number of queries would tell a refused link from a
+  secret that matches no link. Until now a refused link wrote nothing,
+  which the audit rule did not say.
+
 - A purge now forgets the file's name and the people who touched it. When
   `jobs.run` purges a trashed file, or an upload that expired unfinished, the
   file's name becomes `purged`, its metadata is emptied, and its owner, who

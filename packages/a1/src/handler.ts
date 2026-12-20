@@ -75,11 +75,18 @@ export function createFetchHandler(core: HandlerCore, resolveActor: ResolveActor
       } catch (e) {
         response = errorResponse(e, requestId);
       }
-      response.headers.set('server-timing', serverTiming(t));
+      // N313: a link's answer says nothing of the work behind it. Its number of queries would tell a
+      // refused link, which is recorded, from a secret that matches no link.
+      if (!isLinkRequest(core, request)) response.headers.set('server-timing', serverTiming(t));
       core.maybeRunJobs();
       return response;
     });
   };
+}
+
+function isLinkRequest(core: HandlerCore, request: Request): boolean {
+  const path = new URL(request.url).pathname;
+  return path.startsWith(`${core.mount}/`) && matchRoute('GET', path.slice(core.mount.length))?.op === 'links.content';
 }
 
 async function route(core: HandlerCore, resolveActor: ResolveActor, request: Request): Promise<Response> {

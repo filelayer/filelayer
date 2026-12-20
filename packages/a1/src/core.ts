@@ -366,12 +366,16 @@ export class Core {
     try {
       await requestContext.run({ requestId: context.requestId, denials: null }, () => this.#scoped!.run(async () => {
         for (const d of denials) {
+          if (d.link) {
+            await this.#writeLinkDenial(d.link.workspaceId, d.fileId!, d.grantId!, d.reason, d.at);
+            continue;
+          }
           if (d.external) {
             await this.#writeExternal(d.action, d.external.fileId, (await this.principal(d.actor)).workspaceId, d.at);
             continue;
           }
           // The request may have created the workspace or the actor, and rolled back: resolve them again.
-          const p = await this.principal(d.actor);
+          const p = await this.principal(d.actor!);
           await this.audit(p, d.action, 'deny', { reason: d.reason, fileId: d.fileId, grantId: d.grantId, uploadId: d.uploadId, at: d.at });
         }
       }));
@@ -1188,24 +1192,71 @@ export class Core {
     resolve: async (secret: string, method: 'GET' | 'HEAD', range: string | null): Promise<Delivery> => {
       await this.ready();
       if (!/^[A-Za-z0-9_-]{43}$/.test(secret)) throw this.#notFound();
-      const row = (await this.db.query<{ id: string; workspace_id: string; file_id: string }>(
-        `SELECT g.id, g.workspace_id, g.file_id FROM filelayer."grant" g JOIN filelayer.file f ON f.id = g.file_id
-          WHERE g.secret_hash = $1 AND g.project_id = $2 AND g.subject_type = 'link' AND g.revoked_at IS NULL AND g.expires_at > now() AND f.state = 'ready'`, [hash(secret), this.projectId])).rows[0];
+      // N313: the same one lookup for every secret, live or not. A link that exists and is refused
+      // leaves a link.download deny in its file's workspace, with why; an unknown secret leaves
+      // nothing, as there is nobody to tell. The visitor gets the same not_found either way.
+      const row = await this.#linkRow(secret);
       if (!row) throw this.#notFound();
+      const why = linkRefusal(row);
+      if (why) return this.#linkDenied(row, why, method);
       if (method === 'GET') {
         const taken = await this.db.query(
           `UPDATE filelayer."grant" SET download_count = download_count + 1
             WHERE id = $1 AND revoked_at IS NULL AND expires_at > now() AND (max_downloads IS NULL OR download_count < max_downloads) RETURNING id`, [row.id]);
-        if (!taken.rows.length) throw this.#notFound();
-      } else {
-        const left = await this.db.query(`SELECT 1 FROM filelayer."grant" WHERE id = $1 AND (max_downloads IS NULL OR download_count < max_downloads)`, [row.id]);
-        if (!left.rows.length) throw this.#notFound();
+        // Refused between the lookup and now: the last download went to another request, most often.
+        if (!taken.rows.length) {
+          const now = await this.#linkRow(secret);
+          return this.#linkDenied(row, (now && linkRefusal(now)) || 'link_used_up', method);
+        }
       }
       const f = (await this.#file(row.file_id, row.workspace_id))!;
       if (method === 'GET') await this.audit(null, ROUTES['links.content'].audit, 'allow', { workspaceId: row.workspace_id, fileId: f.id, grantId: row.id });
       return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, 'attachment', range, 'private, no-store', method === 'HEAD');
     },
   };
+
+  async #linkRow(secret: string): Promise<LinkRow | undefined> {
+    return (await this.db.query<LinkRow>(
+      `SELECT g.id, g.workspace_id, g.file_id, g.revoked_at IS NOT NULL AS revoked, g.revoke_reason, g.expires_at <= now() AS expired,
+              (g.max_downloads IS NOT NULL AND g.download_count >= g.max_downloads) AS used_up, f.state AS file_state
+         FROM filelayer."grant" g JOIN filelayer.file f ON f.id = g.file_id
+        WHERE g.secret_hash = $1 AND g.project_id = $2 AND g.subject_type = 'link'`, [hash(secret), this.projectId])).rows[0];
+  }
+
+  /**
+   * N313: records a refused link and answers not_found. HEAD records nothing, as an allowed HEAD
+   * does not: link previews send it. Managed writes it after the request's transaction, with the
+   * other refusals.
+   */
+  async #linkDenied(row: LinkRow, reason: LinkRefusal, method: 'GET' | 'HEAD'): Promise<never> {
+    if (method === 'GET') {
+      const pending = requestContext.getStore()?.denials;
+      if (pending) pending.push({ actor: null, action: ROUTES['links.content'].audit, reason, fileId: row.file_id, grantId: row.id, uploadId: null, at: new Date(), link: { workspaceId: row.workspace_id } });
+      else await this.#writeLinkDenial(row.workspace_id, row.file_id, row.id, reason, null);
+    }
+    throw this.#notFound();
+  }
+
+  /**
+   * Anyone holding a dead link can send it again and again, with no session: about one row per link
+   * and reason an hour. The check reads the workspace's latest LINK_DENIAL_WINDOW rows, so it costs
+   * the same whatever the trail's size (a workspace that records more than that in an hour may get
+   * one more). A lock per link and reason in the same statement: whoever does not get it writes
+   * nothing, as another attempt is writing. Nothing of the visitor's: no address, no agent, no
+   * request id either, which would lead to the app's logs, which have the address.
+   */
+  async #writeLinkDenial(workspaceId: string, fileId: string, grantId: string, reason: string, at: Date | null): Promise<void> {
+    await this.db.query(
+      `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, grant_id, request_id, occurred_at)
+       SELECT $1, $2, NULL, $3, 'deny', $4, $5, $6::uuid, NULL, COALESCE($7::timestamptz, clock_timestamp())
+        WHERE pg_try_advisory_xact_lock(hashtextextended($6::uuid::text || $4, 0))
+          AND NOT EXISTS (
+          SELECT 1 FROM (SELECT grant_id, action, decision, reason, recorded_at FROM filelayer.audit_event
+                          WHERE workspace_id = $2 ORDER BY id DESC LIMIT ${LINK_DENIAL_WINDOW}) recent
+           WHERE recent.grant_id = $6::uuid AND recent.action = $3 AND recent.decision = 'deny' AND recent.reason = $4
+             AND recent.recorded_at > now() - interval '1 hour')`,
+      [this.projectId, workspaceId, ROUTES['links.content'].audit, reason, fileId, grantId, at]);
+  }
 
   readonly public = {
     /** public.content: the bytes of a public file, to anyone. */
@@ -1847,7 +1898,25 @@ export class Core {
  */
 interface RequestContext {
   requestId: string | null;
-  denials: Array<{ actor: ActorContext; action: string; reason: string; fileId: string | null; grantId: string | null; uploadId: string | null; at: Date; external?: { fileId: string; workspaceId: string } }> | null;
+  denials: Array<{ actor: ActorContext | null; action: string; reason: string; fileId: string | null; grantId: string | null; uploadId: string | null; at: Date; external?: { fileId: string; workspaceId: string }; link?: { workspaceId: string } }> | null;
+}
+
+/** N313: why a link that exists was refused, as its file's workspace sees it in audit.list. */
+export type LinkRefusal = 'link_revoked' | 'file_trashed' | 'file_purged' | 'link_expired' | 'link_used_up';
+/** How far back a refused link looks for its own row of the last hour. */
+const LINK_DENIAL_WINDOW = 500;
+interface LinkRow { id: string; workspace_id: string; file_id: string; revoked: boolean; revoke_reason: string | null; expired: boolean; used_up: boolean; file_state: string }
+/**
+ * null when the link may be used. The cause, not the last state: trashing a file revokes its links
+ * for good (file_trashed), so a link of a file restored since still reads as file_trashed.
+ */
+function linkRefusal(g: LinkRow): LinkRefusal | null {
+  if (g.file_state === 'purged' || g.revoke_reason === 'file_purged') return 'file_purged';
+  if (g.revoke_reason === 'file_trashed' || g.file_state === 'trashed') return 'file_trashed';
+  if (g.revoked || g.file_state !== 'ready') return 'link_revoked';
+  if (g.expired) return 'link_expired';
+  if (g.used_up) return 'link_used_up';
+  return null;
 }
 const requestContext = new AsyncLocalStorage<RequestContext>();
 
