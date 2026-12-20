@@ -8,10 +8,11 @@
   ===========================================================================
   EDITING THIS PAGE
   ===========================================================================
-  Layout: direction D, chosen on 17 December 2026. Hero, one file read by
-  three callers, the six-step model, three cases, the two ways to run it,
-  the close. The home page is light only; its styles are the `body.home`
-  block at the end of styles.css and touch no other page.
+  Layout: "the answer", chosen on 19 December 2026. The first screen is what a
+  share link gets: 200, then 404 once it is revoked. Then one file and three
+  requests, the code, the model, three cases, the two ways to run it, the
+  close. Its styles are the `body.home` and `hd-` block of styles.css. The demo
+  is three radio inputs and CSS: this page carries no JavaScript.
 
   WHAT THE PAGE SAYS, and the order matters:
     1. Filelayer is the file layer for SaaS applications.
@@ -24,8 +25,12 @@
   PUBLIC FILES ARE FIRST-CLASS. One file model, from an avatar to a contract.
   Never apologise for the simple case.
 
-  COLOUR CARRIES MEANING. Indigo is the brand and the buttons. Green is an
-  allowed access and red a denied one, nowhere else.
+  COLOUR CARRIES MEANING. Green is an allowed access and red a denied one,
+  nowhere else. Buttons are ink.
+
+  THE DEMO IS A SIMULATION AND SAYS SO. Its answers and its record lines are
+  what filelayer 1.0.0-alpha.3 does. A refused request on a share link writes
+  no line: never draw one until a release writes it.
 
   THESE FACTS ARE NOT PROVISIONAL and must survive every copy edit:
     - Filelayer is authorization middleware, NOT row-level security. Any
@@ -33,7 +38,7 @@
       Filelayer makes. Downloads of public files are not recorded, and a URL
       already issued is recorded when it is issued, not when it is used.
     - The object bucket must be private. Filelayer cannot make it private.
-    - Share links in filelayer 1.0 carry an expiry and a download cap. No
+    - Share links in filelayer 1.0 expire, and can carry a download cap. No
       password: do not add one back.
     - filelayer 1.0 ships MCP tool definitions, not an MCP server.
     - Filelayer Managed is not open. Nothing on this page may say or imply it
@@ -45,26 +50,27 @@
   ===========================================================================
 -->
 
-<title>Filelayer: the file layer for SaaS applications</title>
+<title>Filelayer: file uploads, permissions and sharing for SaaS apps</title>
 <meta name="description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API you can run yourself today, on your own Postgres and the S3 or R2 bucket you already own. Open source, Apache-2.0, alpha.">
 
 <link rel="canonical" href="https://filelayer.dev/">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./styles.css">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#1fd37c">
 <meta name="color-scheme" content="light">
 
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://filelayer.dev/">
-<meta property="og:title" content="Filelayer: the file layer for SaaS applications">
+<meta property="og:title" content="Filelayer: file uploads, permissions and sharing for SaaS apps">
 <meta property="og:description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API you can run yourself today. Apache-2.0, alpha.">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:title" content="Filelayer: file uploads, permissions and sharing for SaaS apps">
 <meta name="twitter:description" content="Ownership, permissions, sharing, lifecycle and an access record for your users' files, on the bucket you already own. Apache-2.0, alpha.">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M7 10h18M7 22h18' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
 
 <script type="application/ld+json">
 {
@@ -92,11 +98,7 @@
 <div class="wrap">
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b1020"/>
-        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
@@ -111,94 +113,146 @@
 
 <main id="main">
 
-<!-- ======================= HERO ========================================== -->
-<div class="wrap">
-  <section class="hd-hero">
-    <p class="hd-pill">Filelayer 1.0 is in alpha · open source, <span class="nw">Apache-2.0</span></p>
-
-    <h1>The file layer for SaaS&nbsp;applications.</h1>
-    <!-- proofs:start -->
+<!-- ======================= THE ANSWER ==================================== -->
+<section class="hd-ans" aria-labelledby="hero-h">
+  <input type="radio" name="hd-state" id="s1" aria-label="The link works" aria-describedby="hd-says" checked>
+  <input type="radio" name="hd-state" id="s2" aria-label="Revoke this link" aria-describedby="hd-says">
+  <input type="radio" name="hd-state" id="s3" aria-label="Open the link again" aria-describedby="hd-says">
+  <div class="hd-red" aria-hidden="true"></div>
+  <div class="hd-screen">
+    <div class="hd-w hd-top">
+      <h1 id="hero-h">The file layer for SaaS&nbsp;applications.</h1>
+      <div>
+        <!-- proofs:start -->
 <!-- proofs:end -->
-
-    <p class="hd-lede">Ownership, permissions, sharing, lifecycle and an access record for the
-      files your users upload. One API you can run yourself today.</p>
-
-    <div class="hd-cta">
-      <a class="hd-btn" href="/guides/add-file-uploads">Get started</a>
-      <code class="hd-install">npm install filelayer</code>
-    </div>
-  </section>
-</div>
-
-<!-- ======================= ONE FILE, THREE CALLERS ======================= -->
-<div class="wrap">
-  <section class="hd-callers" aria-labelledby="callers-h">
-    <div class="hd-record">
-      <h2 id="callers-h" class="hd-label">One file, three callers</h2>
-      <ul class="hd-calls">
-        <li><span class="who">alice</span><span class="line ok" aria-hidden="true"></span><span class="tag ok">200 read</span></li>
-        <li><span class="who">bob</span><span class="line ok" aria-hidden="true"></span><span class="tag ok">200 read</span></li>
-        <li><span class="who">eve</span><span class="line no" aria-hidden="true"></span><span class="tag no">404 not_found</span></li>
-      </ul>
-      <div class="hd-log" role="group" aria-label="What Filelayer records">
-        <div>file.download <span class="ok">allow</span> alice q3.pdf @acme</div>
-        <div>file.download <span class="ok">allow</span> bob q3.pdf @acme</div>
-        <div>file.download <span class="no">deny not_found</span> eve q3.pdf @acme</div>
+        <p class="hd-lede">Ownership, permissions, sharing, lifecycle and an access record for the
+          files your users upload. One API you can run yourself today.</p>
+        <div class="hd-cta">
+          <a class="hd-btn" href="/guides/add-file-uploads">Get started</a>
+          <code>npm install filelayer</code>
+        </div>
       </div>
     </div>
-  </section>
-</div>
+    <div class="hd-stage" aria-hidden="true">
+      <div class="hd-num"><span class="n200">200</span><span class="n404">404</span></div>
+      <b class="hd-slash"></b>
+      <div class="hd-wire">
+        <span class="l"><span class="long">GET /l/Jb2mQ0dY…</span><span class="s">/l/Jb2m…</span></span>
+        <div class="hd-go"><label class="to2" for="s2">Revoke this link</label><label class="to3" for="s3">Open the link again</label><label class="to1" for="s1">Start again</label></div>
+        <span class="r">q3.pdf</span>
+      </div>
+      <b class="hd-dot"></b>
+    </div>
+  </div>
+  <div class="hd-say">
+    <div class="hd-w">
+      <div>
+        <div id="hd-says" aria-live="polite">
+          <p class="hd-line is1">200. Anyone with this link can open q3.pdf. Cut it.</p>
+          <p class="hd-line is2">Alice revokes the link. The next request decides.</p>
+          <p class="hd-line is3">404 not_found. The same answer as a link that never existed.</p>
+        </div>
+        <p class="small">A simulation, with the answers the published alpha gives. Filelayer 1.0 is in alpha ·
+          open source, <span class="nw">Apache-2.0</span>. A download URL already issued keeps working until it expires, 60 seconds by default.</p>
+      </div>
+      <div>
+        <ol class="hd-log" aria-label="What Filelayer records">
+          <li><span>share.create</span><span class="ok">allow</span><span>alice q3.pdf</span></li>
+          <li><span>link.download</span><span class="ok">allow</span><span>by link, q3.pdf</span></li>
+          <li class="cut"><span>share.revoke</span><span class="ok">allow</span><span>alice q3.pdf</span></li>
+        </ol>
+        <p class="small">The record, in your own Postgres. In this alpha, a request refused on a revoked link
+          gets its 404 and writes nothing.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= ONE FILE, THREE REQUESTS ====================== -->
+<section class="hd-who" aria-labelledby="callers-h">
+  <h2 id="callers-h" class="vh">One file, three requests</h2>
+  <ul>
+    <li><span class="k">200</span><h3>Bob is a member of acme and opens q3.pdf.</h3><p>Alice uploaded it and shared it with the workspace. Recorded: allow.</p></li>
+    <li class="no"><span class="k">403</span><h3>Bob tries to delete it.</h3><p>He can see the file but it is not his. Recorded: deny, not_owner.</p></li>
+    <li class="no"><span class="k">404</span><h3>Eve is outside acme and asks for it.</h3><p>No hint it exists. Recorded: deny, not_found.</p></li>
+  </ul>
+</section>
+
+<!-- ======================= THE CODE ======================================
+     Both blocks are checked by tools/a1-examples-typecheck.mjs against the
+     package on npm: data-init is quoted from what `init` wrote, data-file is
+     compiled. -->
+<section class="hd-code hd-sec hd-w" aria-labelledby="code-h">
+  <h2 class="hd-big" id="code-h">Your app says who. Filelayer decides.</h2>
+  <div class="hd-two">
+    <div>
+      <h3>Say who is asking</h3>
+      <p>From your own session. <code>npx filelayer init --apply</code> writes this file and the route; here, for Clerk.</p>
+      <pre data-init="next.clerk:lib/filelayer.ts" tabindex="0"><code>resolveActor: async () =&gt; {
+  const { userId, orgId, orgRole } = await auth();
+  if (!userId || !orgId) return null;
+  return { user: userId, workspace: orgId, role: orgRole &amp;&amp; Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };
+},</code></pre>
+    </div>
+    <div>
+      <h3>Upload, share, take it back</h3>
+      <p>In the browser. The bytes go straight to your bucket.</p>
+      <pre data-file="components/share.ts" tabindex="0"><code>import { createClient } from "filelayer/client";
+
+const files = createClient();
+
+export async function sendContract(file: File) {
+  const contract = await files.upload(file);
+  return files.share(contract.id, { expiresIn: "7d", maxDownloads: 3 });
+}
+
+export async function takeItBack(shareId: string) {
+  await files.unshare(shareId); // the next request gets 404
+}</code></pre>
+    </div>
+  </div>
+  <p class="hd-more">The whole setup, step by step: <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p>
+</section>
 
 <!-- ======================= THE MODEL ===================================== -->
-<div class="wrap">
-  <section class="hd-model" aria-labelledby="model-h">
-    <div class="hd-panel">
-      <h2 id="model-h" class="hd-caption">The abstraction Filelayer owns, between your app and your bucket</h2>
-      <ol class="hd-steps">
-        <li><span class="n">01</span><span class="t">User</span><span class="d">your app says who</span></li>
-        <li><span class="n">02</span><span class="t">File</span><span class="d">private by default</span></li>
-        <li><span class="n">03</span><span class="t">Workspace</span><span class="d">tenant and roles</span></li>
-        <li class="key"><span class="n">04</span><span class="t">Permission</span><span class="d"><span class="ok">allow</span> or <span class="no">deny</span>, recorded</span></li>
-        <li><span class="n">05</span><span class="t">Lifecycle</span><span class="d">trash, restore, purge</span></li>
-        <li><span class="n">06</span><span class="t">Delivery</span><span class="d">links you can take back</span></li>
-      </ol>
-      <ul class="hd-pills">
-        <li class="ok">member of acme → 200</li>
-        <li class="no">outside acme → 404, no hint it exists</li>
-        <li class="no">visible but not allowed → 403</li>
-      </ul>
-    </div>
-  </section>
-</div>
+<section class="hd-sec hd-w" aria-labelledby="model-h">
+  <h2 class="hd-big" id="model-h">The abstraction Filelayer owns, between your app and your bucket</h2>
+  <ol class="hd-flow">
+    <li>User <span class="d">your app says who</span></li>
+    <li>File <span class="d">private by default</span></li>
+    <li>Workspace <span class="d">tenant and roles</span></li>
+    <li class="key">Permission <span class="d"><span class="ok">allow</span> or <span class="no">deny</span>, recorded</span></li>
+    <li>Lifecycle <span class="d">trash, restore, purge</span></li>
+    <li>Delivery <span class="d">links you can take back</span></li>
+  </ol>
+</section>
 
 <!-- ======================= CASES ========================================= -->
-<div class="wrap">
-  <section class="hd-cases" aria-label="Three cases">
-    <div class="hd-case">
-      <h3>A customer asks who opened a file</h3>
-      <p>When a signed-in user opens a private file, Filelayer records who, which file and when, in
-        your own Postgres. If they are refused, that is recorded too, with the reason. So are downloads
-        through a share link.</p>
-    </div>
-    <div class="hd-case">
-      <h3>A link has to stop working now</h3>
-      <p>Share links carry an expiry and a download cap. Revoke one and the next request is refused.</p>
-    </div>
-    <div class="hd-case">
-      <h3>An avatar and a contract, one model</h3>
-      <p>Public files and private files are the same record, in the same model. The simple case
-        never needs a migration to grow up.</p>
-    </div>
-  </section>
-</div>
+<section class="hd-cases hd-w" aria-label="Three cases">
+  <article>
+    <h3>A customer asks who opened a file</h3>
+    <p>When a signed-in user opens a private file, Filelayer records who, which file and when, in
+      your own Postgres. If they are refused, that is recorded too, with the reason. So are downloads
+      through a share link.</p>
+  </article>
+  <article>
+    <h3>A link has to stop working now</h3>
+    <p>Share links expire, and can carry a download cap. Revoke one and the next request is refused.</p>
+  </article>
+  <article>
+    <h3>An avatar and a contract, one model</h3>
+    <p>Public files and private files are the same record, in the same model. The simple case
+      never needs a migration to grow up.</p>
+  </article>
+</section>
 
 <!-- ======================= TWO WAYS TO RUN IT ============================ -->
-<section class="hd-band" aria-labelledby="run-h">
-  <div class="wrap">
-    <h2 id="run-h">One API, two ways to run it.</h2>
+<section class="hd-band hd-sec" aria-labelledby="run-h">
+  <div class="hd-w">
+    <h2 class="hd-big" id="run-h">One API, two ways to run it.</h2>
     <div class="hd-ways">
-      <div class="hd-way">
-        <p class="state now">Available now</p>
+      <div class="hd-way now">
+        <p class="state">Available now</p>
         <h3>Self-hosted</h3>
         <p>On your Postgres and the S3 or R2 bucket you already own. You add a dependency, not a vendor.</p>
         <code>npm install filelayer</code>
@@ -222,15 +276,13 @@
 </section>
 
 <!-- ======================= CLOSE ========================================= -->
-<div class="wrap">
-  <section class="hd-close">
-    <h2>Give your files a model.</h2>
-    <div class="hd-cta">
-      <a class="hd-btn" href="/guides/add-file-uploads">Get started</a>
-      <a class="hd-btn2" href="/guides/">Read the guides</a>
-    </div>
-  </section>
-</div>
+<section class="hd-close hd-sec hd-w">
+  <h2 class="hd-big">Give your files a model.</h2>
+  <div class="hd-cta">
+    <a class="hd-btn" href="/guides/add-file-uploads">Get started</a>
+    <a class="hd-btn2" href="/guides/">Read the guides</a>
+  </div>
+</section>
 
 </main>
 

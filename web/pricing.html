@@ -7,8 +7,9 @@
 <title>Pricing · Filelayer</title>
 <meta name="description" content="Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with public prices for what goes past it, and a spending limit you set.">
 <link rel="canonical" href="https://filelayer.dev/pricing">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0a0f0c">
 <meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://filelayer.dev/pricing">
@@ -20,7 +21,7 @@
 <meta name="twitter:title" content="Pricing · Filelayer">
 <meta name="twitter:description" content="Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with public prices for what goes past it, and a spending limit you set.">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -38,18 +39,14 @@
 </script>
 <script type="module" src="/pricing-calculator.js"></script>
 </head>
-<body>
+<body class="pricing">
 
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="wrap">
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b1020"/>
-        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
@@ -63,10 +60,11 @@
 </div>
 
 <main id="main">
-<section class="pr-hero"><div class="wrap">
+<div class="pr-top">
+<section class="wrap pr-hero">
 <h1 id="pricing">Pricing</h1>
 <p>Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. The prices below are the approved prices for Managed, and the calculator uses the same file.</p>
-</div></section>
+</section>
 
 <div class="wrap">
 <div class="pr-cards">
@@ -74,7 +72,7 @@
     <span class="pr-badge">Open source · Apache-2.0</span>
     <h2 id="self-hosted">Self-hosted</h2>
     <p class="for">Inside your app</p>
-    <p class="pr-price">Free</p>
+    <p class="pr-price"><b>Free</b></p>
     <ul class="pr-list">
       <li>Every feature of the API, in production, with no limit on files, users or applications.</li>
       <li>Your files stay in your bucket (S3, R2, B2 or any S3-compatible store) and your metadata in your Postgres.</li>
@@ -86,7 +84,7 @@
     <span class="pr-badge soon">Preview (not yet open to sign-ups)</span>
     <h2 id="plan-free">Managed Free</h2>
     <p class="for">Trying it, and small apps</p>
-    <p class="pr-price">0 USD<small> a month</small></p>
+    <p class="pr-price"><b>0</b> USD<small> a month</small></p>
     <ul class="pr-list">
       <li>100,000 units included a month</li>
       <li>5 GB of storage included</li>
@@ -98,7 +96,7 @@
     <span class="pr-badge soon">Preview (not yet open to sign-ups)</span>
     <h2 id="plan-pro">Managed Pro</h2>
     <p class="for">Apps in production</p>
-    <p class="pr-price">49 USD<small> a month</small></p>
+    <p class="pr-price"><b>49</b> USD<small> a month</small></p>
     <ul class="pr-list">
       <li>2,000,000 units included a month</li>
       <li>50 GB of storage included</li>
@@ -109,6 +107,7 @@
   </section>
 </div>
 <p class="pr-notice"><strong>Filelayer Managed is in preview (not yet open to sign-ups).</strong> These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.</p>
+</div>
 </div>
 
 <div class="wrap">

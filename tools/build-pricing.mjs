@@ -139,12 +139,12 @@ const notTextCells = (copy) => (copy.compare?.facts?.rows ?? []).flatMap((r) => 
 export function render(p, c, proofs, pages = compareSources()) {
   const plans = Object.entries(p.plans);
   const top = [];
-  top.push('<section class="pr-hero"><div class="wrap">', `<h1 id="pricing">${esc(c.page.title)}</h1>`, `<p>${esc(c.page.intro)}</p>`, '</div></section>', '');
+  top.push('<div class="pr-top">', '<section class="wrap pr-hero">', `<h1 id="pricing">${esc(c.page.title)}</h1>`, `<p>${esc(c.page.intro)}</p>`, '</section>', '');
   top.push('<div class="wrap">', '<div class="pr-cards">');
   top.push('  <section class="pr-card" aria-labelledby="self-hosted">',
     `    <span class="pr-badge">${esc(c.selfHosted.badge)} · ${esc(c.selfHosted.license)}</span>`,
     `    <h2 id="self-hosted">${esc(c.selfHosted.name)}</h2>`, `    <p class="for">${esc(c.selfHosted.for)}</p>`,
-    `    <p class="pr-price">${esc(c.selfHosted.price)}</p>`,
+    `    <p class="pr-price"><b>${esc(c.selfHosted.price)}</b></p>`,
     '    <ul class="pr-list">', ...c.selfHosted.points.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
     `    <a class="pr-cta" href="${esc(c.selfHosted.cta.href)}">${esc(c.selfHosted.cta.label)}</a>`, '  </section>');
   for (const [id, plan] of plans) {
@@ -155,11 +155,11 @@ export function render(p, c, proofs, pages = compareSources()) {
     top.push(`  <section class="pr-card${id === plans[plans.length - 1][0] ? ' featured' : ''}" aria-labelledby="plan-${id}">`,
       `    <span class="pr-badge soon">${esc(c.managed.preview)}</span>`,
       `    <h2 id="plan-${id}">${esc(c.managed.name.replace(/^Filelayer /, ''))} ${esc(w.name)}</h2>`, `    <p class="for">${esc(w.for)}</p>`,
-      `    <p class="pr-price">${usd(p, plan.price_month)}<small> a month</small></p>`,
+      `    <p class="pr-price">${usd(p, plan.price_month).replace(/^[\d.,]+/, '<b>$&</b>')}<small> a month</small></p>`,
       '    <ul class="pr-list">', ...items.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
       `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`, '  </section>');
   }
-  top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.previewLine)}</strong> ${esc(c.managed.statusNotCharging)}</p>`, '</div>', '');
+  top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.previewLine)}</strong> ${esc(c.managed.statusNotCharging)}</p>`, '</div>', '</div>', '');
 
   const h = [];
   h.push(`<h2 id="managed">${esc(c.managed.name)}, past what is included</h2>`, '<ul>',
@@ -232,8 +232,9 @@ ${MARK}
 <title>${esc(c.page.title)} · Filelayer</title>
 <meta name="description" content="${esc(c.page.description)}">
 <link rel="canonical" href="${SITE}/pricing">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0a0f0c">
 <meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${SITE}/pricing">
@@ -245,24 +246,20 @@ ${MARK}
 <meta name="twitter:title" content="${esc(c.page.title)} · Filelayer">
 <meta name="twitter:description" content="${esc(c.page.description)}">
 <meta name="twitter:image" content="${SITE}/og.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
 <script type="application/ld+json">
 ${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: 'Filelayer pricing', description: c.page.description, url: `${SITE}/pricing`, inLanguage: 'en', isPartOf: { '@type': 'WebSite', name: 'Filelayer', url: SITE } }, null, 2)}
 </script>
 <script type="module" src="/pricing-calculator.js"></script>
 </head>
-<body>
+<body class="pricing">
 
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="wrap">
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b1020"/>
-        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
@@ -522,7 +519,7 @@ function selfTest() {
   const free = calc.estimate(p, 'free', { uploads: 0, uploadBytes: 0, downloads: p.plans.free.included_units * 3, metadataCalls: 0, storageGb: 0, spendingLimit: NaN });
   if (free.total !== 0 || !free.refused) bad.push('Free past its limit is charged, or not refused');
   const cases = [
-    ['a price edited by hand in the page', (b) => { b.html = b.html.replace(/>49 USD</, '>39 USD<'); }],
+    ['a price edited by hand in the page', (b) => { b.html = b.html.replace('<b>49</b> USD<', '<b>39</b> USD<'); }],
     ['a figure written into the page that is not in the pricing file', (b) => { b.html = b.html.replace('</article>', '<p>Pay 99 USD.</p></article>'); }],
     ['a pricing file with a unit changed', (b) => { b.pricingText = b.pricingText.replace('"units_per_block": 12', '"units_per_block": 13'); }],
     ['a pricing file with another version', (b) => { b.pricingText = b.pricingText.replace(PRICING_VERSION, 'pricing-2026-12-16'); }],
