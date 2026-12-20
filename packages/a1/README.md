@@ -3,7 +3,7 @@
 The file layer for SaaS applications. Private user files per workspace:
 direct uploads, listing, downloads, share links, public assets and trash, with
 the access check and the audit record built in. It runs in your app, on your
-Postgres and an S3-compatible bucket (S3 or R2).
+Postgres and an S3-compatible bucket (tested on Cloudflare R2).
 
 This is a pre-release of 1.0, published under the `next` dist-tag.
 
@@ -87,9 +87,10 @@ const file = await createClient().upload(input.files[0], { access: "workspace" }
   database the app already uses. `npm run migrate`
   (`scripts/filelayer-migrate.mts`) creates and upgrades them in the deploy
   step, never on a request.
-- **Bucket:** any S3-compatible store. The browser uploads to it directly, so
-  its CORS must allow PUT and GET from the app's origin; `npx filelayer
-  check` tells you when it does not.
+- **Bucket:** an S3-compatible store (tested on Cloudflare R2; a server that
+  copies on unsigned headers is refused, see LIMITATIONS.md). The browser
+  uploads to it directly, so its CORS must allow PUT and GET from the app's
+  origin; `npx filelayer check` tells you when it does not.
 - **Cleanup:** files in the trash past their retention are purged, and
   expired or abandoned uploads removed, when `/api/cron/filelayer-jobs` runs,
   once a day.

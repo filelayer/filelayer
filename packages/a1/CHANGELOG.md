@@ -13,10 +13,12 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   says the app's database role can never change or remove events: that holds
   in Managed; self-hosted, whoever owns the tables can.
 
-- No error answer carries `Server-Timing` any more. A refusal gave the same
-  `not_found` for a teammate's private file and for an id that does not
-  exist, but the header's number of queries told the two apart. Answers that
-  succeed keep it, except a link's.
+- Responses no longer say, through the number of database queries in
+  `Server-Timing`, whether an id you cannot see exists. Before this version, a
+  member of the same workspace who knew the exact id of a private file or a
+  link could tell that it existed. Nothing of another workspace was ever told,
+  and no content or name. No error answer carries `Server-Timing` any more;
+  answers that succeed keep it, except a link's.
 
 - With Managed, a HEAD on a dead link answers 404 through the mounted
   handler, as the API does, not 500. A HEAD's answer has no body to read the

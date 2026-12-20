@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 6ebdc876c1288cdb). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 38b0883d75d68fa0). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -31,7 +31,7 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 
 ## Storage (self-hosted)
 
-Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (R2; AWS S3, which has not been tested with this package: see LIMITATIONS.md; or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
 
 ```ts
 import { s3 } from "filelayer";
