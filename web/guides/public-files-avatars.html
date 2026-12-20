@@ -136,13 +136,13 @@ content-type: application/json
 <p>The public URL is <code>/p/{fileId}/{name}</code> under your handler's mount. Only the id decides which file; the name is there for people and caches.</p>
 <ul><li><strong>With S3, R2 or B2</strong>, the handler answers with a redirect to a signed URL of your bucket, which carries the content type and disposition in its signature.</li>
 <li><strong>With disk storage</strong>, the handler streams the bytes itself, with <code>nosniff</code> and a sandbox policy.</li>
-<li>Images (PNG, JPEG, GIF, WebP, AVIF), video, audio, PDF and plain text are served inline. Every other type is served as a download.</li>
+<li>Images (PNG, JPEG, GIF, WebP, AVIF), video, audio, PDF and plain text declared as UTF-8 (<code>text/plain; charset=utf-8</code>) are served inline. Every other type is served as a download.</li>
 <li>A file that does not exist, is not public or is in the trash answers the same 404.</li></ul>
 <p>All of this is <code>public.content</code> in the specification (see Sources).</p>
 <p><strong>We recommend serving the bucket from its own domain.</strong> When files come from the bucket, give it a registrable domain of its own, not a subdomain of your app's, so a file can never run with your app's cookies or origin.</p>
 <h2 id="where-another-option-wins">Where another option wins</h2>
 <ul><li><strong>For public images alone, all three common alternatives are as good or better.</strong><ul><li><strong>A public S3 or R2 bucket behind a CDN.</strong> On S3, new buckets don't allow public access by default (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html" rel="noopener">Blocking public access</a>), so you write a bucket policy that opens one prefix, not the whole bucket.</li><li><strong>UploadThing</strong>: files are reachable by their URL by default (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>), with nothing to run.</li><li><strong>Supabase Storage</strong> has public buckets, and image transformations to resize them on the Pro plan and above (<a href="https://supabase.com/docs/guides/storage/serving/image-transformations" rel="noopener">Image transformations</a>).</li></ul></li>
-<li><strong>Self-hosted Filelayer has no CDN of its own.</strong> Every public URL goes through your app first, even when it ends in a redirect. Put a CDN in front if the images are hot.</li>
+<li><strong>Self-hosted Filelayer has no CDN of its own.</strong> Every public URL goes through your app first, even when it ends in a redirect. With S3, R2 or B2 that redirect is marked <code>no-store</code>, so a CDN in front does not cache it. If your images are hot, use one of the options above.</li>
 <li><strong>Resizing and thumbnails are not part of this release.</strong></li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Filelayer 1.0.0-alpha.3 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/spec/filelayer.yaml</li>

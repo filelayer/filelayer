@@ -38,7 +38,7 @@ The public URL is `/p/{fileId}/{name}` under your handler's mount. Only the id d
 
 - **With S3, R2 or B2**, the handler answers with a redirect to a signed URL of your bucket, which carries the content type and disposition in its signature.
 - **With disk storage**, the handler streams the bytes itself, with `nosniff` and a sandbox policy.
-- Images (PNG, JPEG, GIF, WebP, AVIF), video, audio, PDF and plain text are served inline. Every other type is served as a download.
+- Images (PNG, JPEG, GIF, WebP, AVIF), video, audio, PDF and plain text declared as UTF-8 (`text/plain; charset=utf-8`) are served inline. Every other type is served as a download.
 - A file that does not exist, is not public or is in the trash answers the same 404.
 
 All of this is `public.content` in the specification (see Sources).
@@ -51,7 +51,7 @@ All of this is `public.content` in the specification (see Sources).
   - **A public S3 or R2 bucket behind a CDN.** On S3, new buckets don't allow public access by default ([Blocking public access](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html)), so you write a bucket policy that opens one prefix, not the whole bucket.
   - **UploadThing**: files are reachable by their URL by default ([Regions and ACL](https://docs.uploadthing.com/regions-and-acl)), with nothing to run.
   - **Supabase Storage** has public buckets, and image transformations to resize them on the Pro plan and above ([Image transformations](https://supabase.com/docs/guides/storage/serving/image-transformations)).
-- **Self-hosted Filelayer has no CDN of its own.** Every public URL goes through your app first, even when it ends in a redirect. Put a CDN in front if the images are hot.
+- **Self-hosted Filelayer has no CDN of its own.** Every public URL goes through your app first, even when it ends in a redirect. With S3, R2 or B2 that redirect is marked `no-store`, so a CDN in front does not cache it. If your images are hot, use one of the options above.
 - **Resizing and thumbnails are not part of this release.**
 
 ## Sources
