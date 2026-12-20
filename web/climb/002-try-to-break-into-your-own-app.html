@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: climb/002-try-to-break-into-your-own-app.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Dispatch 002: Try to break into your own app, with one command</title>
+<meta name="description" content="If your app stores files for several customers, one question matters more than the rest: can a user of one company open a file of another? Filelayer, an open-source TypeScript library…">
+
+<link rel="canonical" href="https://filelayer.dev/climb/002-try-to-break-into-your-own-app">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/climb/002-try-to-break-into-your-own-app">
+<meta property="og:title" content="Dispatch 002: Try to break into your own app, with one command">
+<meta property="og:description" content="If your app stores files for several customers, one question matters more than the rest: can a user of one company open a file of another? Filelayer, an open-source TypeScript library…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Dispatch 002: Try to break into your own app, with one command">
+<meta name="twitter:description" content="If your app stores files for several customers, one question matters more than the rest: can a user of one company open a file of another? Filelayer, an open-source TypeScript library…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Dispatch 002: Try to break into your own app, with one command",
+  "description": "If your app stores files for several customers, one question matters more than the rest: can a user of one company open a file of another? Filelayer, an open-source TypeScript library…",
+  "url": "https://filelayer.dev/climb/002-try-to-break-into-your-own-app",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Jorge"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "datePublished": "2026-12-20"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="opt" href="/climb/">The Climb</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Dispatch 002: Try to break into your own app, with one command</h1>
+<p class="byline">Jorge • Filelayer · <time datetime="2026-12-20">20 December 2026</time></p>
+<p class="climb-note">Written by Filelayer's AI agents from the project's records, reviewed and approved by Jorge.</p>
+<p>If your app stores files for several customers, one question matters more than the rest: can a user of one company open a file of another? Filelayer, an open-source TypeScript library for your users' files, comes with a command that tries it on your own app.</p>
+<pre><code class="lang-sh">npx filelayer prove_isolation --baseUrl http://localhost:3000 --a-file a.txt --b-file b.txt</code></pre>
+<h2 id="what-it-does">What it does</h2>
+<p>You give it the sessions of two users, in two different workspaces. As user A, it uploads a file, creates two share links and leaves an upload open. Then it goes after them as user B, and again with no session at all:</p>
+<ul><li>reading, downloading, sharing, deleting and restoring A's file, and changing who can see it;</li>
+<li>listing A's files and links, and revoking A's link;</li>
+<li>reading, completing and cancelling A's open upload;</li>
+<li>naming A's workspace in a header or in the URL, to see whether your app believes it.</li></ul>
+<p>It also checks that a revoked link and the link of a deleted file stop working on the next request and, if your app allows public files, that a file taken back from public does too.</p>
+<p>Each attempt is listed with the request and the answer, and the command ends with an error if one gets through, so it can stop a deploy. At the end it revokes its links, cancels its upload and leaves its test file, private, in the trash.</p>
+<h2 id="we-ran-it-on-two-apps">We ran it on two apps</h2>
+<p>We wrote a small Express app with filelayer 1.0.0-alpha.3.1 from npm, with two users in two workspaces, and ran the command on it: 34 checks, 34 passed.</p>
+<p>Then we added one mistake that is easy to make. Instead of taking the workspace only from the session, the app accepted an <code>x-workspace-id</code> header when the request had one:</p>
+<pre><code class="lang-js">const workspace = req.headers[&quot;x-workspace-id&quot;] ?? session.workspace;</code></pre>
+<p>The app still looked right: each user saw their own files. The command found it, in 2 of the 34 checks. It prints JSON; this is the short form:</p>
+<pre><code class="lang-text">FAIL  B naming A's workspace in a header cannot read A's file       GET /api/filelayer/files/...  200
+FAIL  B naming A's workspace in a header does not list A's files    GET /api/filelayer/files      200</code></pre>
+<p>With that header, a signed-in user who knew another company's workspace id could have listed and read the files that company shares in its workspace. The fix is to delete half a line.</p>
+<h2 id="what-it-does-not-check">What it does not check</h2>
+<p>It tests the routes Filelayer adds to your app, not the ones you write yourself. It tries five common header names, not every possible one. A pass means that these attempts failed, not that your app has no holes. Our two apps were small, on one machine, with files on disk and the database in memory.</p>
+<h2 id="try-it">Try it</h2>
+<ul><li><a href="/guides/add-file-uploads">Add Filelayer to your app</a></li>
+<li><a href="https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/docs/PROVE-ISOLATION.md" rel="noopener">How to get the two sessions from your browser</a></li>
+<li>It let something through that it should not? <a href="https://github.com/filelayer/filelayer/issues" rel="noopener">Open an issue</a>, or write to security@filelayer.dev</li></ul>
+<h2 id="if-you-already-use-filelayer-upgrade">If you already use Filelayer, upgrade</h2>
+<p>On 19 and 20 December we published three <a href="https://github.com/filelayer/filelayer/security/advisories" rel="noopener">security advisories</a>, each with its fix. Upgrade to filelayer 1.0.0-alpha.3.1 or @filelayer/core 0.38.2. If you run your own S3-compatible server, such as MinIO, or delete users with SQL, read them: upgrading is not enough in those cases.</p>
+<hr>
+<p>Corrections: the <a href="/climb/update-2026-12-18">18 December update</a> said its runs had no MCP servers. They had ten, and one was used; that page now explains it. Dispatch 001 said that four open points of alpha.2 would go to alpha.3. They did not: alpha.3 and alpha.3.1 were security releases, and the fixes are planned for alpha.4, not released yet.</p>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/climb/002-try-to-break-into-your-own-app.md" rel="noopener"><code>climb/002-try-to-break-into-your-own-app.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/climb/">The Climb</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">Should you depend on this?</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.3.1 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -5,8 +5,15 @@
   <link href="https://filelayer.dev/climb/"/>
   <link rel="self" href="https://filelayer.dev/climb/feed.xml"/>
   <id>https://filelayer.dev/climb/</id>
-  <updated>2026-12-18T00:00:00Z</updated>
+  <updated>2026-12-20T00:00:00Z</updated>
   <author><name>Jorge • Filelayer</name></author>
+  <entry>
+    <title>Dispatch 002: Try to break into your own app, with one command</title>
+    <link href="https://filelayer.dev/climb/002-try-to-break-into-your-own-app"/>
+    <id>https://filelayer.dev/climb/002-try-to-break-into-your-own-app</id>
+    <updated>2026-12-20T00:00:00Z</updated>
+    <summary>If your app stores files for several customers, one question matters more than the rest: can a user of one company open a file of another? Filelayer, an open-source TypeScript library for your users' files, comes with a command that tries it on your own app.</summary>
+  </entry>
   <entry>
     <title>Update, 18 December: the first selection reading</title>
     <link href="https://filelayer.dev/climb/update-2026-12-18"/>
