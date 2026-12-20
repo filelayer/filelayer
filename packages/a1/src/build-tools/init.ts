@@ -171,7 +171,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     ? ['FILELAYER_API_KEY: the project\'s API key (fl_live_... or fl_test_...).']
     : [
         'DATABASE_URL: the Postgres the app already uses. Filelayer keeps its tables in the schema "filelayer".',
-        'S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3 or R2). Its CORS must allow PUT and GET from the app\'s origin.',
+        'S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (tested on Cloudflare R2). Its CORS must allow PUT and GET from the app\'s origin.',
         'FILELAYER_PUBLIC_URL: the URL people reach the app at.',
         ...(framework === 'next' ? ['CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer <CRON_SECRET>.'] : []),
       ];
