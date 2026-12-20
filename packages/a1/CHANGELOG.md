@@ -11,7 +11,7 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
 - The package says what it does not do: `LIMITATIONS.md`, in the tarball,
   and a "Know these first" section in the README. The audit rule no longer
   says the app's database role can never change or remove events: that holds
-  in Managed; self-hosted, whoever owns the tables can.
+  in Managed; self-hosted, whoever has write access to the tables can.
 
 - Responses no longer say, through the number of database queries in
   `Server-Timing`, whether an id you cannot see exists. Before this version, a
