@@ -17,11 +17,10 @@ format; each entry says what to change.
   it, and one with `migrations: "auto"` runs its own SQL again on it. Stop the
   processes on the earlier version before you migrate, and start the new ones
   after.
-- Past its `purgeAfter`, a trashed file can no longer be restored: restore
-  answers `not_found`, by the database's clock. In 1.0.0-alpha.3 it could be
-  restored until `jobs.run` purged it. The trash (`files.list` with
-  `state: "trashed"`) no longer lists such a file either, so it shows only
-  what restore accepts. Its bytes stay stored, and counted, until `jobs.run`
+- The trash (`files.list` with `state: "trashed"`) no longer lists a file
+  past its `purgeAfter`, so it shows only what restore accepts. Restore
+  already answered `not_found` for such a file; it now goes by the database's
+  clock, not the app server's. Its bytes stay stored, and counted, until `jobs.run`
   removes them; `jobs.run({ dryRun: true })` counts those files. If you host
   Filelayer yourself and never run `jobs.run`, they leave the trash listing
   without leaving the store.
