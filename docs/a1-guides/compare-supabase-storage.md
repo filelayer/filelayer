@@ -6,7 +6,7 @@ description: Private files per customer workspace with Supabase Storage and row-
 
 # Filelayer vs Supabase Storage
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 ## What each option is
 
@@ -89,4 +89,4 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.3 specification, tag `filelayer-v1.0.0-alpha.3`
+- Filelayer 1.0.0-alpha.3.1 specification, tag `filelayer-v1.0.0-alpha.3.1`

@@ -6,7 +6,7 @@ description: Private user files in a SaaS app: an S3 bucket with presigned URLs 
 
 # Filelayer vs building it yourself on S3
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 Most teams that need private user files in a SaaS app don't pick a product. They put the files in S3 or an S3-compatible bucket, hand out presigned URLs, and write the permission checks in their own database. That is the most common alternative to Filelayer, so it comes first.
 
@@ -87,4 +87,4 @@ One thing stays the same on both sides: a signed download URL already handed out
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.3 specification, tag `filelayer-v1.0.0-alpha.3`: settings, operations `shares.link`, `shares.revoke`, `files.restore`, build tool `prove_isolation`
+- Filelayer 1.0.0-alpha.3.1 specification, tag `filelayer-v1.0.0-alpha.3.1`: settings, operations `shares.link`, `shares.revoke`, `files.restore`, build tool `prove_isolation`

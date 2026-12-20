@@ -46,7 +46,37 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://filelayer.dev/compare/box-egnyte</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/box-egnyte</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://filelayer.dev/compare/build-it-yourself-on-s3</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/build-it-yourself-on-s3</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/build-it-yourself-on-s3</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/supabase-storage</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/supabase-storage</loc>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
@@ -61,7 +91,37 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://filelayer.dev/compare/upload-pipelines</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/upload-pipelines</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://filelayer.dev/compare/uploadthing</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/uploadthing</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/uploadthing</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/vercel-blob</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/vercel-blob</loc>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
@@ -76,9 +136,39 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://filelayer.dev/compare/workos-fga</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/compare/workos-fga</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://filelayer.dev/guides/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/add-file-uploads</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/add-file-uploads</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://filelayer.dev/guides/add-file-uploads</loc>
@@ -121,6 +211,26 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://filelayer.dev/guides/private-files-per-workspace</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/private-files-per-workspace</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/public-files-avatars</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/public-files-avatars</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://filelayer.dev/guides/public-files-avatars</loc>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
@@ -142,6 +252,26 @@
   </url>
   <url>
     <loc>https://filelayer.dev/guides/who-accessed-this-file</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/who-accessed-this-file</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/guides/who-accessed-this-file</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/integrations/nextjs-clerk</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://filelayer.dev/integrations/nextjs-clerk</loc>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>

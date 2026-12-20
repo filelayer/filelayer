@@ -1,6 +1,6 @@
 {
-  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.3 on npm. Do not edit: run node tools/a1-init.mjs --write.",
-  "version": "1.0.0-alpha.3",
+  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.3.1 on npm. Do not edit: run node tools/a1-init.mjs --write.",
+  "version": "1.0.0-alpha.3.1",
   "command": "npx filelayer init --mode selfHosted --apply",
   "fixture": {
     "package.json": "{\n  \"name\": \"app\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"dependencies\": {\n    \"express\": \"^5\",\n    \"typescript\": \"^5\",\n    \"@clerk/express\": \"^1\"\n  }\n}\n",

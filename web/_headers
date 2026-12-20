@@ -1,0 +1,5 @@
+# The typefaces are asked for by every page. Without this, a browser checks each
+# of them with the server on every page it opens. One day, not longer: their
+# file names do not change when their content does.
+/fonts/*
+  Cache-Control: public, max-age=86400

@@ -7,7 +7,9 @@ replaces: docs/QUICKSTART.md, docs/guides/private-file-uploads.md
 
 # Add file uploads to a Next.js app
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.3`. What may still change before 1.0 is in the [stability policy](/stability).
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.3.1`. What may still change before 1.0 is in the [stability policy](/stability).
+>
+> Use 1.0.0-alpha.3.1 or later. Earlier alphas have a [security defect](https://github.com/filelayer/filelayer/security/advisories/GHSA-42rm-gr8p-fwh8) with some self-hosted S3-compatible servers.
 
 This guide adds file uploads to a Next.js App Router app that already has sign-in (Clerk or Auth.js). When you finish:
 - the browser uploads straight to storage, and your server never handles the bytes;
@@ -59,7 +61,7 @@ Filelayer keeps its tables in your Postgres database, in a schema of their own c
 
 {{init: next.clerk}}
 
-`npx filelayer init --apply` (shown above: the real output with alpha.3) detects Next.js and your auth library and writes the Filelayer setup file and the route that mounts the handler, and prints the environment variables to fill in. Run it without `--apply` first to see what it would write.
+`npx filelayer init --apply` (shown above: the real output with alpha.3.1) detects Next.js and your auth library and writes the Filelayer setup file and the route that mounts the handler, and prints the environment variables to fill in. Run it without `--apply` first to see what it would write.
 
 ## 2. Tell it who is asking
 
@@ -101,7 +103,7 @@ A download URL lives 60 seconds by default (`downloadUrlLifetime`). Deleting mov
 
 {{example: buildTools.prove_isolation}}
 
-`check` reads your setup and says what to fix. `prove_isolation` uses two real sessions, user A in workspace A and user B in workspace B, and as B tries to list, get, download, trash and share A's file. It checks these cases in your running app and nothing more; it is not a security audit. Run it before you ship, and again after you change how you resolve the user. How to get the two sessions from a browser: [Prove isolation](https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/docs/PROVE-ISOLATION.md).
+`check` reads your setup and says what to fix. `prove_isolation` uses two real sessions, user A in workspace A and user B in workspace B, and as B tries to list, get, download, trash and share A's file. It checks these cases in your running app and nothing more; it is not a security audit. Run it before you ship, and again after you change how you resolve the user. How to get the two sessions from a browser: [Prove isolation](https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/docs/PROVE-ISOLATION.md).
 
 ## Keep one user or link from using up your units
 
@@ -141,7 +143,7 @@ On Managed there is nothing more to deploy. Self-hosted, on one long-running ser
 
 ## Sources
 
-- Filelayer 1.0.0-alpha.3 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/spec/filelayer.yaml
-- Prove isolation: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/docs/PROVE-ISOLATION.md
+- Filelayer 1.0.0-alpha.3.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/spec/filelayer.yaml
+- Prove isolation: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/docs/PROVE-ISOLATION.md
 - UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)
 - Supabase, Image transformations: https://supabase.com/docs/guides/storage/serving/image-transformations (updated 26 Nov 2026)
