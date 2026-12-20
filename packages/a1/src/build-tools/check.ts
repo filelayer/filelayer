@@ -373,10 +373,12 @@ async function bucketAccess(env: Record<string, string | undefined>): Promise<Fi
 async function bucketCopies(env: Record<string, string | undefined>): Promise<Finding[]> {
   const store = new S3Storage({ endpoint: env['S3_ENDPOINT']!, bucket: env['S3_BUCKET']!, region: env['S3_REGION'] || 'auto', accessKeyId: env['S3_ACCESS_KEY_ID']!, secretAccessKey: env['S3_SECRET_ACCESS_KEY']! });
   try {
-    if (!(await store.copiesOnUnsignedHeader())) return [];
+    // Asked afresh each run (not the answer a running app keeps), so a fixed store shows as fixed at once.
+    if (!(await store.probeCopyHeader())) return [];
     return [{ id: 'storage_unsafe', severity: 'error', message: 'The bucket acts on an unsigned x-amz-copy-source header: an upload URL could copy another file into the upload. filelayer refuses every upload on it.', fix: 'Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that does, then run check again.' }];
-  } catch {
-    return [{ id: 'bucket_copy_check_failed', severity: 'error', message: 'The bucket did not answer the check for unsigned copy headers, so whether uploads are safe on it is unknown. filelayer refuses uploads until it can tell.', fix: 'Check that the keys may write and delete under filelayer-probe/, then run check again.' }];
+  } catch (e) {
+    const said = e instanceof Error && e.message ? ` (${e.message.slice(0, 160)})` : '';
+    return [{ id: 'bucket_copy_check_failed', severity: 'error', message: `The bucket gave no answer the check for unsigned copy headers can read${said}, so whether uploads are safe on it is unknown. filelayer refuses uploads until it can tell.`, fix: 'Check that the keys may write and delete under filelayer-probe/, then run check again.' }];
   }
 }
 

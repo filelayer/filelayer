@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 665a4f811c9588fe). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 9f6351f0df90cced). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -620,7 +620,8 @@ export const ROUTES = {
       "unsupported_media_type",
       "plan_limit_reached",
       "idempotency_key_reused",
-      "storage_unsafe"
+      "storage_unsafe",
+      "storage_unavailable"
     ],
     "idempotent": true,
     "bytes": false,
@@ -649,7 +650,9 @@ export const ROUTES = {
     "errors": [
       "not_found",
       "upload_closed",
-      "upload_expired"
+      "upload_expired",
+      "storage_unsafe",
+      "storage_unavailable"
     ],
     "idempotent": false,
     "bytes": false,
@@ -667,7 +670,9 @@ export const ROUTES = {
       "upload_size_mismatch",
       "upload_closed",
       "upload_expired",
-      "upload_lost"
+      "upload_lost",
+      "storage_unsafe",
+      "storage_unavailable"
     ],
     "idempotent": false,
     "bytes": false,

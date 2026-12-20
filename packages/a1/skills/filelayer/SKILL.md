@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 665a4f811c9588fe). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 9f6351f0df90cced). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -99,7 +99,7 @@ await fl.files.delete(file.id, { actor });   // to the trash, recorded
 
 ## Storage (self-hosted)
 
-Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk. With s3(), uploads are refused (storage_unsafe) on a store that acts on an unsigned x-amz-copy-source header, which would let an upload URL copy another object into the upload; the store is asked once per process, and `filelayer check` says whether it is affected. A storage adapter of your own that signs upload URLs is not asked: it has to refuse unsigned x-amz-* headers itself.
 
 ```ts
 import { s3 } from "filelayer";

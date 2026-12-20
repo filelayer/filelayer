@@ -25,23 +25,27 @@ const probeRequests = (s3: LocalS3) => s3.requestLog.filter((r) => r.key.startsW
 const leftovers = (s3: LocalS3) => [...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')).length
   + [...s3.uploads.values()].filter((u) => (u as { key: string }).key.startsWith('filelayer-probe/')).length;
 
-async function app(storage: S3Storage) {
-  const db = new PGlite();
+async function app(storage: S3Storage, shared?: PGlite) {
+  const db = shared ?? new PGlite();
   const fl = filelayer({ database: db, storage, publicUrl: APP, signingSecret: 'copy-check-signing-secret-000000', resolveActor: () => ({ user: 'alice', workspace: 'acme', role: 'member' }) });
   const create = async () => {
     const r = await fl.handlers.fetch(new Request(`${APP}/api/filelayer/uploads`, { method: 'POST', headers: json, body: JSON.stringify({ name: 'a.txt', size: 3, contentType: 'text/plain' }) }));
     return { status: r.status, body: (await r.json()) as { error?: { code: string; message: string } } };
   };
-  return { db, create };
+  const call = async (method: string, path: string, body?: unknown) => {
+    const r = await fl.handlers.fetch(new Request(`${APP}/api/filelayer${path}`, { method, headers: json, body: body === undefined ? null : JSON.stringify(body) }));
+    return { status: r.status, body: (await r.json()) as { id?: string; error?: { code: string; message: string } } };
+  };
+  return { db, create, call };
 }
 
 test('the store is asked as uploads meet it, and nothing it writes is left', async () => {
   const { s3, storage } = await store();
-  assert.equal(await storage.copiesOnUnsignedHeader(), false, 'a store that keeps the body sent does not copy');
+  assert.equal(await storage.probeCopyHeader(), false, 'a store that keeps the body sent does not copy');
   s3.setCopySource('copy');
-  assert.equal(await storage.copiesOnUnsignedHeader(), true, 'a store that acts on the header copies');
+  assert.equal(await storage.probeCopyHeader(), true, 'a store that acts on the header copies');
   s3.setCopySource('refuse');
-  assert.equal(await storage.copiesOnUnsignedHeader(), false, 'a store that refuses the header does not copy');
+  assert.equal(await storage.probeCopyHeader(), false, 'a store that refuses the header does not copy');
   assert.equal(leftovers(s3), 0);
   assert.ok(s3.requestLog.some((r) => r.presigned && r.method === 'PUT' && 'uploadId' in r.query), 'the check sends a signed part PUT, as an upload does');
 });
@@ -104,7 +108,7 @@ for (const fault of [{ status: 503, code: 'SlowDown' }, { status: 429, code: 'To
 }
 
 test('a store that refuses the header the way R2 (403) and silo 2026-09-16 (400 AccessDenied) do is trusted (N325)', async () => {
-  for (const refusal of [{ status: 400, code: 'AccessDenied' }, { status: 403, code: 'SignatureDoesNotMatch' }, { status: 403, code: 'AccessDenied' }, { status: 501, code: 'NotImplemented' }]) {
+  for (const refusal of [{ status: 400, code: 'AccessDenied' }, { status: 403, code: 'SignatureDoesNotMatch' }, { status: 403, code: 'AccessDenied' }]) {
     const { s3, storage } = await store();
     s3.setCopySource('refuse', refusal);
     const { db, create } = await app(storage);
@@ -115,7 +119,8 @@ test('a store that refuses the header the way R2 (403) and silo 2026-09-16 (400 
 });
 
 test('a refusal with no code that means one, or bytes that are neither, is no answer: refused, and asked again (N325)', async () => {
-  for (const mode of [{ copy: 'refuse' as const, refusal: { status: 403, code: 'InternalError' } }, { copy: 'mangle' as const }]) {
+  for (const mode of [{ copy: 'refuse' as const, refusal: { status: 403, code: 'InternalError' } }, { copy: 'refuse' as const, refusal: { status: 400, code: 'InvalidRequest' } },
+    { copy: 'refuse' as const, refusal: { status: 400, code: 'InvalidArgument' } }, { copy: 'refuse' as const, refusal: { status: 501, code: 'NotImplemented' } }, { copy: 'mangle' as const }]) {
     const { s3, storage } = await store();
     s3.setCopySource(mode.copy, 'refusal' in mode ? mode.refusal : undefined);
     const { db, create } = await app(storage);
@@ -139,4 +144,60 @@ test('a refusal counts only if the same part without the header is then stored (
   assert.equal((await create()).status, 201, 'asked again, and the refusal now holds');
   assert.equal(leftovers(s3), 0);
   await db.close();
+});
+
+test('the store\'s answer is in the message when it is no answer, so a user can tell us (06)', async () => {
+  const { s3, storage } = await store();
+  s3.setCopySource('refuse', { status: 400, code: 'InvalidRequest' });
+  const { db, create } = await app(storage);
+  const r = await create();
+  assert.equal(r.status, 503);
+  assert.match(r.body.error!.message, /400 InvalidRequest/);
+  await db.close();
+});
+
+test('the answer is kept per store, not per instance: three instances on one store ask it once (06, case C)', async () => {
+  const { s3 } = await store();
+  s3.setCopySource('refuse');
+  const fresh = () => new S3Storage({ endpoint: s3.endpoint(), bucket: 'files', region: 'auto', accessKeyId: 'AKCOPY', secretAccessKey: 'copy-check-secret' });
+  const one = await app(fresh());
+  assert.equal((await one.create()).status, 201);
+  const asked = probeRequests(s3);
+  for (let i = 0; i < 2; i++) { const other = await app(fresh()); assert.equal((await other.create()).status, 201); await other.db.close(); }
+  assert.equal(probeRequests(s3), asked, 'the other instances did not ask again');
+  await one.db.close();
+});
+
+test('an upload opened before the check is refused when its parts are signed or it is completed (06, case B)', async () => {
+  const { s3 } = await store();
+  const fresh = () => new S3Storage({ endpoint: s3.endpoint(), bucket: 'files', region: 'auto', accessKeyId: 'AKCOPY', secretAccessKey: 'copy-check-secret' });
+  // The version before the fix: no check at all.
+  const before = fresh();
+  (before as unknown as { copiesOnUnsignedHeader?: unknown }).copiesOnUnsignedHeader = undefined;
+  const old = await app(before);
+  const opened = await old.create();
+  assert.equal(opened.status, 201, JSON.stringify(opened.body));
+  const id = (opened.body as { id: string }).id;
+  // After updating, on a store that copies.
+  s3.setCopySource('copy');
+  const now = await app(fresh(), old.db);
+  const parts = await now.call('POST', `/uploads/${id}/parts`, { partNumbers: [1] });
+  assert.equal(parts.status, 500, JSON.stringify(parts.body));
+  assert.equal(parts.body.error?.code, 'storage_unsafe');
+  const done = await now.call('POST', `/uploads/${id}/complete`, {});
+  assert.equal(done.status, 500, JSON.stringify(done.body));
+  assert.equal(done.body.error?.code, 'storage_unsafe');
+  await old.db.close();
+});
+
+test('what a probe cut short left is swept by the next one; a run in progress elsewhere is left alone (09)', async () => {
+  const { s3, storage } = await store();
+  const { COPY_PROBE_PREFIX } = await import('../src/index.ts');
+  const stale = `${COPY_PROBE_PREFIX}${Date.now() - 3_600_000}-stale`, live = `${COPY_PROBE_PREFIX}${Date.now()}-live`;
+  for (const k of [`${stale}/canary`, `${live}/canary`]) await storage.write(k, new Blob([new Uint8Array(4)]).stream(), 'application/octet-stream', 4);
+  await storage.createMultipart(`${stale}/upload`, 'application/octet-stream');
+  await storage.probeCopyHeader();
+  const keys = [...s3.objects.keys()].filter((k) => k.startsWith(COPY_PROBE_PREFIX));
+  assert.deepEqual(keys, [`${live}/canary`], 'the stale run is gone, the live one stays');
+  assert.equal([...s3.uploads.values()].filter((u) => (u as { key: string }).key.startsWith(COPY_PROBE_PREFIX)).length, 0, 'the stale upload was aborted');
 });

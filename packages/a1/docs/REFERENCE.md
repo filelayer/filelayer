@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 665a4f811c9588fe). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 9f6351f0df90cced). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -20,7 +20,7 @@ Roles: viewer, member, admin, owner. A file is visible to its uploader, and to e
 
 ## Storage (self-hosted)
 
-Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, MinIO); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.
+Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk. With s3(), uploads are refused (storage_unsafe) on a store that acts on an unsigned x-amz-copy-source header, which would let an upload URL copy another object into the upload; the store is asked once per process, and `filelayer check` says whether it is affected. A storage adapter of your own that signs upload URLs is not asked: it has to refuse unsigned x-amz-* headers itself.
 
 ```ts
 import { s3 } from "filelayer";
@@ -62,7 +62,7 @@ The size and content type are signed into each request, so storage refuses anyth
 - Browser: `files.upload(file, options)  (create, send, complete in one call)`
 - Who: member, admin, owner
 - Audit event: `upload.create`
-- Errors: `forbidden`, `public_access_disabled`, `payload_too_large`, `unsupported_media_type`, `plan_limit_reached`, `idempotency_key_reused`, `storage_unsafe`
+- Errors: `forbidden`, `public_access_disabled`, `payload_too_large`, `unsupported_media_type`, `plan_limit_reached`, `idempotency_key_reused`, `storage_unsafe`, `storage_unavailable`
 
 Server call, with the example's values:
 
@@ -159,7 +159,7 @@ Signed requests for parts of a multipart upload. Call it for the parts still mis
 - Server: `fl.uploads.signParts`
 - Who: the user who created the upload
 - Audit event: none
-- Errors: `not_found`, `upload_closed`, `upload_expired`
+- Errors: `not_found`, `upload_closed`, `upload_expired`, `storage_unsafe`, `storage_unavailable`
 
 Server call, with the example's values:
 
@@ -213,7 +213,7 @@ The client sends nothing about the parts: they are read from storage, never from
 - Server: `fl.uploads.complete`
 - Who: the user who created the upload
 - Audit event: `upload.complete`
-- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`, `upload_lost`
+- Errors: `not_found`, `upload_incomplete`, `upload_size_mismatch`, `upload_closed`, `upload_expired`, `upload_lost`, `storage_unsafe`, `storage_unavailable`
 
 Server call, with the example's values:
 
