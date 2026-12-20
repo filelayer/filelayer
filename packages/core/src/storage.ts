@@ -1267,6 +1267,15 @@ export interface S3Config {
 const MIN_PART_SIZE = 5 * 1024 * 1024;
 const DEFAULT_PART_SIZE = 8 * 1024 * 1024;
 
+/** N325: the answers a store that refuses an unsigned x-amz-copy-source gives. Measured: silo 2026-09-16
+ *  400 AccessDenied; R2 403 in staging (code not recorded). */
+const COPY_REFUSALS = new Set(['AccessDenied', 'SignatureDoesNotMatch', 'InvalidRequest', 'InvalidArgument']);
+function copyCheckCode(body: string): string | null { return /<Code>([A-Za-z]{1,40})<\/Code>/.exec(body)?.[1] ?? null; }
+function refusesCopyHeader(a: { status: number; code: string | null }): boolean {
+  return ((a.status === 400 || a.status === 403) && a.code !== null && COPY_REFUSALS.has(a.code)) || (a.status === 501 && a.code === 'NotImplemented');
+}
+function same(a: Uint8Array, b: Uint8Array): boolean { return a.length === b.length && a.every((x, i) => x === b[i]); }
+
 export class S3Storage implements StorageAdapter {
   readonly provider: string;
 
@@ -1696,16 +1705,37 @@ export class S3Storage implements StorageAdapter {
     const run = `filelayer-probe/${randomUUID()}`;
     const src = `${run}/canary`, dst = `${run}/upload`;
     const canary = new Uint8Array(randomUUID().replace(/-/g, '').slice(0, 16).split('').map((c) => c.charCodeAt(0)));
+    const sent = new Uint8Array(canary.length);
     await this.put(src, canary, 'application/octet-stream');
     try {
-      const up = await this.presignPut(dst, { contentLength: canary.length, contentType: 'application/octet-stream', expiresInSeconds: 60 });
       const from = this.objectUrl(src);
       const source = this.cfg.pathStyle ? from.canonicalUri : `/${this.cfg.bucket}${from.canonicalUri}`;
-      const answer = await fetch(up.url, { method: 'PUT', headers: { ...(up.headers ?? {}), 'x-amz-copy-source': source }, body: new Uint8Array(canary.length) });
-      await answer.arrayBuffer().catch(() => undefined);
-      if (!answer.ok) return false;
-      const got = await this.get(dst);
-      return got !== null && got.length === canary.length && got.every((b, i) => b === canary[i]);
+      const send = async (header: boolean) => {
+        const up = await this.presignPut(dst, { contentLength: sent.length, contentType: 'application/octet-stream', expiresInSeconds: 60 });
+        const answer = await fetch(up.url, { method: 'PUT', headers: { ...(up.headers ?? {}), ...(header ? { 'x-amz-copy-source': source } : {}) }, body: sent });
+        return { ok: answer.ok, status: answer.status, code: copyCheckCode(await answer.text().catch(() => '')) };
+      };
+      const holds = async () => {
+        const got = await this.get(dst);
+        return got === null ? 'nothing' : same(got, canary) ? 'canary' : same(got, sent) ? 'sent' : 'other';
+      };
+      // N325: only two answers decide. The PUT stored the canary (copies), or stored the bytes sent
+      // (does not). Or the header is refused the way a fixed store refuses it, twice, while the same PUT
+      // without it is stored. Any other answer -- a 429, a 5xx, a 403 with no refusal code, bytes that are
+      // neither -- says nothing about the header, so it throws and the next call asks again.
+      for (let i = 0; i < 2; i++) {
+        const a = await send(true);
+        if (a.ok) {
+          const h = await holds();
+          if (h === 'canary') return true;
+          if (h === 'sent') return false;
+          throw new Error(`copy check: the probe upload holds ${h === 'nothing' ? 'nothing' : 'neither the bytes sent nor the canary'}, so it cannot tell`);
+        }
+        if (!refusesCopyHeader(a)) throw new Error(`copy check: the probe PUT answered ${a.status}${a.code ? ` ${a.code}` : ''}, which says nothing about the header`);
+      }
+      const control = await send(false);
+      if (!control.ok || (await holds()) !== 'sent') throw new Error(`copy check: the same PUT without the header was not stored (${control.status}), so the refusal cannot be read as one`);
+      return false;
     } finally {
       await this.delete(dst).catch(() => undefined);
       await this.delete(src).catch(() => undefined);

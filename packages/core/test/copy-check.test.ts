@@ -77,3 +77,69 @@ describe('the check for unsigned copy headers (N323)', () => {
     assert.equal(await w.pending(), 1, 'asked again, and the store does not copy');
   });
 });
+
+describe('the check for unsigned copy headers: answers that say nothing (N325)', () => {
+  let s3: ReturnType<typeof createLocalS3>;
+  before(async () => { s3 = createLocalS3({ accessKeyId: AK, secretAccessKey: SK, bucket: 'fl-copy' }); await s3.listen(); });
+  after(async () => { await s3.close(); });
+  const storage = () => new S3Storage({ endpoint: s3.endpoint(), bucket: 'fl-copy', region: 'auto', accessKeyId: AK, secretAccessKey: SK });
+  const leftovers = () => [...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')).length;
+  async function world() {
+    const { db } = await createTestDb();
+    const fl = new Filelayer(db, storage(), { baseUrl: 'http://localhost', directUpload: { acknowledgeBytesBypassApplication: DIRECT_UPLOAD_ACKNOWLEDGEMENT, maxUploadBytes: 1024 } });
+    const alice = (await fl.createActor('alice')).id;
+    const org = (await fl.createOrg('acme', 'Acme', { ownerActorId: alice })).id;
+    const create = async () => { try { await fl.createUpload({ actorId: alice }, org, { name: 'a.txt', contentType: 'text/plain', size: 5 }); return 'created'; } catch (e) { return (e as { code?: string }).code ?? String(e); } };
+    return { create };
+  }
+
+  for (const fault of [{ status: 503, code: 'SlowDown' }, { status: 429, code: 'TooManyRequests' }, { status: 403, code: 'AccessDenied' }, { status: 403, code: 'Forbidden' }]) {
+    it(`a store that copies, with one ${fault.status} ${fault.code} on the probe PUT, is never trusted`, async () => {
+      s3.setCopySource('copy');
+      s3.injectFault({ method: 'PUT', header: 'x-amz-copy-source', times: 1, ...fault });
+      try {
+        const w = await world();
+        const answers = [await w.create(), await w.create(), await w.create()];
+        assert.ok(!answers.includes('created'), JSON.stringify(answers));
+        assert.equal(answers[2], 'storage_unsafe', 'once the fault has passed, the store is found to copy');
+        assert.equal(leftovers(), 0);
+      } finally { s3.clearFaults(); s3.setCopySource('ignore'); }
+    });
+  }
+
+  it('a store that refuses the header the way R2 (403) and silo 2026-09-16 (400 AccessDenied) do is trusted', async () => {
+    try {
+      for (const refusal of [{ status: 400, code: 'AccessDenied' }, { status: 403, code: 'SignatureDoesNotMatch' }, { status: 403, code: 'AccessDenied' }, { status: 501, code: 'NotImplemented' }]) {
+        s3.setCopySource('refuse', refusal);
+        assert.equal(await (await world()).create(), 'created', JSON.stringify(refusal));
+      }
+      assert.equal(leftovers(), 0);
+    } finally { s3.setCopySource('ignore'); }
+  });
+
+  it('a refusal with no code that means one, or bytes that are neither, is no answer: refused, and asked again', async () => {
+    try {
+      for (const mode of [{ copy: 'refuse' as const, refusal: { status: 403, code: 'InternalError' } }, { copy: 'mangle' as const }]) {
+        s3.setCopySource(mode.copy, 'refusal' in mode ? mode.refusal : undefined);
+        const w = await world();
+        for (let i = 0; i < 2; i++) assert.notEqual(await w.create(), 'created', JSON.stringify(mode));
+        assert.equal(await storage().copiesOnUnsignedHeader().then(() => 'answered', () => 'threw'), 'threw', JSON.stringify(mode));
+      }
+      assert.equal(leftovers(), 0);
+    } finally { s3.setCopySource('ignore'); }
+  });
+});
+
+describe('the check for unsigned copy headers: the control PUT (N325)', () => {
+  let s3: ReturnType<typeof createLocalS3>;
+  before(async () => { s3 = createLocalS3({ accessKeyId: AK, secretAccessKey: SK, bucket: 'fl-copy' }); await s3.listen(); });
+  after(async () => { await s3.close(); });
+  it('a refusal counts only if the same PUT without the header is then stored', async () => {
+    const s = new S3Storage({ endpoint: s3.endpoint(), bucket: 'fl-copy', region: 'auto', accessKeyId: AK, secretAccessKey: SK });
+    s3.setCopySource('refuse', { status: 403, code: 'AccessDenied' });
+    s3.injectFault({ method: 'PUT', presigned: true, header: '!x-amz-copy-source', times: 1, status: 500, code: 'InternalError' });
+    await assert.rejects(s.copiesOnUnsignedHeader(), /without the header/);
+    assert.equal(await s.copiesOnUnsignedHeader(), false, 'asked again, and the refusal now holds');
+    assert.deepEqual([...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')), []);
+  });
+});

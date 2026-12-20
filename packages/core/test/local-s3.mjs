@@ -86,8 +86,10 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
   /** Faults the test can inject, e.g. { key: 'a/b', method: 'PUT', status: 500, code: 'InternalError' } */
   let faults = [];
 
-  /** N323: 'ignore' | 'copy' | 'refuse', see the PUT handler. */
+  /** N323: 'ignore' | 'copy' | 'refuse' | 'mangle' (keeps neither the body nor the source), see the PUT handler. */
   let copySource = 'ignore';
+  /** N325: what 'refuse' answers. silo 2026-09-16 answers 400 AccessDenied; R2 answered 403 in staging. */
+  let refusal = { status: 400, code: 'AccessDenied' };
   const etagOf = (buf) => `"${crypto.createHash('md5').update(buf).digest('hex')}"`;
 
   /** Recompute the signature over the request AS RECEIVED. */
@@ -218,24 +220,32 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
     if (reqBucket !== bucket) return xml(res, 404, 'NoSuchBucket', reqBucket ?? '');
 
     for (const f of faults) {
-      if ((f.key === undefined || f.key === key) && (f.method === undefined || f.method === req.method)) {
+      if ((f.key === undefined || f.key === key) && (f.method === undefined || f.method === req.method)
+        && (f.header === undefined || (f.header.startsWith('!') ? req.headers[f.header.slice(1)] === undefined : req.headers[f.header] !== undefined))
+        && (f.presigned === undefined || f.presigned === q.has('X-Amz-Signature'))) {
+        // `times`: a fault that passes after that many requests, as a passing error does (N325).
+        if (f.times !== undefined && --f.times <= 0) faults = faults.filter((x) => x !== f);
         return xml(res, f.status ?? 500, f.code ?? 'InternalError', 'injected fault');
       }
     }
 
     // N323: what a PUT carrying an UNSIGNED x-amz-copy-source does. 'ignore' (the default) keeps the body
     // sent; 'copy' acts on it as the vulnerable servers do (PickBucket: the named object, or the named
-    // range of it on a part, replaces the body); 'refuse' answers 400 as a fixed server does.
+    // range of it on a part, replaces the body); 'refuse' answers as a fixed server does (400 AccessDenied by
+    // default); 'mangle' stores bytes that are neither the body nor the source.
     const copyFrom = req.headers['x-amz-copy-source'];
     if (req.method === 'PUT' && copyFrom !== undefined && copySource !== 'ignore') {
       const signedList = (q.get('X-Amz-SignedHeaders') ?? /SignedHeaders=([^,\s]+)/.exec(String(req.headers.authorization ?? ''))?.[1] ?? '').split(';');
       if (!signedList.includes('x-amz-copy-source')) {
-        if (copySource === 'refuse') return xml(res, 400, 'InvalidRequest', 'unsigned x-amz-copy-source');
-        const named = decodeURIComponent(String(copyFrom).split('?')[0]).replace(/^\//, '');
-        const src = named.startsWith(`${bucket}/`) ? objects.get(named.slice(bucket.length + 1)) : undefined;
-        if (!src) return xml(res, 404, 'NoSuchKey');
-        const range = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers['x-amz-copy-source-range'] ?? ''));
-        body = q.has('uploadId') && range ? src.body.subarray(Number(range[1]), Number(range[2]) + 1) : src.body;
+        if (copySource === 'refuse') return xml(res, refusal.status, refusal.code, 'unsigned x-amz-copy-source');
+        if (copySource === 'mangle') { body = Buffer.alloc(body.length, 0xff); }
+        else {
+          const named = decodeURIComponent(String(copyFrom).split('?')[0]).replace(/^\//, '');
+          const src = named.startsWith(`${bucket}/`) ? objects.get(named.slice(bucket.length + 1)) : undefined;
+          if (!src) return xml(res, 404, 'NoSuchKey');
+          const range = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers['x-amz-copy-source-range'] ?? ''));
+          body = q.has('uploadId') && range ? src.body.subarray(Number(range[1]), Number(range[2]) + 1) : src.body;
+        }
       }
     }
 
@@ -414,6 +424,6 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
     activateAccessKey: (id) => { credentials.get(id).active = true; },
     injectFault: (f) => { faults.push(f); },
     clearFaults: () => { faults = []; },
-    setCopySource: (mode) => { copySource = mode; },
+    setCopySource: (mode, answer) => { copySource = mode; refusal = answer ?? { status: 400, code: 'AccessDenied' }; },
   };
 }
