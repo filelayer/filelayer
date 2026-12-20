@@ -6,7 +6,7 @@ description: WorkOS FGA decides whether a user may act on a resource, with hiera
 
 # Filelayer and WorkOS FGA
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.2`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 These two are often mentioned together and answer different questions, so this page says what each covers rather than which is better.
 
@@ -56,7 +56,7 @@ These two are often mentioned together and answer different questions, so this p
 - Licence: proprietary, under the WorkOS Terms of Service. ([Terms of Service](https://workos.com/legal/terms-of-service), checked 18 Dec 2026)
 
 **Filelayer.**
-- Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
 - Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
@@ -71,4 +71,4 @@ These two are often mentioned together and answer different questions, so this p
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`
+- Filelayer 1.0.0-alpha.3 specification, tag `filelayer-v1.0.0-alpha.3`

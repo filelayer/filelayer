@@ -1,6 +1,6 @@
 {
-  "$generated": "From docs/a1-guides/spec/filelayer.yaml (sha256 a70df1a82bf9d80e, tag filelayer-v1.0.0-alpha.2) by tools/a1-spec.mjs. Do not edit.",
-  "version": "1.0.0-alpha.2",
+  "$generated": "From docs/a1-guides/spec/filelayer.yaml (sha256 a70df1a82bf9d80e, tag filelayer-v1.0.0-alpha.3) by tools/a1-spec.mjs. Do not edit.",
+  "version": "1.0.0-alpha.3",
   "spec": {
     "spec": "filelayer/1.0",
     "slice": "A1",

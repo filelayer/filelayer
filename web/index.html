@@ -79,7 +79,7 @@
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Cross-platform",
-  "softwareVersion": "1.0.0-alpha.2",
+  "softwareVersion": "1.0.0-alpha.3",
   "releaseNotes": "https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md",
   "author": { "@type": "Organization", "name": "Technology Pro Bono S.L." }
 }
@@ -176,8 +176,9 @@
   <section class="hd-cases" aria-label="Three cases">
     <div class="hd-case">
       <h3>A customer asks who opened a file</h3>
-      <p>Every access decision Filelayer makes, allowed or denied, is recorded with its reason.
-        The answer to a security review is a query in your own Postgres.</p>
+      <p>When a signed-in user opens a private file, Filelayer records who, which file and when, in
+        your own Postgres. If they are refused, that is recorded too, with the reason. So are downloads
+        through a share link.</p>
     </div>
     <div class="hd-case">
       <h3>A link has to stop working now</h3>
@@ -211,7 +212,7 @@
     </div>
     <div class="hd-agents">
       <span class="lbl">Ready for coding agents:</span>
-      <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a>
+      <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/llms.txt">llms.txt</a>
       <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a>
       <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a>
       <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a>
@@ -257,7 +258,7 @@
       <div>
         <h3>For agents</h3>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>
@@ -286,14 +287,14 @@
     </div>
 
     <div class="colophon">
-      <p class="fine">filelayer 1.0.0-alpha.2 · @filelayer/core 0.38.1. Apache-2.0, with a patent grant. Copyright 2026 Technology&nbsp;Pro&nbsp;Bono&nbsp;S.L.</p>
+      <p class="fine">filelayer 1.0.0-alpha.3 · @filelayer/core 0.38.1. Apache-2.0, with a patent grant. Copyright 2026 Technology&nbsp;Pro&nbsp;Bono&nbsp;S.L.</p>
       <p>
         <a href="/legal">Legal notice</a> ·
         <a href="/privacy">Privacy</a> ·
         <a href="/terms">Terms</a>
       </p>
       <p class="note">
-        The claims on this page were checked against filelayer 1.0.0-alpha.2. What is stable
+        The claims on this page were checked against filelayer 1.0.0-alpha.3. What is stable
         in it and what can still change is on <a href="/stability">the stability page</a>.
       </p>
     </div>

@@ -7,10 +7,10 @@
  *     node tools/a1-spec.mjs --published  # also check against filelayer@VERSION on npm, and that it is npm's latest
  *     node tools/a1-spec.mjs --self-test
  *
- * The guides for filelayer@1.0.0-alpha.2 are generated from the specification
+ * The guides for filelayer@1.0.0-alpha.3 are generated from the specification
  * that version was built from (D099), not from whatever packages/a1 holds today.
  * docs/a1-guides/spec/filelayer.yaml is that file, byte for byte, from the tag
- * filelayer-v1.0.0-alpha.2. Its sha256 is pinned below, and it is the hash the
+ * filelayer-v1.0.0-alpha.3. Its sha256 is pinned below, and it is the hash the
  * published package names in the header of dist/generated/examples.js, so the
  * pin ties the guides to what an installer gets, not only to a tag.
  *
@@ -31,8 +31,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '1.0.0-alpha.2';
-export const TAG = 'filelayer-v1.0.0-alpha.2';
+export const VERSION = '1.0.0-alpha.3';
+export const TAG = 'filelayer-v1.0.0-alpha.3';
 export const PIN = 'a70df1a82bf9d80e';
 export const YAML_PATH = 'docs/a1-guides/spec/filelayer.yaml';
 export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
@@ -42,7 +42,7 @@ export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 // Pinned by sha256 here, and compared byte for byte with the package on npm by
 // --published.
 export const VENDORED = [
-  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: 'ea31b43fc0a46d54a2ac0ba65978875f674ee16c6b195f24d057819d8ad9223c' },
+  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: '38bb7b407dd896704b85daeb1d81a0e70b896749f88a7c7f8ea00432e9bf4221' },
   { file: 'docs/a1-guides/vendor/PROVE-ISOLATION.md', inPackage: 'docs/PROVE-ISOLATION.md', sha256: 'e1df0dc0fad573b15e1b60d844be9018ecf8f1afe8210028a69ce659eb05bc5d' },
 ];
 

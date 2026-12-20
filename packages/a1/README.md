@@ -111,9 +111,9 @@ error code or a format. Each change, and what to do about it, is listed in
 [CHANGELOG.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md).
 From 1.0.0 the API follows semantic versioning.
 
-The current stable library is
-[`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core) (0.x), a
-different API.
+The 0.x library,
+[`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core), is a
+different API, and an alpha too.
 
 ## License
 

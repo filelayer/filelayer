@@ -6,7 +6,7 @@ description: Private user files in a SaaS app: an S3 bucket with presigned URLs 
 
 # Filelayer vs building it yourself on S3
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.2`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 Most teams that need private user files in a SaaS app don't pick a product. They put the files in S3 or an S3-compatible bucket, hand out presigned URLs, and write the permission checks in their own database. That is the most common alternative to Filelayer, so it comes first.
 
@@ -71,7 +71,7 @@ One thing stays the same on both sides: a signed download URL already handed out
 - Licence: your code is yours; S3 is used under the AWS Customer Agreement. ([AWS Customer Agreement](https://aws.amazon.com/agreement/), checked 18 Dec 2026)
 
 **Filelayer.**
-- Access record: each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
 - Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
@@ -87,4 +87,4 @@ One thing stays the same on both sides: a signed download URL already handed out
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.2 specification, tag `filelayer-v1.0.0-alpha.2`: settings, operations `shares.link`, `shares.revoke`, `files.restore`, build tool `prove_isolation`
+- Filelayer 1.0.0-alpha.3 specification, tag `filelayer-v1.0.0-alpha.3`: settings, operations `shares.link`, `shares.revoke`, `files.restore`, build tool `prove_isolation`
