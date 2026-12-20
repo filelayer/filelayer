@@ -37,7 +37,14 @@ const copyChecks = new Map<string, Promise<boolean>>();
  *  swept by the next check. A copy worker or reconciliation can skip this prefix. */
 export const COPY_PROBE_PREFIX = 'filelayer-probe/';
 /** Thrown when the copy check cannot read the store's answer; the message carries what the store answered. */
-export class CopyCheckUnanswered extends Error {}
+export class CopyCheckUnanswered extends Error {
+  constructor(what: string, answer?: { status: number; code: string | null }) {
+    const proxy = answer?.status === 403 && answer.code === null
+      ? ' A 403 without an S3 error code is often a proxy in front of the store: it should remove x-amz-* headers that are not signed, or refuse with a 403 and an S3 AccessDenied error in XML.'
+      : '';
+    super(`${what}.${proxy}`);
+  }
+}
 function copyCheckCode(body: string): string | null { return /<Code>([A-Za-z]{1,40})<\/Code>/.exec(body)?.[1] ?? null; }
 function refusesCopyHeader(a: { status: number; code: string | null }): boolean {
   return (a.status === 400 || a.status === 403) && a.code !== null && COPY_REFUSALS.has(a.code);
@@ -183,10 +190,10 @@ export class S3Storage implements SigningStorage {
           if (h === 'sent') return false;
           throw new CopyCheckUnanswered('the probe upload holds neither the bytes sent nor the canary');
         }
-        if (!refusesCopyHeader(a)) throw new CopyCheckUnanswered(`the store answered ${a.status} ${a.code ?? '(no code)'}`);
+        if (!refusesCopyHeader(a)) throw new CopyCheckUnanswered(`the store answered ${a.status} ${a.code ?? 'with no S3 error code'}, which is not a refusal it can read`, a);
       }
       const control = await send(false);
-      if (!control.ok || (await holds()) !== 'sent') throw new CopyCheckUnanswered(`the store refused the header, but the same part without it answered ${control.status} ${control.code ?? '(no code)'}`);
+      if (!control.ok || (await holds()) !== 'sent') throw new CopyCheckUnanswered(`the store refused the header, but the same part without it answered ${control.status} ${control.code ?? 'with no S3 error code'}`, control);
       return false;
     } finally {
       if (uploadId) await this.abortMultipart(dst, uploadId).catch(() => undefined);

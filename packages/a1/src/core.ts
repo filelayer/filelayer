@@ -336,8 +336,8 @@ export class Core {
       // A setting that is missing or malformed is a configuration error (a 500, as on any other first use
       // of the store, N25), not a store that did not answer.
       if (e instanceof FilelayerError || e instanceof TypeError) throw e;
-      const said = e instanceof Error && e.message ? ` (${e.message.slice(0, 160)})` : '';
-      throw new FilelayerError('storage_unavailable', `The storage gave no answer the check for unsigned copy headers can read${said}.`);
+      const said = e instanceof Error && e.message ? e.message.slice(0, 400) : 'no answer.';
+      throw new FilelayerError('storage_unavailable', `The storage answered the check for unsigned copy headers, but not as a copy or a refusal: ${said}`);
     }
     if (copies) throw new FilelayerError('storage_unsafe');
   }

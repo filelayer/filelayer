@@ -201,3 +201,22 @@ test('what a probe cut short left is swept by the next one; a run in progress el
   assert.deepEqual(keys, [`${live}/canary`], 'the stale run is gone, the live one stays');
   assert.equal([...s3.uploads.values()].filter((u) => (u as { key: string }).key.startsWith(COPY_PROBE_PREFIX)).length, 0, 'the stale upload was aborted');
 });
+
+test('a 403 with no S3 error body, as a proxy answers, is no answer, and the message says it may be a proxy (06)', async () => {
+  const { s3, storage } = await store();
+  s3.setCopySource('refuse', { status: 403, code: null });
+  const { db, create } = await app(storage);
+  const r = await create();
+  assert.equal(r.status, 503, JSON.stringify(r.body));
+  assert.match(r.body.error!.message, /403 with no S3 error code[\s\S]*proxy/);
+  await db.close();
+});
+
+test('a key that may not list the bucket still uploads: the sweep failing does not count (08)', async () => {
+  const { s3, storage } = await store();
+  s3.setCopySource('refuse');
+  s3.injectFault({ method: 'GET', key: '', status: 403, code: 'AccessDenied' });
+  const { db, create } = await app(storage);
+  assert.equal((await create()).status, 201);
+  await db.close();
+});

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 9f6351f0df90cced). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 ece8e9ad32ad0459). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -327,7 +327,7 @@ export const ERRORS = {
     "status": 500,
     "retry": false,
     "meaning": "The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it.",
-    "fix": "Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that does. `filelayer check` says whether it is still affected."
+    "fix": "Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML. `filelayer check` says whether it is still affected."
   },
   "config_api_key": {
     "status": null,

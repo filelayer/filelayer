@@ -375,10 +375,10 @@ async function bucketCopies(env: Record<string, string | undefined>): Promise<Fi
   try {
     // Asked afresh each run (not the answer a running app keeps), so a fixed store shows as fixed at once.
     if (!(await store.probeCopyHeader())) return [];
-    return [{ id: 'storage_unsafe', severity: 'error', message: 'The bucket acts on an unsigned x-amz-copy-source header: an upload URL could copy another file into the upload. filelayer refuses every upload on it.', fix: 'Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that does, then run check again.' }];
+    return [{ id: 'storage_unsafe', severity: 'error', message: 'The bucket acts on an unsigned x-amz-copy-source header: an upload URL could copy another file into the upload. filelayer refuses every upload on it.', fix: 'Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML, then run check again.' }];
   } catch (e) {
-    const said = e instanceof Error && e.message ? ` (${e.message.slice(0, 160)})` : '';
-    return [{ id: 'bucket_copy_check_failed', severity: 'error', message: `The bucket gave no answer the check for unsigned copy headers can read${said}, so whether uploads are safe on it is unknown. filelayer refuses uploads until it can tell.`, fix: 'Check that the keys may write and delete under filelayer-probe/, then run check again.' }];
+    const said = e instanceof Error && e.message ? e.message.slice(0, 400) : 'no answer.';
+    return [{ id: 'bucket_copy_check_failed', severity: 'error', message: `The bucket answered the check for unsigned copy headers, but not as a copy or a refusal: ${said} Whether uploads are safe on it is unknown; filelayer refuses uploads until it can tell.`, fix: 'Read the answer above. A 403 without an S3 error code is often a proxy: make it remove unsigned x-amz-* headers, or answer 403 with an S3 AccessDenied error in XML. Also check that the keys may write, read and delete under filelayer-probe/, then run check again.' }];
   }
 }
 

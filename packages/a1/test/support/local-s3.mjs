@@ -241,6 +241,12 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
     if (req.method === 'PUT' && copyFrom !== undefined && copySource !== 'ignore') {
       const signedList = (q.get('X-Amz-SignedHeaders') ?? /SignedHeaders=([^,\s]+)/.exec(String(req.headers.authorization ?? ''))?.[1] ?? '').split(';');
       if (!signedList.includes('x-amz-copy-source')) {
+        if (copySource === 'refuse' && refusal.code === null) {
+          // A plain 403 with no S3 error body, as a proxy in front of the store typically answers (06, N323).
+          const page = Buffer.from('<html><body>Forbidden</body></html>');
+          res.writeHead(refusal.status, { 'content-type': 'text/html', 'content-length': String(page.length) });
+          return res.end(page);
+        }
         if (copySource === 'refuse') return xml(res, refusal.status, refusal.code, 'unsigned x-amz-copy-source');
         if (copySource === 'mangle') { body = Buffer.alloc(body.length, 0xff); }
         else {
