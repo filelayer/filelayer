@@ -12,7 +12,7 @@
     <link href="https://filelayer.dev/climb/update-2026-12-18"/>
     <id>https://filelayer.dev/climb/update-2026-12-18</id>
     <updated>2026-12-18T00:00:00Z</updated>
-    <summary>Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the correction all 40 passed. So here is the first reading. Dispatch 001</summary>
+    <summary>Correction, 20 December 2026. This page said the runs had no MCP servers. That was wrong. The account used for the runs brought ten connections with it, offered to the agent in all 40 runs: nine to services connected to that account, such as notes, mail and files, and one that reads the account's other coding sessions. One was used: in 14 of the 40 runs the agent asked the maintainer's notes app for notes about the task, before installing anything. The other nine were never used. Our validity check did not look for this, so the runs it passed include those 14. None of the answers contains the word &quot;filelayer&quot;. We cannot rule out that they influenced a choice. In the 26 runs that did not use it, the pattern is the same: Filelayer 0 of 26, built in-house 17 of 17 in the three apps without Supabase, and Supabase Storage 9 of 9 in the app with it. The next reading will run without those connections.</summary>
   </entry>
   <entry>
     <title>Dispatch 001: The agents did not choose us, so we changed route</title>
