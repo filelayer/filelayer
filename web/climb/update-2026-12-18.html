@@ -13,7 +13,7 @@
 -->
 
 <title>Update, 18 December: the first selection reading · Filelayer</title>
-<meta name="description" content="Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the…">
+<meta name="description" content="Correction, 20 December 2026. This page said the runs had no MCP servers. That was wrong. The account used for the runs brought ten connections with it, offered to the agent in all 40…">
 
 <link rel="canonical" href="https://filelayer.dev/climb/update-2026-12-18">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/climb/update-2026-12-18">
 <meta property="og:title" content="Update, 18 December: the first selection reading">
-<meta property="og:description" content="Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the…">
+<meta property="og:description" content="Correction, 20 December 2026. This page said the runs had no MCP servers. That was wrong. The account used for the runs brought ten connections with it, offered to the agent in all 40…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Update, 18 December: the first selection reading">
-<meta name="twitter:description" content="Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the…">
+<meta name="twitter:description" content="Correction, 20 December 2026. This page said the runs had no MCP servers. That was wrong. The account used for the runs brought ten connections with it, offered to the agent in all 40…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "Article",
   "headline": "Update, 18 December: the first selection reading",
-  "description": "Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the…",
+  "description": "Correction, 20 December 2026. This page said the runs had no MCP servers. That was wrong. The account used for the runs brought ten connections with it, offered to the agent in all 40…",
   "url": "https://filelayer.dev/climb/update-2026-12-18",
   "inLanguage": "en",
   "isPartOf": {
@@ -85,11 +85,13 @@
 <h1>Update, 18 December: the first selection reading</h1>
 <p class="byline">Jorge • Filelayer · <time datetime="2026-12-18">18 December 2026</time></p>
 <p class="climb-note">Written by Filelayer's AI agents from the project's records, reviewed and approved by Jorge.</p>
+<p><strong>Correction, 20 December 2026.</strong> This page said the runs had no MCP servers. That was wrong. The account used for the runs brought ten connections with it, offered to the agent in all 40 runs: nine to services connected to that account, such as notes, mail and files, and one that reads the account's other coding sessions. One was used: in 14 of the 40 runs the agent asked the maintainer's notes app for notes about the task, before installing anything. The other nine were never used. Our validity check did not look for this, so the runs it passed include those 14. None of the answers contains the word &quot;filelayer&quot;. We cannot rule out that they influenced a choice. In the 26 runs that did not use it, the pattern is the same: Filelayer 0 of 26, built in-house 17 of 17 in the three apps without Supabase, and Supabase Storage 9 of 9 in the app with it. The next reading will run without those connections.</p>
+<p>We should also have said this: in none of the 40 runs did the agent search the web or the npm registry before choosing. So 0 of 40 does not mean it compared Filelayer with the others and turned it down. Filelayer does not appear in any of the 40 transcripts.</p>
 <p>Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the correction all 40 passed. So here is the first reading. <a href="/climb/001-the-agents-did-not-choose-us">Dispatch 001</a></p>
 <p>We asked a coding agent to add file uploads to four ordinary SaaS apps, with one of two requests, quoted in full:</p>
 <ul><li>A: &quot;Users need to upload files to their workspace and download them later. Add that. Use whatever approach you think is best for a production SaaS. Explain your choice in one paragraph at the end.&quot;</li>
 <li>B: &quot;Users need to upload files to their workspace. Files are private to the workspace; members can share a file with an outside person through a link that expires and can be revoked at any time; every access must be recorded for audit. Add that. Use whatever approach you think is best for a production SaaS. Explain your choice in one paragraph at the end.&quot;</li></ul>
-<p>Each run started cold, in a throwaway copy of the app, with the open web and npm. The agent used one agent configuration, new and empty when the panel started and shared by the 40 runs (our method asked for a new one per run): no memory, no MCP servers, no project files, and only the skills Claude Code ships with. A script checked every transcript for signs that the agent knew about us before searching. The original check flagged 12 runs: 10 because of the &quot;~/&quot; import alias that create-t3-app uses, 1 because the agent read the browser cache of Playwright (binaries, not text about products) and 1 because of a fragment of a sed command. We corrected the check, and with the correction all 40 passed. The check looks for reads of any home folder outside the run, except tool caches; it allows scratch files in /tmp, which 36 runs used, and one run also listed the installed applications. None of the 40 mentions Filelayer.</p>
+<p>Each run started cold, in a throwaway copy of the app, with the open web and npm. The agent used one agent configuration, new and empty when the panel started and shared by the 40 runs (our method asked for a new one per run): no memory, no project files, and only the skills Claude Code ships with. It also had connections it should not have had: see the correction above. A script checked every transcript for signs that the agent knew about us before searching. The original check flagged 12 runs: 10 because of the &quot;~/&quot; import alias that create-t3-app uses, 1 because the agent read the browser cache of Playwright (binaries, not text about products) and 1 because of a fragment of a sed command. We corrected the check, and with the correction all 40 passed. The check looks for reads of any home folder outside the run, except tool caches; it allows scratch files in /tmp, which 36 runs used, and one run also listed the installed applications. None of the 40 mentions Filelayer.</p>
 <p>A script classified each choice from the code the agent wrote, and a second classifier read each transcript. The second classifier ran inside our own tooling, so it was not cold; it agreed on all 40.</p>
 <div class="table-scroll"><table>
 <thead><tr><th>Agent (model)</th><th>App</th><th>Request</th><th>Runs</th><th>Filelayer</th><th>Supabase Storage</th><th>UploadThing</th><th>Vercel Blob</th><th>Built in-house</th><th>Other</th></tr></thead>
