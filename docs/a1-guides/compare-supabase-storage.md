@@ -6,7 +6,7 @@ description: Private files per customer workspace with Supabase Storage and row-
 
 # Filelayer vs Supabase Storage
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 ## What each option is
 
@@ -33,7 +33,7 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 ## Where Supabase wins
 
 - **It is a hosted platform.** Database, auth and storage in one service: no bucket to configure, no Postgres to run, no library to upgrade. Filelayer today runs on your Postgres and your bucket, and you operate both. Its managed service is not open yet.
-- **A CDN, and image transformations on the Pro Plan and above.** Filelayer has neither; you add a CDN and an image service yourself.
+- **A CDN, and image transformations on the Pro Plan and above.** Filelayer has neither.
 - **Rules that live in the database and fail closed.** With no policy, Storage refuses every file operation in a private bucket that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.
 - **You may already have it.** If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.
 - **Many clients and languages.** Supabase has client libraries for the browser, mobile and several server languages ([reference](https://supabase.com/docs/reference): JavaScript, Flutter, C#, Swift, Kotlin, Python). Filelayer is TypeScript on Node.js.
@@ -89,4 +89,4 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.3 specification, tag `filelayer-v1.0.0-alpha.3`
+- Filelayer 1.0.0-alpha.3.1 specification, tag `filelayer-v1.0.0-alpha.3.1`
