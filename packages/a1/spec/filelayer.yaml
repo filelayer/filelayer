@@ -1235,7 +1235,7 @@ sdk:
               properties:
                 current: {type: string, pattern: "^[a-z0-9]{1,16}$"}
                 keys: {type: object, propertyNames: {pattern: "^[a-z0-9]{1,16}$"}, additionalProperties: {type: string, minLength: 16}}
-        migrations:   {type: string, enum: [auto, deploy], default: auto, description: "auto: Filelayer's tables are created or updated on first use (one app server). deploy: migrate(database) runs at deploy time and an instance refuses a database at another version (serverless, several instances)."}
+        migrations:   {type: string, enum: [auto, deploy], default: auto, description: "auto: Filelayer's tables are created or updated on first use (one app server). deploy: migrate(database) runs at deploy time; an instance refuses a database at an older version, and one at a newer version unless that version says it can work with this code (serverless, several instances)."}
     rule: "apiKey, or database and storage: giving both or neither is config_no_backend."
   storage:
     summary: "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk."
@@ -1322,8 +1322,9 @@ sdk:
       purge and expiry steps would do, up to limit, and writes nothing: not the database, not the
       store, not the audit trail (on a core's first use, its one-time setup still runs and records
       the auditRetention it runs with). A purge and its file.purge event are written together, with one
-      time.
-    returns: "{ purged, expired, orphans, audit, storeFailures, more, oldestPendingAt }: how many files, uploads, store uploads and audit events (past auditRetention) each step removed; how many store calls failed (their rows stay for the next run); more, true when a step stopped at limit or maxMs with overdue work left, so call again; and oldestPendingAt, when the oldest overdue work still there fell due, or null. Counts only: no names, no keys. A delete the store keeps refusing shows in storeFailures and oldestPendingAt, not in more."
+      time. A trashed file under retention (retain_until still ahead) is left alone, and a row
+      another run holds is that run's.
+    returns: "{ purged, expired, orphans, audit, bytesRemoved, storeFailures, more, oldestPendingAt }: how many files, uploads, store uploads and audit events (past auditRetention) each step removed; how many purged files had their bytes removed from the store in this call (bytesRemoved, a purge from an earlier call included); how many store calls failed (their rows stay for the next run); more, true when a step made progress and stopped at limit or maxMs with overdue work left, so call again (a loop on it can stop with some bytes still waiting behind refused ones: the next scheduled run removes them, and oldestPendingAt shows them; with dryRun, whether more than limit is due); and oldestPendingAt, when the oldest overdue work still there fell due, or null. Counts only: no names, no keys. A delete the store keeps refusing shows in storeFailures and oldestPendingAt, not in more."
   trash:
     summary: >-
       fl.trash.empty({ scope: "project" }): empty the project's trash for good, the app's server
@@ -1331,7 +1332,7 @@ sdk:
       due now, and the next jobs.run purges it, the bytes included; until then it is still counted
       as stored. The first call fixes the cutoff (the database's time) and returns it as before;
       pass it back unchanged with { scope: "project", before } while more is true, so a file trashed
-      meanwhile is not swept up. limit (default 1000) caps the files one call marks. Each batch is
+      meanwhile is not swept up; a before in the future is refused with invalid_argument. limit (default 1000) caps the files one call marks. Each batch is
       one short transaction, with a trash.empty event per file. A file already due keeps its time
       and is not counted; a file under retention is counted in held and heldBytes and left alone.
       Once marked, a file cannot be restored. In Managed the service empties the trash, and the

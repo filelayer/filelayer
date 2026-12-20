@@ -12,6 +12,7 @@ import { Core, migrate } from '../src/core.ts';
 import { createFetchHandler } from '../src/handler.ts';
 import { managedGrantsSql } from '../src/schema.ts';
 import { projectScoped, type ProjectScopedDatabase } from '../src/project-scope.ts';
+import { encodeId } from '../src/ids.ts';
 
 const APP = 'https://app.example';
 const P = '0193a6f0-0000-7000-8000-0000000000cc';
@@ -268,4 +269,164 @@ test('a service core with noteRetention false records nothing about retention, a
   // Without the option, the same core records 'none' -- the defect the option exists for.
   await new Core({ ...base }).jobs.run();
   assert.ok((await seen()).some((row) => (row as { value: string }).value === 'none'), 'a core without settings that notes records none');
+});
+
+/** The bytes of the named files still in the store (their version not yet purged). */
+const bytesLeft = async (db: PGlite, like: string) =>
+  (await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id WHERE f.name LIKE $1 AND v.state <> 'purged'`, [like])).n;
+
+test('refused deletes that fill the limit do not keep more true: a caller looping on more stops', async () => {
+  const refused = new Set<string>();
+  const { storage } = watchedStore(async (key) => { if (refused.has(key)) throw new Error('store refused, for the test'); });
+  const { db, core, handle } = await selfHosted(storage);
+  for (const n of ['bad1.txt', 'bad2.txt', 'bad3.txt']) await upload(handle, n);
+  for (const r of (await db.query<{ k: string }>(`SELECT v.storage_key AS k FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id WHERE f.name LIKE 'bad%'`)).rows) refused.add(r.k);
+  for (const n of ['bad1.txt', 'bad2.txt', 'bad3.txt']) await overdue(db, n, 1);
+  let calls = 0;
+  let r;
+  do { r = await core.jobs.run({ limit: 2 }); calls += 1; } while (r.more && calls < 10);
+  assert.ok(calls <= 3, `more stopped being true after ${calls} calls`);
+  assert.equal(r.more, false);
+  const again = await core.jobs.run({ limit: 2 });
+  assert.equal(again.more, false, 'nothing removed, so no call to repeat');
+  assert.equal(again.storeFailures, 2, 'the refusals are counted');
+  assert.equal(again.bytesRemoved, 0, 'and nothing was removed: the call made no progress');
+  assert.notEqual(again.oldestPendingAt, null, 'and still overdue, for the alert');
+  assert.equal(await bytesLeft(db, 'bad%'), 3);
+});
+
+test('a purge revokes the file\'s grants: its share link stops being one', async () => {
+  const { storage } = watchedStore();
+  const { db, core, handle } = await selfHosted(storage);
+  const uploadId = await upload(handle, 'shared.txt');
+  const { id } = await one<{ id: string }>(db, `SELECT id FROM filelayer.file WHERE name = 'shared.txt'`);
+  const got = await handle(new Request(`${APP}/api/filelayer/uploads/${uploadId}`));
+  const fileId = ((await got.json()) as { fileId?: string; file?: { id: string } });
+  const publicId = fileId.file?.id ?? fileId.fileId!;
+  const share = await handle(new Request(`${APP}/api/filelayer/files/${publicId}/shares`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
+  assert.ok(share.ok, await share.clone().text());
+  assert.equal((await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer."grant" WHERE file_id = $1 AND revoked_at IS NULL`, [id])).n, 1);
+  await overdue(db, 'shared.txt', 1);
+  assert.equal((await core.jobs.run()).purged, 1);
+  const g = await one<{ open: number; purged: number }>(db,
+    `SELECT count(*) FILTER (WHERE revoked_at IS NULL)::int AS open, count(*) FILTER (WHERE revoke_reason = 'file_purged')::int AS purged FROM filelayer."grant" WHERE file_id = $1`, [id]);
+  assert.deepEqual(g, { open: 0, purged: 1 });
+});
+
+test('an upload that can still complete is never treated as old: not closed, not aborted', async () => {
+  const old = new Date(Date.now() - 72 * 3600 * 1000);
+  const recent = new Date(Date.now() - 60 * 1000);
+  const { storage, asked } = listingStore([
+    { key: 'w/ws1/f/a/v/1', uploadId: 'recent', initiated: recent },
+    { key: 'w/ws1/f/b/v/1', uploadId: 'old', initiated: old },
+  ]);
+  // The open upload is made through a core on a plain store (the listing store cannot create one);
+  // the jobs run on the same database through the one that lists.
+  const { db, handle } = await selfHosted(new MemoryStorage());
+  const core = new Core({ database: db, storage, publicUrl: APP, signingSecret: 'jobs-signing-secret' });
+  await upload(handle, 'open.txt', false);
+  const r = await core.jobs.run();
+  assert.deepEqual(asked.aborted, ['old'], 'the store upload begun a minute ago is left');
+  assert.equal(r.orphans, 1);
+  assert.equal(r.expired, 0, 'an upload session that has not expired is not closed');
+  assert.equal((await one<{ state: string }>(db, `SELECT state FROM filelayer.upload_session`)).state, 'open');
+});
+
+test('a trashed file under retention is left alone, even once its purgeAfter has passed', async () => {
+  const { storage, calls } = watchedStore();
+  const { db, core, handle } = await selfHosted(storage);
+  await upload(handle, 'held.txt');
+  await db.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now() - interval '1 day', purge_after = now() - interval '1 hour', retain_until = now() + interval '1 year' WHERE name = 'held.txt'`);
+  const dry = await core.jobs.run({ dryRun: true });
+  assert.equal(dry.purged, 0);
+  const r = await core.jobs.run();
+  assert.equal(r.purged, 0);
+  assert.equal(r.oldestPendingAt, null, 'not overdue: it is held');
+  assert.equal((await one<{ state: string }>(db, `SELECT state FROM filelayer.file WHERE name = 'held.txt'`)).state, 'trashed');
+  assert.deepEqual(calls.filter((c) => c.startsWith('delete')), []);
+});
+
+/** A store that refuses the deletes of the keys in refused, and counts each delete asked for. */
+function refusingStore() {
+  const refused = new Set<string>();
+  const tries = new Map<string, number>();
+  const { storage } = watchedStore(async (key) => { tries.set(key, (tries.get(key) ?? 0) + 1); if (refused.has(key)) throw new Error('store refused, for the test'); });
+  return { storage, refused, tries };
+}
+const keysOf = async (db: PGlite, like: string) =>
+  (await db.query<{ k: string }>(`SELECT v.storage_key AS k FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id WHERE f.name LIKE $1`, [like])).rows.map((r) => r.k);
+
+test('N315 (1): 5 refused and 10 good, limit 5: runs on a schedule remove all 10', async () => {
+  const { storage, refused } = refusingStore();
+  const { db, core, handle } = await selfHosted(storage);
+  for (let i = 1; i <= 5; i++) await upload(handle, `bad${i}.txt`);
+  for (let i = 1; i <= 10; i++) await upload(handle, `good${i}.txt`);
+  for (const k of await keysOf(db, 'bad%')) refused.add(k);
+  // The refused ones fall due first, so they are purged first and meet the store first.
+  await db.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), purge_after = now() - CASE WHEN name LIKE 'bad%' THEN interval '2 hours' ELSE interval '1 hour' END`);
+  const left: number[] = [];
+  for (let run = 0; run < 6; run++) { await core.jobs.run({ limit: 5 }); left.push(await bytesLeft(db, 'good%')); }
+  assert.equal(left.at(-1), 0, `good files whose bytes remain after each run: ${left.join(' ')}`);
+  assert.equal(await bytesLeft(db, 'bad%'), 5);
+});
+
+test('N315 (2): limit 2, two refused and two new each run: the refused are tried again, not passed over for good', async () => {
+  const { storage, refused, tries } = refusingStore();
+  const { db, core, handle } = await selfHosted(storage);
+  for (const n of ['bad1.txt', 'bad2.txt']) await upload(handle, n);
+  for (const k of await keysOf(db, 'bad%')) refused.add(k);
+  await db.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), purge_after = now() - interval '1 hour'`);
+  for (let run = 1; run <= 6; run++) {
+    for (const n of [`new${run}a.txt`, `new${run}b.txt`]) { await upload(handle, n); await overdue(db, n, 1); }
+    await core.jobs.run({ limit: 2 });
+  }
+  for (const k of refused) assert.ok((tries.get(k) ?? 0) >= 2, `a refused delete was asked again (${tries.get(k) ?? 0} times)`);
+});
+
+test('N315 (3) and (4): the overdue time does not move with the attempts, and once the store answers the bytes go', async () => {
+  const { storage, refused } = refusingStore();
+  const { db, core, handle } = await selfHosted(storage);
+  for (const n of ['bad1.txt', 'bad2.txt']) await upload(handle, n);
+  for (const k of await keysOf(db, 'bad%')) refused.add(k);
+  await db.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), purge_after = now() - interval '3 hours'`);
+  const first = await core.jobs.run();
+  assert.equal(first.storeFailures, 2);
+  for (let i = 0; i < 3; i++) {
+    const again = await core.jobs.run();
+    assert.equal(again.oldestPendingAt, first.oldestPendingAt, 'the attempt is not when it fell due: the alert keeps its age');
+    assert.equal(again.more, false, 'nothing moved, so no call to repeat');
+  }
+  refused.clear();
+  const back = await core.jobs.run();
+  assert.equal(back.bytesRemoved, 2);
+  assert.equal(back.oldestPendingAt, null);
+  assert.equal(await bytesLeft(db, 'bad%'), 0);
+});
+
+test('N315 (5): 06\'s case, limit 2, two refused and one good: no spin, no stall', async () => {
+  const { storage, refused } = refusingStore();
+  const { db, core, handle } = await selfHosted(storage);
+  for (const n of ['bad1.txt', 'bad2.txt', 'good.txt']) await upload(handle, n);
+  for (const k of await keysOf(db, 'bad%')) refused.add(k);
+  await db.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), purge_after = now() - CASE WHEN name LIKE 'bad%' THEN interval '2 hours' ELSE interval '1 hour' END`);
+  const more: boolean[] = [];
+  for (let i = 0; i < 8; i++) more.push((await core.jobs.run({ limit: 2 })).more);
+  assert.deepEqual(more.slice(-4), [false, false, false, false], `more on each call: ${more.join(' ')}`);
+  assert.equal(await bytesLeft(db, 'good%'), 0, 'the good file\'s bytes went');
+});
+
+test('restoring does not touch delete_tried_at: a purged file stays purged and keeps its place', async () => {
+  const { storage, refused } = refusingStore();
+  const { db, core, handle } = await selfHosted(storage);
+  await upload(handle, 'bad.txt');
+  for (const k of await keysOf(db, 'bad%')) refused.add(k);
+  await overdue(db, 'bad.txt', 1);
+  await core.jobs.run();
+  const before = await one<{ t: Date | null; state: string }>(db, `SELECT v.delete_tried_at AS t, f.state FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id`);
+  assert.notEqual(before.t, null);
+  const { id } = await one<{ id: string }>(db, `SELECT id FROM filelayer.file`);
+  const restore = await handle(new Request(`${APP}/api/filelayer/files/${encodeId('file', id)}/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
+  assert.equal(restore.status, 404, 'a purged file cannot be restored');
+  const after = await one<{ t: Date | null; state: string }>(db, `SELECT v.delete_tried_at AS t, f.state FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id`);
+  assert.deepEqual(after, before);
 });

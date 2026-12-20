@@ -11,6 +11,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
 import { migrate } from '../src/core.ts';
+import { SCHEMA_VERSION } from '../src/schema.ts';
 import { generateApiKey } from '../src/keys.ts';
 import { S3Storage } from '../src/storage-s3.ts';
 import { createLocalS3 } from './support/local-s3.mjs';
@@ -541,7 +542,7 @@ function withPg(files: Record<string, string>, key: string): Record<string, stri
     ...files,
     'package.json': '{"name":"app"}',
     'node_modules/pg/package.json': '{"name":"pg","main":"index.js"}',
-    'node_modules/pg/index.js': `exports.Client = class { constructor(c) { this.url = c.connectionString; } async connect() { if (this.url === 'postgres://down') throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); } query(sql) { return globalThis[${JSON.stringify(key)}].query(sql); } async end() {} };`,
+    'node_modules/pg/index.js': `exports.Client = class { constructor(c) { this.url = c.connectionString; } async connect() { if (this.url === 'postgres://down') throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); } query(sql, params) { return globalThis[${JSON.stringify(key)}].query(sql, params); } async end() {} };`,
   };
 }
 
@@ -577,11 +578,16 @@ test('check reads the project\'s .env files, the process environment over them, 
   await migrate(fresh as never);
   const migrated = await check({ baseUrl: base }, { cwd: dir, env: {} });
   assert.ok(!migrated.findings.some((x) => /^schema_|^database_/.test(x.id)), JSON.stringify(migrated.findings));
-  // A database migrated by a newer version is not this version's either: it cannot pass.
+  // A database migrated by a newer version that does not say it accepts this one cannot pass (N318);
+  // one that says it does is a warning, as the core uses it.
   await fresh.exec('INSERT INTO filelayer.schema_version (version) VALUES (999)');
   const ahead = (await check({ baseUrl: base }, { cwd: dir, env: {} })).findings.find((x) => x.id === 'schema_ahead');
   assert.equal(ahead?.severity, 'error');
-  assert.match(ahead!.message, /at 999; this version knows up to/);
+  assert.match(ahead!.message, /at 999; it needs filelayer for schema 999 or later/);
+  await fresh.exec(`UPDATE filelayer.schema_version SET min_reader = ${SCHEMA_VERSION} WHERE version = 999`);
+  const accepts = await check({ baseUrl: base }, { cwd: dir, env: {} });
+  assert.equal(accepts.findings.find((x) => x.id === 'schema_ahead')?.severity, 'warning', JSON.stringify(accepts.findings));
+  assert.match(accepts.findings.find((x) => x.id === 'schema_ahead')!.message, /at 999, newer than this version's \d+, and says it can work with this version/);
   await fresh.exec('DELETE FROM filelayer.schema_version WHERE version = 999');
   await fresh.exec('UPDATE filelayer.schema_version SET version = 1');
   assert.match((await check({ baseUrl: base }, { cwd: dir, env: {} })).findings.find((x) => x.id === 'schema_behind')!.message, /at 1; this version needs/);

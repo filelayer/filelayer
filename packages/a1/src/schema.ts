@@ -7,7 +7,33 @@ export interface Queryable {
   query<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: R[] }>;
 }
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
+
+/**
+ * Every schema version, the oldest code that can work with a database at it (minReader), and what
+ * it changed (N318). A version that only adds -- a table (with its row-security policy), a column
+ * that may be null or has a default the old code never needs to write, an index -- keeps minReader
+ * where it was. Anything else raises it to its own version: removing or renaming, NOT NULL without
+ * a default, a CHECK, policy or trigger the old code could break, a new VALUE in a column the old
+ * code reads (a state, an audit action) unless a test shows the old code tolerates it, or changing
+ * what a value means. Such a change goes in two versions: one adds and the code moves to it, the
+ * next removes. Permissions: grants are per table and Managed repeats them after each migration,
+ * except the maintenance role's per-column grants on audit_retention_seen and project, which a new
+ * column there needs in its own migration; a new table needs its row-security policy.
+ * Versions 1 to 6 were never checked for this, so each reads as its own.
+ */
+export const SCHEMA_HISTORY: ReadonlyArray<{ version: number; minReader: number; change: string }> = [
+  { version: 1, minReader: 1, change: 'the first schema' },
+  { version: 2, minReader: 2, change: 'not recorded as additive' },
+  { version: 3, minReader: 3, change: 'not recorded as additive' },
+  { version: 4, minReader: 4, change: 'not recorded as additive (Managed production, 13 December 2026)' },
+  { version: 5, minReader: 5, change: 'not recorded as additive (filelayer 1.0.0-alpha.3)' },
+  { version: 6, minReader: 6, change: 'not recorded as additive (Managed staging)' },
+  { version: 7, minReader: 6, change: 'file_version.delete_tried_at and schema_version.min_reader, both nullable (N315, N318); the trash.empty audit action, which the code at 6 (c22d6b4) reads and tolerates in audit.list and audit.export, run against it on 20 December 2026' },
+];
+
+/** The oldest code that can work with a database at this version: the highest minReader up to it, so it never goes down. */
+export const MIN_READER = Math.max(...SCHEMA_HISTORY.filter((h) => h.version <= SCHEMA_VERSION).map((h) => h.minReader));
 
 /** The tables whose rows belong to one project: every one carries project_id (project itself, its id). */
 export const PROJECT_TABLES = ['project', 'workspace', 'actor', 'membership', 'storage_location', 'collection', 'file', 'file_version', 'upload_session', 'grant', 'audit_event', 'job', 'audit_retention_seen', 'project_secret'] as const;
@@ -37,6 +63,9 @@ CREATE TABLE IF NOT EXISTS filelayer.schema_version (
   version integer PRIMARY KEY,
   applied_at timestamptz NOT NULL DEFAULT now()
 );
+-- 7: the oldest code that can work with the database as this version leaves it (N318). Null, as
+-- code before 7 writes its row, means the version itself.
+ALTER TABLE filelayer.schema_version ADD COLUMN IF NOT EXISTS min_reader integer;
 
 CREATE TABLE IF NOT EXISTS filelayer.project (
   id uuid PRIMARY KEY,
@@ -264,8 +293,12 @@ CREATE TABLE IF NOT EXISTS filelayer.job (
   finished_at timestamptz
 );
 
+-- 7: when jobs.run last asked the store to delete a purged file's bytes (N315). A refused delete
+-- goes to the back of the queue instead of taking the first places on every run.
+ALTER TABLE filelayer.file_version ADD COLUMN IF NOT EXISTS delete_tried_at timestamptz;
+
 ${ROW_SECURITY_SQL}
-INSERT INTO filelayer.schema_version (version) VALUES (${SCHEMA_VERSION}) ON CONFLICT DO NOTHING;
+INSERT INTO filelayer.schema_version (version, min_reader) VALUES (${SCHEMA_VERSION}, ${MIN_READER}) ON CONFLICT (version) DO UPDATE SET min_reader = EXCLUDED.min_reader;
 `;
 
 /**
@@ -305,8 +338,43 @@ export async function schemaVersion(db: Queryable): Promise<number | null> {
   return r.rows[0]?.version ?? null;
 }
 
-export async function ensureSchema(db: Queryable): Promise<void> {
-  if ((await schemaVersion(db)) === SCHEMA_VERSION) return;
+/**
+ * What code at codeVersion may do with this database (N318). The newest row decides: its min_reader
+ * already accounts for every version before it, so a database that skipped versions is judged right.
+ */
+export async function schemaVerdict(db: Queryable, codeVersion: number = SCHEMA_VERSION): Promise<
+  { kind: 'none' } | { kind: 'same' } | { kind: 'older'; version: number } | { kind: 'newer'; version: number; minReader: number; compatible: boolean }> {
+  const version = await schemaVersion(db);
+  if (version === null) return { kind: 'none' };
+  if (version === codeVersion) return { kind: 'same' };
+  if (version < codeVersion) return { kind: 'older', version };
+  const hasColumn = (await db.query<{ ok: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'filelayer' AND table_name = 'schema_version' AND column_name = 'min_reader') AS ok`)).rows[0]?.ok;
+  const row = hasColumn
+    ? (await db.query<{ min_reader: number | null }>('SELECT min_reader FROM filelayer.schema_version WHERE version = $1', [version])).rows[0]
+    : undefined;
+  const minReader = row?.min_reader ?? version;
+  return { kind: 'newer', version, minReader, compatible: minReader <= codeVersion };
+}
+
+/** The refusal for a database newer than this code that does not accept it. */
+export function newerSchemaMessage(version: number, minReader: number, codeVersion: number = SCHEMA_VERSION): string {
+  return `filelayer: the database schema is at ${version}, which needs code for schema ${minReader} or later, and this version is for ${codeVersion}. Deploy a newer version of filelayer; this one changes nothing in the database.`;
+}
+
+/**
+ * Applies the schema when it is not there or is older. Idempotent. A database NEWER than this code
+ * is never touched: if it accepts this code it is used as it is, and this says so once; if not,
+ * it is refused (N318).
+ */
+export async function ensureSchema(db: Queryable, codeVersion: number = SCHEMA_VERSION): Promise<void> {
+  const v = await schemaVerdict(db, codeVersion);
+  if (v.kind === 'same') return;
+  if (v.kind === 'newer') {
+    if (!v.compatible) throw new Error(newerSchemaMessage(v.version, v.minReader, codeVersion));
+    console.warn(`[filelayer] the database schema is at ${v.version}, newer than this code's ${codeVersion}, and accepts it: left as it is.`);
+    return;
+  }
   for (const statement of SCHEMA_SQL.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) {
     await db.query(statement);
   }

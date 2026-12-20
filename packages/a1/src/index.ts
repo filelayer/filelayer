@@ -44,7 +44,7 @@ export interface FilelayerOptions {
    * { k1: old, k2: new } }, then drop k1 once the longest URL signed with it has expired.
    */
   signingSecret?: SigningSecret | undefined;
-  /** auto (default): tables created or updated on first use. deploy: run migrate(database) at deploy; a database at another version is refused. */
+  /** auto (default): tables created or updated on first use. deploy: run migrate(database) at deploy; a database at an older version is refused, and one at a newer version unless it says it can work with this code. */
   migrations?: 'auto' | 'deploy';
 }
 

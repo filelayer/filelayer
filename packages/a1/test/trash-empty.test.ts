@@ -156,3 +156,15 @@ test('Managed refuses trash.empty without asking the service', async () => {
   await assert.rejects(fl.trash.empty({ scope: 'project' }), (e) => e instanceof FilelayerError && e.code === 'forbidden');
   assert.equal(asked, 0);
 });
+
+test('a cutoff in the future is refused: it would sweep up files trashed after the call', async () => {
+  const { db, core, handle } = await setUp();
+  const id = await upload(handle, 'later.txt');
+  await trash(handle, id);
+  for (const before of ['2099-01-01T00:00:00Z', new Date(Date.now() + 60_000).toISOString()]) {
+    await assert.rejects(core.trash.empty({ scope: 'project', before }), (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === 'before');
+  }
+  assert.equal((await stateOf(db, 'later.txt')).due, false, 'nothing was marked');
+  const past = await core.trash.empty({ scope: 'project', before: new Date(Date.now() - 3_600_000).toISOString() });
+  assert.equal(past.marked, 0, 'a cutoff in the past is accepted, and marks only what was trashed by then');
+});

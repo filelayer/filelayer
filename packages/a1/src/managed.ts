@@ -282,7 +282,7 @@ export class ManagedCore {
 
   // The service runs the jobs on its own schedule; calling them from the app does nothing.
   readonly jobs = {
-    run: async (): Promise<JobsResult> => ({ purged: 0, expired: 0, orphans: 0, audit: 0, storeFailures: 0, more: false, oldestPendingAt: null }),
+    run: async (): Promise<JobsResult> => ({ purged: 0, expired: 0, orphans: 0, audit: 0, bytesRemoved: 0, storeFailures: 0, more: false, oldestPendingAt: null }),
   };
 
   readonly auditTrail: Core['auditTrail'] = {

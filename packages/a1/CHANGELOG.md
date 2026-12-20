@@ -6,6 +6,17 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.4 (unreleased)
 
+- Schema 7: `migrate()` adds two columns that may be null. With
+  `migrations: "deploy"`, a process now accepts a database at a newer version
+  when that version says it can work with this code, so a gradual deploy, or
+  going back to the previous version, does not stop the processes still on the
+  other side. A database at an older version is refused, as before. Code never
+  runs its SQL on a database newer than itself. Limit: this starts with
+  1.0.0-alpha.4, so it does not cover the upgrade to it. Once the database is at
+  7, a process on 1.0.0-alpha.3 that starts with `migrations: "deploy"` refuses
+  it, and one with `migrations: "auto"` runs its own SQL again on it. Stop the
+  processes on the earlier version before you migrate, and start the new ones
+  after.
 - `jobs.run` works in short transactions and never calls the store while one
   is open: each batch takes its rows, changes their state and writes their
   audit events in one statement, and the store is called between batches. Before,
@@ -13,8 +24,17 @@ format; each entry says what to change.
   store held a database connection for all of it. A purge and its `file.purge`
   event now commit together, with one time. New options: `maxMs` (a time cap,
   checked between batches) and `dryRun` (count what the purge and expiry steps
-  would do, write nothing). New in the result: `storeFailures`, `more` (call
-  again) and `oldestPendingAt`. `sweepOrphans: false` leaves out the step that
+  would do, write nothing). New in the result: `storeFailures`, `bytesRemoved`
+  (purged files whose bytes this call removed from the store), `more` and
+  `oldestPendingAt`. `more` is true only when the call moved something forward
+  and stopped at `limit` or `maxMs` with overdue work left, so a store that
+  refuses every delete never keeps a loop going. A loop that runs while `more`
+  is true can stop with some bytes still waiting behind refused ones; the next
+  scheduled run removes them, and `oldestPendingAt` shows them until then. With
+  `dryRun`, it says whether more than `limit` is due. A delete the store refuses goes
+  to the back of the queue rather than keeping the others waiting. A trashed file
+  under retention is left alone, even once its purge time has passed.
+  `sweepOrphans: false` leaves out the step that
   aborts orphaned store uploads, and that step now skips any key the store lists
   outside the deployment's own prefix rather than trusting the store to have
   filtered it. Unknown or malformed options are refused with
@@ -24,7 +44,8 @@ format; each entry says what to change.
   good, from the app's server only; the mounted handler does not serve it. Every
   file trashed at or before the cutoff becomes due now and the next `jobs.run`
   purges it. The first call fixes the cutoff and returns it as `before`; pass it
-  back while `more` is true, so a file trashed meanwhile is kept. The result
+  back while `more` is true, so a file trashed meanwhile is kept; a cutoff in
+  the future is refused with `invalid_argument`. The result
   counts what was marked (`marked`, `bytes`) and what retention holds back
   (`held`, `heldBytes`), which is left alone. A marked file cannot be restored:
   a restore that loses the race answers `not_found` and changes nothing. In

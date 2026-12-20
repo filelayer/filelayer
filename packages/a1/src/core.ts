@@ -7,7 +7,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
 import { ROUTES, type ActorContext, type AuditEvent, type AuditExportEvent, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
 import { FilelayerError } from './errors.ts';
 import { decodeId, encodeId, uuidv7 } from './ids.ts';
-import { ensureSchema, schemaVersion, SCHEMA_VERSION, type Queryable } from './schema.ts';
+import { ensureSchema, schemaVerdict, newerSchemaMessage, SCHEMA_VERSION, type Queryable } from './schema.ts';
 import type { ProjectScopedDatabase } from './project-scope.ts';
 import { inTransaction, type Database } from './db.ts';
 import { instrument } from './timing.ts';
@@ -63,8 +63,9 @@ export interface CoreOptions {
   signingSecret?: SigningSecret;
   /**
    * auto: create or update Filelayer's tables on first use (the default, for a single app server).
-   * deploy: never touch the schema at run time; migrate() runs at deploy, and a database that is
-   * not at this version is refused (serverless, several instances, Managed).
+   * deploy: never touch the schema at run time; migrate() runs at deploy. A database at an older
+   * version is refused, and one at a newer version too unless that version says it can work with
+   * this code (serverless, several instances, Managed).
    */
   migrations?: 'auto' | 'deploy';
 }
@@ -113,9 +114,16 @@ export interface JobsResult {
   orphans: number;
   /** Audit events removed past auditRetention (self-hosted). */
   audit: number;
+  /** Purged files whose bytes this call removed from the store (a purge in an earlier call included). */
+  bytesRemoved: number;
   /** Store calls that failed; their rows stay for the next run. */
   storeFailures: number;
-  /** True when a step stopped at limit or maxMs with overdue work left: call again. */
+  /**
+   * True when a step made progress and stopped at limit or maxMs with overdue work left: call again. A
+   * delete the store keeps refusing does not make it true, so a loop on it can stop with some bytes
+   * still waiting behind refused ones; the next scheduled run removes them, and oldestPendingAt shows
+   * them. With dryRun, whether more than limit is due.
+   */
   more: boolean;
   /** When the oldest overdue work still there fell due (RFC 3339), or null. */
   oldestPendingAt: string | null;
@@ -147,7 +155,7 @@ export interface TrashEmptyResult {
   /** Trashed before the cutoff, under retention (retain_until in the future): counted, not touched. */
   held: number;
   heldBytes: number;
-  /** True when this call stopped at its limit and another call should follow, with the same before. */
+  /** True while files under this cutoff are left to mark: call again, with the same before. */
   more: boolean;
 }
 
@@ -373,12 +381,20 @@ export class Core {
         }
       }
       if (this.migrations === 'deploy') {
-        const version = await schemaVersion(this.db);
-        if (version !== SCHEMA_VERSION) {
+        // The same version, or a newer one that says it accepts this code (N318): a gradual deploy,
+        // or going back, does not stop the processes still on the other side. An older one is refused.
+        const v = await schemaVerdict(this.db);
+        if (v.kind === 'newer' && !v.compatible) {
           this.#ready = null;
-          throw new Error(`filelayer: the database schema is at ${version ?? 'nothing'} and this version needs ${SCHEMA_VERSION}. With migrations: 'deploy', run migrate(database) at deploy time.`);
+          throw new Error(newerSchemaMessage(v.version, v.minReader));
         }
-      } else await migrate(this.db);
+        if (v.kind === 'none' || v.kind === 'older') {
+          this.#ready = null;
+          throw new Error(`filelayer: the database schema is at ${v.kind === 'none' ? 'nothing' : v.version} and this version needs ${SCHEMA_VERSION}. With migrations: 'deploy', run migrate(database) at deploy time.`);
+        }
+      } else {
+        try { await migrate(this.db); } catch (e) { this.#ready = null; throw e; }
+      }
       if (this.region) {
         // The service creates the project in its region; a core never creates one, or serves one from another region.
         const row = (await this.db.query<{ region: string | null }>('SELECT region FROM filelayer.project WHERE id = $1', [this.projectId])).rows[0];
@@ -1403,7 +1419,10 @@ export class Core {
       const o = trashOptions(options);
       await this.ready();
       const tx = <T>(fn: () => Promise<T>): Promise<T> => this.inRequest(fn);
-      const before = o.before ?? (await tx(() => this.db.query<{ now: Date }>('SELECT now() AS now'))).rows[0]!.now;
+      const now = (await tx(() => this.db.query<{ now: Date }>('SELECT now() AS now'))).rows[0]!.now;
+      // A cutoff in the future would sweep up files trashed after the call: refused, by the database's clock.
+      if (o.before && o.before.getTime() > now.getTime()) throw new FilelayerError('invalid_argument', 'before must not be in the future.', { param: 'before' });
+      const before = o.before ?? now;
       const r: TrashEmptyResult = { before: before.toISOString(), marked: 0, bytes: 0, held: 0, heldBytes: 0, more: false };
       let left = o.limit;
       while (left > 0) {
@@ -1427,8 +1446,9 @@ export class Core {
         left -= row.n;
         if (row.n < n) break;
       }
-      if (left === 0) {
-        // Stopped at the limit: is anything left to mark under this cutoff?
+      {
+        // Anything left to mark under this cutoff: past the limit, or a row another transaction held
+        // (SKIP LOCKED passes over it), which the next call then marks.
         r.more = (await tx(() => this.db.query<{ more: boolean }>(
           `SELECT EXISTS (SELECT 1 FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND trashed_at <= $2 AND purge_after > now()
                             AND (retain_until IS NULL OR retain_until <= now())) AS more`, [this.projectId, before]))).rows[0]!.more;
@@ -1450,7 +1470,8 @@ export class Core {
      * called only between transactions, never inside one, so a slow or refusing store holds no
      * database connection. A run can be cut at any point and the next goes on; two at once never do
      * the same work twice (SKIP LOCKED); a store call that fails is counted and its row left for the
-     * next run. Call it outside a request's transaction: inside one, its transactions would join it.
+     * next run. A row another run holds is passed over and is that run's: it does not make more true.
+     * Call it outside a request's transaction: inside one, its transactions would join it.
      */
     run: async (options: unknown = {}): Promise<JobsResult> => {
       const o = jobsOptions(options);
@@ -1460,14 +1481,14 @@ export class Core {
       // One short transaction each in Managed (a top-level inRequest is its own); self-hosted runs
       // each statement on its own, and each claim is one statement, so it is atomic there too.
       const tx = <T>(fn: () => Promise<T>): Promise<T> => this.inRequest(fn);
-      const r: JobsResult = { purged: 0, expired: 0, orphans: 0, audit: 0, storeFailures: 0, more: false, oldestPendingAt: null };
+      const r: JobsResult = { purged: 0, expired: 0, orphans: 0, audit: 0, bytesRemoved: 0, storeFailures: 0, more: false, oldestPendingAt: null };
       let stopped = false;
 
       if (o.dryRun) {
         // Counts what steps 1 and 2 would do now, up to limit, and writes nothing: not the database,
         // not the store, not the audit trail.
         const c = (await tx(() => this.db.query<{ trashed: number; open: number }>(
-          `SELECT (SELECT count(*)::int FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND purge_after <= now()) AS trashed,
+          `SELECT (SELECT count(*)::int FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND purge_after <= now() AND (retain_until IS NULL OR retain_until <= now())) AS trashed,
                   (SELECT count(*)::int FROM filelayer.upload_session WHERE project_id = $1 AND state = 'open' AND expires_at <= now()) AS open`,
           [this.projectId]))).rows[0]!;
         r.purged = Math.min(c.trashed, o.limit);
@@ -1477,7 +1498,8 @@ export class Core {
         return r;
       }
 
-      // 1. Trashed files past purgeAfter, a batch per transaction: purged (no route serves it, restore
+      // 1. Trashed files past purgeAfter and not under retention (a file whose retain_until is still
+    //    ahead is left alone, here as in trash.empty), a batch per transaction: purged (no route serves it, restore
       //    is refused), grants revoked, the purge job done and the file.purge event, in one statement:
       //    the event's time is the change's, and the two commit together or not at all.
       let left = o.limit;
@@ -1486,7 +1508,7 @@ export class Core {
         const rows = (await tx(() => this.db.query<{ id: string }>(
           `WITH f AS (
              UPDATE filelayer.file SET state = 'purged', current_version_id = NULL, updated_at = now()
-              WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'trashed' AND purge_after <= now() ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
+              WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'trashed' AND purge_after <= now() AND (retain_until IS NULL OR retain_until <= now()) ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
               RETURNING id, workspace_id),
            g AS (UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_purged' WHERE file_id IN (SELECT id FROM f) AND revoked_at IS NULL),
            j AS (UPDATE filelayer.job SET state = 'done', finished_at = now() WHERE file_id IN (SELECT id FROM f) AND kind = 'purge_file' AND state = 'queued'),
@@ -1499,14 +1521,26 @@ export class Core {
       }
       if (left === 0 || timeUp()) stopped = true;
 
-      // The bytes of purged files, including any a previous run could not remove: the store first,
-      // outside any transaction, then the version marked in a transaction of its own.
+      // The bytes of purged files, including any a previous run could not remove (N315). One
+      // statement claims up to limit versions and stamps delete_tried_at before the store is called,
+      // so a refused delete, or one that brings the process down, goes to the back of the queue: the
+      // order is when each was last tried, or else when its file was purged. Only versions not tried
+      // since this call began are taken, so each is tried at most once per call, and two runs at once
+      // never take the same one (SKIP LOCKED). The store is called outside any transaction; a removed
+      // version is then marked in a transaction of its own.
       if (!timeUp()) {
+        const began = (await tx(() => this.db.query<{ t: Date }>('SELECT clock_timestamp() AS t'))).rows[0]!.t;
         const versions = (await tx(() => this.db.query<{ id: string; storage_key: string }>(
-          `SELECT v.id, v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
-            WHERE f.project_id = $2 AND f.state = 'purged' AND v.state <> 'purged' LIMIT $1`, [o.limit, this.projectId]))).rows;
+          `UPDATE filelayer.file_version SET delete_tried_at = clock_timestamp()
+            WHERE id IN (SELECT v.id FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
+                          WHERE f.project_id = $2 AND f.state = 'purged' AND v.state <> 'purged'
+                            AND (v.delete_tried_at IS NULL OR v.delete_tried_at < $3)
+                          ORDER BY coalesce(v.delete_tried_at, f.updated_at), v.id
+                          LIMIT $1 FOR UPDATE OF v SKIP LOCKED)
+            RETURNING id, storage_key`, [o.limit, this.projectId, began]))).rows;
         if (versions.length === o.limit) stopped = true;
         for (const v of versions) {
+          // Past maxMs, stop: a version claimed and not reached keeps its stamp and waits its turn.
           if (timeUp()) { stopped = true; break; }
           try {
             await this.storage.delete(v.storage_key);
@@ -1516,6 +1550,7 @@ export class Core {
             continue;
           }
           await tx(() => this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [v.id]));
+          r.bytesRemoved += 1;
         }
       }
 
@@ -1597,10 +1632,12 @@ export class Core {
       }
 
       r.oldestPendingAt = await this.#oldestPending(tx);
-      // More to do now: a step stopped at limit or maxMs and something overdue is still there. A
-      // delete the store keeps refusing shows in storeFailures and oldestPendingAt, not here, so a
-      // caller that loops while more is true does not spin on it.
-      r.more = stopped && r.oldestPendingAt !== null;
+      // More to do now: this call moved something forward (a file purged, an upload closed, bytes
+      // removed), a step stopped at limit or maxMs, and something overdue is still there. A delete the
+      // store keeps refusing shows in storeFailures and oldestPendingAt, never here, so a caller that
+      // loops while more is true stops when the store is down (N315).
+      const progressed = r.purged + r.expired + r.bytesRemoved > 0;
+      r.more = progressed && stopped && r.oldestPendingAt !== null;
       return r;
     },
   };
@@ -1609,7 +1646,7 @@ export class Core {
   async #oldestPending(tx: <T>(fn: () => Promise<T>) => Promise<T>): Promise<string | null> {
     const row = (await tx(() => this.db.query<{ oldest: Date | null }>(
       `SELECT LEAST(
-         (SELECT min(purge_after) FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND purge_after <= now()),
+         (SELECT min(purge_after) FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND purge_after <= now() AND (retain_until IS NULL OR retain_until <= now())),
          (SELECT min(expires_at) FROM filelayer.upload_session WHERE project_id = $1 AND state = 'open' AND expires_at <= now()),
          (SELECT min(COALESCE(f.purge_after, f.updated_at)) FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
            WHERE f.project_id = $1 AND f.state = 'purged' AND v.state <> 'purged')) AS oldest`, [this.projectId]))).rows[0];
