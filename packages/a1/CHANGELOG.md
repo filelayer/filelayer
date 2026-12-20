@@ -46,10 +46,10 @@ format; each entry says what to change.
   completing is idempotent, so a `storage_unavailable` while completing is safe
   to repeat. Self-hosted only; Managed uploads and downloads go straight to the
   store over signed URLs.
-- Managed: an id or name with an unpaired surrogate is refused with
-  `invalid_argument` naming the field, in the same check self-hosted runs since
-  1.0.0-alpha.3. Well-formed non-ASCII -- accents, Japanese, whole emoji -- is
-  unaffected.
+- Managed: an id with an unpaired surrogate in an id filter, such as
+  `uploadedBy`, is refused with `invalid_argument` naming the field, before
+  anything is sent. 1.0.0-alpha.3 already refused one in `actor.user` and
+  `actor.workspace`.
 - A `rate_limited` (429) is now waited out rather than thrown straight away. A
   429 means the request was not processed, so repeating it is safe; the SDK and
   the browser client wait what the response's `Retry-After` asks (plus a little
