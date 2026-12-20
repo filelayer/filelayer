@@ -16,7 +16,7 @@ every signature cannot stand in for the counterparty, which is why this suite
 runs against both R2 and AWS rather than against either one.
 
 **Cost.** One bucket, a few hundred kilobytes written and deleted per run, and
-about ~11 MB more on the daily run when the multipart test is enabled. On
+about ~11 MB more on the daily scheduled run when the multipart test is enabled. On
 Cloudflare R2 that is inside the free tier for any plausible commit rate.
 
 ---
@@ -196,11 +196,11 @@ requires path-style.
 5. Re-run the workflow. The job summary says `RUNNING` and reports the bucket.
 
 Cost is a rounding error: about a dozen small objects per commit, deleted by the suite,
-plus one 11 MB multipart upload on the daily run only.
+plus one 11 MB multipart upload on the daily scheduled run only.
 
 The multipart test (~11 MB per run) is controlled by
 `FILELAYER_TEST_S3_MULTIPART` and is set by the workflow, not by you: off on
-push and pull request, on for the daily schedule and for a manual
+push and pull request, on for the daily scheduled run and for a manual
 **Run workflow**.
 
 ---
