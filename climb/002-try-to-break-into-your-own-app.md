@@ -2,6 +2,7 @@
 title: "Dispatch 002: Try to break into your own app, with one command"
 date: 2026-12-20
 camp: 1
+summary: "A command that tries to open one customer's files as another, on your own app."
 byline: "Jorge • Filelayer"
 ---
 

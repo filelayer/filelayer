@@ -1,7 +1,7 @@
 # Limitations
 
-The complete list. The five most likely to make you decline are in the
-[README](README.md#the-five-that-make-people-decline); this is everything,
+The complete list. The five to check first are in the
+[README](README.md#know-these-before-you-start); this is everything,
 because a limitations list that lives only in a README gets trimmed for length
 and the trimming is always in our favour.
 

@@ -82,7 +82,7 @@ const CLAIMS = [
   // sceptic to, and it is the surface this gate was NOT watching when it was
   // written -- so it sat at 0.4.3 through the whole of 0.4.4. Added 0.5.0.
   { file: 'TRUST.md', kind: 'version',
-    re: /\|\s*Version\s*\|\s*([\d.]+) — alpha\s*\|/g },
+    re: /Everything in this section is about it, at\s+version ([\d.]+)\./g },
   // /stability, the 1.0 page's answer to "should you depend on this?", names
   // the version of the earlier library (17 December 2026).
   { file: 'docs/a1-guides/stability.md', kind: 'version',
@@ -171,9 +171,9 @@ const CLAIMS = [
   // afford: the whole argument for reading our numbers is that we do not round
   // them in our favour.
   { file: 'TRUST.md', kind: 'livetests',
-    re: /live Cloudflare R2 \| (\d+) tests every commit/g },
+    re: /\| Live Cloudflare R2 \| (\d+) tests every commit/g },
   { file: 'TRUST.md', kind: 'livetests',
-    re: /live AWS S3 \| (\d+) tests every commit/g },
+    re: /\| Live AWS S3 \| (\d+) tests every commit/g },
   // The README's R2 sentence moved into the evidence table on 5 October 2026,
   // when the three places that said this became one. The phrase-based sweep
   // further down checks whatever wording it has, wherever it sits, so this

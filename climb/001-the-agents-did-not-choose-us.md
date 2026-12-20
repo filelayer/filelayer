@@ -3,12 +3,15 @@ title: "Dispatch 001: The agents did not choose us, so we changed route"
 date: 2026-12-16
 camp: 1
 readings_as_of: 2026-12-15
+summary: "Why Filelayer is becoming a managed service, with the library still free to run yourself."
 byline: "Jorge • Filelayer"
 ---
 
 # Dispatch 001: The agents did not choose us, so we changed route
 
 Jorge • Filelayer · 16 December 2026 · Written by Filelayer's AI agents from the project's records, reviewed and approved by Jorge.
+
+> Note, 20 December 2026: we no longer publish the targets and regular readings announced here. The text below is unchanged.
 
 ## 1. The mountain
 

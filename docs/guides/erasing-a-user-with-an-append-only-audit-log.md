@@ -383,9 +383,7 @@ And it is not itself audited, deliberately — the event recording it
 would name the person you were asked to remove, which is why the `note` is
 required and a blank one is refused.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is
-alpha — [the trust page](https://github.com/filelayer/filelayer/blob/main/TRUST.md)
-has the numbers, including the ones sitting at zero.
+It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
 
 ---
 

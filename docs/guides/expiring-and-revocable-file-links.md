@@ -300,9 +300,7 @@ The moment somebody asks "can you kill that link?", you need a row.
 [Filelayer](https://github.com/filelayer/filelayer) is this, packaged: grants as
 rows, revocation on the next request, caps that hold under concurrency, the
 header set above, and an audit trail that records the refusals as well as the
-reads. It is Apache-2.0, it runs on your own Postgres and your own bucket, and
-it is alpha — [the trust page](https://github.com/filelayer/filelayer/blob/main/TRUST.md)
-has the numbers including the ones sitting at zero.
+reads. It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
 
 <!-- doccheck-setup
 import { Filelayer } from '@filelayer/core';
