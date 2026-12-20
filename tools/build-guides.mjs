@@ -993,12 +993,19 @@ ${siteFooter()}
 // The markdown stays the single source: this renders it, `npm run check:guides`
 // re-renders in memory and fails on a one-byte difference, and there is no
 // second copy to drift.
-// THE LINE ABOVE EVERY MANAGED LEGAL TEXT, outside it: the texts are approved
+// THE LINE UNDER THE TITLE OF EVERY MANAGED LEGAL TEXT, not part of it: the texts are approved
 // as they are and pinned, so when they apply is said by the page, not by them.
 // Every Managed legal page and its index must carry it (checked below).
 const MANAGED_NOT_OPEN = {
   en: 'Filelayer Managed is not open yet. These terms may change before it opens.',
   es: 'Filelayer Managed todavía no está abierto. Estas condiciones pueden cambiar antes de que abra.',
+};
+// Under the title, where every other page has its note: above it, the line sat
+// squeezed between the header's band and the title's.
+const underTitle = (html, note, file) => {
+  const at = html.indexOf('</h1>\n');
+  if (at < 0) throw new Error(`build-guides: ${file}: no title to put the Managed notice under`);
+  return html.slice(0, at + 6) + note + html.slice(at + 6);
 };
 const managedNotice = (lang) => `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}</strong></p>`;
 // The Filelayer Managed legal pages (tools/managed-legal.mjs), from their manifest.
@@ -1034,7 +1041,7 @@ const LEGAL_WORDS = {
     title: (t, n) => `${t}, versión ${n}`,
   },
 };
-/** The lines above a legal text about its versions: none for a text that has none. */
+/** The lines under a legal text's title about its versions: none for a text that has none. */
 function legalVersionNote(s) {
   const p = (x) => `<p class="fine">${x}</p>\n`;
   const of = (slug) => LEGAL_VERSIONS.filter((v) => v.slug === slug);
@@ -1448,7 +1455,7 @@ for (const s of [...sources, ...a1Sources]) {
   const rendered = render(md, s.src);
   const { lede, ids } = rendered;
   const title = s.legalVersion ? LEGAL_WORDS[s.legalVersion.lang].title(rendered.title, s.legalVersion.version) : rendered.title;
-  const html = s.src.startsWith('legal/managed/') ? `${managedNotice(s.lang ?? 'en')}\n${legalVersionNote(s)}${rendered.html}` : s.isIndex ? cardify(rendered.html) : rendered.html;
+  const html = s.src.startsWith('legal/managed/') ? underTitle(rendered.html, `${managedNotice(s.lang ?? 'en')}\n${legalVersionNote(s)}`, s.src) : s.isIndex ? cardify(rendered.html) : rendered.html;
   built.push({
     ...s,
     title,
