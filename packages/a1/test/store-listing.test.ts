@@ -64,6 +64,9 @@ after(async () => {
 
 test('jobs.run aborts only the old store upload with nothing behind it, under its unescaped id', async () => {
   const storage = new S3Storage({ endpoint: `http://127.0.0.1:${port}`, bucket: BUCKET, region: 'auto', accessKeyId: 'k', secretAccessKey: 's' });
+  // This store answers only what jobs.run asks; the check for unsigned copy headers (N323) is tested in
+  // copy-check.test.ts, and here it is answered as a store that does not copy.
+  storage.copiesOnUnsignedHeader = async () => false;
   const fl = filelayer({
     database: db,
     storage,

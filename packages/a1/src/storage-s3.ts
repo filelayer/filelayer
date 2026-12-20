@@ -98,6 +98,37 @@ export class S3Storage implements SigningStorage {
     };
   }
 
+  /**
+   * N323 (proof of concept, reserved). Does this store act on an UNSIGNED x-amz-copy-source sent with a
+   * signed part PUT (the PickBucket class)? A store that does lets whoever holds an upload URL copy any
+   * object the signing key can read into their upload. Tried on the store itself: a canary object, a part
+   * signed for another key sent with the header (and a range) naming the canary, then whether the part holds
+   * the canary's bytes. Six requests; everything it writes is removed. Throws if the store does not answer,
+   * so an unknown is never taken for a no.
+   */
+  async copiesOnUnsignedHeader(): Promise<boolean> {
+    const run = `filelayer-probe/${crypto.randomUUID()}`;
+    const src = `${run}/canary`, dst = `${run}/upload`;
+    const canary = crypto.getRandomValues(new Uint8Array(16));
+    await this.write(src, new Blob([canary]).stream(), 'application/octet-stream', canary.length);
+    let uploadId: string | null = null;
+    try {
+      uploadId = await this.createMultipart(dst, 'application/octet-stream');
+      const part = this.signPart(dst, uploadId, 1, canary.length, 60);
+      const from = this.#objectUrl(src);
+      const source = this.#o.pathStyle ? from.canonicalUri : `/${rfc3986(this.#o.bucket)}${from.canonicalUri}`;
+      const answer = await fetch(part.url, { method: 'PUT', headers: { 'x-amz-copy-source': source, 'x-amz-copy-source-range': `bytes=0-${canary.length - 1}` }, body: new Uint8Array(canary.length) });
+      await answer.arrayBuffer().catch(() => undefined);
+      if (!answer.ok) return false;
+      const parts = await this.listParts(dst, uploadId);
+      const want = createHash('md5').update(canary).digest('hex');
+      return parts.some((x) => x.etag.replace(/"/g, '') === want);
+    } finally {
+      if (uploadId) await this.abortMultipart(dst, uploadId).catch(() => undefined);
+      await this.delete(src).catch(() => undefined);
+    }
+  }
+
   // ---------------------------------------------------------------- multipart
 
   async createMultipart(key: string, contentType: string): Promise<string> {

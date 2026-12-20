@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 665a4f811c9588fe). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -175,6 +175,7 @@ export type ErrorCode =
   | "rate_limited"
   | "internal"
   | "storage_unavailable"
+  | "storage_unsafe"
   | "config_api_key"
   | "config_api_url"
   | "config_no_backend"
@@ -321,6 +322,12 @@ export const ERRORS = {
     "retry": true,
     "meaning": "The storage did not answer.",
     "fix": "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."
+  },
+  "storage_unsafe": {
+    "status": 500,
+    "retry": false,
+    "meaning": "The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it.",
+    "fix": "Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that does. `filelayer check` says whether it is still affected."
   },
   "config_api_key": {
     "status": null,
@@ -612,7 +619,8 @@ export const ROUTES = {
       "payload_too_large",
       "unsupported_media_type",
       "plan_limit_reached",
-      "idempotency_key_reused"
+      "idempotency_key_reused",
+      "storage_unsafe"
     ],
     "idempotent": true,
     "bytes": false,

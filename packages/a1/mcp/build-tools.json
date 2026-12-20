@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 a70df1a82bf9d80e). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 665a4f811c9588fe). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -533,6 +533,12 @@
       "retry": true,
       "meaning": "The storage did not answer.",
       "fix": "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."
+    },
+    "storage_unsafe": {
+      "status": 500,
+      "retry": false,
+      "meaning": "The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it.",
+      "fix": "Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that does. `filelayer check` says whether it is still affected."
     },
     "config_api_key": {
       "status": null,

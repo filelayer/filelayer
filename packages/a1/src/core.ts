@@ -321,6 +321,25 @@ export class Core {
     return { projectId: this.projectId, workspaceId, actorId, user: a.user, workspace: a.workspace, role };
   }
 
+  // N323 (proof of concept): once per process, before the first signed upload, ask the store whether it
+  // copies on an unsigned x-amz-copy-source; if it does, refuse every upload rather than hand out URLs that
+  // read other files. A failed check is not remembered: the next upload asks again.
+  #copyCheck: Promise<boolean> | null = null;
+  async #refuseCopyingStore(): Promise<void> {
+    const s = this.storage as Partial<{ copiesOnUnsignedHeader(): Promise<boolean> }>;
+    if (!signs(this.storage) || typeof s.copiesOnUnsignedHeader !== 'function') return;
+    // Closed on failure: a check that got no answer refuses this upload (storage_unavailable, which says to
+    // retry) and is not remembered, so the next upload asks again.
+    this.#copyCheck ??= s.copiesOnUnsignedHeader.call(this.storage).catch((e: unknown) => {
+      this.#copyCheck = null;
+      // A setting that is missing or malformed is a configuration error (a 500, as on any other first use
+      // of the store, N25), not a store that did not answer.
+      if (e instanceof FilelayerError || e instanceof TypeError) throw e;
+      throw new FilelayerError('storage_unavailable', 'The storage did not answer the check for unsigned copy headers.');
+    });
+    if (await this.#copyCheck) throw new FilelayerError('storage_unsafe');
+  }
+
   async audit(p: Principal | null, action: string, decision: 'allow' | 'deny', ids: { workspaceId?: string | null; fileId?: string | null; grantId?: string | null; uploadId?: string | null; reason?: string | null; at?: Date } = {}): Promise<void> {
     await this.db.query(
       `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, grant_id, upload_id, request_id, occurred_at)
@@ -592,6 +611,7 @@ export class Core {
         }
       }
 
+      await this.#refuseCopyingStore();
       const fileId = uuidv7();
       const versionId = uuidv7();
       const uploadId = uuidv7();
