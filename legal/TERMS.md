@@ -6,6 +6,8 @@ registered in Spain ("we"), which sells the plans and provides the services
 described here. They apply to businesses only: the plans are not offered to
 consumers.
 
+**The paid plans are not on sale at the moment.** These terms stay published for reference.
+
 The Filelayer library is licensed separately under the Apache License 2.0.
 Nothing in these terms changes that licence, restricts your use of the library,
 or makes any part of it depend on a paid plan. If you stop paying, the library
