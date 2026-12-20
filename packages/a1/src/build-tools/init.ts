@@ -20,6 +20,12 @@ export interface InitInput {
 /** The dry run's next step. The CLI prints its own form of it (see render in cli.ts). */
 export const DRY_RUN = 'Nothing was written. Run again with apply: true (npx filelayer init --apply) to write these files.';
 export const DRY_RUN_CLI = 'Nothing was written. Run npx filelayer init --apply to write these files.';
+/** Managed with no key yet: apply also creates the project, in the region given (N330). */
+export const DRY_RUN_MANAGED = 'Nothing was written. Run again with managed: true, apply: true and region eu or us (npx filelayer init --managed --apply --region eu) to create the project, write its key and write these files.';
+export const DRY_RUN_MANAGED_CLI = 'Nothing was written. Run npx filelayer init --managed --apply --region eu (or us) to create the project, write its key and write these files.';
+/** Managed with a key already there. */
+export const DRY_RUN_KEYED = 'Nothing was written. Run again with managed: true and apply: true (npx filelayer init --managed --apply) to write these files.';
+export const DRY_RUN_KEYED_CLI = 'Nothing was written. Run npx filelayer init --managed --apply to write these files.';
 
 export interface InitOutput {
   applied: boolean;
@@ -179,7 +185,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   const importsPg = mode === 'selfHosted' && toInstall.includes('pg');
   next.unshift(...[
     ...(install && !input.apply ? [`Install first: ${install}${importsPg ? '. The setup file imports pg, so install it before --apply writes it.' : ''}`] : []),
-    ...(input.apply ? [] : [DRY_RUN]),
+    ...(input.apply ? [] : [mode === 'managed' ? (managedKeyAround(cwd, options.env ?? process.env) ? DRY_RUN_KEYED : DRY_RUN_MANAGED) : DRY_RUN]),
     ...(install && input.apply ? [`Install: ${install}${importsPg ? '. The setup file just written imports pg: the app does not build without it.' : ''}`] : []),
     `Set the environment variables listed above.`,
     ...(auth === 'custom' ? ['In the setup file, replace getSession with your app\'s own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.'] : []),

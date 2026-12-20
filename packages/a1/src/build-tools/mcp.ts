@@ -99,7 +99,7 @@ class PendingLogin {
       this.#state = null;
       return r;
     }
-    if (this.#state) return { output: { status: 'waiting', page: this.#state.page, userCode: this.#state.userCode, next: 'Ask the person to open the page, check the code, enter their email and approve. Then call login again.' }, ok: true };
+    if (this.#state) return { output: { status: 'waiting', page: this.#state.page, userCode: this.#state.userCode, next: 'Ask the person to open the page, check the code, enter their email and approve. Then call login again. New here? The page says whether sign-ups are open.' }, ok: true };
     const env = options.env ?? process.env;
     const signedIn = readCredentials(env);
     if (signedIn) return { output: { signedIn: signedIn.account.email, expiresAt: signedIn.expiresAt, already: true }, ok: true };
@@ -120,7 +120,7 @@ class PendingLogin {
     if (state.result) { this.#state = null; return state.result; }
     state.page = page;
     state.userCode = userCode;
-    return { output: { status: 'waiting', page, userCode, next: 'Ask the person to open the page, check the code, enter their email and approve. Then call login again.' }, ok: true };
+    return { output: { status: 'waiting', page, userCode, next: 'Ask the person to open the page, check the code, enter their email and approve. Then call login again. New here? The page says whether sign-ups are open.' }, ok: true };
   }
 
   /** For tests: the background wait, once it has an answer. */

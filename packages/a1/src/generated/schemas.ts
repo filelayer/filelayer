@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 04a7474e8249a452). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 0711f719793bb166). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -159,7 +159,7 @@ export const SCHEMAS = {
       "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$"
     },
     "Region": {
-      "description": "Where a project's data and files live. eu and us at launch.",
+      "description": "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
     },
@@ -1843,7 +1843,8 @@ export const SCHEMAS = {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "name"
+          "name",
+          "region"
         ],
         "properties": {
           "name": {
@@ -1853,7 +1854,7 @@ export const SCHEMAS = {
           },
           "region": {
             "$ref": "#/$defs/Region",
-            "description": "Default: the service's default region, said in the answer."
+            "description": "Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person."
           },
           "environment": {
             "$ref": "#/$defs/Environment",

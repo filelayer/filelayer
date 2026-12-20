@@ -321,7 +321,8 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
   assert.equal(dry.applied, false);
   assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['lib/filelayer.ts', 'create'], ['app/api/filelayer/[...path]/route.ts', 'create'], ['.env.example', 'create']]);
   assert.equal(existsSync(join(dir, 'lib/filelayer.ts')), false, 'nothing written');
-  assert.ok(dry.next.some((l) => l.startsWith('Nothing was written. Run again with apply: true')), dry.next.slice(0, 2).join('\n'));
+  // Managed with no key yet: apply also creates the project, so the next step names the region (N330).
+  assert.ok(dry.next.some((l) => l.startsWith('Nothing was written. Run again with managed: true, apply: true and region eu or us')), dry.next.slice(0, 2).join('\n'));
   assert.ok(dry.env[0]!.startsWith('FILELAYER_API_KEY'));
   assert.ok(dry.next.some((l) => /Clerk Organizations/.test(l) && /401/.test(l) && /personal workspace/.test(l)), 'what happens without Clerk Organizations');
   const authjs = init({ mode: 'managed' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', 'next-auth': '5.0.0' } }) }) });

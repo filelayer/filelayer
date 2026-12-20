@@ -127,7 +127,7 @@ test('M4 init --managed --apply: signs in, creates a test project and a key, add
   const home = temp();
   const cwd = nextApp();
   writeFileSync(join(cwd, '.gitignore'), 'node_modules');
-  const out = await run('init', { managed: true, apply: true }, { cwd, apiUrl: svc.url, env: { HOME: home }, sleep: shortWait, notify: approver('dee@example.com') });
+  const out = await run('init', { managed: true, apply: true, region: 'eu' }, { cwd, apiUrl: svc.url, env: { HOME: home }, sleep: shortWait, notify: approver('dee@example.com') });
   assert.equal(out.ok, true, JSON.stringify(out.output));
   assert.equal(readFileSync(join(cwd, '.gitignore'), 'utf8'), 'node_modules\n.env\n');
   const env = readFileSync(join(cwd, '.env'), 'utf8');
@@ -150,7 +150,7 @@ test('M4 init --managed: a key already in .env or the environment is kept; no pr
   const cwd = nextApp();
   writeFileSync(join(cwd, '.env'), 'FILELAYER_API_KEY=fl_test_existing\n');
   const before = svc.seen.length;
-  const out = await run('init', { managed: true, apply: true }, { cwd, apiUrl: svc.url, env: { HOME: home }, sleep: noWait, notify: () => { throw new Error('no login expected'); } });
+  const out = await run('init', { managed: true, apply: true, region: 'eu' }, { cwd, apiUrl: svc.url, env: { HOME: home }, sleep: noWait, notify: () => { throw new Error('no login expected'); } });
   assert.equal(out.ok, true);
   assert.equal((out.output as { managed?: unknown }).managed, undefined);
   assert.equal(svc.seen.length, before, 'no call to the API');
@@ -164,7 +164,7 @@ test('M4 init --managed: if .env cannot be listed in .gitignore, nothing is crea
   const cwd = nextApp();
   mkdirSync(join(cwd, '.gitignore')); // a folder: appending to it fails
   const before = svc.keys.size;
-  const out = await run('init', { managed: true, apply: true }, { cwd, apiUrl: svc.url, env, sleep: noWait, notify: () => {} });
+  const out = await run('init', { managed: true, apply: true, region: 'eu' }, { cwd, apiUrl: svc.url, env, sleep: noWait, notify: () => {} });
   assert.equal(out.ok, false);
   assert.match((out.output as { error: { message: string } }).error.message, /\.gitignore is not a plain file/);
   assert.equal(existsSync(join(cwd, '.env')), false);
@@ -193,7 +193,7 @@ test('M4 without a dashboard: login, projects create, keys create (to .env), key
     return out.output as Record<string, unknown>;
   };
   await cli('login');
-  const project = await cli('projects create acme');
+  const project = await cli('projects create acme --region eu');
   assert.match(String(project['id']), /^prj_/);
   assert.equal(project['environment'], 'test');
   const created = await cli(`keys create ${project['id']} --name laptop`);
@@ -222,7 +222,7 @@ test('M4: account tools without a session fail before the network and say to sig
   const home = temp();
   const cwd = temp();
   const before = svc.seen.length;
-  const out = await run('projects_create', { name: 'x' }, { cwd, apiUrl: svc.url, env: { HOME: home } });
+  const out = await run('projects_create', { region: 'eu', name: 'x' }, { cwd, apiUrl: svc.url, env: { HOME: home } });
   assert.equal(out.ok, false);
   const e = (out.output as { error: { code: string; message: string; details: { reason: string } } }).error;
   assert.equal(e.code, 'unauthenticated');
@@ -296,7 +296,7 @@ test('M4-A 1: .env is a link to a file outside the app: refused, the outside fil
   const cwd = temp();
   symlinkSync(join(outside, 'outside-secret'), join(cwd, '.env'));
   const keys = svc.keys.size;
-  for (const [tool, input] of [['keys_create', { projectId: 'prj_01jdz3v8k5r3y8n0d6v7x1c2bf' }], ['init', { managed: true, apply: true }]] as const) {
+  for (const [tool, input] of [['keys_create', { projectId: 'prj_01jdz3v8k5r3y8n0d6v7x1c2bf' }], ['init', { managed: true, apply: true, region: 'eu' }]] as const) {
     const out = await run(tool, { ...input }, { cwd, apiUrl: svc.url, env });
     assert.equal(out.ok, false, tool);
     assert.match((out.output as { error: { message: string } }).error.message, /\.env is a symbolic link/, tool);
@@ -358,7 +358,7 @@ test('M4-B: in a repository, an ignore rule that git applies elsewhere (info/exc
   const { env } = await signedIn('max@example.com');
   const repo = gitRepo();
   writeFileSync(join(repo, '.git', 'info', 'exclude'), '.env\n');
-  const out = await run('keys_create', { projectId: (await run('projects_create', { name: 'p' }, { cwd: repo, apiUrl: svc.url, env })).output && ((await run('projects_list', {}, { cwd: repo, apiUrl: svc.url, env })).output as { projects: Array<{ id: string }> }).projects[0]!.id }, { cwd: repo, apiUrl: svc.url, env });
+  const out = await run('keys_create', { projectId: (await run('projects_create', { region: 'eu', name: 'p' }, { cwd: repo, apiUrl: svc.url, env })).output && ((await run('projects_list', {}, { cwd: repo, apiUrl: svc.url, env })).output as { projects: Array<{ id: string }> }).projects[0]!.id }, { cwd: repo, apiUrl: svc.url, env });
   assert.equal(out.ok, true, JSON.stringify(out.output));
   assert.equal(existsSync(join(repo, '.gitignore')), false, 'git already ignores it: no line added');
   const { diagnose } = await import('../src/build-tools/diagnose.ts');
@@ -429,7 +429,7 @@ test('M4-C: login tightens an existing ~/.config/filelayer of this user to 700; 
 test('keys list never carries a key, even if the service sent one; the spec\'s listed key has no key field', async () => {
   const { env } = await signedIn('pia@example.com');
   const cwd = temp();
-  const project = (await run('projects_create', { name: 'n65' }, { cwd, apiUrl: svc.url, env })).output as { id: string };
+  const project = (await run('projects_create', { region: 'eu', name: 'n65' }, { cwd, apiUrl: svc.url, env })).output as { id: string };
   await run('keys_create', { projectId: project.id }, { cwd, apiUrl: svc.url, env });
   // A service that answers the key in a list (it should never): the client drops it.
   const leaky = (async (url: string, init?: RequestInit) => {
@@ -482,11 +482,11 @@ test('402 plan_limit_reached: one error for every plan limit, with details.limit
   try {
     const home = temp();
     await login({ apiUrl: small.url, env: { HOME: home }, sleep: shortWait, notify: (_p, code) => { setTimeout(() => small.approve(code, 'quo@example.com'), 5); } });
-    const live = await run('projects_create', { name: 'live', environment: 'live' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } });
+    const live = await run('projects_create', { region: 'eu', name: 'live', environment: 'live' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } });
     const e1 = (live.output as { error: { code: string; details: Record<string, unknown> } }).error;
     assert.equal(e1.code, 'plan_limit_reached');
     assert.ok(checkDetails(e1.details) && e1.details['limit'] === 'projects', JSON.stringify(e1.details));
-    const p = (await run('projects_create', { name: 'test' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } })).output as { id: string };
+    const p = (await run('projects_create', { region: 'eu', name: 'test' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } })).output as { id: string };
     const cwd = temp();
     assert.equal((await run('keys_create', { projectId: p.id }, { cwd, apiUrl: small.url, env: { HOME: home } })).ok, true);
     const second = await run('keys_create', { projectId: p.id, envFile: '.env.second' }, { cwd, apiUrl: small.url, env: { HOME: home } });
@@ -500,7 +500,7 @@ test('diagnose with a requestId asks diagnostics.request with the app\'s key, on
   const { env } = await signedIn('rex@example.com');
   const cwd = temp();
   writeFileSync(join(cwd, '.gitignore'), '.env\n');
-  const project = (await run('projects_create', { name: 'diag' }, { cwd, apiUrl: svc.url, env })).output as { id: string };
+  const project = (await run('projects_create', { region: 'eu', name: 'diag' }, { cwd, apiUrl: svc.url, env })).output as { id: string };
   await run('keys_create', { projectId: project.id }, { cwd, apiUrl: svc.url, env });
   svc.record(project.id, { requestId: 'req-ours-1', operation: 'uploads.create', status: 402, code: 'plan_limit_reached' });
   svc.record('prj_someone_else', { requestId: 'req-theirs-1', operation: 'files.get', status: 404, code: 'not_found' });
@@ -561,8 +561,8 @@ test('testProjects: an account has up to 20 test projects, refused past that wit
   try {
     const home = temp();
     await login({ apiUrl: small.url, env: { HOME: home }, sleep: shortWait, notify: (_p, code) => { setTimeout(() => small.approve(code, 'sam@example.com'), 5); } });
-    assert.equal((await run('projects_create', { name: 'one' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } })).ok, true);
-    const two = await run('projects_create', { name: 'two' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } });
+    assert.equal((await run('projects_create', { region: 'eu', name: 'one' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } })).ok, true);
+    const two = await run('projects_create', { region: 'eu', name: 'two' }, { cwd: temp(), apiUrl: small.url, env: { HOME: home } });
     const e = (two.output as { error: { code: string; details: Record<string, unknown> } }).error;
     assert.equal(e.code, 'plan_limit_reached');
     assert.deepEqual(e.details, { limit: 'testProjects', used: 1, max: 1 });

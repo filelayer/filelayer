@@ -20,7 +20,7 @@ info:
     Private user files per workspace: direct uploads, listing, downloads, share links, public
     assets and trash, with the access check and the audit record built in. It runs in your app, on your
     Postgres and an S3-compatible bucket. Filelayer Managed runs the database and the storage for you, behind one API key: https://filelayer.dev/pricing says whether sign-ups are open.
-  install: "Install: `npm i {{install}} pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. For Managed, `npm i {{install}}` and `npx filelayer init --managed --apply`: it signs you in, creates a test project and writes its key to .env. https://filelayer.dev/pricing says whether sign-ups are open."
+  install: "Install: `npm i {{install}} pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. For Managed, `npm i {{install}}` and `npx filelayer init --managed --apply` with `--region eu` or `--region us`, where the project's files are stored: it signs you in, creates a test project and writes its key to .env. https://filelayer.dev/pricing says whether sign-ups are open."
   skillDescription: "Add user files to a SaaS app with {{package}}: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
   apiVersion: v1
   # The package name is not final. Every generated sample takes it from this one field.
@@ -195,7 +195,7 @@ types:
   KeyId:     {type: string, pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"}
   SessionId: {type: string, pattern: "^ses_[0-9a-hjkmnp-tv-z]{26}$"}
   Region:
-    description: Where a project's data and files live. eu and us at launch.
+    description: "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU."
     type: string
     pattern: "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
   Environment:
@@ -1079,10 +1079,10 @@ operations:
     audit: null
     input:
       body:
-        required: [name]
+        required: [name, region]
         properties:
           name:        {type: string, minLength: 1, maxLength: 100}
-          region:      {$ref: "#/types/Region", description: "Default: the service's default region, said in the answer."}
+          region:      {$ref: "#/types/Region", description: "Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person."}
           environment: {$ref: "#/types/Environment", default: test}
     output: {$ref: "#/types/Project"}
     errors: [plan_limit_reached]
@@ -1378,6 +1378,9 @@ buildTools:
         framework: {type: string, enum: [auto, next, express], laterThanA1: [hono, fastify], default: auto}
         auth:      {type: string, enum: [auto, clerk, authjs, custom], laterThanA1: [supabase, better-auth], default: auto}
         apply:     {type: boolean, default: false, description: "Write the files. Without it nothing is written."}
+        region:    {type: string, pattern: "^[a-z][a-z0-9-]{0,30}[a-z0-9]$", description: "Managed, with apply and no key yet: where the files of the project init creates are stored, eu or us. Required then, and it cannot be changed later; init stops before creating anything without it. An agent asks the person which one."}
+        name:      {type: string, minLength: 1, maxLength: 100, description: "Managed: the name of the project init creates. Default: the app's package name, else its folder."}
+        live:      {type: boolean, default: false, description: "Managed: create a live project instead of a test one."}
     output:
       type: object
       required: [applied, files, env, next]
@@ -1503,7 +1506,7 @@ guides:
     title: Private files per workspace in three steps
     steps:
       - title: Set up
-        text: "Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. For Managed, run `npx filelayer init --managed --apply` instead: no database or bucket to set up. https://filelayer.dev/pricing says whether sign-ups are open."
+        text: "Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. For Managed, run `npx filelayer init --managed --apply` with `--region eu` or `--region us` instead: no database or bucket to set up. https://filelayer.dev/pricing says whether sign-ups are open."
         code:
           sh: |
             npm i {{install}} pg
@@ -1554,6 +1557,7 @@ guides:
     - "resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused."
     - "Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace."
     - "Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler."
+    - "On Managed, ask the person whether the project's files go in the EU or the US. It cannot be changed later. Do not choose for them: `--region eu` in the examples is an example."
     - "This version shares a file by link, with its workspace or publicly. Sharing with specific people is not in this version; do not build it around the API with your own lists."
     - "A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either."
     - "Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL."
@@ -1776,7 +1780,7 @@ guides:
             path: "(shell)"
             code: |
               npm i {{install}}
-              npx filelayer init --managed --apply
+              npx filelayer init --managed --apply --region eu   # or us: ask the user
           - path: lib/filelayer.ts
             code: |
               import { filelayer } from "{{package}}";
@@ -1844,7 +1848,7 @@ guides:
             path: "(shell)"
             code: |
               npm i {{install}}
-              npx filelayer init --managed --apply
+              npx filelayer init --managed --apply --region eu   # or us: ask the user
           - path: src/filelayer.ts
             code: |
               import { filelayer } from "{{package}}";

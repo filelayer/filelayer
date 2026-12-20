@@ -8,10 +8,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
-import { accountTool, createKeyInto, credentialsPath, login, logout, provisionManaged, readCredentials, type AccountOptions } from './account.ts';
+import { accountTool, createKeyInto, credentialsPath, login, logout, provisionManaged, readCredentials, requireRegion, type AccountOptions } from './account.ts';
 import { diagnose, lookupRequest } from './diagnose.ts';
 import { FilelayerError } from '../errors.ts';
-import { DRY_RUN, DRY_RUN_CLI } from './init.ts';
+import { DRY_RUN, DRY_RUN_CLI, DRY_RUN_KEYED, DRY_RUN_KEYED_CLI, DRY_RUN_MANAGED, DRY_RUN_MANAGED_CLI } from './init.ts';
 import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
 
@@ -40,7 +40,8 @@ const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_cre
 
 export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON; init a summary, --json for all of it)
 
-  init              write the setup files for this app (Next.js or Express); --apply to write them
+  init              write the setup files for this app (Next.js or Express); --apply to write them.
+                    Managed: --managed --apply --region eu (or us) also creates the project and its key
   check             review the setup and probe the running app (--baseUrl http://localhost:3000)
   prove_isolation   two sessions in two workspaces: B must not reach A's file (--baseUrl; the
                     sessions from --a-file and --b-file, or FILELAYER_A_HEADERS and
@@ -52,7 +53,8 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
                     to confirm in the browser, then keeps the session in
                     ~/.config/filelayer/credentials (readable by you only). Never prints it.
   logout            Managed: end the session here and at the API
-  projects create   Managed: a project (--name; a test project unless --environment live)
+  projects create   Managed: a project (--name and --region eu or us; a test project unless
+                    --environment live)
   projects list     Managed: the account's projects
   keys create       Managed: a key for a project, written to .env (FILELAYER_API_KEY), never shown
   keys list         Managed: a project's keys, without the keys
@@ -101,7 +103,7 @@ export function render(tool: string | undefined, output: unknown, json: boolean)
     ...(out.env ?? []).map((e) => `  ${e}`),
     '',
     'Next:',
-    ...out.next.map((n, i) => `  ${i + 1}. ${n === DRY_RUN ? DRY_RUN_CLI : n}`),
+    ...out.next.map((n, i) => `  ${i + 1}. ${({ [DRY_RUN]: DRY_RUN_CLI, [DRY_RUN_MANAGED]: DRY_RUN_MANAGED_CLI, [DRY_RUN_KEYED]: DRY_RUN_KEYED_CLI } as Record<string, string>)[n] ?? n}`),
     '',
     'The files in full, with their diffs: npx filelayer init --json' + (out.applied ? '' : ' (add --apply to write them)'),
   ];
@@ -149,8 +151,10 @@ export interface RunOptions extends AccountOptions {
   notify?: (page: string, userCode: string) => void;
 }
 
+/** True before and after Managed opens: the page says which (08). */
+export const NEW_HERE_CLI = 'New here? The page says whether sign-ups are open. If they are not, press Ctrl+C to stop waiting.';
 const notifyOnStderr = (page: string, userCode: string) => {
-  process.stderr.write(`To sign in, open ${page}\nand check that the page shows ${userCode}. It asks for your email and sends it a code.\nWaiting...\n`);
+  process.stderr.write(`To sign in, open ${page}\nand check that the page shows ${userCode}. It asks for your email and sends it a code.\n${NEW_HERE_CLI}\nWaiting...\n`);
 };
 
 export async function run(tool: string | undefined, input: Record<string, unknown>, options: RunOptions = {}): Promise<{ output: unknown; ok: boolean }> {
@@ -184,9 +188,11 @@ export async function run(tool: string | undefined, input: Record<string, unknow
       let provisioned: unknown = null;
       if (managed && input['apply'] === true && !env['FILELAYER_API_KEY'] && !envFileHasKey(cwd)) {
         try {
+          // N330: the region first, before signing in or creating anything.
+          requireRegion(input['region']);
           if (!readCredentials(env)) await login({ ...options, env, notify: options.notify ?? notifyOnStderr });
           const name = String(input['name'] ?? packageName(cwd) ?? basename(cwd));
-          provisioned = await provisionManaged({ cwd, name, ...(typeof input['region'] === 'string' ? { region: input['region'] } : {}), live: input['live'] === true }, { ...options, env });
+          provisioned = await provisionManaged({ cwd, name, region: input['region'] as string, live: input['live'] === true }, { ...options, env });
         } catch (e) { return failed(e); }
       }
       const { name: _n, region: _r, live: _l, ...initInput } = input;

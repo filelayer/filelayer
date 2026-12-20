@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 04a7474e8249a452). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 0711f719793bb166). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -52,7 +52,7 @@ export type KeyId = string;
 
 export type SessionId = string;
 
-/** Where a project's data and files live. eu and us at launch. */
+/** Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU. */
 export type Region = string;
 
 /** live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects). */
@@ -889,8 +889,8 @@ export type AuthRevokeSessionResult = void;
 export type ProjectsCreatePath = Record<string, unknown>;
 export type ProjectsCreateOptions = {
   name: string;
-  /** Default: the service's default region, said in the answer. */
-  region?: Region;
+  /** Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person. */
+  region: Region;
   environment?: Environment;
 };
 export type ProjectsCreateResult = Project;
@@ -1578,6 +1578,12 @@ export type InitInput = {
   auth?: "auto" | "clerk" | "authjs" | "custom";
   /** Write the files. Without it nothing is written. */
   apply?: boolean;
+  /** Managed, with apply and no key yet: where the files of the project init creates are stored, eu or us. Required then, and it cannot be changed later; init stops before creating anything without it. An agent asks the person which one. */
+  region?: string;
+  /** Managed: the name of the project init creates. Default: the app's package name, else its folder. */
+  name?: string;
+  /** Managed: create a live project instead of a test one. */
+  live?: boolean;
 };
 export type InitResult = {
   /** Whether the files were written. */

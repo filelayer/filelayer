@@ -23,10 +23,15 @@ format; each entry says what to change.
 - The package no longer says that Managed is not open: it says what Managed
   is and that https://filelayer.dev/pricing says whether sign-ups are open,
   which stays true on both sides of the opening. For Managed, `npx filelayer
-  init --managed --apply` takes the place of setting up a database and a
-  bucket. The reference
+  init --managed --apply --region eu` (or `us`) takes the place of setting up
+  a database and a bucket. The reference
   for `public.content` said a public file is served from a CDN in Managed; it
   is served from Filelayer's own content domain, and not kept in a cache.
+- A Managed project needs a region: `projects.create` takes `region` (`eu`
+  or `us`) as required, with no default, and `npx filelayer projects create`
+  and `npx filelayer init --managed --apply` stop before signing in or
+  creating anything when it is missing. Where a project's files are stored is the
+  customer's choice, so Filelayer does not make it.
 - An upload given up with `uploads.abort` no longer leaves its file behind.
   Until alpha.3 the file stayed in the database with its name and owner, never
   shown and never removed; an upload a complete found expired left it the same

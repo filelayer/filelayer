@@ -82,7 +82,7 @@ test('MCP: login answers the page and the code at once, the person approves, a s
     assert.equal((done!.structuredContent as { signedIn: string }).signedIn, 'hal@example.com');
     assert.ok(!JSON.stringify(done).includes('fl_acct_'), 'the token is never in a message');
 
-    const project = ((await client.callTool({ name: 'projects_create', arguments: { name: 'via mcp' } })) as CallResult).structuredContent!;
+    const project = ((await client.callTool({ name: 'projects_create', arguments: { name: 'via mcp', region: 'eu' } })) as CallResult).structuredContent!;
     assert.match(String(project['id']), /^prj_/);
     const key = (await client.callTool({ name: 'keys_create', arguments: { projectId: project['id'] } })) as CallResult;
     assert.equal(key.isError, false);

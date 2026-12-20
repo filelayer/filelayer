@@ -307,7 +307,8 @@ export interface ProvisionResult {
  * init --managed: a project and a key for this app, the key in .env, .env in .gitignore first. Needs
  * a session (npx filelayer login). The key is written to .env and never returned.
  */
-export async function provisionManaged(input: { cwd: string; name: string; region?: string; live?: boolean }, options: AccountOptions): Promise<ProvisionResult> {
+export async function provisionManaged(input: { cwd: string; name: string; region: string; live?: boolean }, options: AccountOptions): Promise<ProvisionResult> {
+  requireRegion(input.region);
   const env = options.env ?? process.env;
   const apiUrl = apiUrlOf(options);
   const c = readCredentials(env, apiUrl);
@@ -350,8 +351,15 @@ export async function createKeyInto(input: { cwd: string; projectId: string; nam
   return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file };
 }
 
+/** N330: a Managed project's files are stored in the region its customer chose, so there is no default. */
+export const REGION_REQUIRED = 'A Managed project needs a region, where its files are stored: add --region eu or --region us. Nothing was created. An agent asks the person which one; it does not choose.';
+export function requireRegion(region: unknown): void {
+  if (typeof region !== 'string' || region === '') throw new FilelayerError('invalid_argument', REGION_REQUIRED, { param: 'region' });
+}
+
 /** An account operation by its tool's input: path fields to the path, the rest to the body. */
 export async function accountTool(op: OperationName, input: Record<string, unknown>, options: AccountOptions): Promise<unknown> {
+  if (op === 'projects.create') requireRegion(input['region']);
   const c = session(options);
   const names = [...ROUTES[op].path.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]!);
   const path: Record<string, string> = {};

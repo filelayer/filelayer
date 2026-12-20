@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 04a7474e8249a452). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 0711f719793bb166). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -45,6 +45,22 @@
             "type": "boolean",
             "default": false,
             "description": "Write the files. Without it nothing is written."
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$",
+            "description": "Managed, with apply and no key yet: where the files of the project init creates are stored, eu or us. Required then, and it cannot be changed later; init stops before creating anything without it. An agent asks the person which one."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Managed: the name of the project init creates. Default: the app's package name, else its folder."
+          },
+          "live": {
+            "type": "boolean",
+            "default": false,
+            "description": "Managed: create a live project instead of a test one."
           }
         }
       },
@@ -711,7 +727,8 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "name"
+          "name",
+          "region"
         ],
         "properties": {
           "name": {
@@ -720,7 +737,7 @@
             "maxLength": 100
           },
           "region": {
-            "description": "Default: the service's default region, said in the answer.",
+            "description": "Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person.",
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
           },
@@ -756,7 +773,7 @@
             "maxLength": 100
           },
           "region": {
-            "description": "Where a project's data and files live. eu and us at launch.",
+            "description": "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU.",
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
           },
@@ -814,7 +831,7 @@
                   "maxLength": 100
                 },
                 "region": {
-                  "description": "Where a project's data and files live. eu and us at launch.",
+                  "description": "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU.",
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
                 },
@@ -1317,7 +1334,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1331,7 +1348,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1345,7 +1362,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1361,7 +1378,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1371,7 +1388,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1381,7 +1398,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",

@@ -82,8 +82,9 @@ const file = await createClient().upload(input.files[0], { access: "workspace" }
 
 Filelayer Managed runs the database and the storage for you, behind one API
 key. The calls are the same. Set it up with
-`npx filelayer init --managed --apply`. https://filelayer.dev/pricing says
-whether sign-ups are open and what the plan includes. Filelayer does not keep a
+`npx filelayer init --managed --apply` and `--region eu` or `--region us`,
+where the project's files are stored. https://filelayer.dev/pricing says whether sign-ups
+are open and what the plan includes. Filelayer does not keep a
 backup copy of the files: keep your own copy of any file you cannot afford to
 lose.
 
