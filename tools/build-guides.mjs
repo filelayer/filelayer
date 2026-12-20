@@ -1636,7 +1636,8 @@ for (const f of climbFiles) {
   built.push({
     src, out: `climb/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isClimbPage: true, climbSlug: slug,
     isDispatch: fields.camp !== undefined, date: fields.date, summary: fields.summary, title, lede, ids,
-    text: page({ url, source: src, title, lede, body: html, climb: { kind: 'page', date: fields.date } }),
+    // A search result shows the first paragraph, or the article's summary when that paragraph is a correction.
+    text: page({ url, source: src, title, lede: /^Correction,/.test(lede) && fields.summary ? fields.summary : lede, body: html, climb: { kind: 'page', date: fields.date } }),
   });
 }
 
