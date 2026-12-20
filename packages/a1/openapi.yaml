@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 f439caf052ecca5e). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 f8065a40c0785fa3). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -114,7 +114,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          description: "storage_unsafe: The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it. internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -373,7 +373,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          description: "storage_unsafe: The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it. internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -455,7 +455,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "500":
-          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          description: "storage_unsafe: The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it. internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
           content:
             application/json:
               schema:
@@ -2438,6 +2438,7 @@ components:
                 - rate_limited
                 - internal
                 - storage_unavailable
+                - storage_unsafe
                 - config_api_key
                 - config_api_url
                 - config_no_backend

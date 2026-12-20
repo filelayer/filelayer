@@ -54,6 +54,8 @@ export interface SigningStorage extends StorageAdapter {
   abortMultipart(key: string, uploadId: string): Promise<void>;
   /** Multipart uploads open in the store under a key prefix, with when each began. */
   listOpenUploads(prefix?: string): Promise<Array<{ key: string; uploadId: string; initiated: Date }>>;
+  /** N323: whether the store acts on an unsigned x-amz-copy-source on a signed part PUT. Optional. */
+  copiesOnUnsignedHeader?(): Promise<boolean>;
 }
 
 export const signs = (s: StorageAdapter): s is SigningStorage => (s as Partial<SigningStorage>).signs === true;
