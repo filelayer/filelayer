@@ -298,6 +298,34 @@ describe('S3Storage against LIVE object storage', { skip }, () => {
     assert.equal((await store.head(k))?.contentType, 'application/octet-stream');
   });
 
+  // N323/N325. On a store that acts on an UNSIGNED x-amz-copy-source sent with a presigned PUT, an upload URL
+  // could copy another file into the upload, and createUpload() refuses such a store. What R2 and AWS answer
+  // was not measured here before: R2 refused with 403 SignatureDoesNotMatch in staging, and AWS documents
+  // 403 AccessDenied with HeadersNotSigned. This logs the store's answer (status and S3 code only: an error
+  // body can carry the signed request) and fails if the store copies, or if the check cannot read its answer
+  // -- which would leave every createUpload() on this store refused.
+  it('refuses an unsigned x-amz-copy-source on a presigned PUT, and the copy check reads that as a refusal (N323)', async () => {
+    const src = key('copy-canary.txt'), dst = key('copy-target.txt');
+    const canary = enc('copy-check canary');
+    await store.put(src, canary, 'text/plain');
+    try {
+      const up = await store.presignPut(dst, { contentLength: canary.length, contentType: 'text/plain', expiresInSeconds: 60 });
+      const answer = await fetch(up.url, {
+        method: 'PUT',
+        headers: { ...(up.headers ?? {}), 'x-amz-copy-source': `/${env['FILELAYER_TEST_S3_BUCKET']}/${src}` },
+        body: new Uint8Array(canary.length),
+      });
+      const code = /<Code>([A-Za-z]{1,40})<\/Code>/.exec(await answer.text())?.[1] ?? '-';
+      console.log(`[s3-live] ${store.provider}: a presigned PUT with an unsigned x-amz-copy-source answered ${answer.status} ${code}`);
+      const got = await store.get(dst);
+      assert.ok(!(got && got.length === canary.length && got.every((b, i) => b === canary[i])), `${store.provider} copied the canary into the upload`);
+      assert.equal(await store.copiesOnUnsignedHeader(), false, 'the copy check reads this store as one that does not copy');
+    } finally {
+      await store.delete(dst).catch(() => undefined);
+      await store.delete(src).catch(() => undefined);
+    }
+  });
+
   it('surfaces a real error code rather than a bare status', async () => {
     const bad = new S3Storage({
       endpoint: env['FILELAYER_TEST_S3_ENDPOINT']!,
