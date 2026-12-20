@@ -75,13 +75,19 @@ Four details in there are load-bearing:
 
 ## What you should see
 
-| | as a normal user | as root |
-|---|---|---|
-| tests | 869 | 869 |
-| pass | 830 | 829 |
-| fail | **0** | **0** |
-| skipped | 38 | 39 |
-| suites | 170 | 170 |
+| | as a normal user |
+|---|---|
+| tests | 869 |
+| pass | 831 |
+| fail | **0** |
+| skipped | 38 |
+| suites | 170 |
+
+Run as root, the figures move by one: one fewer passing and one more skipped,
+because of a check in `test/fs-storage.test.ts` that needs an
+unreadable directory, which root cannot be denied. That column is not
+printed here because nobody has measured it for this release, and a figure
+worked out rather than observed is not one to compare your own run against.
 
 The lines will look different depending on your Node version and whether you are
 piping the output: Node 22 writes `# tests 869`, Node 24 writes `ℹ tests 869`,
