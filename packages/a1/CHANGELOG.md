@@ -6,6 +6,11 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.4 (unreleased)
 
+- No error answer carries `Server-Timing` any more. A refusal gave the same
+  `not_found` for a teammate's private file and for an id that does not
+  exist, but the header's number of queries told the two apart. Answers that
+  succeed keep it, except a link's.
+
 - With Managed, a HEAD on a dead link answers 404 through the mounted
   handler, as the API does, not 500. A HEAD's answer has no body to read the
   error from, so the code now comes from the status when it names only one.

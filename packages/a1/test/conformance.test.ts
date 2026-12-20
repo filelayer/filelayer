@@ -193,8 +193,8 @@ async function call(fl: FL, op: OperationName, req: { path?: Record<string, stri
   const type = res.headers.get('content-type') ?? '';
   const json = type.startsWith('application/json') && bytes.length ? JSON.parse(new TextDecoder().decode(bytes)) : null;
   conforms(op, method, res.status, json);
-  // A link's answer has none: its number of queries would tell a refused link from no link (N313).
-  if (op === 'links.content') assert.equal(res.headers.get('server-timing'), null, `${op}: no Server-Timing`);
+  // An error and a link's answer have none: the number of queries would tell what the answer does not (N313, N337).
+  if (op === 'links.content' || res.status >= 400) assert.equal(res.headers.get('server-timing'), null, `${op} ${res.status}: no Server-Timing`);
   else assert.match(res.headers.get('server-timing') ?? '', /^total;dur=[\d.]+, db;dur=[\d.]+;desc="\d+ queries"$/, `${op}: Server-Timing`);
   if (!covered.has(op)) covered.set(op, new Set());
   covered.get(op)!.add(res.status);
@@ -1256,7 +1256,7 @@ test('AU-3: an attempt on a file from another workspace is in the file\'s trail,
   const f = await upload(fl, t.ana, 'b.pdf', bytesOf(10), { access: 'workspace' });
   const missing = `file_${'7'.repeat(26)}`;
   // The same answer for a file of another workspace and a file that does not exist.
-  // Everything but the request's own id and the measured durations; server-timing's query count stays (the same work).
+  // Everything but the request's own id and the date; a refusal carries no server-timing (N337).
   const strip = (h: Headers) => { const out: string[] = []; h.forEach((v, k) => { if (!['date', 'x-request-id'].includes(k)) out.push(`${k}: ${v.replace(/dur=[0-9.]+/g, 'dur=*')}`); }); return out.sort(); };
   const body = async (r: Response) => (await r.text()).replace(/"requestId":"[^"]*"/, '"requestId":"*"');
   const hit = await fl.handlers.fetch(new Request(`${APP}${fl.options.mount}/files/${f.id}`, { headers: { 'x-test-user': t.out.user, 'x-test-workspace': t.out.workspace, 'x-test-role': 'member', 'x-request-id': 'req_from_out' } }));

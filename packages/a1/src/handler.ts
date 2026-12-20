@@ -75,9 +75,10 @@ export function createFetchHandler(core: HandlerCore, resolveActor: ResolveActor
       } catch (e) {
         response = errorResponse(e, requestId);
       }
-      // N313: a link's answer says nothing of the work behind it. Its number of queries would tell a
-      // refused link, which is recorded, from a secret that matches no link.
-      if (!isLinkRequest(core, request)) response.headers.set('server-timing', serverTiming(t));
+      // A refusal says nothing of the work behind it: its number of queries would tell a file that
+      // exists from one that does not (N337), or a refused link, which is recorded, from a secret
+      // that matches no link (N313). Nor does a link's answer, also when it is served.
+      if (response.status < 400 && !isLinkRequest(core, request)) response.headers.set('server-timing', serverTiming(t));
       core.maybeRunJobs();
       return response;
     });

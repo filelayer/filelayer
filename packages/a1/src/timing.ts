@@ -1,4 +1,4 @@
-// Server-Timing for every answer of the handler but a link's (N313): total time, and the time and
+// Server-Timing for every answer of the handler but an error (N337) and a link's (N313): total time, and the time and
 // number of database queries the request made. It measures the core's own work; it never carries request data.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Database } from './db.ts';
