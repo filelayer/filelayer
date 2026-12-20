@@ -6,7 +6,7 @@ description: What Filelayer records when someone opens a file or is refused, and
 
 # Who accessed this file?
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 A customer asks who opened one of their documents, or whether someone outside their workspace tried to. This page shows what Filelayer records for each file, and what it doesn't.
 
@@ -44,7 +44,7 @@ Each call by a signed-in user that reaches an access decision writes one audit e
 
 **In this release, the audit trail is written but there is no operation to read it.**
 
-Self-hosted, the events are rows in your own Postgres, in the `filelayer` schema ([schema at alpha.3](https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/src/schema.ts)). Their table layout is not part of the API and can change before 1.0.
+Self-hosted, the events are rows in your own Postgres, in the `filelayer` schema ([schema at alpha.3.1](https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/src/schema.ts)). Their table layout is not part of the API and can change before 1.0.
 
 ## Where another option wins
 
@@ -55,6 +55,6 @@ Self-hosted, the events are rows in your own Postgres, in the `filelayer` schema
 
 ## Sources
 
-- Filelayer 1.0.0-alpha.3 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/spec/filelayer.yaml
-- Filelayer 1.0.0-alpha.3, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/src/core.ts
+- Filelayer 1.0.0-alpha.3.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/spec/filelayer.yaml
+- Filelayer 1.0.0-alpha.3.1, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/src/core.ts
 - AWS, Amazon S3 server access logging: https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html (read 10 Dec 2026)
