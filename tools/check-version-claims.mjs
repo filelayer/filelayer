@@ -77,7 +77,7 @@ const CLAIMS = [
   { file: 'SECURITY.md', kind: 'version',
     re: /pre-1\.0 \(`([\d.]+)`\)/g },
   { file: 'llms.txt', kind: 'version',
-    re: /developer preview, version ([\d.]+), Apache-2\.0/g },
+    re: /Status of `@filelayer\/core`: alpha, version ([\d.]+), security fixes only/g },
   // TRUST.md is the page the README's alpha banner and the website both send a
   // sceptic to, and it is the surface this gate was NOT watching when it was
   // written -- so it sat at 0.4.3 through the whole of 0.4.4. Added 0.5.0.
@@ -101,7 +101,7 @@ const CLAIMS = [
   { file: 'README.md', kind: 'suites',
     re: /\| The suite \| \*\*\d+ tests across (\d+) suites\*\*/g },
   { file: 'packages/core/llms.txt', kind: 'version',
-    re: /developer preview, version ([\d.]+), Apache-2\.0/g },
+    re: /Status of `@filelayer\/core`: alpha, version ([\d.]+), security fixes only/g },
   { file: 'ARCHITECTURE-PROGRESSIVE.md', kind: 'version',
     re: /every item below was re-checked\s*\n?against `([\d.]+)`/g },
   // The Limitations stamp. check-package-copies.mjs also enforces this one, from
