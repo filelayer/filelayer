@@ -135,6 +135,21 @@ const notTextCells = (copy) => (copy.compare?.facts?.rows ?? []).flatMap((r) => 
   return bad.length ? [`${COPY}: the access cell of ${r.name} under "${FACT_LABELS[i]}" has a quote that is not text, or is empty (${JSON.stringify(bad[0])}); the cell's text and each caveat are a sentence`] : [];
 }));
 
+/**
+ * What the service does at a plan's limit, which is not a price and so is not
+ * in web/pricing.json: visitors (share links and public files) stop at this
+ * share of the month's units, and with the units used up the account can still
+ * list, delete and download this much more. The words say {visitors},
+ * {visitorsFree}, {allowance} and {download}; the figures are written here.
+ */
+const VISITOR_SHARE = 0.8;
+const ALLOWANCE_SHARE = 0.1;
+const visitorUnits = (p) => Math.round(p.plans.free.included_units * VISITOR_SHARE);
+const fill = (p, text) => {
+  const said = { visitors: `${VISITOR_SHARE * 100}%`, allowance: `${ALLOWANCE_SHARE * 100}%`, visitorsFree: `${num(visitorUnits(p))} units`, download: num(p.units.download) };
+  return text.replace(/\{(\w+)\}/g, (whole, k) => said[k] ?? whole);
+};
+
 /** The page: the plans as cards above the article, the rest of it below. */
 export function render(p, c, proofs, pages = compareSources()) {
   const plans = Object.entries(p.plans);
@@ -153,11 +168,11 @@ export function render(p, c, proofs, pages = compareSources()) {
     if (plan.overage) items.push(`Past it: ${usd(p, p.overage.per_million_units)} per million units, ${usd(p, p.overage.per_gb_month)} per GB-month`);
     items.push(w.over);
     top.push(`  <section class="pr-card${id === plans[plans.length - 1][0] ? ' featured' : ''}" aria-labelledby="plan-${id}">`,
-      `    <span class="pr-badge soon">${esc(c.managed.preview)}</span>`,
+      w.open ? `    <span class="pr-badge">${esc(w.open.badge)}</span>` : `    <span class="pr-badge soon">${esc(c.managed.preview)}</span>`,
       `    <h2 id="plan-${id}">${esc(c.managed.name.replace(/^Filelayer /, ''))} ${esc(w.name)}</h2>`, `    <p class="for">${esc(w.for)}</p>`,
       `    <p class="pr-price">${usd(p, plan.price_month).replace(/^[\d.,]+/, '<b>$&</b>')}<small> a month</small></p>`,
       '    <ul class="pr-list">', ...items.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
-      `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`, '  </section>');
+      w.open ? `    <a class="pr-cta" href="${esc(w.open.href)}">${esc(w.open.label)}</a>` : `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`, '  </section>');
   }
   top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.previewLine)}</strong> ${esc(c.managed.statusNotCharging)}</p>`, '</div>', '</div>', '');
 
@@ -168,9 +183,10 @@ export function render(p, c, proofs, pages = compareSources()) {
     '</ul>', `<p>${esc(c.managed.orderText)}</p>`, `<p>${esc(c.managed.limitText)}</p>`, '');
   h.push(`<h3 id="units">What a unit is</h3>`, `<p>${esc(c.units.intro)}</p>`, '<ul>',
     `  <li>${esc(c.units.downloadText)}: ${num(p.units.download)} unit.</li>`,
+    `  <li>${esc(fill(p, c.units.linkText))}</li>`,
     `  <li>${esc(c.units.metadataText)}: ${num(p.units.metadata_call)} unit.</li>`,
     `  <li>${esc(c.units.uploadText)} of ${num(p.units.upload.block_bytes / MIB)} MiB: ${num(p.units.upload.units_per_block)} units. A file smaller than a block counts as one block.</li>`,
-    '</ul>', `<p>${esc(c.units.countsText)}</p>`, '');
+    '</ul>', `<p>${esc(c.units.countsText)}</p>`, `<p>${esc(fill(p, c.units.visitorsText))}</p>`, '');
   h.push('<div class="table-scroll">', '<table>', '  <thead>', '    <tr><th>An upload of</th><th>Units</th></tr>', '  </thead>', '  <tbody>');
   for (const e of p.examples) h.push(`    <tr><td>${esc(e.file)}</td><td>${num(e.upload_units)}</td></tr>`);
   h.push('  </tbody>', '</table>', '</div>', '');
@@ -187,7 +203,7 @@ export function render(p, c, proofs, pages = compareSources()) {
     '</form>', '<p id="calculator-result" aria-live="polite"></p>', '</section>', '');
   const faq = c.faq.filter((f) => !f.proof || proven(proofs, f.proof));
   h.push('<h2 id="questions">Questions</h2>', '<div class="pr-faq">');
-  for (const f of faq) h.push(`<h3>${esc(f.q)}</h3>`, `<p>${prose(f.a)}</p>`);
+  for (const f of faq) h.push(`<h3>${esc(f.q)}</h3>`, `<p>${prose(fill(p, f.a))}</p>`);
   h.push('</div>', '');
   h.push(`<p class="fine">Prices: version <code>${esc(p.version)}</code>, approved ${esc(p.approved.slice(0, 10))}. The same prices as a file: <a href="/pricing.json">filelayer.dev/pricing.json</a>. The calculator's formulas: <a href="https://github.com/filelayer/filelayer/blob/main/web/pricing-calculator.js">web/pricing-calculator.js</a>.</p>`);
 
@@ -322,6 +338,7 @@ function allowedFigures(p) {
   };
   walk(p);
   out.add(p.units.upload.block_bytes / MIB);
+  out.add(visitorUnits(p));
   return out;
 }
 
@@ -356,6 +373,13 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   // Which operations count is said in the open, beside the units (D105).
   const counts = copy.units?.countsText ?? '';
   for (const code of ['400', '403', '404', '401', '429', '5xx']) if (!counts.includes(code)) out.push(`${COPY}: units.countsText does not say how a ${code} answer counts`);
+  // A plan that is open has somewhere to go, and Pro charges, so it is not open while nothing can be charged.
+  for (const [id, w] of Object.entries(copy.managed?.plans ?? {})) {
+    if (w.open && !(w.open.badge && w.open.label && /^\/[a-z]/.test(w.open.href ?? ''))) out.push(`${COPY}: the plan ${id} is open without a badge, a label and an address on this site`);
+    if (w.open && p.plans?.[id]?.price_month > 0 && copy.charging === false) out.push(`${COPY}: the plan ${id} has a price and is marked open, while charging is false`);
+  }
+  // Every {name} in the words is one the builder fills.
+  for (const t of [copy.units?.linkText, copy.units?.visitorsText, ...(copy.faq ?? []).map((f) => f.a)]) for (const m of fill(p, t ?? '').matchAll(/\{\w+\}/g)) out.push(`${COPY}: ${m[0]} is not a figure the page can fill`);
   if (copy.charging !== false) out.push(`${COPY}: charging is ${JSON.stringify(copy.charging)}; it stays false until card payments are switched on (chg1), and this page has no words for after that yet`);
   // EVERY CELL OF THE COMPARISON IS QUOTED FROM THE COMPARISON PAGE IT CITES
   // (18 December 2026). The table sets Filelayer against seven alternatives,
@@ -525,6 +549,9 @@ function selfTest() {
     ['a pricing file with another version', (b) => { b.pricingText = b.pricingText.replace(PRICING_VERSION, 'pricing-2026-12-16'); }],
     ['a pricing file with another rounding', (b) => { b.pricingText = b.pricingText.replace('ceil, minimum 1 block', 'nearest block'); }],
     ['a price written into the calculator', (b) => { b.calcSource += '\nexport const PRO = 49;\n'; }],
+    ['a paid plan marked open while nothing can be charged', (b) => { b.copy.managed.plans.pro.open = { ...b.copy.managed.plans.free.open }; }, 'marked open, while charging is false'],
+    ['an open plan with nowhere to go', (b) => { b.copy.managed.plans.free.open = { badge: 'Open', label: 'Create an account' }; }, 'is open without'],
+    ['a {name} nobody fills', (b) => { b.copy.units.visitorsText += ' {nobody}'; }, 'is not a figure the page can fill'],
     ['a figure in the words', (b) => { b.copy = { ...b.copy, managed: { ...b.copy.managed, orderText: 'The first 5 GB are free.' } }; }],
     ['the line on which answers count, without 429', (b) => { b.copy.units.countsText = b.copy.units.countsText.replace('429', 'rate-limited'); }],
     ['charging switched on with no words for it', (b) => { b.copy = { ...b.copy, charging: true }; }],

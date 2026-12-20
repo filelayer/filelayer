@@ -1,12 +1,12 @@
 ---
 path: /compare/uploadthing
 title: Filelayer vs UploadThing
-description: UploadThing is a hosted upload service with nothing to run. Filelayer decides which user of which workspace may list, download and share each file, on your own Postgres and bucket. Where each wins.
+description: UploadThing is a hosted upload service with nothing to run. Filelayer decides which user of which workspace may list, download and share each file, on Filelayer Managed or on your own Postgres and bucket. Where each wins.
 ---
 
 # Filelayer vs UploadThing
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 ## What each option is
 
@@ -14,13 +14,13 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 - By default a file is reachable by its URL alone. With the `private` access setting, a file is not reachable by its URL and needs a short-lived signed URL, generated on your server with `generateSignedURL`. The access setting can be set per app or per route, and per upload when the app lets the request change it (`acl` in UTApi and `uploadFiles`). ([Regions and ACL](https://docs.uploadthing.com/regions-and-acl); [UTApi reference](https://docs.uploadthing.com/api-reference/ut-api); read 10 Dec 2026)
 - Private files and regions are on paid plans: the $10 and $25 per month plans list them; the free plan doesn't. ([Pricing](https://uploadthing.com/pricing), checked 9 Dec 2026)
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
 ## What each leaves to your code
 
 | | UploadThing | Filelayer |
 |---|---|---|
-| Storage and delivery | Hosted by UploadThing | Your bucket, through routes the library mounts in your app |
+| Storage and delivery | Hosted by UploadThing | Filelayer Managed, or your bucket, through routes the library mounts in your app |
 | Private files | The `private` setting and a signed URL you generate | `private` by default, or `workspace`, or `public` when you allow it |
 | Which member of which workspace may get a file | Your app's code, before it generates the signed URL | The library's check, from the workspace and role your `resolveActor` returns |
 | Listing a workspace's files for one user | Your app's records | `files.list`, filtered by the same check |
@@ -29,7 +29,7 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 
 ## Where UploadThing wins
 
-- **Nothing to run.** No bucket, no database tables, no storage credentials. Filelayer today runs on your Postgres and your bucket; its managed service is not open yet.
+- **Nothing to run.** No bucket, no database tables, no storage credentials. Filelayer Managed needs none of those either, but it has just opened. Self-hosted Filelayer runs on your Postgres and your bucket.
 - **Public files.** Files are reachable by URL by default, which is what avatars and product images need.
 - **A mature, widely used service.** Filelayer is an alpha.
 
@@ -38,13 +38,13 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 - **The permission is part of the file.** Owner, workspace, role and access decide every list, download and share link, with one API.
 - **Share links you can take back one by one.** They expire, and can carry a download cap.
 - **Isolation you can test in your own app** with `npx filelayer prove_isolation`, using two real sessions in two workspaces. It checks these cases in your running app and nothing more; it is not a security audit.
-- **Your Postgres and your bucket.** The records and the bytes stay in infrastructure you already run.
+- **Your Postgres and your bucket, if you want them.** Self-hosted, the records and the bytes stay in infrastructure you already run, with the same API as Managed.
 
 ## When to pick which
 
-**Pick UploadThing** if you want uploads working today with nothing to run, your files are public or per-user, and the workspace rules are simple enough to keep in your app.
+**Pick UploadThing** if you want a hosted service with a longer record, your files are public or per-user, and the workspace rules are simple enough to keep in your app.
 
-**Pick Filelayer** if files belong to customer workspaces with roles, users list and share them inside the workspace, links must be revocable one by one, and you can run it on your own Postgres and bucket today.
+**Pick Filelayer** if files belong to customer workspaces with roles, users list and share them inside the workspace, links must be revocable one by one, and you accept an alpha.
 
 ## Access record, self-hosting and licence
 
@@ -55,7 +55,7 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 
 **Filelayer.**
 - Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources

@@ -85,14 +85,14 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs building it yourself on S3</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
 <p>Most teams that need private user files in a SaaS app don't pick a product. They put the files in S3 or an S3-compatible bucket, hand out presigned URLs, and write the permission checks in their own database. That is the most common alternative to Filelayer, so it comes first.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Building it yourself on S3.</strong> The bucket stays private. Your server checks who is asking, then signs a short-lived URL so the browser uploads or downloads straight from the bucket.</p>
 <ul><li>AWS describes presigned URLs as bearer tokens: whoever holds one has the access it grants. With the SDK or CLI one can last up to 7 days; one signed with temporary credentials ends when those credentials do. (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html" rel="noopener">S3 User Guide</a>, checked 9 Dec 2026)</li>
 <li>Everything above the bucket is your code: which workspace a file belongs to, who may read it, share links, what happens on delete, what gets recorded.</li>
 <li>The same code runs on S3, Cloudflare R2, Backblaze B2 and other S3-compatible stores by changing the endpoint.</li></ul>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3, R2 or B2 bucket. It owns one abstraction: a file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3, R2 or B2 bucket. It owns one abstraction: a file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
 <h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>Building it yourself</th><th>Filelayer</th></tr></thead>
@@ -115,7 +115,7 @@
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
 <ul><li><strong>The permission is part of the file.</strong> Owner, workspace, role, access (<code>private</code>, <code>workspace</code>, <code>public</code>), share links with revocation, and trash are one model with one API, not tables and checks spread across routes.</li>
 <li><strong>Isolation you can test in your own app.</strong> <code>prove_isolation</code> signs in as user A in workspace A and user B in workspace B, uploads as A, and as B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit.</li>
-<li><strong>On your Postgres and your bucket.</strong> Self-hosted, in your process, with storage adapters for S3, R2, B2 and disk. Filelayer Managed is not open yet.</li>
+<li><strong>On your Postgres and your bucket, or managed.</strong> Self-hosted, in your process, with storage adapters for S3, R2, B2 and disk. Filelayer Managed runs the same API with one key.</li>
 <li><strong>Setup and checks from the command line.</strong> One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. <code>npx filelayer init</code> shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with <code>--apply</code>; <code>npx filelayer check</code> says what to fix.</li></ul>
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Build it yourself</strong> if:</p>
@@ -135,7 +135,7 @@
 <li>Licence: your code is yours; S3 is used under the AWS Customer Agreement. (<a href="https://aws.amazon.com/agreement/" rel="noopener">AWS Customer Agreement</a>, checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
 <ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
-<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>AWS S3 User Guide, &quot;Download and upload objects with presigned URLs&quot;: https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html (checked 9 Dec 2026)</li>

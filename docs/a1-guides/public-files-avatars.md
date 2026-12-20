@@ -6,7 +6,7 @@ description: Let users upload an avatar or a workspace logo and show it to anyon
 
 # Public files and avatars
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 Avatars, workspace logos and product images are meant to be seen by anyone. This page shows how to make a file public, and when a different tool is the better choice.
 

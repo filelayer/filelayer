@@ -13,7 +13,7 @@
 -->
 
 <title>Add file uploads to a Next.js app · Filelayer</title>
-<meta name="description" content="Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.">
+<meta name="description" content="Direct browser uploads, private by default and scoped to each customer workspace. On Filelayer Managed with one API key, or self-hosted on your own Postgres and bucket.">
 
 <link rel="canonical" href="https://filelayer.dev/guides/add-file-uploads">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/guides/add-file-uploads">
 <meta property="og:title" content="Add file uploads to a Next.js app">
-<meta property="og:description" content="Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.">
+<meta property="og:description" content="Direct browser uploads, private by default and scoped to each customer workspace. On Filelayer Managed with one API key, or self-hosted on your own Postgres and bucket.">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Add file uploads to a Next.js app">
-<meta name="twitter:description" content="Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.">
+<meta name="twitter:description" content="Direct browser uploads, private by default and scoped to each customer workspace. On Filelayer Managed with one API key, or self-hosted on your own Postgres and bucket.">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Add file uploads to a Next.js app",
-  "description": "Direct browser uploads to your own bucket, private by default and scoped to each customer workspace. Self-hosted on your Postgres, set up with one command.",
+  "description": "Direct browser uploads, private by default and scoped to each customer workspace. On Filelayer Managed with one API key, or self-hosted on your own Postgres and bucket.",
   "url": "https://filelayer.dev/guides/add-file-uploads",
   "inLanguage": "en",
   "isPartOf": {
@@ -85,9 +85,9 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Add file uploads to a Next.js app</h1>
-<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed (one API key, nothing to run) is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.3</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>.</p></blockquote>
 <p>This guide adds file uploads to a Next.js App Router app that already has sign-in (Clerk or Auth.js). When you finish:</p>
-<ul><li>the browser uploads straight to your bucket, and your server never handles the bytes;</li>
+<ul><li>the browser uploads straight to storage, and your server never handles the bytes;</li>
 <li>every file belongs to a user and a workspace;</li>
 <li>a file is private to the person who uploaded it unless you open it to the workspace;</li>
 <li>users can list, download and delete what they are allowed to.</li></ul>
@@ -99,10 +99,27 @@
 <tr><td>Customer documents that must stay inside each customer's workspace</td><td>This guide</td></tr></tbody>
 </table></div>
 <h2 id="what-you-need">What you need</h2>
-<ul><li>A Postgres database. Filelayer keeps its tables there, in a schema of their own called <code>filelayer</code>.</li>
-<li>An S3-compatible bucket (AWS S3, Cloudflare R2 or Backblaze B2) with its credentials on your server.</li>
-<li>Node.js and a Next.js App Router app with sign-in.</li></ul>
-<h2 id="1-install-and-run-init">1. Install and run init</h2>
+<p>Node.js and a Next.js App Router app with sign-in, and one of these two:</p>
+<div class="table-scroll"><table>
+<thead><tr><th></th><th>Filelayer Managed</th><th>Self-hosted</th></tr></thead>
+<tbody><tr><td>Who runs the database and the storage</td><td>Filelayer; you choose the EU or the US for your files</td><td>You, on your Postgres and your S3, R2 or B2 bucket</td></tr>
+<tr><td>What your server holds</td><td>One API key</td><td>The database and bucket credentials</td></tr>
+<tr><td>Migrations and cleanup</td><td>Done by the service</td><td>A deploy step and a scheduled route</td></tr>
+<tr><td>Price</td><td>A Free plan; see <a href="/pricing">pricing</a></td><td>Free, Apache-2.0</td></tr></tbody>
+</table></div>
+<p>Steps 2 to 6 are the same in both.</p>
+<h2 id="1-set-it-up">1. Set it up</h2>
+<h3 id="on-filelayer-managed">On Filelayer Managed</h3>
+<pre><code class="lang-sh">npm i filelayer@next
+npx filelayer login
+npx filelayer init --managed --apply</code></pre>
+<ul><li><code>login</code> prints a page and a short code. Open the page, check that the code matches, enter your email and then the 6-digit code it sends you. With a new email, the page also asks for your business details and for you to accept the <a href="/managed/terms">terms</a>, the <a href="/managed/dpa">data processing agreement</a> and the <a href="/managed/acceptable-use">acceptable use policy</a>. Managed is for businesses and professionals.</li>
+<li><code>init --managed --apply</code> creates a test project and writes its key to <code>.env</code> as <code>FILELAYER_API_KEY</code>, after making sure git ignores that file. It also writes <code>lib/filelayer.ts</code> and the route that mounts the handler. Choose where the project's files are stored with <code>--region eu</code> or <code>--region us</code>. That does not keep everything there: some data of every project is stored in the EU, and every request passes through Cloudflare's global network. The full list is in clause 6 of the <a href="/managed/dpa">data processing agreement</a>.</li>
+<li>For production, create a live project (<code>npx filelayer projects create --name my-app --environment live --region eu</code>), then <code>npx filelayer keys create</code> with its id, and set that key as <code>FILELAYER_API_KEY</code> where your app is deployed. Keep it on the server.</li></ul>
+<p>There is no database, bucket, migration or cleanup route to set up. Filelayer does not keep a backup copy of your files. Keep your own copy of any file you cannot afford to lose.</p>
+<p>Go on to step 2.</p>
+<h3 id="self-hosted">Self-hosted</h3>
+<p>Filelayer keeps its tables in your Postgres database, in a schema of their own called <code>filelayer</code>, and the bytes in your bucket. Your server holds the credentials of both.</p>
 <pre><code class="lang-sh">npx filelayer init --mode selfHosted --apply</code></pre>
 <p><code>lib/filelayer.ts</code></p>
 <pre><code class="lang-ts">import { filelayer, s3 } from &quot;filelayer&quot;;
@@ -197,7 +214,7 @@ Start the app and run npx filelayer check.</code></pre>
 <p><code>npx filelayer init --apply</code> (shown above: the real output with alpha.3) detects Next.js and your auth library and writes the Filelayer setup file and the route that mounts the handler, and prints the environment variables to fill in. Run it without <code>--apply</code> first to see what it would write.</p>
 <h2 id="2-tell-it-who-is-asking">2. Tell it who is asking</h2>
 <p>Your app already knows who is signed in. Filelayer asks your app on every request for three things: the user, the workspace and the role. It keeps no member list of its own.</p>
-<p>The function that does it is <code>resolveActor</code>, in the <code>lib/filelayer.ts</code> that init wrote above. With Auth.js, init writes this one instead:</p>
+<p>The function that does it is <code>resolveActor</code>, in the <code>lib/filelayer.ts</code> that init wrote in step 1. It is the same function on Managed and self-hosted. With Auth.js, init writes this file instead (the self-hosted one; on Managed it has no <code>database</code> or <code>storage</code>):</p>
 <pre><code class="lang-sh">npx filelayer init --mode selfHosted --apply</code></pre>
 <p><code>lib/filelayer.ts</code></p>
 <pre><code class="lang-ts">import { filelayer, s3 } from &quot;filelayer&quot;;
@@ -316,7 +333,7 @@ export function UploadButton({ onUploaded }: { onUploaded?: (id: string) =&gt; v
   );
 }</code></pre>
 <p>Files are private to the uploader by default. To let the whole workspace see a file, upload it with <code>access: &quot;workspace&quot;</code>. Files larger than 16 MiB (the <code>multipartThresholdBytes</code> setting) go up as multipart uploads; an interrupted one can be resumed for 24 hours with the client's <code>files.resume</code>.</p>
-<p>Your bucket needs a CORS rule that lets your app's origin send the upload. <code>npx filelayer check</code> tells you if it is missing.</p>
+<p>Self-hosted, your bucket needs a CORS rule that lets your app's origin send the upload. <code>npx filelayer check</code> tells you if it is missing.</p>
 <h2 id="5-list-download-and-delete">5. List, download and delete</h2>
 <pre><code class="lang-http">GET /files?limit=2</code></pre>
 <pre><code class="lang-http">HTTP 200
@@ -360,8 +377,14 @@ content-type: application/json
 <p>Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it.</p>
 <p>The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored.</p>
 <p><code>check</code> reads your setup and says what to fix. <code>prove_isolation</code> uses two real sessions, user A in workspace A and user B in workspace B, and as B tries to list, get, download, trash and share A's file. It checks these cases in your running app and nothing more; it is not a security audit. Run it before you ship, and again after you change how you resolve the user. How to get the two sessions from a browser: <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/docs/PROVE-ISOLATION.md" rel="noopener">Prove isolation</a>.</p>
-<h2 id="deploying-on-vercel-or-several-instances">Deploying on Vercel or several instances</h2>
-<p>On one long-running server, the defaults create the tables on first use and run the cleanup by themselves. On serverless (Next.js on Vercel), migrate in the deploy step and run the cleanup on a schedule:</p>
+<h2 id="keep-one-user-or-link-from-using-up-your-units">Keep one user or link from using up your units</h2>
+<p>On Managed, requests are counted per account, and the service sees your server's IP address, not your visitors'.</p>
+<ul><li>Limit requests per signed-in user in front of the Filelayer route, so that one user cannot use up the account's units.</li>
+<li>Set a download limit on share links with <code>maxDownloads</code>. Set it a little higher than you need, because a retry, an email scanner or a chat preview can use one up.</li>
+<li>Limit requests per visitor in front of <code>/api/filelayer/l/</code> and <code>/api/filelayer/p/</code>, and refuse there with a 429 before calling Filelayer: a request that never reaches us uses no units. Start with a generous limit, because people in one office can share an IP address.</li></ul>
+<p>What happens at the limit of a plan is in <a href="/pricing">pricing</a>.</p>
+<h2 id="deploying-self-hosted-on-vercel-or-several-instances">Deploying self-hosted on Vercel or several instances</h2>
+<p>On Managed there is nothing more to deploy. Self-hosted, on one long-running server, the defaults create the tables on first use and run the cleanup by themselves. On serverless (Next.js on Vercel), migrate in the deploy step and run the cleanup on a schedule:</p>
 <pre><code class="lang-ts">// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.
 migrations: &quot;deploy&quot;</code></pre>
 <p><code>scripts/filelayer-migrate.mts</code></p>
@@ -404,8 +427,7 @@ export async function GET(request: Request) {
 // set CRON_SECRET in the project's environment variables for the Bearer token.
 // { &quot;crons&quot;: [{ &quot;path&quot;: &quot;/api/cron/filelayer-jobs&quot;, &quot;schedule&quot;: &quot;0 3 * * *&quot; }] }</code></pre>
 <h2 id="what-this-release-does-not-do-yet">What this release does not do yet</h2>
-<ul><li><strong>Managed.</strong> One API key and nothing to run is not open yet. The API is the same in both modes.</li>
-<li><strong>Sharing with specific people</strong> (their own identity, revocation and a record of what each person opened) is next. Today you share with links that expire, can be limited in downloads and can be revoked. See <a href="/guides/expiring-and-revocable-file-links">Expiring and revocable file links</a>.</li>
+<ul><li><strong>Sharing with specific people</strong> (their own identity, revocation and a record of what each person opened) is next. Today you share with links that expire, can be limited in downloads and can be revoked. See <a href="/guides/expiring-and-revocable-file-links">Expiring and revocable file links</a>.</li>
 <li><strong>Removing someone from a workspace doesn't revoke the links they made.</strong> Those links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked, and by default an admin can't revoke links to another member's private files. More in <a href="/guides/private-files-per-workspace">Private files per customer workspace</a>.</li>
 <li><strong>No thumbnails, virus scanning or text extraction.</strong></li>
 <li><strong>The audit log is written but cannot be read</strong> through the API yet.</li></ul>
@@ -413,7 +435,7 @@ export async function GET(request: Request) {
 <ul><li><strong>Your own S3 or R2 bucket and your own code.</strong><ul><li>Better if you want no extra dependency or a language other than TypeScript.</li><li>What you take on: the bucket, CORS, the permission table and a check on every route that touches files.</li></ul></li>
 <li><strong>UploadThing.</strong><ul><li>A hosted upload service with nothing to run. Files are public by URL by default; private files need a short-lived signed URL and are on paid plans (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>).</li><li>Which member of which workspace may get that URL is your app's code.</li></ul></li>
 <li><strong>Supabase Storage.</strong><ul><li>If you are already on Supabase, you get auth, database and files in one place, and image transformations on the Pro plan and above (<a href="https://supabase.com/docs/guides/storage/serving/image-transformations" rel="noopener">Image transformations</a>).</li><li>What you take on: you write the access policies in SQL.</li></ul></li>
-<li><strong>Anything managed, today.</strong> This release runs in your app on your infrastructure. If you want nothing to run, UploadThing and Supabase Storage are managed now.</li></ul>
+<li><strong>A managed service with a longer record.</strong> Filelayer Managed has just opened, and Filelayer is an alpha. UploadThing and Supabase Storage have been running for longer.</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Filelayer 1.0.0-alpha.3 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/spec/filelayer.yaml</li>
 <li>Prove isolation: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3/packages/a1/docs/PROVE-ISOLATION.md</li>

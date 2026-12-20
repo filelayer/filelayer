@@ -85,19 +85,19 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer and WorkOS FGA</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
 <p>These two are often mentioned together and answer different questions, so this page says what each covers rather than which is better.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>WorkOS FGA.</strong> Fine-grained authorization that extends WorkOS's role-based access control with hierarchical, resource-scoped access: resources such as workspaces, projects or apps are registered with a type, an id and a parent, and a check answers whether a user may perform an action on a resource. The hierarchy goes up to five levels, with permissions inherited down it (<a href="https://workos.com/docs/fga/resource-types" rel="noopener">Resource types</a>). For many small resources such as files, WorkOS recommends keeping them in your own database and checking access on the nearest parent that FGA manages; more than 5,000 instances of one type in one organization means contacting them (a soft limit). (<a href="https://workos.com/docs/fga" rel="noopener">FGA</a>, checked 9 Dec 2026; <a href="https://workos.com/docs/fga/high-cardinality-entities" rel="noopener">High-cardinality entities</a>; <a href="https://workos.com/docs/fga/resources" rel="noopener">Resources</a>; read 10 Dec 2026)</p>
 <ul><li>WorkOS also offers <strong>Audit Logs</strong>: a record of significant actions in your app, who took them and which resources they touched. (<a href="https://workos.com/docs/audit-logs" rel="noopener">Audit Logs</a>, checked 9 Dec 2026)</li>
 <li>FGA covers any resource in your app, not only files.</li></ul>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3, R2 or B2 bucket; Filelayer Managed runs it for you. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.</p>
 <h2 id="what-each-covers-for-a-file">What each covers for a file</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>WorkOS FGA</th><th>Filelayer</th></tr></thead>
 <tbody><tr><td>May this user act on this file?</td><td>Yes, with your resource hierarchy and inherited roles</td><td>Yes, with four roles per workspace and the file's access (<code>private</code>, <code>workspace</code>, <code>public</code>)</td></tr>
 <tr><td>Permissions for everything else in your app</td><td>Yes</td><td>No: files only</td></tr>
-<tr><td>Upload and storage of the bytes</td><td>Elsewhere: your bucket and your code</td><td>Browser uploads straight to your bucket, multipart and resumable for large files</td></tr>
+<tr><td>Upload and storage of the bytes</td><td>Elsewhere: your bucket and your code</td><td>Browser uploads straight to storage, multipart and resumable for large files</td></tr>
 <tr><td>Delivery</td><td>Elsewhere</td><td>Short-lived signed URLs, or streaming through your app</td></tr>
 <tr><td>Share links that expire, cap downloads and can be revoked</td><td>Elsewhere</td><td><code>shares.link</code> and <code>shares.revoke</code></td></tr>
 <tr><td>Delete and undo</td><td>Elsewhere</td><td>Trash for 30 days by default, and <code>files.restore</code></td></tr>
@@ -107,7 +107,7 @@
 <ul><li><strong>One authorization model for the whole app.</strong> Projects, records, settings and files under the same rules, with hierarchies deeper than a workspace.</li>
 <li><strong>Inherited roles across levels of your resource hierarchy</strong>, which Filelayer's four workspace roles don't model.</li>
 <li><strong>Part of a larger platform:</strong> Audit Logs from the same vendor.</li>
-<li><strong>Not tied to a language or a storage.</strong> Filelayer is TypeScript on Node.js, on your Postgres and bucket.</li></ul>
+<li><strong>Not tied to a language or a storage.</strong> Filelayer is TypeScript on Node.js, managed or on your Postgres and bucket.</li></ul>
 <h2 id="what-filelayer-covers-besides-the-decision">What Filelayer covers besides the decision</h2>
 <ul><li><strong>The rest of the file's life</strong>: upload, storage, delivery, share links with per-link revocation, and trash, behind the same check, in one API.</li>
 <li><strong>Isolation you can test in your own app</strong> with <code>npx filelayer prove_isolation</code>, using two real sessions in two workspaces. It checks these cases in your running app and nothing more; it is not a security audit.</li></ul>
@@ -121,7 +121,7 @@
 <li>Licence: proprietary, under the WorkOS Terms of Service. (<a href="https://workos.com/legal/terms-of-service" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
 <ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
-<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>WorkOS, FGA: https://workos.com/docs/fga (checked 9 Dec 2026)</li>

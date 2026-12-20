@@ -1,14 +1,14 @@
 ---
 path: /integrations/nextjs-clerk
 title: File uploads for Next.js with Clerk
-description: Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.
+description: Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your Postgres and bucket.
 ---
 
 # File uploads for Next.js with Clerk
 
-> **Alpha.** This page uses `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** This page uses `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
-Filelayer adds user files to a Next.js App Router app that signs people in with Clerk. Each Clerk organization is a workspace: a file uploaded in one organization can't be listed, read or downloaded from another. The browser uploads straight to your bucket, and the access check and the audit record happen in the route Filelayer mounts in your app.
+Filelayer adds user files to a Next.js App Router app that signs people in with Clerk. Each Clerk organization is a workspace: a file uploaded in one organization can't be listed, read or downloaded from another. The browser uploads straight to storage, and the access check and the audit record happen in the route Filelayer mounts in your app.
 
 ## What Clerk and Filelayer each do
 
@@ -20,6 +20,8 @@ Filelayer adds user files to a Next.js App Router app that signs people in with 
 Filelayer keeps no member list of its own. On every request it asks Clerk's `auth()` through your `resolveActor`.
 
 ## Set it up
+
+This is the self-hosted setup. On Filelayer Managed there is no database, bucket, migration or cleanup route to set up, and the Clerk part is the same: [On Filelayer Managed](/guides/add-file-uploads#on-filelayer-managed).
 
 {{init: next.clerk}}
 
@@ -70,7 +72,6 @@ On Vercel, migrate in the deploy step and run the cleanup on a schedule:
 - **Sharing with a specific person outside the organization** is next. Today: a link that expires, with a download limit, that you can revoke.
 - **The audit trail is written but cannot be read** through the API yet.
 - **No thumbnails, virus scanning or text extraction.**
-- **Managed** (one API key, nothing to run) is not open yet.
 
 ## Where another option wins
 

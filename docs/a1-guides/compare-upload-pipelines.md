@@ -6,7 +6,7 @@ description: Uploadcare, Filestack and Cloudinary own the file's journey: upload
 
 # Filelayer vs Uploadcare, Filestack and Cloudinary
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 ## What each option is
 
@@ -18,13 +18,13 @@ These three services own the file's journey: the upload widget, transformations 
 
 In each, the signing secret stays on your backend, and your backend decides which of your users gets a signed URL or token. Uploadcare's signing-proxy example, for instance, asks you to replace its sample permission check with your application's own.
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It has no transformations and no CDN of its own. What it owns is the decision those services leave to your backend: which user of which workspace may upload, list, download, share or delete each file.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3, R2 or B2 bucket; Filelayer Managed runs it for you. It has no transformations and no CDN of its own. What it owns is the decision those services leave to your backend: which user of which workspace may upload, list, download, share or delete each file.
 
 ## What each leaves to your code
 
 | | Uploadcare, Filestack, Cloudinary | Filelayer |
 |---|---|---|
-| Upload widget, transformations, CDN | Theirs, and mature | Not in Filelayer; uploads go straight from the browser to your bucket |
+| Upload widget, transformations, CDN | Theirs, and mature | Not in Filelayer; uploads go straight from the browser to storage |
 | Keeping a file private | Signed URLs, tokens or signed policies | `private` by default, `workspace` or `public` per file |
 | Which user of which customer workspace gets a token | Your backend's code | The library's check, from the workspace and role your app returns |
 | Listing a workspace's files for one user | Your app's records | `files.list`, filtered by the same check |
@@ -34,7 +34,7 @@ In each, the signing secret stays on your backend, and your backend decides whic
 
 - **Transformations and delivery.** Resizing, format conversion and global CDN delivery, which Filelayer doesn't do.
 - **Upload widgets** that are mature and cover many sources.
-- **Nothing to run.** Filelayer today runs on your Postgres and bucket; its managed service is not open yet.
+- **Nothing to run.** They have run for years. Filelayer Managed needs no bucket or database from you either, but it has just opened.
 - **Many languages.** Uploadcare publishes token libraries for Node.js, Python, Ruby, Java, Go, PHP and C#. Filelayer is TypeScript on Node.js.
 
 ## What Filelayer adds
@@ -67,7 +67,7 @@ In each, the signing secret stays on your backend, and your backend decides whic
 
 **Filelayer.**
 - Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources

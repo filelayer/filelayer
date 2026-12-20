@@ -6,7 +6,7 @@ description: WorkOS FGA decides whether a user may act on a resource, with hiera
 
 # Filelayer and WorkOS FGA
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 These two are often mentioned together and answer different questions, so this page says what each covers rather than which is better.
 
@@ -16,7 +16,7 @@ These two are often mentioned together and answer different questions, so this p
 - WorkOS also offers **Audit Logs**: a record of significant actions in your app, who took them and which resources they touched. ([Audit Logs](https://workos.com/docs/audit-logs), checked 9 Dec 2026)
 - FGA covers any resource in your app, not only files.
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3, R2 or B2 bucket; Filelayer Managed runs it for you. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.
 
 ## What each covers for a file
 
@@ -24,7 +24,7 @@ These two are often mentioned together and answer different questions, so this p
 |---|---|---|
 | May this user act on this file? | Yes, with your resource hierarchy and inherited roles | Yes, with four roles per workspace and the file's access (`private`, `workspace`, `public`) |
 | Permissions for everything else in your app | Yes | No: files only |
-| Upload and storage of the bytes | Elsewhere: your bucket and your code | Browser uploads straight to your bucket, multipart and resumable for large files |
+| Upload and storage of the bytes | Elsewhere: your bucket and your code | Browser uploads straight to storage, multipart and resumable for large files |
 | Delivery | Elsewhere | Short-lived signed URLs, or streaming through your app |
 | Share links that expire, cap downloads and can be revoked | Elsewhere | `shares.link` and `shares.revoke` |
 | Delete and undo | Elsewhere | Trash for 30 days by default, and `files.restore` |
@@ -35,7 +35,7 @@ These two are often mentioned together and answer different questions, so this p
 - **One authorization model for the whole app.** Projects, records, settings and files under the same rules, with hierarchies deeper than a workspace.
 - **Inherited roles across levels of your resource hierarchy**, which Filelayer's four workspace roles don't model.
 - **Part of a larger platform:** Audit Logs from the same vendor.
-- **Not tied to a language or a storage.** Filelayer is TypeScript on Node.js, on your Postgres and bucket.
+- **Not tied to a language or a storage.** Filelayer is TypeScript on Node.js, managed or on your Postgres and bucket.
 
 ## What Filelayer covers besides the decision
 
@@ -57,7 +57,7 @@ These two are often mentioned together and answer different questions, so this p
 
 **Filelayer.**
 - Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources

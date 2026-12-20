@@ -13,7 +13,7 @@
 -->
 
 <title>File uploads for Next.js with Clerk · Filelayer</title>
-<meta name="description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.">
+<meta name="description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your…">
 
 <link rel="canonical" href="https://filelayer.dev/integrations/nextjs-clerk">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/integrations/nextjs-clerk">
 <meta property="og:title" content="File uploads for Next.js with Clerk">
-<meta property="og:description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.">
+<meta property="og:description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="File uploads for Next.js with Clerk">
-<meta name="twitter:description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.">
+<meta name="twitter:description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "File uploads for Next.js with Clerk",
-  "description": "Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.",
+  "description": "Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your…",
   "url": "https://filelayer.dev/integrations/nextjs-clerk",
   "inLanguage": "en",
   "isPartOf": {
@@ -85,8 +85,8 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>File uploads for Next.js with Clerk</h1>
-<blockquote><p><strong>Alpha.</strong> This page uses <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
-<p>Filelayer adds user files to a Next.js App Router app that signs people in with Clerk. Each Clerk organization is a workspace: a file uploaded in one organization can't be listed, read or downloaded from another. The browser uploads straight to your bucket, and the access check and the audit record happen in the route Filelayer mounts in your app.</p>
+<blockquote><p><strong>Alpha.</strong> This page uses <code>filelayer@1.0.0-alpha.3</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<p>Filelayer adds user files to a Next.js App Router app that signs people in with Clerk. Each Clerk organization is a workspace: a file uploaded in one organization can't be listed, read or downloaded from another. The browser uploads straight to storage, and the access check and the audit record happen in the route Filelayer mounts in your app.</p>
 <h2 id="what-clerk-and-filelayer-each-do">What Clerk and Filelayer each do</h2>
 <div class="table-scroll"><table>
 <thead><tr><th>Clerk</th><th>Filelayer</th></tr></thead>
@@ -95,6 +95,7 @@
 </table></div>
 <p>Filelayer keeps no member list of its own. On every request it asks Clerk's <code>auth()</code> through your <code>resolveActor</code>.</p>
 <h2 id="set-it-up">Set it up</h2>
+<p>This is the self-hosted setup. On Filelayer Managed there is no database, bucket, migration or cleanup route to set up, and the Clerk part is the same: <a href="/guides/add-file-uploads#on-filelayer-managed">On Filelayer Managed</a>.</p>
 <pre><code class="lang-sh">npx filelayer init --mode selfHosted --apply</code></pre>
 <p><code>lib/filelayer.ts</code></p>
 <pre><code class="lang-ts">import { filelayer, s3 } from &quot;filelayer&quot;;
@@ -295,8 +296,7 @@ export async function GET(request: Request) {
 <li><strong>Removing someone from an organization doesn't revoke the links they made.</strong> Their own access ends once their current Clerk session token expires, within 60 seconds (<a href="https://clerk.com/docs/guides/how-clerk-works/overview" rel="noopener">How Clerk works</a>). Their links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked. An admin can revoke links to files with access <code>workspace</code>, but by default can't see another member's private files, or list or revoke the links to them. A lower <code>linkLifetimeDefault</code> and <code>linkLifetimeMax</code> shorten that time for new links.</li>
 <li><strong>Sharing with a specific person outside the organization</strong> is next. Today: a link that expires, with a download limit, that you can revoke.</li>
 <li><strong>The audit trail is written but cannot be read</strong> through the API yet.</li>
-<li><strong>No thumbnails, virus scanning or text extraction.</strong></li>
-<li><strong>Managed</strong> (one API key, nothing to run) is not open yet.</li></ul>
+<li><strong>No thumbnails, virus scanning or text extraction.</strong></li></ul>
 <h2 id="where-another-option-wins">Where another option wins</h2>
 <ul><li><strong>Vercel Blob</strong>, if the app is on Vercel and each file belongs to the person who uploaded it, or is public: it is already in your platform, and private stores require authentication for every read and write (<a href="https://vercel.com/docs/vercel-blob/private-storage" rel="noopener">Private storage</a>). Who in which organization sees which file stays in your code.</li>
 <li><strong>UploadThing</strong>, a hosted upload service with nothing to run; private files with signed URLs are on paid plans (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>). Per-organization permissions stay in your code.</li>

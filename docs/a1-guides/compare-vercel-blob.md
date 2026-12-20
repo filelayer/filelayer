@@ -6,7 +6,7 @@ description: Vercel Blob private storage and Vercel's agent prompt build an owne
 
 # Filelayer vs Vercel Blob: when owner-only is not enough
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 If your Next.js app is on Vercel, Vercel Blob is the storage already in your platform, and Vercel publishes a prompt that a coding agent can follow to build a private file library on it. For files that belong to the person who uploaded them, that is a sound design. This page is about what comes next: files that belong to a customer workspace, are shared with someone and taken back, and can be deleted and restored.
 
@@ -18,7 +18,7 @@ If your Next.js app is on Vercel, Vercel Blob is the storage already in your pla
 
 **Vercel's agent prompt**, "Build a private file upload app with Vercel Blob", asks for an owner-only library: signed-in users upload, list and download their own documents, with ownership taken from the server session, server-generated paths, short-lived presigned URLs issued after the ownership check, byte validation and size limits, and tests with two users for list and download isolation and tampered ids. It keeps sharing, public links, deletion and inline previews out of the first version. ([prompt](https://vercel.com/kb/prompts/build-private-file-upload-app), last updated 7 Nov 2026)
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3, R2 or B2 bucket; Filelayer Managed runs it for you. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
 ## Owner-only, and the next three steps
 
@@ -51,7 +51,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 
 **Pick Vercel Blob** if your app is on Vercel and the files belong to the person who uploaded them, or are public. Start from Vercel's prompt.
 
-**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you can run a Postgres database and an S3, R2 or B2 bucket.
+**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you accept an alpha.
 
 ## Access record, self-hosting and licence
 
@@ -62,7 +62,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 
 **Filelayer.**
 - Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources

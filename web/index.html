@@ -51,7 +51,7 @@
 -->
 
 <title>Filelayer: file uploads, permissions and sharing for SaaS apps</title>
-<meta name="description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API you can run yourself today, on your own Postgres and the S3 or R2 bucket you already own. Open source, Apache-2.0, alpha.">
+<meta name="description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API, managed or on your own Postgres and the S3 or R2 bucket you already own. Open source, Apache-2.0, alpha.">
 
 <link rel="canonical" href="https://filelayer.dev/">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -62,7 +62,7 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://filelayer.dev/">
 <meta property="og:title" content="Filelayer: file uploads, permissions and sharing for SaaS apps">
-<meta property="og:description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API you can run yourself today. Apache-2.0, alpha.">
+<meta property="og:description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API, managed or self-hosted. Apache-2.0, alpha.">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
@@ -78,7 +78,7 @@
   "@type": "SoftwareSourceCode",
   "name": "Filelayer",
   "alternateName": "filelayer",
-  "description": "The file layer for SaaS applications: ownership, permissions, sharing, lifecycle and an access record for the files an application's users upload. One API, run as a library on your own Postgres and S3 or R2 bucket. Public files and private files share one model. It is authorization middleware, not row-level security.",
+  "description": "The file layer for SaaS applications: ownership, permissions, sharing, lifecycle and an access record for the files an application's users upload. One API, managed by Filelayer or run as a library on your own Postgres and S3 or R2 bucket. Public files and private files share one model. It is authorization middleware, not row-level security.",
   "codeRepository": "https://github.com/filelayer/filelayer",
   "programmingLanguage": "TypeScript",
   "runtimePlatform": "Node.js >=22",
@@ -126,7 +126,7 @@
         <!-- proofs:start -->
 <!-- proofs:end -->
         <p class="hd-lede">Ownership, permissions, sharing, lifecycle and an access record for the
-          files your users upload. One API you can run yourself today.</p>
+          files your users upload. One API, managed or on your own infrastructure.</p>
         <div class="hd-cta">
           <a class="hd-btn" href="/guides/add-file-uploads">Get started</a>
           <code>npm install filelayer</code>
@@ -161,7 +161,7 @@
           <li><span>link.download</span><span class="ok">allow</span><span>by link, q3.pdf</span></li>
           <li class="cut"><span>share.revoke</span><span class="ok">allow</span><span>alice q3.pdf</span></li>
         </ol>
-        <p class="small">The record, in your own Postgres. In this alpha, a request refused on a revoked link
+        <p class="small">The record. Self-hosted, it is in your own Postgres. In this alpha, a request refused on a revoked link
           gets its 404 and writes nothing.</p>
       </div>
     </div>
@@ -196,7 +196,7 @@
     </div>
     <div>
       <h3>Upload, share, take it back</h3>
-      <p>In the browser. The bytes go straight to your bucket.</p>
+      <p>In the browser. The bytes go straight to storage.</p>
       <pre data-file="components/share.ts" tabindex="0"><code>import { createClient } from "filelayer/client";
 
 const files = createClient();
@@ -231,8 +231,8 @@ export async function takeItBack(shareId: string) {
 <section class="hd-cases hd-w" aria-label="Three cases">
   <article>
     <h3>A customer asks who opened a file</h3>
-    <p>When a signed-in user opens a private file, Filelayer records who, which file and when, in
-      your own Postgres. If they are refused, that is recorded too, with the reason. So are downloads
+    <p>When a signed-in user opens a private file, Filelayer records who, which file and when.
+      If they are refused, that is recorded too, with the reason. So are downloads
       through a share link.</p>
   </article>
   <article>
@@ -252,16 +252,16 @@ export async function takeItBack(shareId: string) {
     <h2 class="hd-big" id="run-h">One API, two ways to run it.</h2>
     <div class="hd-ways">
       <div class="hd-way now">
-        <p class="state">Available now</p>
-        <h3>Self-hosted</h3>
-        <p>On your Postgres and the S3 or R2 bucket you already own. You add a dependency, not a vendor.</p>
-        <code>npm install filelayer</code>
+        <p class="state">Free plan open</p>
+        <h3>Filelayer Managed</h3>
+        <p>One API key. Filelayer runs the database and the storage, and you choose the EU or the US for your files.</p>
+        <a href="/guides/add-file-uploads#on-filelayer-managed">Create an account</a>
       </div>
       <div class="hd-way later">
-        <p class="state">Not open yet</p>
-        <h3>Filelayer Managed</h3>
-        <p>The same API behind one endpoint and one API key, with storage in the EU or the US.</p>
-        <a href="/pricing">See pricing</a>
+        <p class="state">Open source</p>
+        <h3>Self-hosted</h3>
+        <p>The same API on your Postgres and the S3 or R2 bucket you already own. You add a dependency, not a vendor.</p>
+        <a href="/guides/add-file-uploads#self-hosted">Run it yourself</a>
       </div>
     </div>
     <div class="hd-agents">

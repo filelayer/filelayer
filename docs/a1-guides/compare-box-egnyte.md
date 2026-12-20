@@ -1,12 +1,12 @@
 ---
 path: /compare/box-egnyte
 title: Filelayer vs Box and Egnyte
-description: Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own Postgres and bucket. Which one the problem needs.
+description: Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library for your SaaS app, managed or on your own Postgres and bucket. Which one the problem needs.
 ---
 
 # Filelayer vs Box and Egnyte
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 Box and Egnyte come up when a SaaS team asks where its customers' documents should live. They solve a different problem from Filelayer, and the question is which problem you have.
 
@@ -16,7 +16,7 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 
 **Egnyte.** An enterprise file platform with a public API for folders, permissions (effective permissions included), links, audit reporting and webhooks. Partner apps go through certification ([Getting started](https://developers.egnyte.com/docs/read/Getting_Started)), and the API is not available on Trial, Legacy Office or Team plans ([API getting started](https://developers.egnyte.com/integration/cfs/api-docs/getting-started)). ([Permissions API](https://developers.egnyte.com/integration/cfs/api-docs/permissions-api), read 10 Dec 2026)
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js that runs inside your SaaS app, on your Postgres and your S3, R2 or B2 bucket. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account, viewer or user interface.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your SaaS app, on your Postgres and your S3, R2 or B2 bucket; Filelayer Managed runs it for you. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account, viewer or user interface.
 
 ## Who each is built around
 
@@ -59,7 +59,7 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 
 **Filelayer.**
 - Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
+- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources

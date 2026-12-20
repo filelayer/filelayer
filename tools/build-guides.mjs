@@ -995,7 +995,11 @@ ${siteFooter()}
 // second copy to drift.
 // THE LINE UNDER THE TITLE OF EVERY MANAGED LEGAL TEXT, not part of it: the texts are approved
 // as they are and pinned, so when they apply is said by the page, not by them.
-// Every Managed legal page and its index must carry it (checked below).
+// Every Managed legal page and its index must carry it (checked below) while MANAGED_OPEN is
+// false, and none may once it is true. It is true only when sign-up works in production, and
+// then each text a sign-up accepts, and the privacy policy, needs a published version in force
+// (legal/managed/versions.json): nobody accepts a text that can still change.
+const MANAGED_OPEN = false;
 const MANAGED_NOT_OPEN = {
   en: 'Filelayer Managed is not open yet. These terms may change before it opens.',
   es: 'Filelayer Managed todavía no está abierto. Estas condiciones pueden cambiar antes de que abra.',
@@ -1007,7 +1011,7 @@ const underTitle = (html, note, file) => {
   if (at < 0) throw new Error(`build-guides: ${file}: no title to put the Managed notice under`);
   return html.slice(0, at + 6) + note + html.slice(at + 6);
 };
-const managedNotice = (lang) => `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}</strong></p>`;
+const managedNotice = (lang) => MANAGED_OPEN ? '' : `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}</strong></p>`;
 // The Filelayer Managed legal pages (tools/managed-legal.mjs), from their manifest.
 const MANAGED_LEGAL = existsSync(join(ROOT, 'legal/managed/manifest.json'))
   ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({ ...p, route: p.route ?? `/managed/${p.slug}` }))
@@ -1414,7 +1418,7 @@ function a1IndexSection() {
     '',
     `## The ${A1.version} API`,
     '',
-    `These pages are for \`${A1.spec.info.package}@${A1.version}\`, installed with \`npm i ${A1.spec.info.package}@next\`, which you run on your own Postgres and bucket. Managed is not open yet.`,
+    `These pages are for \`${A1.spec.info.package}@${A1.version}\`, installed with \`npm i ${A1.spec.info.package}@next\`, with Filelayer Managed or on your own Postgres and bucket.`,
     '',
     ...guides,
     ...others,
@@ -1455,7 +1459,7 @@ for (const s of [...sources, ...a1Sources]) {
   const rendered = render(md, s.src);
   const { lede, ids } = rendered;
   const title = s.legalVersion ? LEGAL_WORDS[s.legalVersion.lang].title(rendered.title, s.legalVersion.version) : rendered.title;
-  const html = s.src.startsWith('legal/managed/') ? underTitle(rendered.html, `${managedNotice(s.lang ?? 'en')}\n${legalVersionNote(s)}`, s.src) : s.isIndex ? cardify(rendered.html) : rendered.html;
+  const html = s.src.startsWith('legal/managed/') ? underTitle(rendered.html, `${MANAGED_OPEN ? '' : `${managedNotice(s.lang ?? 'en')}\n`}${legalVersionNote(s)}`, s.src) : s.isIndex ? cardify(rendered.html) : rendered.html;
   built.push({
     ...s,
     title,
@@ -1532,7 +1536,7 @@ if (MANAGED_LEGAL.length) {
   const body = [
     '<h1 id="filelayer-managed-legal">Filelayer Managed legal</h1>',
     // Not part of any approved text: a line about when the texts apply.
-    managedNotice('en'),
+    ...(MANAGED_OPEN ? [] : [managedNotice('en')]),
     `<p>${esc(lede)}</p>`,
     '<h2 id="english">English</h2>',
     '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'en').map(item), '</ul>',
@@ -1784,10 +1788,16 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
 // coarse and it catches the failure that matters: content that is simply gone.
 {
   const problems = [];
+  // Open means somebody can accept these texts today, so each has a version in force that cannot change.
+  if (MANAGED_OPEN) for (const doc of Object.keys(DOCS)) {
+    const v = LEGAL_VERSIONS.find((x) => x.doc === doc && x.version === LEGAL.register?.inForce?.[doc]);
+    if (!v) problems.push(`legal/managed/versions.json: MANAGED_OPEN is true and ${doc} has no published version in force; publish the approved texts first (tools/legal-versions.mjs --freeze)`);
+    else if (v.effective > new Date().toISOString().slice(0, 10)) problems.push(`legal/managed/versions.json: MANAGED_OPEN is true and version ${v.version} of ${doc} applies from ${v.effective}, which has not come yet`);
+  }
   for (const b of built) {
-    // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN).
-    if (b.src.startsWith('legal/managed/') && !b.text.includes(managedNotice(b.lang ?? 'en'))) {
-      problems.push(`web/${b.out}: a Filelayer Managed legal page without the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
+    // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN) until it is, and then none does.
+    if (b.src.startsWith('legal/managed/') && b.text.includes(esc(MANAGED_NOT_OPEN[b.lang ?? 'en'])) === MANAGED_OPEN) {
+      problems.push(`web/${b.out}: a Filelayer Managed legal page ${MANAGED_OPEN ? 'that still has' : 'without'} the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
     }
     // /stability answers "should you depend on this?" for 1.0 with the
     // project's own figures, the ones TRUST.md gives. The rows it shares
@@ -1885,7 +1895,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
         continue;
       }
       if (/^(https?:|mailto:)/.test(href)) continue;
-      if (['/', '/styles.css', '/quickstart', '/trust'].includes(href)) continue;
+      if (['/', '/styles.css', '/quickstart', '/trust', '/pricing'].includes(href)) continue;
       // A page this generator builds is served at its url (the legal notices
       // link each other this way).
       if (built.some((x) => new URL(x.url).pathname === href.split('#')[0])) continue;
@@ -2087,7 +2097,7 @@ function a1LlmsSection() {
   return [
     `## Pages for the next version: ${A1.spec.info.package} ${A1.version}`,
     '',
-    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')}, which the rest of this file describes. It runs on your own Postgres and bucket; Filelayer Managed is not open yet. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
+    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')}, which the rest of this file describes. It runs on Filelayer Managed, with one API key, or on your own Postgres and bucket. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
     '',
     ...items,
     ...others,

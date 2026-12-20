@@ -508,7 +508,7 @@ body:is(.home, .pricing, .doc) .colophon .fine { font-size: 0.85rem; }
    In the home page's design, led by the prices instead of a colour: green and
    red mean an access allowed and an access denied, and there is none here.
    Self-hosted, which exists today, is the white sheet with the cut corner;
-   Filelayer Managed, not open yet, stays on ink beside it. Every cell of the
+   Filelayer Managed stays on ink beside it. Every cell of the
    comparison is quoted from a /compare page.
    ========================================================================== */
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -536,7 +536,10 @@ body.pricing .pr-card:first-child { background: #ffffff; color: var(--ink); clip
 .pr-cta { order: 5; margin-top: auto; align-self: flex-start; font-weight: 700; }
 a.pr-cta { display: inline-flex; align-items: center; min-height: 50px; padding: 0 2.4rem 0 1.4rem; background: var(--ink); color: #ffffff; text-decoration: none; clip-path: polygon(0 0, 100% 0, calc(100% - 1.1em) 100%, 0 100%); }
 a.pr-cta:hover { background: #26302a; }
+.pr-card + .pr-card a.pr-cta { background: #ffffff; color: var(--ink); }
+.pr-card + .pr-card a.pr-cta:hover { background: #dfe6e2; }
 a.pr-cta:focus-visible { outline: 3px solid #ffffff !important; outline-offset: -7px !important; }
+.pr-card + .pr-card a.pr-cta:focus-visible { outline-color: var(--ink) !important; }
 .pr-cta[aria-disabled] { color: #c5cec8; padding-block: 0.8rem; }
 body.pricing .pr-notice { max-width: 90ch; padding-block: 1.8rem 2.4rem; font-size: 0.95rem; color: #c5cec8; }
 .pr-notice strong { color: #ffffff; }
