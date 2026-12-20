@@ -204,9 +204,12 @@ const CLAIMS = [
     note: 'Bounded-memory chain verification, on LIMITATIONS entry 12.',
   },
   {
-    match: 'Since `0.15.0` each of those has a runnable file under',
-    probe: { kind: 'ships', file: 'migrations/manifest.json', text: '"version"' },
-    note: 'One runnable migration file per schema change, on the trust page.',
+    // ASKED OF THE REGISTRY, not of an installed copy: the attestation is in
+    // npm's record of the version, and no file in the tarball says so. The page
+    // was first written with 0.35.0; 0.34.2 already carried it (20 December 2026).
+    match: 'every version since 0.34.2 carries provenance',
+    probe: { kind: 'provenance', name: 'dist.attestations' },
+    note: 'Signed provenance on npm, on the trust page. Every later version is checked too.',
   },
   {
     match: 'Since 0.27.0 the read is itself',
@@ -454,11 +457,13 @@ const cmp = (a, b) => {
 };
 
 let published;
+let records;
 try {
   const res = await fetch(`https://registry.npmjs.org/${PKG}`, {
     headers: { accept: 'application/json' },
   });
-  published = Object.keys((await res.json()).versions).sort(cmp);
+  records = (await res.json()).versions;
+  published = Object.keys(records).sort(cmp);
 } catch (e) {
   console.error(
     `check-since-claims: could not read the published version list: ${e.message}\n` +
@@ -471,6 +476,8 @@ try {
 const localVersion = JSON.parse(
   readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8'),
 ).version;
+
+const hasProvenance = (version) => Boolean(records[version].dist?.attestations?.provenance);
 
 const installs = new Map();
 function install(version) {
@@ -517,6 +524,21 @@ for (const w of work) {
   seen.add(key);
 
   const { probe } = w.claim;
+  // "Every version since V" is also a claim about each version after V.
+  if (probe.kind === 'provenance') {
+    const at = published.indexOf(w.version);
+    const without = published.slice(at).filter((v) => !hasProvenance(v));
+    if (at < 0 || without.length || (at > 0 && hasProvenance(published[at - 1]))) {
+      const first = published.slice(published.findLastIndex((v) => !hasProvenance(v)) + 1)[0];
+      fail(
+        `${w.file}:${w.line} says every version since ${w.version} carries provenance`,
+        `Every version carries it since ${first ?? 'none'}, by npm's own record (dist.attestations).`,
+      );
+    } else {
+      console.log(`  provenance: ${published.length - at} versions from ${w.version} carry it, ${published[at - 1]} does not. Claim holds.`);
+    }
+    continue;
+  }
   const label = `${probe.kind}:${probe.name ?? `${probe.file}/${probe.text}`}`;
 
   if (!published.includes(w.version)) {

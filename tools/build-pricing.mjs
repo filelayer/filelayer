@@ -267,7 +267,6 @@ ${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: '
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -292,7 +291,7 @@ ${after}
   <p>
     <a href="/">Filelayer</a> ·
     <a href="/guides/">Guides</a> ·
-    <a href="/trust">Should you depend on this?</a>
+    <a href="/trust">What is tested</a>
   </p>
   <p class="fine">
     Copyright 2026 Technology Pro Bono S.L. ·
