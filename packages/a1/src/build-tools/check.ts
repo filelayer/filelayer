@@ -135,6 +135,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
       } else {
         findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
         if (!findings.some((f) => f.id === 'bucket_unreachable')) findings.push(...(await bucketAccess(env)));
+        if (!findings.some((f) => f.id.startsWith('bucket_'))) findings.push(...(await bucketCopies(env)));
       }
     }
   }
@@ -360,6 +361,24 @@ async function bucketAccess(env: Record<string, string | undefined>): Promise<Fi
     if (status === '301') return wrongRegion(`301${code ? ` ${code}` : ''}`);
     if (status === '401' || status === '403' || status === '400') return [{ id: 'bucket_access_denied', severity: 'error', message: `The bucket refused a signed request with these keys (${status}${code ? ` ${code}` : ''}). Uploads and downloads would fail the same way.`, fix: 'Check S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY (copied whole, from the same key pair), S3_REGION, and that the key may read and write this bucket.' }];
     return [{ id: 'bucket_error', severity: 'error', message: `The bucket answered a signed request with ${status}${code ? ` ${code}` : ''}.`, fix: 'Check the bucket service\'s status, then run check again.' }];
+  }
+}
+
+/**
+ * N323: whether the bucket acts on an unsigned x-amz-copy-source sent with a signed upload (PickBucket),
+ * tried on the bucket itself as uploads would meet it: a canary object, a part signed for another key and
+ * sent with the header naming the canary. It writes two objects under filelayer-probe/ and removes them.
+ * A check that gets no answer is an error, never a pass.
+ */
+async function bucketCopies(env: Record<string, string | undefined>): Promise<Finding[]> {
+  const store = new S3Storage({ endpoint: env['S3_ENDPOINT']!, bucket: env['S3_BUCKET']!, region: env['S3_REGION'] || 'auto', accessKeyId: env['S3_ACCESS_KEY_ID']!, secretAccessKey: env['S3_SECRET_ACCESS_KEY']! });
+  try {
+    // Asked afresh each run (not the answer a running app keeps), so a fixed store shows as fixed at once.
+    if (!(await store.probeCopyHeader())) return [];
+    return [{ id: 'storage_unsafe', severity: 'error', message: 'The bucket acts on an unsigned x-amz-copy-source header: an upload URL could copy another file into the upload. filelayer refuses every upload on it.', fix: 'Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML, then run check again.' }];
+  } catch (e) {
+    const said = e instanceof Error && e.message ? e.message.slice(0, 400) : 'no answer.';
+    return [{ id: 'bucket_copy_check_failed', severity: 'error', message: `The bucket answered the check for unsigned copy headers, but not as a copy or a refusal: ${said} Whether uploads are safe on it is unknown; filelayer refuses uploads until it can tell.`, fix: 'Read the answer above. A 403 without an S3 error code is often a proxy: make it remove unsigned x-amz-* headers, or answer 403 with an S3 AccessDenied error in XML. Also check that the keys may write, read and delete under filelayer-probe/, then run check again.' }];
   }
 }
 

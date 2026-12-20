@@ -630,6 +630,21 @@ test('check calls the bucket with the app\'s keys: wrong keys and a missing buck
   const good = await check({ baseUrl: base }, { cwd: dir, env });
   assert.ok(!good.findings.some((x) => x.id.startsWith('bucket_')), JSON.stringify(good.findings));
   assert.ok(s3.requestLog.some((r) => r.method === 'GET' && 'uploads' in r.query), 'a signed request reached the store');
+  // N323: a store that copies on an unsigned x-amz-copy-source is an error; one that refuses it is not;
+  // a check that gets no answer is an error too, never a pass. The check leaves nothing in the bucket.
+  assert.ok(!good.findings.some((x) => x.id === 'storage_unsafe'), JSON.stringify(good.findings));
+  s3.setCopySource('copy');
+  const copies = (await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'storage_unsafe');
+  assert.equal(copies?.severity, 'error');
+  assert.match(copies!.message, /unsigned x-amz-copy-source/);
+  s3.setCopySource('refuse');
+  assert.ok(!(await check({ baseUrl: base }, { cwd: dir, env })).findings.some((x) => x.id === 'storage_unsafe' || x.id === 'bucket_copy_check_failed'));
+  s3.setCopySource('ignore');
+  s3.injectFault({ method: 'PUT', status: 500, code: 'InternalError' });
+  assert.equal((await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_copy_check_failed')?.severity, 'error');
+  s3.clearFaults();
+  assert.deepEqual([...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')), []);
+  assert.equal(s3.uploads.size, 0);
   const wrongSecret = await check({ baseUrl: base }, { cwd: dir, env: { ...env, S3_SECRET_ACCESS_KEY: 'wrong-secret-value' } });
   const denied = wrongSecret.findings.find((x) => x.id === 'bucket_access_denied');
   assert.equal(denied?.severity, 'error', JSON.stringify(wrongSecret.findings));

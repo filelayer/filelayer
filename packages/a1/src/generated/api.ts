@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 4402fe1b07ad9acc). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 6ebdc876c1288cdb). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -321,6 +321,7 @@ export type ErrorCode =
   | "rate_limited"
   | "internal"
   | "storage_unavailable"
+  | "storage_unsafe"
   | "config_api_key"
   | "config_api_url"
   | "config_no_backend"
@@ -491,6 +492,12 @@ export const ERRORS = {
     "retry": true,
     "meaning": "The storage did not answer.",
     "fix": "Repeat the request. Self-hosted: run `filelayer check` to test the bucket and its credentials."
+  },
+  "storage_unsafe": {
+    "status": 500,
+    "retry": false,
+    "meaning": "The storage acts on an unsigned x-amz-copy-source header, so an upload URL could be used to copy another file into the upload. No upload is accepted on it.",
+    "fix": "Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML. `filelayer check` says whether it is still affected."
   },
   "config_api_key": {
     "status": null,
@@ -970,7 +977,9 @@ export const ROUTES = {
       "payload_too_large",
       "unsupported_media_type",
       "plan_limit_reached",
-      "idempotency_key_reused"
+      "idempotency_key_reused",
+      "storage_unsafe",
+      "storage_unavailable"
     ],
     "idempotent": true,
     "bytes": false,
@@ -1009,7 +1018,9 @@ export const ROUTES = {
     "errors": [
       "not_found",
       "upload_closed",
-      "upload_expired"
+      "upload_expired",
+      "storage_unsafe",
+      "storage_unavailable"
     ],
     "idempotent": false,
     "bytes": false,
@@ -1032,7 +1043,9 @@ export const ROUTES = {
       "upload_size_mismatch",
       "upload_closed",
       "upload_expired",
-      "upload_lost"
+      "upload_lost",
+      "storage_unsafe",
+      "storage_unavailable"
     ],
     "idempotent": false,
     "bytes": false,
