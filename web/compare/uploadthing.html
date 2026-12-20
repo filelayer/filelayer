@@ -84,12 +84,14 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs UploadThing</h1>
+<h2 id="what-are-alternatives-to-uploadthing-that-support-organization-roles-and-revocable-links">What are alternatives to UploadThing that support organization roles and revocable links?</h2>
+<p>Filelayer is one, for Node.js apps that can use their own Postgres and bucket: a library we make, with roles per workspace and share links you can revoke one by one. If you want a hosted service with nothing to run, UploadThing is still the simpler choice, and those rules stay in your code.</p>
 <blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>UploadThing.</strong> A hosted upload service, with nothing to run.</p>
 <ul><li>By default a file is reachable by its URL alone. With the <code>private</code> access setting, a file is not reachable by its URL and needs a short-lived signed URL, generated on your server with <code>generateSignedURL</code>. The access setting can be set per app or per route, and per upload when the app lets the request change it (<code>acl</code> in UTApi and <code>uploadFiles</code>). (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>; <a href="https://docs.uploadthing.com/api-reference/ut-api" rel="noopener">UTApi reference</a>; read 10 Dec 2026)</li>
 <li>Private files and regions are on paid plans: the $10 and $25 per month plans list them; the free plan doesn't. (<a href="https://uploadthing.com/pricing" rel="noopener">Pricing</a>, checked 9 Dec 2026)</li></ul>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
 <h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>UploadThing</th><th>Filelayer</th></tr></thead>
@@ -141,7 +143,7 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/stability">What is tested</a>
   </p>
@@ -165,6 +167,7 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>

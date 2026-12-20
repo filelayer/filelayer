@@ -84,13 +84,15 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs Supabase Storage</h1>
+<h2 id="how-do-i-create-share-links-for-files-that-i-can-revoke-in-nodejs">How do I create share links for files that I can revoke, in Node.js?</h2>
+<p>Give each link its own token and check it on every request, because a signed URL from Supabase Storage can't be revoked on its own. If you don't want to build that, Filelayer is an alternative: a library we make for Node.js, with share links that stop on the next request after you revoke them.</p>
 <blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Supabase Storage.</strong> File storage in Supabase's hosted platform, next to its Postgres database and its auth.</p>
 <ul><li>Access control is Postgres row-level security: policies on the <code>storage.objects</code> table control uploading, listing, moving, copying, updating, deleting and creating signed URLs, and downloads from a private bucket with the user's token. Storage denies every file operation until a policy allows it. Three things are not checked against the policies: requests made with a secret key, downloads from a public bucket, and the use of a signed URL, whose policies were checked when it was created. (<a href="https://supabase.com/docs/guides/storage/security/access-control" rel="noopener">Storage access control</a>, updated 9 Dec 2026, checked 19 Dec 2026)</li>
 <li>Private files are served through signed URLs, or through an authenticated endpoint that takes the user's token. (<a href="https://supabase.com/docs/guides/storage/serving/downloads" rel="noopener">Serving assets</a>, updated 5 Nov 2026, checked 9 Dec 2026)</li>
 <li>A CDN, image optimization and resumable uploads over TUS are part of the service; image resizing is on the Pro Plan and above. (<a href="https://supabase.com/docs/guides/storage" rel="noopener">Storage</a>, updated 23 Nov 2026; <a href="https://supabase.com/docs/guides/storage/serving/image-transformations" rel="noopener">Image transformations</a>)</li></ul>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
 <h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>Supabase Storage</th><th>Filelayer</th></tr></thead>
@@ -112,7 +114,7 @@
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
 <ul><li><strong>The permission is part of the file, not of its path.</strong> Owner, workspace, role, access (<code>private</code>, <code>workspace</code>, <code>public</code>), share links with per-link revocation, and trash are one model with one API. Changing who may see a file is a call, not a policy edit.</li>
 <li><strong>Isolation you can test in your own app.</strong> <code>prove_isolation</code> uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. Each check comes back with the request and the answer. It checks these cases in your running app and nothing more; it is not a security audit.</li>
-<li><strong>On your Postgres and your bucket,</strong> S3, R2 or B2. Filelayer Managed is not open yet.</li>
+<li><strong>On your Postgres and your bucket,</strong> S3 or R2. Filelayer Managed is not open yet.</li>
 <li><strong>Setup and checks from the command line.</strong> One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. <code>npx filelayer init</code> shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with <code>--apply</code>; <code>npx filelayer check</code> says what to fix.</li></ul>
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Pick Supabase Storage</strong> if:</p>
@@ -161,7 +163,7 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/stability">What is tested</a>
   </p>
@@ -185,6 +187,7 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>

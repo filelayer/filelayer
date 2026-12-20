@@ -16,7 +16,7 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 
 **Egnyte.** An enterprise file platform with a public API for folders, permissions (effective permissions included), links, audit reporting and webhooks. Partner apps go through certification ([Getting started](https://developers.egnyte.com/docs/read/Getting_Started)), and the API is not available on Trial, Legacy Office or Team plans ([API getting started](https://developers.egnyte.com/integration/cfs/api-docs/getting-started)). ([Permissions API](https://developers.egnyte.com/integration/cfs/api-docs/permissions-api), read 10 Dec 2026)
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js that runs inside your SaaS app, on your Postgres and your S3, R2 or B2 bucket. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account, viewer or user interface.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js that runs inside your SaaS app, on your Postgres and your S3 or R2 bucket. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account, viewer or user interface.
 
 ## Who each is built around
 

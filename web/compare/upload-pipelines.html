@@ -91,7 +91,7 @@
 <li><strong>Filestack.</strong> Every request can be checked against a policy signed with a shared secret: the policy has an expiry, and can limit the operations allowed (upload, read, delete), a single file, storage paths and upload sizes. Requests that change existing files or account settings are authenticated by default; uploads and delivery are not until you turn security on. (<a href="https://www.filestack.com/docs/security/" rel="noopener">Security</a>, checked 9 Dec 2026; <a href="https://www.filestack.com/docs/security/policies" rel="noopener">Policies</a>, read 10 Dec 2026)</li>
 <li><strong>Cloudinary.</strong> Assets uploaded as <code>private</code> need a signed URL for the original; <code>authenticated</code> assets need one for the original and every derived version. Token-based access, by time, IP or URL pattern, is on the Advanced plan or higher. (<a href="https://cloudinary.com/documentation/control_access_to_media" rel="noopener">Media access methods</a>; <a href="https://cloudinary.com/documentation/delivery_url_signatures" rel="noopener">Delivery URL signatures</a>; checked 9 Dec 2026)</li></ul>
 <p>In each, the signing secret stays on your backend, and your backend decides which of your users gets a signed URL or token. Uploadcare's signing-proxy example, for instance, asks you to replace its sample permission check with your application's own.</p>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It has no transformations and no CDN of its own. What it owns is the decision those services leave to your backend: which user of which workspace may upload, list, download, share or delete each file.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3 or R2 bucket. It has no transformations and no CDN of its own. What it owns is the decision those services leave to your backend: which user of which workspace may upload, list, download, share or delete each file.</p>
 <h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>Uploadcare, Filestack, Cloudinary</th><th>Filelayer</th></tr></thead>
@@ -159,7 +159,7 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/stability">What is tested</a>
   </p>
@@ -183,6 +183,7 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>

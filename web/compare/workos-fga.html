@@ -90,7 +90,7 @@
 <p><strong>WorkOS FGA.</strong> Fine-grained authorization that extends WorkOS's role-based access control with hierarchical, resource-scoped access: resources such as workspaces, projects or apps are registered with a type, an id and a parent, and a check answers whether a user may perform an action on a resource. The hierarchy goes up to five levels, with permissions inherited down it (<a href="https://workos.com/docs/fga/resource-types" rel="noopener">Resource types</a>). For many small resources such as files, WorkOS recommends keeping them in your own database and checking access on the nearest parent that FGA manages; more than 5,000 instances of one type in one organization means contacting them (a soft limit). (<a href="https://workos.com/docs/fga" rel="noopener">FGA</a>, checked 9 Dec 2026; <a href="https://workos.com/docs/fga/high-cardinality-entities" rel="noopener">High-cardinality entities</a>; <a href="https://workos.com/docs/fga/resources" rel="noopener">Resources</a>; read 10 Dec 2026)</p>
 <ul><li>WorkOS also offers <strong>Audit Logs</strong>: a record of significant actions in your app, who took them and which resources they touched. (<a href="https://workos.com/docs/audit-logs" rel="noopener">Audit Logs</a>, checked 9 Dec 2026)</li>
 <li>FGA covers any resource in your app, not only files.</li></ul>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3 or R2 bucket. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.</p>
 <h2 id="what-each-covers-for-a-file">What each covers for a file</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>WorkOS FGA</th><th>Filelayer</th></tr></thead>
@@ -143,7 +143,7 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/stability">What is tested</a>
   </p>
@@ -167,6 +167,7 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>

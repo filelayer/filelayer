@@ -6,6 +6,10 @@ description: Vercel Blob private storage and Vercel's agent prompt build an owne
 
 # Filelayer vs Vercel Blob: when owner-only is not enough
 
+## How do I implement per-file permissions in a Next.js app with Postgres?
+
+On Vercel Blob, keep the owner and the workspace of each file in Postgres and check them in the route that serves it. If files are shared by teams with roles, Filelayer is an alternative: a library we make that does those checks, on your own Postgres and your own S3 or R2 bucket.
+
 > **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 If your Next.js app is on Vercel, Vercel Blob is the storage already in your platform, and Vercel publishes a prompt that a coding agent can follow to build a private file library on it. For files that belong to the person who uploaded them, that is a sound design. This page is about what comes next: files that belong to a customer workspace, are shared with someone and taken back, and can be deleted and restored.
@@ -18,7 +22,7 @@ If your Next.js app is on Vercel, Vercel Blob is the storage already in your pla
 
 **Vercel's agent prompt**, "Build a private file upload app with Vercel Blob", asks for an owner-only library: signed-in users upload, list and download their own documents, with ownership taken from the server session, server-generated paths, short-lived presigned URLs issued after the ownership check, byte validation and size limits, and tests with two users for list and download isolation and tampered ids. It keeps sharing, public links, deletion and inline previews out of the first version. ([prompt](https://vercel.com/kb/prompts/build-private-file-upload-app), last updated 7 Nov 2026)
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
 ## Owner-only, and the next three steps
 
@@ -39,7 +43,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 - **Owner-only files.** When each file belongs to the person who uploaded it, the prompt's design is complete: ownership from the session, short-lived URLs, byte checks, isolation tests.
 - **Public files and media.** Vercel's CDN caches every blob, and for public blobs the browser reaches the CDN directly. ([Vercel Blob](https://vercel.com/docs/vercel-blob), last updated 26 Aug 2026)
 - **Python as well as JavaScript.** Vercel publishes a Python SDK. Filelayer is TypeScript on Node.js.
-- **Filelayer doesn't store in Vercel Blob.** It runs on Vercel, but its storage is S3, R2, B2 or disk, and it needs a Postgres database. If you want Blob as your storage, build on Blob.
+- **Filelayer doesn't store in Vercel Blob.** It runs on Vercel, but its storage is S3, R2 or disk, and it needs a Postgres database. If you want Blob as your storage, build on Blob.
 
 ## What Filelayer adds
 
@@ -51,7 +55,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 
 **Pick Vercel Blob** if your app is on Vercel and the files belong to the person who uploaded them, or are public. Start from Vercel's prompt.
 
-**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you can run a Postgres database and an S3, R2 or B2 bucket.
+**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you can run a Postgres database and an S3 or R2 bucket.
 
 ## Access record, self-hosting and licence
 

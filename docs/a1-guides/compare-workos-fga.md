@@ -16,7 +16,7 @@ These two are often mentioned together and answer different questions, so this p
 - WorkOS also offers **Audit Logs**: a record of significant actions in your app, who took them and which resources they touched. ([Audit Logs](https://workos.com/docs/audit-logs), checked 9 Dec 2026)
 - FGA covers any resource in your app, not only files.
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3 or R2 bucket. It covers one kind of resource, the file, from end to end: the access decision for each user and workspace, and also the upload, storage, delivery, share links and trash.
 
 ## What each covers for a file
 

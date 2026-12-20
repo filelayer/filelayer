@@ -6,6 +6,10 @@ description: Private files per customer workspace with Supabase Storage and row-
 
 # Filelayer vs Supabase Storage
 
+## How do I create share links for files that I can revoke, in Node.js?
+
+Give each link its own token and check it on every request, because a signed URL from Supabase Storage can't be revoked on its own. If you don't want to build that, Filelayer is an alternative: a library we make for Node.js, with share links that stop on the next request after you revoke them.
+
 > **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 ## What each option is
@@ -15,7 +19,7 @@ description: Private files per customer workspace with Supabase Storage and row-
 - Private files are served through signed URLs, or through an authenticated endpoint that takes the user's token. ([Serving assets](https://supabase.com/docs/guides/storage/serving/downloads), updated 5 Nov 2026, checked 9 Dec 2026)
 - A CDN, image optimization and resumable uploads over TUS are part of the service; image resizing is on the Pro Plan and above. ([Storage](https://supabase.com/docs/guides/storage), updated 23 Nov 2026; [Image transformations](https://supabase.com/docs/guides/storage/serving/image-transformations))
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, `filelayer`) and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, `filelayer`) and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
 ## What each leaves to your code
 
@@ -43,7 +47,7 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 
 - **The permission is part of the file, not of its path.** Owner, workspace, role, access (`private`, `workspace`, `public`), share links with per-link revocation, and trash are one model with one API. Changing who may see a file is a call, not a policy edit.
 - **Isolation you can test in your own app.** `prove_isolation` uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. Each check comes back with the request and the answer. It checks these cases in your running app and nothing more; it is not a security audit.
-- **On your Postgres and your bucket,** S3, R2 or B2. Filelayer Managed is not open yet.
+- **On your Postgres and your bucket,** S3 or R2. Filelayer Managed is not open yet.
 - **Setup and checks from the command line.** One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. `npx filelayer init` shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with `--apply`; `npx filelayer check` says what to fix.
 
 ## When to pick which

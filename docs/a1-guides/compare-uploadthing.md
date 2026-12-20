@@ -6,6 +6,10 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 
 # Filelayer vs UploadThing
 
+## What are alternatives to UploadThing that support organization roles and revocable links?
+
+Filelayer is one, for Node.js apps that can use their own Postgres and bucket: a library we make, with roles per workspace and share links you can revoke one by one. If you want a hosted service with nothing to run, UploadThing is still the simpler choice, and those rules stay in your code.
+
 > **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
 ## What each option is
@@ -14,7 +18,7 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 - By default a file is reachable by its URL alone. With the `private` access setting, a file is not reachable by its URL and needs a short-lived signed URL, generated on your server with `generateSignedURL`. The access setting can be set per app or per route, and per upload when the app lets the request change it (`acl` in UTApi and `uploadFiles`). ([Regions and ACL](https://docs.uploadthing.com/regions-and-acl); [UTApi reference](https://docs.uploadthing.com/api-reference/ut-api); read 10 Dec 2026)
 - Private files and regions are on paid plans: the $10 and $25 per month plans list them; the free plan doesn't. ([Pricing](https://uploadthing.com/pricing), checked 9 Dec 2026)
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
 ## What each leaves to your code
 

@@ -28,7 +28,7 @@ This guide adds file uploads to a Next.js App Router app that already has sign-i
 ## What you need
 
 - A Postgres database. Filelayer keeps its tables there, in a schema of their own called `filelayer`.
-- An S3-compatible bucket (AWS S3, Cloudflare R2 or Backblaze B2) with its credentials on your server.
+- An S3-compatible bucket (AWS S3 or Cloudflare R2) with its credentials on your server.
 - Node.js and a Next.js App Router app with sign-in.
 
 ## 1. Install and run init
