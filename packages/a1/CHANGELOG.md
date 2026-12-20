@@ -6,6 +6,10 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.4 (unreleased)
 
+- With Managed, a HEAD on a dead link answers 404 through the mounted
+  handler, as the API does, not 500. A HEAD's answer has no body to read the
+  error from, so the code now comes from the status when it names only one.
+
 - A refused shared link is in the audit trail. A GET on a link that exists
   and is refused writes a `link.download` deny in its file's workspace, with
   the reason: `link_revoked` (a person revoked it), `file_trashed`

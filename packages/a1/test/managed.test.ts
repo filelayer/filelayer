@@ -467,6 +467,17 @@ test('a delivery from the API is a redirect, a 304 or a HEAD; bytes from the API
   assert.equal((await fakeApi(() => new Response(null, { status: 304 })).core.links.resolve(secret, 'GET', null)).status, 304);
 });
 
+test('a HEAD on a dead link is the API\'s 404, not a 500: an error with no body is read from its status (N338)', async () => {
+  const secret = 'A'.repeat(43);
+  const gone = fakeApi(() => new Response(null, { status: 404 }));
+  await assert.rejects(gone.core.links.resolve(secret, 'HEAD', null), (e: unknown) => e instanceof FilelayerError && e.code === 'not_found');
+  // Through the app's handler, as a visitor's HEAD arrives.
+  const res = await createFetchHandler(gone.core as never, () => null)(new Request(`${APP}/api/filelayer/l/${secret}`, { method: 'HEAD' }));
+  assert.equal(res.status, 404);
+  // A status that names no single code stays internal.
+  await assert.rejects(fakeApi(() => new Response(null, { status: 409 })).core.links.resolve(secret, 'HEAD', null), (e: unknown) => e instanceof FilelayerError && e.code === 'internal');
+});
+
 test('every path parameter is checked before it is put in a URL; ".." never reaches the API (M2-2)', async () => {
   const f = fakeApi(() => new Response(null, { status: 302, headers: { location: 'https://x' } }));
   const actor = { actor: { user: 'ana', workspace: 'acme', role: 'member' as const } };

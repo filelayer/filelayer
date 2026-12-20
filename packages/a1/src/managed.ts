@@ -373,7 +373,9 @@ async function apiError(r: Response): Promise<FilelayerError> {
   try {
     e = ((await r.json()) as { error?: typeof e }).error ?? {};
   } catch { /* not JSON */ }
-  const code = typeof e.code === 'string' && Object.hasOwn(ERRORS, e.code) ? (e.code as ErrorCode) : 'internal';
+  // No body to read (a HEAD has none, N338): the status, when it names one code alone (404 is not_found).
+  const byStatus = (Object.keys(ERRORS) as ErrorCode[]).filter((c) => ERRORS[c].status === r.status);
+  const code = typeof e.code === 'string' && Object.hasOwn(ERRORS, e.code) ? (e.code as ErrorCode) : byStatus.length === 1 ? byStatus[0]! : 'internal';
   // Keep Retry-After so the mounted handler can pass it to the client it is proxying for: that client
   // is the layer that waits out the 429, and without the header it would guess (N256).
   const retryAfter = r.headers.get('retry-after');
