@@ -591,6 +591,9 @@ export class Core {
       const r = await this.db.query<{ id: string }>(
         `SELECT f.id FROM filelayer.file f LEFT JOIN filelayer.actor o ON o.id = f.owner_id
           WHERE f.workspace_id = $1 AND f.state = $2
+            -- The trash shows only what restore would accept: past purgeAfter, by the database's
+            -- clock as restore reads it, a file waiting for jobs.run is not listed (N320).
+            AND ($2 <> 'trashed' OR f.purge_after IS NULL OR f.purge_after > now())
             AND (f.owner_id = $3 OR $4::boolean
                  OR (EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.revoked_at IS NULL AND g.subject_type IN ('workspace', 'anonymous'))
                      AND ($2 = 'ready' OR $5::boolean)))
@@ -674,7 +677,8 @@ export class Core {
       const p = await this.principal(actor);
       const action = ROUTES['files.restore'].audit;
       const f = await this.#visible(p, action, fileId, ['trashed']);
-      if (f.purge_after && f.purge_after.getTime() <= Date.now()) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
+      // Past purgeAfter by the database's clock, the one the trash listing reads (N320).
+      if (f.purge_after && (await this.db.query<{ due: boolean }>('SELECT $1::timestamptz <= now() AS due', [f.purge_after])).rows[0]!.due) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
       const refusal = this.#mayManage(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
       // The update decides, not the read above: trash.empty or jobs.run may have made the file due,

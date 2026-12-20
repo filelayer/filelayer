@@ -583,7 +583,7 @@ operations:
           limit:      {type: integer, minimum: 1, maximum: 200, default: 50}
           cursor:     {type: string, minLength: 1, maxLength: 512}
           uploadedBy: {$ref: "#/types/AppId", description: "Only files this user uploaded."}
-          state:      {type: string, enum: [ready, trashed], default: ready, description: "trashed lists the trash: the files this actor may restore."}
+          state:      {type: string, enum: [ready, trashed], default: ready, description: "trashed lists the trash: the files this actor may restore. A file past its purgeAfter is not listed, as restore refuses it, though its bytes stay stored and counted until jobs.run removes them; jobs.run({ dryRun: true }) counts those files."}
     output:
       type: object
       additionalProperties: false

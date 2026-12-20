@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 923b274da7efd80a). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a402d19a6a957956). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -1216,7 +1216,7 @@ export const SCHEMAS = {
               "trashed"
             ],
             "default": "ready",
-            "description": "trashed lists the trash: the files this actor may restore."
+            "description": "trashed lists the trash: the files this actor may restore. A file past its purgeAfter is not listed, as restore refuses it, though its bytes stay stored and counted until jobs.run removes them; jobs.run({ dryRun: true }) counts those files."
           }
         }
       },

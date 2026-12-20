@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 923b274da7efd80a). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a402d19a6a957956). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -638,7 +638,7 @@ export type FilesListOptions = {
   cursor?: string;
   /** Only files this user uploaded. */
   uploadedBy?: AppId;
-  /** trashed lists the trash: the files this actor may restore. */
+  /** trashed lists the trash: the files this actor may restore. A file past its purgeAfter is not listed, as restore refuses it, though its bytes stay stored and counted until jobs.run removes them; jobs.run({ dryRun: true }) counts those files. */
   state?: "ready" | "trashed";
 };
 export type FilesListResult = {
