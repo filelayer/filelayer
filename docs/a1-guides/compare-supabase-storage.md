@@ -6,7 +6,11 @@ description: Private files per customer workspace with Supabase Storage and row-
 
 # Filelayer vs Supabase Storage
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+## How do I create share links for files that I can revoke, in Node.js?
+
+Give each link its own token and check it on every request, because a signed URL from Supabase Storage can't be revoked on its own. If you don't want to build that, Filelayer is an alternative. We make it: its share links stop on the next request after you revoke them, on Filelayer Managed or on your own Postgres and bucket.
+
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 ## What each option is
 
@@ -15,7 +19,9 @@ description: Private files per customer workspace with Supabase Storage and row-
 - Private files are served through signed URLs, or through an authenticated endpoint that takes the user's token. ([Serving assets](https://supabase.com/docs/guides/storage/serving/downloads), updated 5 Nov 2026, checked 9 Dec 2026)
 - A CDN, image optimization and resumable uploads over TUS are part of the service; image resizing is on the Pro Plan and above. ([Storage](https://supabase.com/docs/guides/storage), updated 23 Nov 2026; [Image transformations](https://supabase.com/docs/guides/storage/serving/image-transformations))
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres (in a schema of its own, `filelayer`) and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres (in a schema of its own, `filelayer`) and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+
+**Before you choose Filelayer Managed.** It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
 
 ## What each leaves to your code
 
@@ -28,12 +34,12 @@ description: Private files per customer workspace with Supabase Storage and row-
 | Delete and undo | Your choice | Trash for 30 days by default, and `files.restore` |
 | Testing that workspaces stay apart | Tests you write against your policies | `npx filelayer prove_isolation`, with two real sessions in two workspaces |
 
-A signed URL already handed out keeps working until it expires on both sides. With Filelayer a download URL lives 60 seconds by default.
+A signed URL already handed out keeps working until it expires on both sides. With Filelayer a download URL lives 60 seconds by default, and never more than 5 minutes on Managed.
 
 ## Where Supabase wins
 
 - **It is a hosted platform.** Database, auth and storage in one service: no bucket to configure, no Postgres to run, no library to upgrade. Filelayer Managed is hosted too, but it covers files only and has just opened; self-hosted, you operate your own Postgres and bucket.
-- **A CDN, and image transformations on the Pro Plan and above.** Filelayer has neither. Self-hosted, you can add a CDN and an image service yourself.
+- **A CDN, and image transformations on the Pro Plan and above.** Filelayer has neither.
 - **Rules that live in the database and fail closed.** With no policy, Storage refuses every file operation in a private bucket that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.
 - **You may already have it.** If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.
 - **Many clients and languages.** Supabase has client libraries for the browser, mobile and several server languages ([reference](https://supabase.com/docs/reference): JavaScript, Flutter, C#, Swift, Kotlin, Python). Filelayer is TypeScript on Node.js.
@@ -43,7 +49,7 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 
 - **The permission is part of the file, not of its path.** Owner, workspace, role, access (`private`, `workspace`, `public`), share links with per-link revocation, and trash are one model with one API. Changing who may see a file is a call, not a policy edit.
 - **Isolation you can test in your own app.** `prove_isolation` uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. Each check comes back with the request and the answer. It checks these cases in your running app and nothing more; it is not a security audit.
-- **Managed, or on your Postgres and your bucket** (S3, R2 or B2), with the same API in both.
+- **Managed, or on your Postgres and your bucket** (S3 or R2), with the same API in both.
 - **Setup and checks from the command line.** One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. `npx filelayer init` shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with `--apply`; `npx filelayer check` says what to fix.
 
 ## When to pick which

@@ -137,7 +137,7 @@ export const COPIES = [
       '-- an install, no browser -- could not reach the numbers that decide ' +
       'whether to depend on this. Found 4 October 2026 by an analyst given only ' +
       'the tarball.',
-    versionStamp: /\|\s*Version\s*\|\s*(\d+\.\d+\.\d+)\s*—/,
+    versionStamp: /is about it, at\s+version (\d+\.\d+\.\d+)\./,
   },
   {
     file: 'SECURITY.md',

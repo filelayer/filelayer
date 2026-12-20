@@ -238,9 +238,7 @@ assert.equal(typeof planned.truncated, 'boolean');
 
 That block is executed by `npm run check:docs` on every commit.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is
-alpha — [the trust page](https://github.com/filelayer/filelayer/blob/main/TRUST.md)
-has the numbers, including the ones sitting at zero.
+It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
 
 ---
 

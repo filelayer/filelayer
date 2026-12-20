@@ -76,7 +76,6 @@
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -216,7 +215,7 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
 <p>That block is executed by <code>npm run check:docs</code> on every commit.</p>
 <p>Do the first two lines before removing their audit events, because <code>softDeleteActor()</code> writes one. Do not call <code>restoreActor()</code> on that row afterwards: it would bring the links back. <code>eraseActorFromAuditChain()</code> works on one organization at a time, so run it for every organization they were in, including the ones they had already left.</p>
 <p><code>eraseActorFromAuditChain()</code> erases nothing else: files, grants, memberships and your own tables are yours, and grants follow the sequence above. Events recorded by other people can still carry their internal id, for example the one that added them as a member; with the identifier gone from the row, Filelayer no longer ties that id to a person. If your own tables store it, remove it there too. And it is not itself audited, deliberately — the event recording it would name the person you were asked to remove, which is why the <code>note</code> is required and a blank one is refused.</p>
-<p>It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha — <a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md" rel="noopener">the trust page</a> has the numbers, including the ones sitting at zero.</p>
+<p>It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>.</p>
 <hr>
 <h2 id="related">Related</h2>
 <ul><li><a href="/guides/tamper-evident-file-audit">How do I prove who accessed a file?</a> — the chain itself, the concurrent-append defect, and the truncation hole in full.</li>
@@ -238,7 +237,7 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
     <a href="/guides/add-file-uploads">Quickstart</a> ·
     <a href="/guides/">All guides</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="/trust">Should you depend on this?</a>
+    <a href="/trust">What is tested</a>
   </p>
   <p class="fine">
     filelayer 1.0.0-alpha.3.1 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
@@ -260,7 +259,8 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
-          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
       </div>

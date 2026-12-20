@@ -76,7 +76,6 @@
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -85,18 +84,21 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs building it yourself on S3</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<h2 id="how-do-i-isolate-files-per-organization-in-s3-for-a-multi-tenant-saas">How do I isolate files per organization in S3 for a multi-tenant SaaS?</h2>
+<p>Keep the bucket private, record which organization each file belongs to, and check it in your server before signing every URL. If you'd rather not write and test that yourself, Filelayer is an alternative for Node.js apps. We make it: it does that check on Filelayer Managed, or on your own Postgres and bucket.</p>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.</p></blockquote>
 <p>Most teams that need private user files in a SaaS app don't pick a product. They put the files in S3 or an S3-compatible bucket, hand out presigned URLs, and write the permission checks in their own database. That is the most common alternative to Filelayer, so it comes first.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Building it yourself on S3.</strong> The bucket stays private. Your server checks who is asking, then signs a short-lived URL so the browser uploads or downloads straight from the bucket.</p>
 <ul><li>AWS describes presigned URLs as bearer tokens: whoever holds one has the access it grants. With the SDK or CLI one can last up to 7 days; one signed with temporary credentials ends when those credentials do. (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html" rel="noopener">S3 User Guide</a>, checked 9 Dec 2026)</li>
 <li>Everything above the bucket is your code: which workspace a file belongs to, who may read it, share links, what happens on delete, what gets recorded.</li>
 <li>The same code runs on S3, Cloudflare R2, Backblaze B2 and other S3-compatible stores by changing the endpoint.</li></ul>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3, R2 or B2 bucket. It owns one abstraction: a file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3 or R2 bucket. It owns one abstraction: a file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month (<a href="/pricing">pricing</a>). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
 <h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>Building it yourself</th><th>Filelayer</th></tr></thead>
-<tbody><tr><td>The bucket, its credentials, CORS</td><td>Yours</td><td>Yours (<code>npx filelayer check</code> tells you if CORS is missing)</td></tr>
+<tbody><tr><td>The bucket, its credentials, CORS</td><td>Yours</td><td>Self-hosted, yours (<code>npx filelayer check</code> tells you if CORS is missing). On Filelayer Managed, none to set up</td></tr>
 <tr><td>Who the user is, which workspace, their role</td><td>Your sign-in and membership records</td><td>Your sign-in and membership records, returned by one function, <code>resolveActor</code></td></tr>
 <tr><td>Which files a user may list, read, share or delete</td><td>A check you write in every route that touches files</td><td>One check in the library, behind the routes it mounts in your app</td></tr>
 <tr><td>A file of another workspace</td><td>Whatever your route answers</td><td>404, the same answer as a file that doesn't exist</td></tr>
@@ -104,7 +106,7 @@
 <tr><td>Delete and undo</td><td>Your choice of soft delete, and a job to remove the bytes</td><td>Trash for 30 days by default, <code>files.restore</code>, and <code>fl.jobs.run()</code> to purge</td></tr>
 <tr><td>Testing that workspaces stay apart</td><td>Tests you write</td><td><code>npx filelayer prove_isolation</code>: two real sessions in two workspaces, every cross-workspace attempt, each with the request and the answer</td></tr></tbody>
 </table></div>
-<p>One thing stays the same on both sides: a signed download URL already handed out keeps working until it expires. With Filelayer it lives 60 seconds by default (<code>downloadUrlLifetime</code>), and revoking a link stops the next request, not a URL issued a moment before.</p>
+<p>One thing stays the same on both sides: a signed download URL already handed out keeps working until it expires. With Filelayer it lives 60 seconds by default (<code>downloadUrlLifetime</code>), and never more than 5 minutes on Managed, and revoking a link stops the next request, not a URL issued a moment before.</p>
 <h2 id="where-building-it-yourself-wins">Where building it yourself wins</h2>
 <ul><li><strong>Nothing new to depend on.</strong> No library, no schema someone else designed, no project whose maintenance you are trusting. Filelayer is an alpha.</li>
 <li><strong>You know every line.</strong> When something breaks, the SQL and the signed URL tell you exactly what happened.</li>
@@ -115,7 +117,7 @@
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
 <ul><li><strong>The permission is part of the file.</strong> Owner, workspace, role, access (<code>private</code>, <code>workspace</code>, <code>public</code>), share links with revocation, and trash are one model with one API, not tables and checks spread across routes.</li>
 <li><strong>Isolation you can test in your own app.</strong> <code>prove_isolation</code> signs in as user A in workspace A and user B in workspace B, uploads as A, and as B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit.</li>
-<li><strong>On your Postgres and your bucket, or managed.</strong> Self-hosted, in your process, with storage adapters for S3, R2, B2 and disk. Filelayer Managed runs the same API with one key.</li>
+<li><strong>On your Postgres and your bucket, or managed.</strong> Self-hosted, in your process, with storage adapters for S3, R2 and disk. Filelayer Managed runs the same API with one key.</li>
 <li><strong>Setup and checks from the command line.</strong> One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. <code>npx filelayer init</code> shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with <code>--apply</code>; <code>npx filelayer check</code> says what to fix.</li></ul>
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Build it yourself</strong> if:</p>
@@ -159,9 +161,9 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="/stability">Should you depend on this?</a>
+    <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
     filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
@@ -183,7 +185,8 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
-          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
       </div>

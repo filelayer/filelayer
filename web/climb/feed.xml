@@ -1,24 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>The Filelayer Climb</title>
-  <subtitle>We are building file infrastructure that a coding agent can discover, evaluate and implement without us, and we publish whether it works. Six camps, each with a pass criterion written before we climb it. Updated every Monday and at each gate.</subtitle>
+  <title>Filelayer Dispatches</title>
+  <subtitle>Notes from building Filelayer: releases, security fixes, measurements and corrections.</subtitle>
   <link href="https://filelayer.dev/climb/"/>
   <link rel="self" href="https://filelayer.dev/climb/feed.xml"/>
   <id>https://filelayer.dev/climb/</id>
-  <updated>2026-12-18T00:00:00Z</updated>
+  <updated>2026-12-20T00:00:00Z</updated>
   <author><name>Jorge • Filelayer</name></author>
+  <entry>
+    <title>Dispatch 002: Try to break into your own app, with one command</title>
+    <link href="https://filelayer.dev/climb/002-try-to-break-into-your-own-app"/>
+    <id>https://filelayer.dev/climb/002-try-to-break-into-your-own-app</id>
+    <updated>2026-12-20T00:00:00Z</updated>
+    <summary>A command that tries to open one customer's files as another, on your own app.</summary>
+  </entry>
   <entry>
     <title>Update, 18 December: the first selection reading</title>
     <link href="https://filelayer.dev/climb/update-2026-12-18"/>
     <id>https://filelayer.dev/climb/update-2026-12-18</id>
     <updated>2026-12-18T00:00:00Z</updated>
-    <summary>Dispatch 001 said the public scoreboard would open today if our cold method was valid. Our validity check first flagged 12 of the 40 runs; we corrected the check, and with the correction all 40 passed. So here is the first reading. Dispatch 001</summary>
+    <summary>How a coding agent added file uploads to four SaaS apps. Corrected on 20 December 2026.</summary>
   </entry>
   <entry>
     <title>Dispatch 001: The agents did not choose us, so we changed route</title>
     <link href="https://filelayer.dev/climb/001-the-agents-did-not-choose-us"/>
     <id>https://filelayer.dev/climb/001-the-agents-did-not-choose-us</id>
     <updated>2026-12-16T00:00:00Z</updated>
-    <summary>Filelayer handles the files your users upload to a SaaS application: who owns each file, who in a workspace can see it, uploads straight from the browser, share links you can revoke, and a record of who accessed a file. Today it is a free, open-source library you run on your own Postgres and bucket; Filelayer Managed, the same API with one API key, is not open yet. This release is filelayer 1.0.0-alpha.2, the current alpha of that API, and the version npm install filelayer now installs: private uploads, workspace permissions, expiring share links and an access record, on your own Postgres and S3-compatible bucket.</summary>
+    <summary>Why Filelayer is becoming a managed service, with the library still free to run yourself.</summary>
   </entry>
 </feed>

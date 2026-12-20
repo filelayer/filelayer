@@ -256,12 +256,11 @@ Each alternative's `REPORT.md` has this section in full. The short version:
 
 ## What this does not measure
 
-- Load, or anyone's production. Filelayer has no known production deployment.
+- Load, or anyone's production.
 - How long each implementation took to build, or would take a person.
 - Two of the five alternatives, Convex and Vercel Blob, which were neither
   executed nor compiled.
-- Anything an independent security reviewer would: there has been no independent security
-  review of Filelayer.
+- Anything an independent security reviewer would.
 
 ## Disagreeing with a number
 

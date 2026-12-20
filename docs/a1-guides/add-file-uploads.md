@@ -31,7 +31,7 @@ Node.js and a Next.js App Router app with sign-in, and one of these two:
 
 | | Filelayer Managed | Self-hosted |
 |---|---|---|
-| Who runs the database and the storage | Filelayer; you choose the EU or the US for your files | You, on your Postgres and your S3, R2 or B2 bucket |
+| Who runs the database and the storage | Filelayer; you choose the EU or the US for your files | You, on your Postgres and your S3 or R2 bucket |
 | What your server holds | One API key | The database and bucket credentials |
 | Migrations and cleanup | Done by the service | A deploy step and a scheduled route |
 | Price | A Free plan; see [pricing](/pricing) | Free, Apache-2.0 |

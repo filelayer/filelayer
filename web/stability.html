@@ -76,7 +76,6 @@
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -87,15 +86,30 @@
 <h1>Stability of filelayer 1.0.0-alpha</h1>
 <p>Until 1.0.0, any <code>1.0.0-alpha</code> release may change an operation, a setting, an error code or a format. Each change, and what to do about it, is listed in <a href="https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md" rel="noopener">CHANGELOG.md</a>. From 1.0.0 the API follows semantic versioning.</p>
 <p><a href="https://www.npmjs.com/package/@filelayer/core" rel="noopener"><code>@filelayer/core</code></a> 0.38.2 is the earlier library, with a different API. It is an alpha too.</p>
-<h2 id="should-you-depend-on-this">Should you depend on this?</h2>
+<h2 id="what-is-tested-and-how-to-check-it">What is tested, and how to check it</h2>
+<ul><li><strong>No runtime dependencies.</strong> You install <code>pg</code> for your own Postgres.</li>
+<li><strong>Run against real storage every night.</strong> The development branch runs its conformance tests against a real Cloudflare R2 bucket. The run of 20 December 2026: 211 passed, 0 failed, 6 skipped. <a href="https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson" rel="noopener">Every run is public</a>, failures included.</li>
+<li><strong>You can test your own app.</strong> <code>npx filelayer prove_isolation</code> uses the sessions of two real users and tries to reach one's file as the other.</li>
+<li><strong>Signed provenance on npm.</strong> Every 1.0.0 alpha ties back to the commit and the workflow that built it.</li>
+<li><strong>Open source, Apache-2.0</strong>, with a patent grant.</li>
+<li><strong>Security advisories are <a href="https://github.com/filelayer/filelayer/security/advisories" rel="noopener">public</a></strong>, for everyone at the same time.</li></ul>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th></th></tr></thead>
 <tbody><tr><td>Release</td><td>alpha</td></tr>
-<tr><td>Known production deployments</td><td><strong>0</strong></td></tr>
-<tr><td>Maintainers with commit rights</td><td><strong>1</strong></td></tr>
-<tr><td>Independent security review</td><td><strong>none</strong></td></tr></tbody>
+<tr><td>Licence</td><td>Apache-2.0</td></tr>
+<tr><td>Runtime dependencies</td><td><strong>0</strong></td></tr>
+<tr><td>npm downloads, 13 to 19 December 2026</td><td>468, from <a href="https://api.npmjs.org/downloads/point/2026-12-13:2026-12-19/filelayer" rel="noopener">npm</a></td></tr></tbody>
 </table></div>
-<p>The last three rows are the project's own figures, the ones <a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md#the-state-of-it-in-numbers" rel="noopener">TRUST.md</a> gives, and the build fails if the two pages stop agreeing.</p>
+<p>npm counts every download, automated ones and our own tests included.</p>
+<h2 id="what-to-know-before-you-use-it">What to know before you use it</h2>
+<ul><li><strong>Your app says who is asking.</strong> Filelayer decides access from the user, the workspace and the role that your <code>resolveActor</code> returns. Take them from the session, never from the URL, the body or a header.</li>
+<li><strong>Access is checked in Filelayer's calls.</strong> Code that reads your Postgres or your bucket directly skips those checks, and keeping the bucket private is up to you.</li>
+<li><strong>A download URL already issued works until it expires:</strong> 60 seconds by default, even if the link is revoked or the file is deleted in the meantime.</li>
+<li><strong>Removing someone from a workspace does not revoke the links they made.</strong> Those keep opening until they expire, reach their download limit or are revoked.</li>
+<li><strong>You can share with a link, not yet with a named person</strong> outside the workspace.</li>
+<li><strong>The record of access is written, but the API cannot read it yet.</strong></li>
+<li><strong>Files are stored as they arrive.</strong> Filelayer does not scan them for viruses, resize images or convert formats.</li>
+<li><strong>Uploads to some S3-compatible servers are refused,</strong> because an upload URL there could copy other files. <code>npx filelayer check</code> tells you if yours is one.</li></ul>
 <p>The code on the guides for this version is generated from its specification and checked against the package from npm on every commit. The foot of each guide says what was checked on that page.</p>
 </article>
 
@@ -109,7 +123,7 @@
     <a href="/guides/add-file-uploads">Quickstart</a> ·
     <a href="/guides/">All guides</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="/stability">Should you depend on this?</a>
+    <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
     filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
@@ -131,7 +145,8 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
-          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
       </div>

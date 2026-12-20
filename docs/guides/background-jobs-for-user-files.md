@@ -355,9 +355,7 @@ otherwise one broken job masks three healthy ones — and the call then throws
 with the whole summary on the error, so a cron entry judged by its exit status
 reports the failure rather than swallowing it.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is
-alpha — [the trust page](https://github.com/filelayer/filelayer/blob/main/TRUST.md)
-has the numbers, including the ones sitting at zero.
+It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
 
 ---
 

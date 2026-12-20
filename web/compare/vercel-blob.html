@@ -76,7 +76,6 @@
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -85,14 +84,17 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs Vercel Blob: when owner-only is not enough</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<h2 id="how-do-i-implement-per-file-permissions-in-a-nextjs-app-with-postgres">How do I implement per-file permissions in a Next.js app with Postgres?</h2>
+<p>On Vercel Blob, keep the owner and the workspace of each file in Postgres and check them in the route that serves it. If files are shared by teams with roles, Filelayer is an alternative. We make it: it does those checks for you, on Filelayer Managed or on your own Postgres and bucket.</p>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.</p></blockquote>
 <p>If your Next.js app is on Vercel, Vercel Blob is the storage already in your platform, and Vercel publishes a prompt that a coding agent can follow to build a private file library on it. For files that belong to the person who uploaded them, that is a sound design. This page is about what comes next: files that belong to a customer workspace, are shared with someone and taken back, and can be deleted and restored.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Vercel Blob, private storage.</strong> Private Blob stores require authentication for every read and write; a private blob's URL is not publicly accessible. Your app serves a private file through a route that authenticates the request, fetches the blob with the SDK and streams it back. (<a href="https://vercel.com/docs/vercel-blob/private-storage" rel="noopener">Private storage</a>, last updated 15 Sep 2026; private stores generally available since 30 Jun 2026, <a href="https://vercel.com/changelog/vercel-private-blob-is-now-generally-available" rel="noopener">changelog</a>)</p>
 <ul><li><strong>Signed URLs</strong> give time-limited access to one pathname, for <code>get</code>, <code>head</code>, <code>put</code> or <code>delete</code>, valid for up to 7 days; uploads can be limited by content type and size. (<a href="https://vercel.com/docs/vercel-blob/vercel-signed-urls" rel="noopener">Vercel Signed URLs</a>, last updated 15 Sep 2026)</li>
 <li><strong>Per-user rules are your code.</strong> Vercel's own migration guide says Blob has no policy layer: code that holds a store's credentials can read, write and delete every blob, so you keep the credentials on the server and check the user before each operation. (<a href="https://vercel.com/kb/guide/migrate-from-supabase-storage-to-vercel-blob" rel="noopener">Migrate from Supabase Storage to Vercel Blob</a>, published 3 Dec 2026, updated 16 Dec 2026)</li></ul>
 <p><strong>Vercel's agent prompt</strong>, &quot;Build a private file upload app with Vercel Blob&quot;, asks for an owner-only library: signed-in users upload, list and download their own documents, with ownership taken from the server session, server-generated paths, short-lived presigned URLs issued after the ownership check, byte validation and size limits, and tests with two users for list and download isolation and tampered ids. It keeps sharing, public links, deletion and inline previews out of the first version. (<a href="https://vercel.com/kb/prompts/build-private-file-upload-app" rel="noopener">prompt</a>, last updated 7 Nov 2026)</p>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3, R2 or B2 bucket; Filelayer Managed runs it for you. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3 or R2 bucket; Filelayer Managed runs it for you. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month (<a href="/pricing">pricing</a>). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
 <h2 id="owner-only-and-the-next-three-steps">Owner-only, and the next three steps</h2>
 <div class="table-scroll"><table>
 <thead><tr><th>What the app needs</th><th>On Vercel Blob, your code adds</th><th>With Filelayer</th></tr></thead>
@@ -101,14 +103,14 @@
 <tr><td><strong>Delete, and undo</strong></td><td>A soft-delete column, a restore path, and a job that removes the blob when the retention ends</td><td>Trash for 30 days by default, <code>files.restore</code>, and <code>fl.jobs.run()</code> to purge</td></tr>
 <tr><td><strong>A test that workspaces stay apart</strong></td><td>Tests you write, extending the prompt's two-user tests to workspaces, roles and links</td><td><code>npx filelayer prove_isolation</code>, with two real sessions in two workspaces</td></tr></tbody>
 </table></div>
-<p>On both sides, a signed download URL already handed out works until it expires. With Filelayer a download URL lives 60 seconds by default.</p>
+<p>On both sides, a signed download URL already handed out works until it expires. With Filelayer a download URL lives 60 seconds by default, and never more than 5 minutes on Managed.</p>
 <p><code>prove_isolation</code> uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit.</p>
 <h2 id="where-vercel-blob-wins">Where Vercel Blob wins</h2>
 <ul><li><strong>It is already in your platform.</strong> No bucket, no storage credentials to manage on Vercel (the SDK authenticates with OIDC), and the store connects to the project from the dashboard or the CLI.</li>
 <li><strong>Owner-only files.</strong> When each file belongs to the person who uploaded it, the prompt's design is complete: ownership from the session, short-lived URLs, byte checks, isolation tests.</li>
 <li><strong>Public files and media.</strong> Vercel's CDN caches every blob, and for public blobs the browser reaches the CDN directly. (<a href="https://vercel.com/docs/vercel-blob" rel="noopener">Vercel Blob</a>, last updated 26 Aug 2026)</li>
 <li><strong>Python as well as JavaScript.</strong> Vercel publishes a Python SDK. Filelayer is TypeScript on Node.js.</li>
-<li><strong>Filelayer doesn't store in Vercel Blob.</strong> It runs on Vercel. Self-hosted, its storage is S3, R2, B2 or disk, and it needs a Postgres database; Filelayer Managed brings its own. If you want Blob as your storage, build on Blob.</li></ul>
+<li><strong>Filelayer doesn't store in Vercel Blob.</strong> It runs on Vercel. Self-hosted, its storage is S3, R2 or disk, and it needs a Postgres database; Filelayer Managed brings its own. If you want Blob as your storage, build on Blob.</li></ul>
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
 <ul><li><strong>The permission is part of the file.</strong> Owner, workspace, role, access, share links with per-link revocation, and trash are one model with one API, behind one check in the routes it mounts.</li>
 <li><strong>Isolation you can test in your own app</strong>, with the scope stated above.</li>
@@ -150,9 +152,9 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="/stability">Should you depend on this?</a>
+    <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
     filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
@@ -174,7 +176,8 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
-          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
       </div>

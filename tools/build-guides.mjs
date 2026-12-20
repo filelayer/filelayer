@@ -265,7 +265,6 @@ const AUTHOR = { name: 'Jorge Urios', url: 'https://github.com/jorgeurios' };
 const CLIMB_BYLINE = 'Jorge • Filelayer';
 const CLIMB_BYLINE_AUTHOR = 'Jorge';
 const CLIMB_NOTE = "Written by Filelayer's AI agents from the project's records, reviewed and approved by Jorge.";
-const CLIMB_HELDOUT = 'The discovery gate uses a held-out prompt set that is never published. Our own Dispatches never count as an external reference.';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const longDate = (iso) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -736,8 +735,10 @@ function render(md, file) {
 // `replaces:` names the 0.37 sources it covers, and nothing here lists them.
 const A1_QUICKSTART = { href: '/guides/add-file-uploads', title: 'Add file uploads to a Next.js app' };
 const EARLIER_COUNTERPART = {}; // filled from the 1.0 pages' `replaces:`, below
+// TRUST.md is not in the list: it opens with filelayer 1.0 and gives the earlier
+// library its own section, so the line would contradict the page (20 December 2026).
 const teachesEarlier = (src, isIndex = false) =>
-  ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md', 'TRUST.md'].includes(src) ||
+  ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md'].includes(src) ||
   src.startsWith('blog/') ||
   (src.startsWith('docs/guides/') && !isIndex);
 // The line itself. /skill is written by hand and carries the same line, which
@@ -778,9 +779,8 @@ const clip = (s, n) => {
 function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null, earlier = false, noindex = false }) {
   const chromeLang = lang === 'en' ? '' : ' lang="en"';
   // Every page's Quickstart is filelayer 1.0's, as the header's is (17 December
-  // 2026). A page about the 1.0 package answers "should you depend on this?"
-  // with the stability policy of 1.0, not with the trust page (TRUST.md
-  // describes 0.x).
+  // 2026). A page about the 1.0 package links its stability policy; the others
+  // link the trust page, which covers both packages.
   const quickstart = A1_QUICKSTART.href;
   // With the Quickstart links on 1.0, a page that is not about 1.0 links the
   // 0.37 quickstart from the name of its library, so /quickstart stays
@@ -935,7 +935,6 @@ ${JSON.stringify(ld, null, 2)}
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -954,9 +953,9 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
   </p>
   <p>
     <a href="${quickstart}">Quickstart</a> ·
-    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : '/guides/'}">${climb ? 'The Climb' : post || blogIndex ? 'All articles' : 'All guides'}</a> ·
+    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : url.includes('/compare/') ? '/compare' : '/guides/'}">${climb ? 'Dispatches' : post || blogIndex ? 'All articles' : url.includes('/compare/') ? 'All comparisons' : 'All guides'}</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="${trust}">Should you depend on this?</a>
+    <a href="${trust}">What is tested</a>
   </p>
   <p class="fine">
     ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · ${core037}`}` : core037}. Apache-2.0, with a patent grant.
@@ -1098,14 +1097,6 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
-  // AND THE PAGE THAT ARGUES AGAINST ADOPTING IT.
-  //
-  // `TRUST.md` is the honest answer to "should you depend on this?", zeros
-  // included, and until now it was only on GitHub -- so every page on this site
-  // linked to it and none of them could be read without leaving the site. A
-  // reader deciding whether to adopt is looking for exactly the disqualifying
-  // information, and a vendor that supplies it is more useful than one that
-  // makes them go and find it.
   // THE USAGE REPORT, because an adopter deciding whether to share one reads
   // what it contains first, and that page should not need GitHub.
   {
@@ -1370,13 +1361,14 @@ export function a1Body(raw, file) {
     return { body: raw.slice(m[0].length).replace(/^\n+/, ''), fm: null, replaces: fm.replaces };
   }
   for (const k of ['path', 'title', 'description']) if (!fm[k]) throw new Unsupported(file, 1, `front matter needs ${k}`, '---');
-  if (!/^\/(guides|integrations|compare)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug> or /compare/<slug>', fm.path);
+  if (!/^\/(?:(?:guides|integrations|compare)\/[a-z0-9-]+|compare)$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug>, /compare/<slug> or /compare', fm.path);
   const body = raw.slice(m[0].length).replace(/^\n+/, '');
   const h1 = /^# (.*)$/m.exec(body)?.[1];
   if (h1 !== fm.title) throw new Unsupported(file, 1, `title is not the page's h1 (${h1 ?? 'none'})`, fm.title);
   return { body, fm, replaces: fm.replaces };
 }
 
+const compareRank = (url) => (url.includes('/compare/') ? 2 : url.endsWith('/compare') ? 1 : 0);
 const a1Sources = A1 && existsSync(A1_DIR)
   ? readdirSync(A1_DIR)
       .filter((f) => f.endsWith('.md') && f !== 'README.md')
@@ -1401,8 +1393,8 @@ const a1Sources = A1 && existsSync(A1_DIR)
         };
       })
       // The comparisons come after the guides and integrations, in every list
-      // that names them (the guides index, llms.txt).
-      .sort((a, b) => Number(a.url.includes('/compare/')) - Number(b.url.includes('/compare/')))
+      // that names them (the guides index, llms.txt), and /compare opens them.
+      .sort((a, b) => compareRank(a.url) - compareRank(b.url))
   : [];
 for (const s of a1Sources) {
   const clash = sources.find((x) => x.out === s.out);
@@ -1568,15 +1560,10 @@ if (MANAGED_LEGAL.length) {
   });
 }
 
-// THE CLIMB (D079): filelayer.dev/climb, a public weekly account of whether
-// the project is reaching its users, camp by camp, each with a pass criterion
-// written before it was climbed. Its data is climb/climb.json, edited by the
-// Director at each reading; its pages are climb/<slug>.md with a `date:`.
-//
-// The map is drawn HERE, as static SVG. The site serves no script of its own
-// (check:web), so "updates with the readings" means this build, not client
-// code. Black and white only: --allow and --deny mean allowed and refused
-// paths on this site, and nothing else.
+// THE CLIMB (D079): filelayer.dev/climb, the Dispatches and the records behind
+// them. Its pages are climb/<slug>.md with a `date:`; climb/climb.json has the
+// date the feed falls back to. Until 20 December 2026 the index also drew a map
+// of six camps with a reading each; that scoreboard is no longer published.
 //
 // A `{{...}}` placeholder is a hole the Director fills before publication. The
 // build refuses one unless CLIMB_DRAFT=1, so a page with a hole can be read on
@@ -1601,8 +1588,8 @@ function climbFront(md, file) {
   for (const line of m[1].split('\n')) {
     const kv = /^([A-Za-z_]+):\s*(.*?)\s*(#.*)?$/.exec(line);
     if (!kv) throw new Unsupported(file, 1, 'front matter lines are `key: value`', line);
-    if (!['date', 'title', 'camp', 'readings_as_of', 'byline'].includes(kv[1])) {
-      throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads for the Climb (date, title, camp, readings_as_of, byline)`, kv[1]);
+    if (!['date', 'title', 'camp', 'readings_as_of', 'byline', 'summary'].includes(kv[1])) {
+      throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads for the Climb (date, title, camp, readings_as_of, byline, summary)`, kv[1]);
     }
     fields[kv[1]] = /^".*"$/.test(kv[2]) ? kv[2].slice(1, -1) : kv[2];
   }
@@ -1648,120 +1635,39 @@ for (const f of climbFiles) {
   const url = `${SITE}/climb/${slug}`;
   built.push({
     src, out: `climb/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isClimbPage: true, climbSlug: slug,
-    isDispatch: fields.camp !== undefined, date: fields.date, title, lede, ids,
+    isDispatch: fields.camp !== undefined, date: fields.date, summary: fields.summary, title, lede, ids,
     text: page({ url, source: src, title, lede, body: html, climb: { kind: 'page', date: fields.date } }),
   });
 }
 
-const CLIMB_STATES = ['passed', 'climbing', 'ahead'];
 function climbData() {
   const file = 'climb/climb.json';
   if (!existsSync(join(ROOT, file))) return null;
-  const raw = readFileSync(join(ROOT, file), 'utf8');
-  const d = JSON.parse(raw);
-  const bad = (why) => { throw new Error(`build-guides: ${file}: ${why}`); };
-  // A value not known until the release (base camp until A1) is a {{hole}},
-  // as in a Dispatch: shown as a hole in draft, and a failed build otherwise.
-  if (!CLIMB_DRAFT && /\{\{/.test(raw)) bad('a {{hole}} is still in the map; fill it, or build with CLIMB_DRAFT=1 to read it on a branch');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.asOf ?? '')) bad('asOf must be YYYY-MM-DD');
-  if (!Array.isArray(d.camps) || d.camps.length !== 6) bad('there are exactly six camps');
-  if (!Number.isInteger(d.current) || d.current < 0 || d.current >= d.camps.length) bad('current must index a camp');
-  d.camps.forEach((c, i) => {
-    for (const k of ['id', 'name', 'tag', 'criterion', 'state', 'reading']) if (typeof c[k] !== 'string' || !c[k]) bad(`camp ${i}: ${k} is required`);
-    // ONE VOCABULARY. The private page tested state === "superado" while its
-    // data said "passed", so base camp was never drawn as passed.
-    if (!CLIMB_STATES.includes(c.state)) bad(`camp ${c.id}: state "${c.state}" is not one of ${CLIMB_STATES.join(', ')}`);
-    // Every reading of a camp we have reached carries a source.
-    if (c.state !== 'ahead' && !(c.sources ?? []).length && !/\{\{/.test(c.reading)) bad(`camp ${c.id}: a ${c.state} camp needs at least one source for its reading`);
-    if ((c.state === 'passed') !== (i < d.current)) bad(`camp ${c.id}: camps before "current" are passed, and only those`);
-  });
-  if (d.camps[d.current].state !== 'climbing') bad('the current camp is the one being climbed');
+  const d = JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.asOf ?? '')) throw new Error(`build-guides: ${file}: asOf must be YYYY-MM-DD`);
   return d;
 }
 const climbJson = climbData();
 
-// Camp positions: the same zigzag as the Director's page, base to summit.
-const CLIMB_P = [[300, 392], [565, 348], [385, 290], [600, 228], [470, 168], [600, 60]];
-const CLIMB_SIDE = ['left', 'right', 'left', 'right', 'left', 'right'];
-function climbSvg(d) {
-  const cur = d.current;
-  const P = CLIMB_P;
-  const out = [];
-  out.push(`<svg class="climb-map" viewBox="0 0 900 430" role="img" aria-label="${esc(`A mountain with a zigzag trail and six camps; we are climbing to ${d.camps[cur].name}`)}">`);
-  out.push('<path class="mtn" d="M20 410 L180 333 L262 302 L340 232 L382 216 L460 130 L522 104 L600 54 L655 104 L700 96 L780 206 L832 258 L900 410"/>');
-  for (const t of ['M600 54 L575 120 L540 150', 'M600 54 L640 140 L690 170', 'M460 130 L430 200', 'M700 96 L730 190', 'M340 232 L320 300', 'M780 206 L790 300', 'M522 104 L548 112 L560 96 L584 104 L600 92 L618 106 L640 98 L655 104']) {
-    out.push(`<path class="ridge" d="${t}"/>`);
-  }
-  out.push(`<path class="trail" d="M${P.map((p) => p.join(' ')).join(' L')}"/>`);
-  if (cur > 0) {
-    const a = P[cur - 1];
-    const b = P[cur];
-    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    out.push(`<path class="trail-done" d="M${P.slice(0, cur).concat([mid]).map((p) => p.join(' ')).join(' L')}"/>`);
-    out.push(`<circle class="here" cx="${mid[0]}" cy="${mid[1]}" r="6"/>`);
-    out.push(`<text class="you" x="${mid[0]}" y="${mid[1] + 24}" text-anchor="middle">we are here</text>`);
-  }
-  d.camps.forEach((c, i) => {
-    const [x, y] = P[i];
-    const top = i === P.length - 1;
-    out.push(top
-      ? `<path class="flag" d="M${x} ${y} L${x} ${y - 36} L${x + 24} ${y - 29} L${x} ${y - 22}"/>`
-      : `<path class="flag" d="M${x - 7} ${y + 3} L${x} ${y - 9} L${x + 7} ${y + 3} Z"/>`);
-    out.push(`<circle class="camp${c.state === 'passed' ? ' done' : ''}" cx="${x}" cy="${y}" r="${top ? 5 : 4}"/>`);
-    const right = CLIMB_SIDE[i] === 'right';
-    const lx = top ? x + 32 : right ? x + 16 : x - 16;
-    const anchor = top || right ? 'start' : 'end';
-    const ly = top ? y - 22 : y - 4;
-    out.push(`<text class="lbl" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(c.name)}</text>`);
-    out.push(`<text class="lbl2" x="${lx}" y="${ly + 15}" text-anchor="${anchor}">${esc(`${c.tag} · ${c.reading}`)}</text>`);
-  });
-  out.push('</svg>');
-  return out.join('\n');
-}
-
 const climbPages = built.filter((b) => b.isClimbPage);
 if (climbJson) {
   const d = climbJson;
-  const title = 'The Filelayer Climb';
-  const lede = 'We are building file infrastructure that a coding agent can discover, evaluate and implement without us, and we publish whether it works. Six camps, each with a pass criterion written before we climb it. Updated every Monday and at each gate.';
-  // In draft a {{hole}} in the map reads as what it is.
-  const hole = (s) => (s ?? '').replace(/\{\{([\s\S]*?)\}\}/g, (_, x) => `[hole: ${x}]`);
-  for (const c of d.camps) for (const k of ['criterion', 'why', 'reading', 'detail']) if (c[k]) c[k] = hole(c[k]);
-  const srcLink = (s) => `<a href="${esc(s.url)}">${esc(s.label)}</a>`;
-  const cards = d.camps.map((c, i) => ({ c, i })).reverse().map(({ c, i }) => [
-    `<section class="climb-card${i === d.current ? ' now' : ''}" id="${esc(c.id)}">`,
-    `<h3>${esc(c.name)}</h3>`,
-    `<p class="climb-state">${esc(c.tag)} · ${esc(c.state)}</p>`,
-    `<p class="climb-crit">${esc(c.criterion)}</p>`,
-    c.why ? `<p class="climb-why">${esc(c.why)}</p>` : '',
-    `<p class="climb-read"><b>${esc(c.reading)}</b>${c.detail ? ` <span>${esc(c.detail)}</span>` : ''}</p>`,
-    (c.sources ?? []).length ? `<p class="climb-src">Source: ${c.sources.map(srcLink).join(' · ')}</p>` : '',
-    '</section>',
-  ].filter(Boolean).join('\n')).join('\n');
-  const next = d.next.map(([when, what]) => `<li><b>${esc(when)}</b>: ${esc(what)}</li>`).join('\n');
+  const title = 'Dispatches';
+  const lede = 'Notes from building Filelayer: releases, security fixes, measurements and corrections.';
   const dispatchPages = climbPages.filter((b) => b.isDispatch).sort((a, b) => b.date.localeCompare(a.date) || b.climbSlug.localeCompare(a.climbSlug));
   const dispatches = dispatchPages.length
-    ? `<ul>\n${dispatchPages.map((x) => `<li><a href="${x.url.replace(SITE, '')}">${esc(x.title)}</a> · <time datetime="${x.date}">${longDate(x.date)}</time></li>`).join('\n')}\n</ul>`
+    ? `<ul>\n${dispatchPages.map((x) => `<li><a href="${x.url.replace(SITE, '')}">${esc(x.title)}</a> · <time datetime="${x.date}">${longDate(x.date)}</time>${x.summary ? `<br>${esc(x.summary)}` : ''}</li>`).join('\n')}\n</ul>`
     : '<p>The first Dispatch has not been published yet.</p>';
-  const others = climbPages.filter((b) => !b.isDispatch);
-  const pages = others.length
-    ? `<h2 id="records">Records</h2>\n<ul>\n${others.map((b) => `<li><a href="${b.url.replace(SITE, '')}">${esc(b.title)}</a></li>`).join('\n')}\n</ul>\n`
-    : '';
   const body = [
-    `<h1 id="the-filelayer-climb">${esc(title)}</h1>`,
+    `<h1 id="dispatches">${esc(title)}</h1>`,
     `<p>${esc(lede)}</p>`,
-    `<p class="climb-note">Reading of <time datetime="${d.asOf}">${longDate(d.asOf)}</time>. ${esc(CLIMB_NOTE)}</p>`,
-    climbSvg(d),
-    `<p class="climb-note">${esc(CLIMB_HELDOUT)}</p>`,
-    `<h2 id="camps">The camps, summit first</h2>`,
-    cards,
-    `<h2 id="next">Next readings</h2>\n<ul>\n${next}\n</ul>`,
-    `<h2 id="dispatches">Dispatches</h2>\n${dispatches}\n<p><a href="/climb/feed.xml">Follow the Dispatches with a feed reader</a>; no account needed.</p>`,
-    pages,
+    `<p class="climb-note">${esc(CLIMB_NOTE)}</p>`,
+    dispatches,
+    `<p><a href="/climb/feed.xml">Follow the Dispatches with a feed reader</a>; no account needed. Release notes are in the <a href="https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md">changelog</a>.</p>`,
   ].join('\n');
   built.push({
     src: 'climb/climb.json', out: 'climb/index.html', url: `${SITE}/climb/`, slug: null, isGuide: false, isIndex: false,
-    isClimbIndex: true, title, lede, ids: ['the-filelayer-climb', 'camps', 'next', 'dispatches', ...d.camps.map((c) => c.id), ...(pages ? ['records'] : [])],
+    isClimbIndex: true, title, lede, ids: ['dispatches'],
     text: page({ url: `${SITE}/climb/`, source: 'climb/climb.json', title, lede, body, climb: { kind: 'index' } }),
   });
   // The feed: Atom, one entry per Dispatch, newest first. A valid feed with no
@@ -1771,7 +1677,7 @@ if (climbJson) {
     <link href="${x.url}"/>
     <id>${x.url}</id>
     <updated>${x.date}T00:00:00Z</updated>
-    <summary>${esc(x.lede ?? '')}</summary>
+    <summary>${esc(x.summary ?? x.lede ?? '')}</summary>
   </entry>`).join('\n');
   const updated = dispatchPages.map((x) => x.date).sort().pop() ?? d.asOf;
   built.push({
@@ -1779,7 +1685,7 @@ if (climbJson) {
     isClimbFeed: true, title: 'feed', lede: '', ids: [],
     text: `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>The Filelayer Climb</title>
+  <title>Filelayer Dispatches</title>
   <subtitle>${esc(lede)}</subtitle>
   <link href="${SITE}/climb/"/>
   <link rel="self" href="${SITE}/climb/feed.xml"/>
@@ -1816,20 +1722,6 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
     // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN) until it is, and then none does.
     if (b.src.startsWith('legal/managed/') && b.text.includes(`role="note"><strong>${esc(MANAGED_NOT_OPEN[b.lang ?? 'en'])}`) === MANAGED_OPEN) {
       problems.push(`web/${b.out}: a Filelayer Managed legal page ${MANAGED_OPEN ? 'that still has' : 'without'} the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
-    }
-    // /stability answers "should you depend on this?" for 1.0 with the
-    // project's own figures, the ones TRUST.md gives. The rows it shares
-    // with TRUST.md must say the same thing, and it must share all of them,
-    // so neither page can move without the other.
-    if (b.src === 'docs/a1-guides/stability.md') {
-      const rows = (md) => new Map([...md.matchAll(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$/gm)].map((m) => [m[1], m[2]]));
-      const trust = rows(readFileSync(join(ROOT, 'TRUST.md'), 'utf8'));
-      const here = rows(readFileSync(join(ROOT, b.src), 'utf8'));
-      for (const key of ['Known production deployments', 'Maintainers with commit rights', 'Independent security review']) {
-        if (!trust.has(key)) problems.push(`TRUST.md: no row "${key}", which /stability quotes`);
-        else if (!here.has(key)) problems.push(`${b.src}: no row "${key}", which TRUST.md has`);
-        else if (here.get(key) !== trust.get(key)) problems.push(`${b.src}: "${key}" is ${here.get(key)}, and TRUST.md says ${trust.get(key)}`);
-      }
     }
     // A page about filelayer 1.0 never sends its reader to a page about
     // @filelayer/core 0.37 as if it were the next step: the template sent
@@ -1943,7 +1835,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
   // Every class the template and the renderer emit must exist in the stylesheet,
   // because an unstyled table on a published page looks like a broken page.
   const css = readFileSync(join(ROOT, 'web', 'styles.css'), 'utf8');
-  for (const cls of ['guide', 'table-scroll', 'guide-foot', 'fine', 'wrap', 'masthead', 'brand', 'nav', 'skip', ...(posts.length ? ['byline', 'author-note'] : []), ...(climbJson || climbPages.length ? ['byline', 'climb-note', 'climb-map', 'climb-card', 'climb-state', 'climb-crit', 'climb-why', 'climb-read', 'climb-src'] : [])]) {
+  for (const cls of ['guide', 'table-scroll', 'guide-foot', 'fine', 'wrap', 'masthead', 'brand', 'nav', 'skip', ...(posts.length ? ['byline', 'author-note'] : []), ...(climbJson || climbPages.length ? ['byline', 'climb-note'] : [])]) {
     if (!new RegExp(`\\.${cls}\\b`).test(css)) {
       problems.push(`web/styles.css has no rule for .${cls}, which these pages use.`);
     }
@@ -2016,8 +1908,9 @@ if (!CLIMB_DRAFT) {
   // page naming the package is reported, so the list cannot outlive its pages.
   const NAMES_WITHOUT_TEACHING = [
     [/^web\/stability\.html$/, "filelayer 1.0's stability policy, which names the earlier library as such"],
+    [/^web\/trust\.html$/, 'the trust page, which covers both packages and gives the earlier one its own section'],
     [/^web\/(terms|privacy|legal|aviso-legal|subprocessors|subencargados)\.html$/, 'a legal notice, which names what it covers'],
-    [/^web\/climb\//, 'The Climb, a record of the project, not a guide to an API'],
+    [/^web\/climb\//, 'the Dispatches, a record of the project, not a guide to an API'],
   ];
   const used = new Set();
   const QS = /<a\b[^>]*\bhref="([^"]*)"[^>]*>\s*Quickstart\s*<\/a>/g;
