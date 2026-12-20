@@ -448,7 +448,11 @@ export class Core {
           [this.#locationId, this.projectId, this.storage.provider]);
       }
     });
-    return this.#ready;
+    // A start that failed, for any reason, is not kept: the next request tries again, instead of
+    // every request of this process failing until it restarts (06, with N345).
+    const starting = this.#ready;
+    starting.catch(() => { if (this.#ready === starting) this.#ready = null; });
+    return starting;
   }
 
   // ------------------------------------------------------------------ who is asking
@@ -1330,8 +1334,10 @@ export class Core {
     // A core that does not note (the service's): the window of what the app's cores recorded, nothing written.
     if (!this.#noteRetention) return this.#retentionWindow(before.filter((r) => r.recent).map((r) => r.value));
     await this.db.query(
-      `INSERT INTO filelayer.audit_retention_seen (project_id, value, last_seen) VALUES ($1, $2, now())
-       ON CONFLICT (project_id, value) DO UPDATE SET last_seen = now()`, [this.projectId, value]);
+      // N345: never back. A request that began before another one that already wrote would set an
+      // older last_seen, which the forward-only trigger refuses, failing the whole request with a 500.
+      `INSERT INTO filelayer.audit_retention_seen AS seen (project_id, value, last_seen) VALUES ($1, $2, now())
+       ON CONFLICT (project_id, value) DO UPDATE SET last_seen = greatest(seen.last_seen, now())`, [this.projectId, value]);
     const after = await rows();
     const windowBefore = this.#retentionWindow(before.filter((r) => r.recent).map((r) => r.value));
     const windowNow = this.#retentionWindow(after.filter((r) => r.recent).map((r) => r.value));
