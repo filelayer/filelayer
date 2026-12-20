@@ -24,6 +24,8 @@ export interface LocalS3 {
   activateAccessKey(id: string): void;
   injectFault(f: { key?: string; method?: string; status?: number; code?: string }): void;
   clearFaults(): void;
+  /** N323: what an unsigned x-amz-copy-source on a PUT does: kept body (default), a copy, or a 400. */
+  setCopySource(mode: 'ignore' | 'copy' | 'refuse'): void;
 }
 export function createLocalS3(opts: {
   accessKeyId: string;

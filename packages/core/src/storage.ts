@@ -1685,6 +1685,33 @@ export class S3Storage implements StorageAdapter {
    * requires the signed headers sorted by lowercase name, and
    * `content-length` < `content-type` < `host` happens to be that order.
    */
+  /**
+   * N323 (proof of concept, reserved). Does this store act on an UNSIGNED `x-amz-copy-source` sent with
+   * one of our presigned PUTs (the PickBucket class)? Tried on the store itself: a canary object, a PUT
+   * presigned for another key sent with the header naming the canary, then whether that key holds the
+   * canary's bytes. Five requests; what it writes is removed. Throws if the store does not answer, so an
+   * unknown is never taken for a no.
+   */
+  async copiesOnUnsignedHeader(): Promise<boolean> {
+    const run = `filelayer-probe/${randomUUID()}`;
+    const src = `${run}/canary`, dst = `${run}/upload`;
+    const canary = new Uint8Array(randomUUID().replace(/-/g, '').slice(0, 16).split('').map((c) => c.charCodeAt(0)));
+    await this.put(src, canary, 'application/octet-stream');
+    try {
+      const up = await this.presignPut(dst, { contentLength: canary.length, contentType: 'application/octet-stream', expiresInSeconds: 60 });
+      const from = this.objectUrl(src);
+      const source = this.cfg.pathStyle ? from.canonicalUri : `/${this.cfg.bucket}${from.canonicalUri}`;
+      const answer = await fetch(up.url, { method: 'PUT', headers: { ...(up.headers ?? {}), 'x-amz-copy-source': source }, body: new Uint8Array(canary.length) });
+      await answer.arrayBuffer().catch(() => undefined);
+      if (!answer.ok) return false;
+      const got = await this.get(dst);
+      return got !== null && got.length === canary.length && got.every((b, i) => b === canary[i]);
+    } finally {
+      await this.delete(dst).catch(() => undefined);
+      await this.delete(src).catch(() => undefined);
+    }
+  }
+
   async presignPut(key: string, opts: PresignPutOptions): Promise<PresignedUpload> {
     // Same NaN guard as `presignGet`, same reason: a signed `X-Amz-Expires=NaN`
     // cannot be stripped by anyone and never parses as expired.

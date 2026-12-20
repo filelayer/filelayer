@@ -198,6 +198,12 @@ Orphan collection was asked of a storage adapter that cannot list objects.
 
 **Fix.** Use an adapter that implements `list()`, or do not schedule `collectStorageOrphans()`.
 
+### `storage_unsafe` — 500
+
+The storage acts on an unsigned `x-amz-copy-source` header, so a direct upload URL could be used to copy another file into the upload. `createUpload()` refuses on it.
+
+**Fix.** Update the storage server to a version that refuses unsigned `x-amz-*` headers, or put a proxy in front of it that does. `upload()`, which sends the bytes through your server, is not affected.
+
 ### `direct_upload_not_enabled` — 501
 
 Direct upload was requested on an instance that has not configured it.
@@ -212,4 +218,4 @@ The configured storage adapter cannot sign an upload.
 
 ---
 
-31 codes. Generated for `0.38.1`.
+32 codes. Generated for `0.38.1`.

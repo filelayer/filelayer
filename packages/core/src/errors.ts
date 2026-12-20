@@ -194,6 +194,11 @@ export const ERROR_CODES = {
     meaning: 'Orphan collection was asked of a storage adapter that cannot list objects.',
     fix: 'Use an adapter that implements `list()`, or do not schedule `collectStorageOrphans()`.',
   },
+  storage_unsafe: {
+    status: 500,
+    meaning: 'The storage acts on an unsigned `x-amz-copy-source` header, so a direct upload URL could be used to copy another file into the upload. `createUpload()` refuses on it.',
+    fix: 'Update the storage server to a version that refuses unsigned `x-amz-*` headers, or put a proxy in front of it that does. `upload()`, which sends the bytes through your server, is not affected.',
+  },
   internal: {
     status: 500,
     meaning: 'Something failed that is not one of the above. This is the only code here that means a defect rather than a decision.',

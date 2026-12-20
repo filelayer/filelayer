@@ -569,6 +569,7 @@ export class Filelayer {
 
   /** Set only by `quickstart()`, which owns the database it created. */
   #closeOwned: (() => Promise<void>) | null = null;
+  #copyCheck: Promise<boolean> | null = null;
 
   constructor(db: Queryable, storage: StorageAdapter, opts: FilelayerOptions = {}) {
     checkConstructorArguments(db, storage, opts);
@@ -1369,6 +1370,17 @@ export class Filelayer {
       throw new FilelayerError('direct_upload_unsupported',
         `storage_provider:${storage.provider}`,
       );
+    }
+    // N323 (proof of concept): once per instance, ask the store whether it copies on an unsigned
+    // x-amz-copy-source; if it does, refuse to mint upload URLs, which could read other files. A failed
+    // check is not remembered: the next call asks again.
+    const probe = (storage as Partial<{ copiesOnUnsignedHeader(): Promise<boolean> }>).copiesOnUnsignedHeader;
+    if (typeof probe === 'function') {
+      // Closed on failure: a check that got no answer refuses this call and is not remembered, so the
+      // next call asks again. The adapter's own error (configuration, or the store not answering) is
+      // what the caller sees.
+      this.#copyCheck ??= probe.call(storage).catch((e: unknown) => { this.#copyCheck = null; throw e; });
+      if (await this.#copyCheck) throw new FilelayerError('storage_unsafe', 'storage_copies_unsigned_copy_source');
     }
 
     // VALIDATED BEFORE THE DECISION IS ASKED FOR, because a 400 must not cost

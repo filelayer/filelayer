@@ -463,6 +463,44 @@ async function anonymousReadFinding(): Promise<Finding> {
  * authentication-failure body, and that is a bet with no upside: the code and
  * the status are what an operator acts on anyway.
  */
+/**
+ * N323 (reserved). DOES THE STORE ACT ON AN UNSIGNED x-amz-copy-source? On one that does (PickBucket), a
+ * direct upload URL from `createUpload()` can copy another file into the upload. Asked the way an upload
+ * meets the store: a canary object, a PUT presigned for another key sent with the header naming the
+ * canary, then whether that key holds the canary. UNLIKE THE OTHER STORAGE FINDINGS, THIS ONE WRITES: two
+ * objects under filelayer-probe/, both removed. A check that gets no answer is `unknown`, never `ok`.
+ */
+async function copyHeaderFinding(): Promise<Finding> {
+  const { S3Storage } = await import('./storage.ts');
+  try {
+    const s3 = new S3Storage({
+      endpoint: process.env.S3_ENDPOINT!,
+      bucket: process.env.S3_BUCKET!,
+      region: process.env.S3_REGION ?? 'auto',
+      accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+      secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+      ...(process.env.S3_SESSION_TOKEN ? { sessionToken: process.env.S3_SESSION_TOKEN } : {}),
+    });
+    if (await s3.copiesOnUnsignedHeader()) {
+      return {
+        name: 'unsigned copy headers',
+        state: 'problem',
+        detail: 'the store acts on an unsigned x-amz-copy-source header: a direct upload URL could copy another file into the upload. createUpload() refuses on this store; upload() is not affected.',
+        fix: 'Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that does.',
+      };
+    }
+    return { name: 'unsigned copy headers', state: 'ok', detail: 'the store did not copy on an unsigned x-amz-copy-source header (two objects were written under filelayer-probe/ and removed).' };
+  } catch (e) {
+    const err = e as Error & { s3Code?: string | null; status?: number };
+    return {
+      name: 'unsigned copy headers',
+      state: 'unknown',
+      detail: `the check did not complete (${err.status ?? 'no status'}${err.s3Code ? ` ${err.s3Code}` : ''}), so whether a direct upload URL could copy other files is unknown. createUpload() refuses until it can tell.`,
+      fix: 'Check that the credentials may write and delete under filelayer-probe/.',
+    };
+  }
+}
+
 async function credentialsFinding(): Promise<Finding> {
   const endpoint = process.env.S3_ENDPOINT;
   const bucket = process.env.S3_BUCKET;
@@ -588,10 +626,12 @@ if (command === 'doctor') {
   // Same reasoning as the line above: the credentials question is independent
   // of whether the database answers, so it is asked on every path too.
   const creds = await credentialsFinding();
+  // N323: only once a signed request is accepted, since the check writes to the bucket.
+  const copies = creds.state === 'ok' ? await copyHeaderFinding() : null;
 
   const conn = await connect();
   if (!conn.ok) {
-    findings.push(conn.finding, storage, creds);
+    findings.push(conn.finding, storage, creds, ...(copies ? [copies] : []));
     report(findings);
   }
   findings.push({ name: 'the database', state: 'ok', detail: 'reachable.' });
@@ -605,7 +645,7 @@ if (command === 'doctor') {
     });
   }
   await conn.pool.end().catch(() => {});
-  findings.push(storage, creds);
+  findings.push(storage, creds, ...(copies ? [copies] : []));
   report(findings);
 }
 
