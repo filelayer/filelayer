@@ -58,7 +58,8 @@
     "skills",
     "mcp",
     "docs",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "LIMITATIONS.md"
   ],
   "scripts": {
     "generate": "node tools/generate.mjs",

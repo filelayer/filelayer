@@ -6,6 +6,11 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.4 (unreleased)
 
+- The package says what it does not do: `LIMITATIONS.md`, in the tarball,
+  and a "Know these first" section in the README. The audit rule no longer
+  says the app's database role can never change or remove events: that holds
+  in Managed; self-hosted, whoever owns the tables can.
+
 - No error answer carries `Server-Timing` any more. A refusal gave the same
   `not_found` for a teammate's private file and for an id that does not
   exist, but the header's number of queries told the two apart. Answers that

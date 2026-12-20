@@ -7,6 +7,20 @@ Postgres and an S3-compatible bucket (S3 or R2).
 
 This is a pre-release of 1.0, published under the `next` dist-tag.
 
+## Know these first
+
+- Workspaces are kept apart by the library, not by the database: a query you
+  write yourself against Filelayer's tables sees every workspace.
+- The audit trail has no seal. Self-hosted, your app usually connects as the
+  owner of Filelayer's tables, which can change or delete its events; in
+  Managed, the app can only add them.
+- Admins do not read other members' private files unless you set
+  `adminPrivateAccess` to `read`.
+- Until 1.0.0, any alpha may change the API, the schema or a format.
+
+The whole list, with what is not there yet: [LIMITATIONS.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/LIMITATIONS.md),
+also in this package.
+
 ## Install
 
 ```sh
