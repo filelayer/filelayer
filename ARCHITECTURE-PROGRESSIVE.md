@@ -490,7 +490,7 @@ against `0.38.2`.
 
 9. **Anything that needs the S3/R2 adapter proven beyond one region.** Eleven
    tests run against live Cloudflare R2 and live AWS S3 on every commit, and a
-   thirteenth on the nightly run. Other regions, S3 Express One Zone, requester
+   thirteenth on the daily run. Other regions, S3 Express One Zone, requester
    pays, object lock, cross-region replication and bucket policies stricter than
    the least-privilege user these tests use are all unexercised.
 

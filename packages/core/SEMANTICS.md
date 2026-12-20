@@ -730,7 +730,7 @@ skipped unless credentials are present and runs automatically when they are:
 | `FILELAYER_TEST_S3_SESSION_TOKEN` | no | STS / temporary credentials |
 | `FILELAYER_TEST_S3_PATH_STYLE` | no | `false` for virtual-hosted addressing |
 | `FILELAYER_TEST_S3_PREFIX` | no | default `filelayer-ci/`; everything written is deleted after |
-| `FILELAYER_TEST_S3_MULTIPART` | no | `1` to run the ~11 MB multipart test; enable in the nightly job |
+| `FILELAYER_TEST_S3_MULTIPART` | no | `1` to run the ~11 MB multipart test; enable in the daily job |
 
 Bucket permissions: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`,
 `s3:ListBucket`, `s3:AbortMultipartUpload` (+
@@ -745,7 +745,7 @@ the counterparty does with it.
 **What that still does not cover**, because "proven" is a word worth spending
 carefully: one AWS region, one bucket configuration, and no load. Fourteen of the
 fifteen tests run on a commit; the fifteenth uploads ~11 MB and runs only on the
-nightly schedule and on manual dispatch. Other regions
+daily schedule and on manual dispatch. Other regions
 and their endpoint quirks, S3 Express One Zone, requester pays, object lock,
 cross-region replication, throttling under real traffic, and any bucket policy
 more restrictive than the IAM user these tests use are all unexercised.

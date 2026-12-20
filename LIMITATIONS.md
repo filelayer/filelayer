@@ -121,7 +121,7 @@ Each one is current as of
    different people.
 7. **The storage adapter has run against AWS S3 since 3 October 2026, and only
    in one region.** Fourteen tests against a real bucket in `eu-north-1` on every
-   commit and a fifteenth on the nightly run, alongside the same against
+   commit and a fifteenth on the daily run, alongside the same against
    Cloudflare R2. What that does not
    cover: other regions and their endpoint quirks, S3 Express One Zone, requester
    pays, object lock, cross-region replication, and any bucket policy more

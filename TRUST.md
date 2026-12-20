@@ -58,8 +58,8 @@ version 0.38.2.
 |---|---|
 | Tests | 907 across 179 suites, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17 |
 | Adversarial suite | Our own 26 attacks find no breach in the current version ([advisories](https://github.com/filelayer/filelayer/security/advisories)) |
-| Live Cloudflare R2 | 14 tests every commit, 15 nightly |
-| Live AWS S3 | 14 tests every commit, 15 nightly, `eu-north-1` only |
+| Live Cloudflare R2 | 14 tests every commit, 15 once a day |
+| Live AWS S3 | 14 tests every commit, 15 once a day, `eu-north-1` only |
 | Runtime dependencies | **0** |
 | Releases | Published from CI; every version since 0.34.2 carries provenance to its commit and its run |
 | Load | Measured on one machine, with no network and no object store: [`benchmark/load/RESULTS.md`](https://github.com/filelayer/filelayer/blob/main/benchmark/load/RESULTS.md) |
