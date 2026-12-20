@@ -464,7 +464,7 @@ async function anonymousReadFinding(): Promise<Finding> {
  * the status are what an operator acts on anyway.
  */
 /**
- * N323 (reserved). DOES THE STORE ACT ON AN UNSIGNED x-amz-copy-source? On one that does (PickBucket), a
+ * N323. DOES THE STORE ACT ON AN UNSIGNED x-amz-copy-source? On one that does (PickBucket), a
  * direct upload URL from `createUpload()` can copy another file into the upload. Asked the way an upload
  * meets the store: a canary object, a PUT presigned for another key sent with the header naming the
  * canary, then whether that key holds the canary. UNLIKE THE OTHER STORAGE FINDINGS, THIS ONE WRITES: two

@@ -1,4 +1,4 @@
-// N323 (reserved). On a store that acts on an UNSIGNED x-amz-copy-source sent with a presigned PUT
+// N323. On a store that acts on an UNSIGNED x-amz-copy-source sent with a presigned PUT
 // (PickBucket), a direct upload URL from createUpload() could copy another object into the upload.
 // createUpload() and completeUpload() ask the store, once per store and process, and refuse on one that
 // copies. A check that gets an answer it cannot read refuses that call and is asked again; it never counts

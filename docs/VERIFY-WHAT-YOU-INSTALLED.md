@@ -77,8 +77,8 @@ Four details in there are load-bearing:
 
 | | as a normal user |
 |---|---|
-| tests | 905 |
-| pass | 867 |
+| tests | 907 |
+| pass | 869 |
 | fail | **0** |
 | skipped | 38 |
 | suites | 179 |
@@ -90,7 +90,7 @@ printed here because nobody has measured it for this release, and a figure
 worked out rather than observed is not one to compare your own run against.
 
 The lines will look different depending on your Node version and whether you are
-piping the output: Node 22 writes `# tests 905`, Node 24 writes `ℹ tests 905`,
+piping the output: Node 22 writes `# tests 907`, Node 24 writes `ℹ tests 907`,
 and a terminal gets ticks and timings as well. The numbers are the same. Only
 the reporter changed, and CI reads both, because reading one of them is how this
 gate first reported a passing run as a failure.
