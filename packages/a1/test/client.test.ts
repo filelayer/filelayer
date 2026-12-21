@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { filelayer, DiskStorage, S3Storage, type ActorContext, type Settings, type StorageAdapter } from '../src/index.ts';
 import { createClient, FilelayerError, type Client, type FileObject } from '../src/client.ts';
+import { RETRY_ATTEMPTS } from '../src/retry.ts';
 import { createLocalS3, type LocalS3 } from './support/local-s3.mjs';
 
 const S3 = ['s3', 'live'].includes(process.env['FILELAYER_A1_STORAGE'] ?? '');
@@ -301,4 +302,36 @@ test('the browser client waits out a 429 and still completes the upload', async 
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('client: a 429 that never clears is retried a bounded number of times, each after its Retry-After, then thrown as rate_limited (N250)', async () => {
+  // Managed answers rate_limited with Retry-After when a region cannot start a transaction in time
+  // (N250 b1). The app must see what the error table promises: the waits taken, a limit on tries,
+  // and at the end the code rate_limited -- not a 5xx and not a generic error.
+  const sends: number[] = [];
+  const server = http.createServer((_req, res) => {
+    sends.push(Date.now());
+    res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '0.2' });
+    res.end(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  servers.push(server);
+  const client = createClient({ baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}` });
+  await assert.rejects(client.list(), (e: unknown) => e instanceof FilelayerError && e.code === 'rate_limited' && e.status === 429 && e.retry === true);
+  assert.equal(sends.length, RETRY_ATTEMPTS + 1, 'sent once and retried RETRY_ATTEMPTS times, no more');
+  for (let i = 1; i < sends.length; i++) assert.ok(sends[i]! - sends[i - 1]! >= 190, `retry ${i} waited Retry-After (${sends[i]! - sends[i - 1]!} ms)`);
+
+  // A Retry-After past the whole budget is not waited: the rate_limited comes back after one send.
+  sends.length = 0;
+  const far = http.createServer((_req, res) => {
+    sends.push(Date.now());
+    res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '60' });
+    res.end(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }));
+  });
+  await new Promise<void>((r) => far.listen(0, '127.0.0.1', () => r()));
+  servers.push(far);
+  const started = Date.now();
+  await assert.rejects(createClient({ baseUrl: `http://127.0.0.1:${(far.address() as { port: number }).port}` }).list(), (e: unknown) => e instanceof FilelayerError && e.code === 'rate_limited');
+  assert.equal(sends.length, 1);
+  assert.ok(Date.now() - started < 2000, 'not held for a wait past the budget');
 });

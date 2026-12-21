@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { filelayer, FilelayerError } from '../src/index.ts';
 import { ACCOUNT_TOKEN_PATTERN, API_KEY_PATTERN, apiKeyFormat, crc32, generateAccountToken, generateApiKey, isAccountToken, keyChecksum, parseApiKey } from '../src/keys.ts';
 import { ManagedCore, settingsHash } from '../src/managed.ts';
+import { RETRY_ATTEMPTS } from '../src/retry.ts';
 import { createFetchHandler } from '../src/handler.ts';
 import { startManagedService, type ManagedService } from './support/managed-service.ts';
 import { ROUTES } from '../src/generated/api.ts';
@@ -290,6 +291,27 @@ test('a 429 is retried after Retry-After, the same request each time, so an idem
   assert.ok((created as { id: string }).id.startsWith('upl_'));
   assert.equal(injected, 1, 'the 429 was injected exactly once');
   assert.deepEqual(keysSeen, ['idem-n238', 'idem-n238'], 'the retry carried the same idempotency key');
+});
+
+test('a 429 that never clears is retried a bounded number of times, each after its Retry-After, then thrown as rate_limited (N250)', async () => {
+  // Managed answers rate_limited with Retry-After when a region cannot start a transaction in time
+  // (N250 b1). The app's server code must see what the error table promises: the waits taken, a
+  // limit on tries, and at the end the code rate_limited -- not a 5xx and not a generic error.
+  const sends: number[] = [];
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.endsWith('/v1/uploads') && (init?.method ?? 'GET') === 'POST') {
+      sends.push(Date.now());
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '0.2' } });
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const create = () => fl.uploads.create({ actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'x.txt', size: 5, contentType: 'text/plain; charset=utf-8' });
+  await assert.rejects(create(), (e: unknown) => e instanceof FilelayerError && e.code === 'rate_limited' && e.status === 429 && e.retry === true);
+  assert.equal(sends.length, RETRY_ATTEMPTS + 1, 'sent once and retried RETRY_ATTEMPTS times, no more');
+  for (let i = 1; i < sends.length; i++) assert.ok(sends[i]! - sends[i - 1]! >= 190, `retry ${i} waited Retry-After (${sends[i]! - sends[i - 1]!} ms)`);
 });
 
 test('the mounted handler forwards a 429 with its Retry-After and does not retry: the browser client is the one layer that waits', async () => {
