@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { filelayer, FilelayerError } from '../src/index.ts';
 import { ACCOUNT_TOKEN_PATTERN, API_KEY_PATTERN, apiKeyFormat, crc32, generateAccountToken, generateApiKey, isAccountToken, keyChecksum, parseApiKey } from '../src/keys.ts';
 import { ManagedCore, settingsHash } from '../src/managed.ts';
-import { RETRY_ATTEMPTS } from '../src/retry.ts';
+import { RETRY_ATTEMPTS, RETRY_BUDGET_MS } from '../src/retry.ts';
 import { createFetchHandler } from '../src/handler.ts';
 import { startManagedService, type ManagedService } from './support/managed-service.ts';
 import { ROUTES } from '../src/generated/api.ts';
@@ -347,6 +347,37 @@ test('a 429 on the settings registration is waited out like any call, and a hand
   assert.equal(res.status, 429);
   assert.equal(res.headers.get('retry-after'), '1');
   assert.equal(busy, 1, 'the handler path sent the registration once');
+});
+
+test('a call whose registration and operation are both rate limited waits ten seconds in all, not ten for each (N250)', async () => {
+  // The changelog promises "no longer than ten seconds in all". The registration and the operation
+  // of one call share that budget: with separate ones the first call of a process could wait twenty.
+  const busy = (after: string) => new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': after } });
+  let puts = 0;
+  let creates = 0;
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/v1/settings/') && init?.method === 'PUT' && puts++ === 0) return busy('4');
+    if (url.endsWith('/v1/uploads') && init?.method === 'POST') {
+      creates++;
+      return busy('4');
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const started = Date.now();
+  await assert.rejects(
+    fl.uploads.create({ actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'x.txt', size: 5, contentType: 'text/plain; charset=utf-8' }),
+    (e: unknown) => e instanceof FilelayerError && e.code === 'rate_limited',
+  );
+  const took = Date.now() - started;
+  assert.equal(puts, 2, 'the registration waited its 429 once and then succeeded');
+  assert.ok(creates >= 2, `the operation was retried in what was left of the budget (${creates} sends)`);
+  // A wait is only taken if it ends inside the budget, so the call ends within it plus one send.
+  // With Retry-After 4: shared, the registration's 4 s leave room for one more wait (about 8.5 s in
+  // all); with a budget of its own the operation would wait twice more (about 12.5 s).
+  assert.ok(took <= RETRY_BUDGET_MS + 1000, `the whole call took ${took} ms, more than the ${RETRY_BUDGET_MS} ms budget`);
 });
 
 test('the mounted handler forwards a 429 with its Retry-After and does not retry: the browser client is the one layer that waits', async () => {

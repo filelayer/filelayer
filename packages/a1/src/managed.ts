@@ -118,14 +118,17 @@ export class ManagedCore {
   // settings in force are the ones of the code making the call.
   #registered: Promise<string> | null = null;
 
-  #register(): Promise<string> {
+  #register(budget: RetryBudget): Promise<string> {
     this.#registered ??= (async () => {
       const publicBase = `${this.publicUrl}${this.mount}`;
       const hash = settingsHash(publicBase, this.settings);
       const put = () => this.#send(`/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json', 'filelayer-public-base': publicBase }, body: JSON.stringify(this.settings) });
       // The registration is waited out on a 429 like any call (N250): it is the first request a
       // process sends, so a rate_limited here would otherwise fail the call it was made for at once.
-      const r = await waitOutRateLimit(await put(), put);
+      // It spends the budget of the call that made it, so the call waits ten seconds in all, not
+      // ten for the registration and ten more for the operation. A call that joins a registration
+      // already under way counts that wait too, since its budget is measured from its own start.
+      const r = await waitOutRateLimit(await put(), put, budget);
       if (r.status >= 400) throw await apiError(r);
       return hash;
     })().catch((e) => {
@@ -189,7 +192,10 @@ export class ManagedCore {
       for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null) q.set(k, String(v));
       if ([...q].length) url += `?${q}`;
     }
-    const send = async () => this.#send(url, { method, headers: { ...headers, 'filelayer-settings-hash': await this.#register() }, ...(body !== undefined ? { body } : {}) });
+    // One retry budget for the whole call: the registration, a second registration after a 409 and
+    // the operation all wait out their 429s from it (N250).
+    const budget: RetryBudget = { start: Date.now(), attempt: 0 };
+    const send = async () => this.#send(url, { method, headers: { ...headers, 'filelayer-settings-hash': await this.#register(budget) }, ...(body !== undefined ? { body } : {}) });
     let response = await send();
     // The service has none for this project (a new project, or forgotten): register again, once.
     if (response.status === 409 && (await peekCode(response)) === ('settings_not_registered' satisfies ErrorCode)) {
@@ -197,7 +203,7 @@ export class ManagedCore {
       response = await send();
     }
     // Rate limited (429): waited out here, except through the mounted handler (waitOutRateLimit, N256).
-    response = await waitOutRateLimit(response, send);
+    response = await waitOutRateLimit(response, send, budget);
     if (response.status >= 400) throw await apiError(response);
     return response;
   }
@@ -356,17 +362,22 @@ export function settingsHash(publicBase: string, settings: Settings): string {
  * mounted handler is proxying: it forwards the 429 and the browser client is the one that waits,
  * so the wait is never taken twice (N256). The operation and the settings registration both use it.
  */
-async function waitOutRateLimit(response: Response, send: () => Promise<Response>): Promise<Response> {
+async function waitOutRateLimit(response: Response, send: () => Promise<Response>, budget: RetryBudget): Promise<Response> {
   if (servingHandler.getStore()) return response;
-  let waited = 0;
-  for (let attempt = 0; response.status === 429; attempt++) {
-    const wait = nextRetryWait(attempt, waited, response.headers.get('retry-after'));
+  while (response.status === 429) {
+    const wait = nextRetryWait(budget.attempt, Date.now() - budget.start, response.headers.get('retry-after'));
     if (wait === null) break;
-    waited += wait;
+    budget.attempt++;
     await sleep(wait);
     response = await send();
   }
   return response;
+}
+
+/** What one call has spent waiting out 429s: measured from its start, and its retries counted, across every request it sends (N250). */
+interface RetryBudget {
+  readonly start: number;
+  attempt: number;
 }
 
 async function peekCode(r: Response): Promise<string | undefined> {
