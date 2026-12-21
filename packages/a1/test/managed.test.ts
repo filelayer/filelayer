@@ -314,6 +314,41 @@ test('a 429 that never clears is retried a bounded number of times, each after i
   for (let i = 1; i < sends.length; i++) assert.ok(sends[i]! - sends[i - 1]! >= 190, `retry ${i} waited Retry-After (${sends[i]! - sends[i - 1]!} ms)`);
 });
 
+test('a 429 on the settings registration is waited out like any call, and a handler-served call forwards it (N250)', async () => {
+  // The registration is the first request a process sends. A rate_limited there used to fail the
+  // call it was made for at once, though the changelog says a 429 is waited out (09, N250).
+  let puts = 0;
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/v1/settings/') && init?.method === 'PUT' && puts++ === 0) {
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '0' } });
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const created = await fl.uploads.create({ actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'x.txt', size: 5, contentType: 'text/plain; charset=utf-8' });
+  assert.ok((created as { id: string }).id.startsWith('upl_'));
+  assert.equal(puts, 2, 'the registration was sent again after its 429');
+
+  // Through the mounted handler the registration's 429 is forwarded with its Retry-After, not
+  // waited: the browser client is the one layer that waits (N256).
+  let busy = 0;
+  const always: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/v1/settings/') && init?.method === 'PUT') {
+      busy++;
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '1' } });
+    }
+    return real(input, init);
+  };
+  const proxied = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: always });
+  const res = await createFetchHandler(proxied, () => ({ user: 'ana', workspace: 'acme', role: 'member' }))(new Request(`${APP}/api/filelayer/files`));
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get('retry-after'), '1');
+  assert.equal(busy, 1, 'the handler path sent the registration once');
+});
+
 test('the mounted handler forwards a 429 with its Retry-After and does not retry: the browser client is the one layer that waits', async () => {
   let calls = 0;
   const real = globalThis.fetch;

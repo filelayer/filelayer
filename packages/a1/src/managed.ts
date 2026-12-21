@@ -122,7 +122,10 @@ export class ManagedCore {
     this.#registered ??= (async () => {
       const publicBase = `${this.publicUrl}${this.mount}`;
       const hash = settingsHash(publicBase, this.settings);
-      const r = await this.#send(`/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json', 'filelayer-public-base': publicBase }, body: JSON.stringify(this.settings) });
+      const put = () => this.#send(`/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json', 'filelayer-public-base': publicBase }, body: JSON.stringify(this.settings) });
+      // The registration is waited out on a 429 like any call (N250): it is the first request a
+      // process sends, so a rate_limited here would otherwise fail the call it was made for at once.
+      const r = await waitOutRateLimit(await put(), put);
       if (r.status >= 400) throw await apiError(r);
       return hash;
     })().catch((e) => {
@@ -193,21 +196,8 @@ export class ManagedCore {
       this.#registered = null;
       response = await send();
     }
-    // Rate limited (429): the service did not process the request, so repeating it is safe -- the
-    // actor's checks and any idempotency key are the same on each send. Wait what Retry-After asks
-    // (plus jitter, never less), until the attempts or the whole budget run out. Not here when the
-    // mounted handler is proxying: it forwards the 429 and the browser client is the one that waits,
-    // so the wait is never taken twice (N256).
-    if (!servingHandler.getStore()) {
-      let waited = 0;
-      for (let attempt = 0; response.status === 429; attempt++) {
-        const wait = nextRetryWait(attempt, waited, response.headers.get('retry-after'));
-        if (wait === null) break;
-        waited += wait;
-        await sleep(wait);
-        response = await send();
-      }
-    }
+    // Rate limited (429): waited out here, except through the mounted handler (waitOutRateLimit, N256).
+    response = await waitOutRateLimit(response, send);
     if (response.status >= 400) throw await apiError(response);
     return response;
   }
@@ -357,6 +347,26 @@ function checkedParam(name: string, value: unknown): string {
 export function settingsHash(publicBase: string, settings: Settings): string {
   const sorted = Object.fromEntries(Object.entries(settings).sort(([a], [b]) => (a < b ? -1 : 1)));
   return `sha256-${createHash('sha256').update(JSON.stringify({ publicBase, settings: sorted })).digest('hex')}`;
+}
+
+/**
+ * Rate limited (429): the service did not process the request, so repeating it is safe -- the
+ * actor's checks and any idempotency key are the same on each send. Wait what Retry-After asks
+ * (plus jitter, never less), until the attempts or the whole budget run out. Not here when the
+ * mounted handler is proxying: it forwards the 429 and the browser client is the one that waits,
+ * so the wait is never taken twice (N256). The operation and the settings registration both use it.
+ */
+async function waitOutRateLimit(response: Response, send: () => Promise<Response>): Promise<Response> {
+  if (servingHandler.getStore()) return response;
+  let waited = 0;
+  for (let attempt = 0; response.status === 429; attempt++) {
+    const wait = nextRetryWait(attempt, waited, response.headers.get('retry-after'));
+    if (wait === null) break;
+    waited += wait;
+    await sleep(wait);
+    response = await send();
+  }
+  return response;
 }
 
 async function peekCode(r: Response): Promise<string | undefined> {
