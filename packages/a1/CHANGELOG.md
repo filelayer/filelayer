@@ -4,7 +4,7 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
-## 1.0.0-alpha.4 (unreleased)
+## 1.0.0-alpha.4 (22 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release makes a Managed project's region a choice you must make, records refused share links in the audit trail, forgets a purged file's name and people, stops error answers from carrying Server-Timing, and says what the package does not do.
 
