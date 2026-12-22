@@ -2,6 +2,7 @@
 // own session (cookies go with every request), and holds no key. Bytes go straight to the signed
 // URLs the handler gives; the app's server never carries them.
 import { FilelayerError } from './errors.ts';
+import { nextRetryWait, sleep } from './retry.ts';
 import { ERRORS, type Access, type AuditEvent, type AuditListOptions, type ErrorCode, type FileObject, type Metadata, type Share, type SignedPart, type SignedRequest, type Upload } from './generated/api.ts';
 
 export type { Access, AuditEvent, FileObject, Metadata, Share, Upload };
@@ -73,18 +74,35 @@ export function createClient(options: ClientOptions = {}): Client {
   const enc = encodeURIComponent;
 
   async function api<T>(method: string, path: string, body?: unknown, init: { signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<T> {
-    const res = await fetch(at(path), {
-      method,
-      credentials: 'same-origin',
-      headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...init.headers },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      ...(init.signal ? { signal: init.signal } : {}),
-    });
-    if (res.status === 204) return undefined as T;
-    const text = await res.text();
-    const data = text ? JSON.parse(text) : undefined;
-    if (!res.ok) throw toError(res.status, data);
-    return data as T;
+    let waited = 0;
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(at(path), {
+        method,
+        credentials: 'same-origin',
+        headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...init.headers },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(init.signal ? { signal: init.signal } : {}),
+      });
+      // Rate limited (429): the request was not processed, so repeating it is safe; the body is
+      // identical on each try, including an idempotency key, so create and complete stay idempotent.
+      // This client is the one layer that waits (the mounted handler forwards the 429): wait what
+      // Retry-After asks plus jitter, until the attempts or the whole budget run out, honouring an
+      // abort; past the budget, let the 429 through at once rather than hold the caller (N256).
+      if (res.status === 429) {
+        const wait = nextRetryWait(attempt, waited, res.headers.get('retry-after'));
+        if (wait !== null) {
+          waited += wait;
+          await res.body?.cancel().catch(() => {});
+          await sleep(wait, init.signal);
+          continue;
+        }
+      }
+      if (res.status === 204) return undefined as T;
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : undefined;
+      if (!res.ok) throw toError(res.status, data);
+      return data as T;
+    }
   }
 
   /** One signed PUT, with exactly the headers it was signed with (less the ones a browser sets). */

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 f8065a40c0785fa3). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 0e8bb8956c8d5db9). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -55,6 +55,317 @@ export const SCHEMAS = {
     "Timestamp": {
       "type": "string",
       "format": "date-time"
+    },
+    "ProjectId": {
+      "type": "string",
+      "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+    },
+    "PlanLimitDetails": {
+      "description": "The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit",
+        "used",
+        "max"
+      ],
+      "properties": {
+        "limit": {
+          "type": "string",
+          "enum": [
+            "units",
+            "storage",
+            "spend",
+            "projects",
+            "testProjects",
+            "keys",
+            "members"
+          ],
+          "description": "units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named)."
+        },
+        "used": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count."
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The limit, in the same unit."
+        },
+        "periodEnd": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "When a limit that renews by period (units, spend) starts again. Absent for the others."
+        }
+      }
+    },
+    "RequestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "RequestRecord": {
+      "description": "A request as diagnostics.request tells it. Never its body, nor who made it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "operation",
+        "status",
+        "code",
+        "region",
+        "at"
+      ],
+      "properties": {
+        "requestId": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z][a-zA-Z]{0,30}\\.[a-z][a-zA-Z]{0,40}$",
+          "description": "The operation, such as files.get; null when the request named none."
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100,
+          "description": "The error code it answered, one of this API's error codes, or null for a success."
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      }
+    },
+    "KeyId": {
+      "type": "string",
+      "pattern": "^key_[0-9a-hjkmnp-tv-z]{26}$"
+    },
+    "SessionId": {
+      "type": "string",
+      "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$"
+    },
+    "Region": {
+      "description": "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+    },
+    "Environment": {
+      "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
+      "type": "string",
+      "enum": [
+        "live",
+        "test"
+      ]
+    },
+    "Project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "region",
+        "environment",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "environment": {
+          "$ref": "#/$defs/Environment"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      }
+    },
+    "ApiKey": {
+      "description": "An API key as listed. The key itself is never in it; Filelayer keeps a hash.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "projectId",
+        "name",
+        "environment",
+        "visible",
+        "createdAt",
+        "lastUsedAt",
+        "revokedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/KeyId"
+        },
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "environment": {
+          "$ref": "#/$defs/Environment"
+        },
+        "visible": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z]{8}$",
+          "description": "The first 8 random characters, to tell keys apart in a list."
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "lastUsedAt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revokedAt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "NewApiKey": {
+      "description": "An API key as keys.create answers it, the only time the whole key is shown.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "projectId",
+        "name",
+        "environment",
+        "key",
+        "visible",
+        "createdAt",
+        "lastUsedAt",
+        "revokedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/KeyId"
+        },
+        "projectId": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "environment": {
+          "$ref": "#/$defs/Environment"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^fl_(live|test)_[0-9A-Za-z]{38}$",
+          "description": "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash."
+        },
+        "visible": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z]{8}$",
+          "description": "The first 8 random characters, to tell keys apart in a list."
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "lastUsedAt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revokedAt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "client",
+        "createdAt",
+        "lastUsedAt",
+        "expiresAt",
+        "current"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+          "description": "What asked for it, as auth.deviceStart was told."
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "lastUsedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "30 days after the last use, and never more than 90 after it was approved."
+        },
+        "current": {
+          "type": "boolean",
+          "description": "The token making this call."
+        }
+      }
     },
     "TimestampInput": {
       "type": "string",
@@ -401,7 +712,7 @@ export const SCHEMAS = {
     },
     "AuditAction": {
       "type": "string",
-      "description": "The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output).",
+      "description": "The operation's audit name; upload.expire and file.purge for what jobs.run removes; trash.empty for a trashed file trash.empty made due now; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output).",
       "enum": [
         "upload.create",
         "upload.complete",
@@ -414,6 +725,7 @@ export const SCHEMAS = {
         "file.restore",
         "file.access",
         "file.purge",
+        "trash.empty",
         "share.create",
         "share.list",
         "share.revoke",
@@ -467,7 +779,7 @@ export const SCHEMAS = {
             "string",
             "null"
           ],
-          "description": "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...). allow: null, or for file.access the access it set (access:workspace)."
+          "description": "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace)."
         },
         "actor": {
           "oneOf": [
@@ -904,7 +1216,7 @@ export const SCHEMAS = {
               "trashed"
             ],
             "default": "ready",
-            "description": "trashed lists the trash: the files this actor may restore."
+            "description": "trashed lists the trash: the files this actor may restore. A file past its purgeAfter is not listed, as restore refuses it, though its bytes stay stored and counted until jobs.run removes them; jobs.run({ dryRun: true }) counts those files."
           }
         }
       },
@@ -1342,6 +1654,378 @@ export const SCHEMAS = {
         "$ref": "#/$defs/__Settings"
       },
       "output": null
+    },
+    "diagnostics.request": {
+      "path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/$defs/RequestId"
+          }
+        }
+      },
+      "query": null,
+      "body": null,
+      "output": {
+        "$ref": "#/$defs/RequestRecord"
+      }
+    },
+    "auth.deviceStart": {
+      "path": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "client"
+        ],
+        "properties": {
+          "client": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+            "description": "What is asking, shown on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -, such as filelayer-cli/1.0.0 (darwin)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "deviceCode",
+          "userCode",
+          "verificationUri",
+          "verificationUriComplete",
+          "expiresIn",
+          "interval"
+        ],
+        "properties": {
+          "deviceCode": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 128,
+            "description": "Secret. Only for auth.deviceToken; never shown to the person."
+          },
+          "userCode": {
+            "type": "string",
+            "pattern": "^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$",
+            "description": "What the person checks on the page."
+          },
+          "verificationUri": {
+            "type": "string",
+            "format": "uri"
+          },
+          "verificationUriComplete": {
+            "type": "string",
+            "format": "uri",
+            "description": "verificationUri with the userCode already filled in."
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600
+          },
+          "interval": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "auth.deviceToken": {
+      "path": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "deviceCode"
+        ],
+        "properties": {
+          "deviceCode": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 128
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountToken",
+          "expiresAt",
+          "account"
+        ],
+        "properties": {
+          "accountToken": {
+            "type": "string",
+            "pattern": "^fl_acct_[0-9A-Za-z]{38}$",
+            "description": "Secret. Reaches the account operations only, never files. Kept by the CLI in ~/.config/filelayer/credentials with mode 600."
+          },
+          "expiresAt": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "account": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "email"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^act_[0-9a-hjkmnp-tv-z]{26}$"
+              },
+              "email": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 320
+              }
+            }
+          }
+        }
+      }
+    },
+    "auth.logout": {
+      "path": null,
+      "query": null,
+      "body": null,
+      "output": null
+    },
+    "auth.sessions": {
+      "path": null,
+      "query": null,
+      "body": null,
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Session"
+            }
+          }
+        }
+      }
+    },
+    "auth.revokeSession": {
+      "path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "$ref": "#/$defs/SessionId"
+          }
+        }
+      },
+      "query": null,
+      "body": null,
+      "output": null
+    },
+    "projects.create": {
+      "path": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "region"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "region": {
+            "$ref": "#/$defs/Region",
+            "description": "Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person."
+          },
+          "environment": {
+            "$ref": "#/$defs/Environment",
+            "default": "test"
+          }
+        }
+      },
+      "output": {
+        "$ref": "#/$defs/Project"
+      }
+    },
+    "projects.list": {
+      "path": null,
+      "query": null,
+      "body": null,
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projects"
+        ],
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Project"
+            }
+          }
+        }
+      }
+    },
+    "keys.create": {
+      "path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId"
+        ],
+        "properties": {
+          "projectId": {
+            "$ref": "#/$defs/ProjectId"
+          }
+        }
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      },
+      "output": {
+        "$ref": "#/$defs/NewApiKey"
+      }
+    },
+    "keys.list": {
+      "path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId"
+        ],
+        "properties": {
+          "projectId": {
+            "$ref": "#/$defs/ProjectId"
+          }
+        }
+      },
+      "query": null,
+      "body": null,
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ApiKey"
+            }
+          }
+        }
+      }
+    },
+    "keys.revoke": {
+      "path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keyId"
+        ],
+        "properties": {
+          "keyId": {
+            "$ref": "#/$defs/KeyId"
+          }
+        }
+      },
+      "query": null,
+      "body": null,
+      "output": null
+    },
+    "account.plan": {
+      "path": null,
+      "query": null,
+      "body": null,
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan",
+          "periodStart",
+          "periodEnd",
+          "limits",
+          "projects"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "periodStart": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "periodEnd": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "description": "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "usage"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/ProjectId"
+                },
+                "usage": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "description": "Use this period, by the names of limits."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 } as const;

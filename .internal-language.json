@@ -86,6 +86,7 @@
     "packages/a1/README.md",
     "packages/a1/CRYPTO.md",
     "packages/a1/CHANGELOG.md",
+    "packages/a1/LIMITATIONS.md",
     "packages/a1/DEVELOPING.md",
     "packages/a1/docs/*.md",
     "packages/a1/spec/*.yaml",

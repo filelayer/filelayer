@@ -4,6 +4,8 @@ import { ERRORS, type ErrorCode } from './generated/api.ts';
 export interface ErrorOptions {
   param?: string;
   details?: Record<string, unknown>;
+  /** Retry-After kept from a 429 the SDK forwards, so the mounted handler can set the header for the client it proxies for. Transport only: not part of the error body (N256). */
+  retryAfter?: string;
 }
 
 export class FilelayerError extends Error {
@@ -13,6 +15,7 @@ export class FilelayerError extends Error {
   readonly fix: string;
   readonly param: string | undefined;
   readonly details: Record<string, unknown>;
+  readonly retryAfter: string | undefined;
 
   constructor(code: ErrorCode, message?: string, options: ErrorOptions = {}) {
     const e = ERRORS[code];
@@ -24,6 +27,7 @@ export class FilelayerError extends Error {
     this.fix = e.fix;
     this.param = options.param;
     this.details = options.details ?? {};
+    this.retryAfter = options.retryAfter;
   }
 
   /** The error body of the HTTP API. */

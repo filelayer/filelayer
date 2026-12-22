@@ -91,8 +91,12 @@ export function emitTypes(spec, hash) {
     // file name in a path the service logs (the secret goes in a header, the name is left out).
     managedPath: op.http.managed?.path ?? op.http.path,
     managedHeaders: op.http.managed?.headers ?? {},
+    // Query filters that move to a Filelayer-Query-* header in Managed (percent-encoded, so a
+    // non-ASCII id survives and never collides with the actor's Filelayer-User): { queryKey: header }.
+    managedQueryHeaders: op.http.managed?.queryHeaders ?? {},
     success: op.http.success,
     actor: op.actor,
+    credential: op.credential ?? 'projectKey',
     audit: op.audit,
     errors: op.errors,
     idempotent: op.idempotent === true,
@@ -104,8 +108,10 @@ export function emitTypes(spec, hash) {
   }]));
   out.push('/** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */');
   out.push(`export const ROUTES = ${JSON.stringify(routes, null, 2)} as const satisfies Record<OperationName, unknown>;`, '');
+  const opTypes = new Set(Object.keys(spec.operations).map(pascal));
   for (const [name, t] of Object.entries(spec.buildTools)) {
-    const T = pascal(name);
+    // keys_create the tool and keys.create the operation answer different shapes: the tool's types say Tool.
+    const T = opTypes.has(pascal(name)) ? `${pascal(name)}Tool` : pascal(name);
     out.push(doc(t.summary, ''));
     out.push(`export type ${T}Input = ${tsType(t.input)};`);
     out.push(`export type ${T}Result = ${tsType(t.output)};`, '');
@@ -266,7 +272,7 @@ export function emitOpenApi(spec, hash) {
       ...(parameters.length ? { parameters } : {}),
       ...(input.body ? { requestBody: { required: Boolean(input.body.required?.length), content: { 'application/json': { schema: oaSchema(input.body.$ref ? input.body : { type: 'object', additionalProperties: false, ...input.body }) } } } } : {}),
       responses,
-      security: op.actor === 'none' && !op.internal ? [] : [{ apiKey: [] }],
+      security: op.credential === 'accountToken' ? [{ accountToken: [] }] : op.actor === 'none' && !op.internal ? [] : [{ apiKey: [] }],
       'x-filelayer-actor': op.actor,
       'x-filelayer-allowed': op.allowed,
       'x-filelayer-audit': op.audit,
@@ -287,7 +293,10 @@ export function emitOpenApi(spec, hash) {
     paths,
     components: {
       schemas,
-      securitySchemes: { apiKey: { type: 'http', scheme: 'bearer', description: `Managed: the project API key, server side only. The actor goes in the ${Object.values(spec.conventions.actor.http.managed).join(', ')} headers.` } },
+      securitySchemes: {
+        apiKey: { type: 'http', scheme: 'bearer', description: `Managed: the project API key, server side only. The actor goes in the ${Object.values(spec.conventions.actor.http.managed).join(', ')} headers, with ${spec.conventions.actor.http.encoding.header}: ${spec.conventions.actor.http.encoding.value} declaring they are percent-encoded; a call that carries an actor without it is refused.` },
+        accountToken: { type: 'http', scheme: 'bearer', description: 'Managed: the account token of filelayer login (fl_acct_). Reaches the account operations (projects, keys, plan, sessions) and never a file.' },
+      },
     },
   };
   return `# ${note(hash)}\n${stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false })}`;
@@ -310,8 +319,44 @@ export function emitMcpTools(spec, hash) {
     outputSchema: toJsonSchema(t.output),
     ...(exportOf[name] ? { import: { module, export: exportOf[name] } } : {}),
   }));
+  tools.push(...accountTools(spec).filter((t) => !(t.name in spec.buildTools)));
   const errors = Object.fromEntries(Object.entries(spec.errors).map(([c, e]) => [c, { status: e.status, retry: e.retry, meaning: e.meaning, fix: e.fix }]));
   return JSON.stringify({ $generated: note(hash), package: spec.info.package, tools, errors, examples: expandExamples(spec) }, null, 2) + '\n';
+}
+
+/** A schema with the spec's types written in place: an MCP tool's schema stands alone. */
+function inline(spec, schema) {
+  const defs = toJsonSchema(spec.types);
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (!v || typeof v !== 'object') return v;
+    if (typeof v.$ref === 'string' && v.$ref.startsWith('#/$defs/')) {
+      const { $ref, ...rest } = v;
+      return { ...walk(defs[$ref.slice('#/$defs/'.length)]), ...walk(rest) };
+    }
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+  };
+  return walk(toJsonSchema(schema));
+}
+
+/** projects.create is projects_create, auth.revokeSession is revoke_session, auth.logout is logout. */
+export function toolName(op) {
+  return op.replace(/^auth\./, '').replace('.', '_').replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+}
+
+export function accountTools(spec) {
+  return Object.entries(spec.operations).filter(([, op]) => op.credential === 'accountToken').map(([name, op]) => {
+    const parts = [op.input?.path, op.input?.body].filter(Boolean);
+    const properties = Object.assign({}, ...parts.map((p) => p.properties ?? {}));
+    const required = parts.flatMap((p) => p.required ?? []);
+    return {
+      name: toolName(name),
+      description: `Managed: ${op.summary} Needs a session (login).`,
+      inputSchema: inline(spec, { type: 'object', additionalProperties: false, ...(required.length ? { required } : {}), properties }),
+      outputSchema: op.output ? inline(spec, op.output) : { type: 'object', properties: {} },
+      operation: name,
+    };
+  });
 }
 
 // --------------------------------------------------------------------------- Markdown surfaces

@@ -54,11 +54,33 @@ export function apiKeyFormat(key: string): 1 | 'later' | null {
   return null;
 }
 
-/** A new key. For the service, and for tests, which generate theirs on every run. */
-export function generateApiKey(environment: 'live' | 'test'): string {
+function random32(): string {
   let random = '';
   // Rejection sampling: 248 = 4 * 62, so each kept byte maps to base62 without bias.
   while (random.length < 32) for (const b of randomBytes(48)) if (b < 248 && random.length < 32) random += BASE62[b % 62];
-  const body = `fl_${environment}_${random}`;
+  return random;
+}
+
+/** A new key. For the service, and for tests, which generate theirs on every run. */
+export function generateApiKey(environment: 'live' | 'test'): string {
+  const body = `fl_${environment}_${random32()}`;
+  return body + keyChecksum(body);
+}
+
+// The account token (M4): what `filelayer login` receives once a person approves the device. It
+// reaches the account operations (projects, keys, plan, sessions) and never a file; a project key
+// never reaches the account operations. Built like a key, so one secret scanning pattern,
+// \bfl_(live|test|acct)_[0-9A-Za-z]{38}\b, finds both.
+export const ACCOUNT_TOKEN_PATTERN = /^fl_acct_([0-9A-Za-z]{32})([0-9A-Za-z]{6})$/;
+
+/** True when the text has the account token's shape and checksum. Never says which part is wrong. */
+export function isAccountToken(token: string): boolean {
+  const m = ACCOUNT_TOKEN_PATTERN.exec(token);
+  return m !== null && keyChecksum(`fl_acct_${m[1]}`) === m[2];
+}
+
+/** A new account token. For the service, and for tests. */
+export function generateAccountToken(): string {
+  const body = `fl_acct_${random32()}`;
   return body + keyChecksum(body);
 }

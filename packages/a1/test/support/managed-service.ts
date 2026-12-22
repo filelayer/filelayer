@@ -37,7 +37,7 @@ export interface ManagedService {
   keys: { a: string; b: string };
   projects: { a: string; b: string };
   /** The headers each API request arrived with, lower-cased, without the key's value. */
-  seen: { method: string; path: string; headers: Record<string, string> }[];
+  seen: { method: string; path: string; search: string; headers: Record<string, string> }[];
   /** As after a restart of the service: the registered settings are gone. */
   forgetSettings(): void;
   close(): Promise<void>;
@@ -82,7 +82,7 @@ export async function startManagedService(): Promise<ManagedService> {
     const url = new URL(request.url);
     const headers: Record<string, string> = {};
     request.headers.forEach((v, k) => { headers[k] = k === 'authorization' ? 'Bearer <key>' : v; });
-    seen.push({ method: request.method, path: url.pathname, headers });
+    seen.push({ method: request.method, path: url.pathname, search: url.search, headers });
     // The key only in Authorization; anywhere else, as if it were missing.
     const m = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '');
     const project = m ? projectOf.get(m[1]!) : undefined;

@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { ERRORS } from '../generated/api.ts';
-import { SCHEMA_VERSION } from '../schema.ts';
+import { SCHEMA_VERSION, schemaVerdict, type Queryable } from '../schema.ts';
 import { apiKeyFormat } from '../keys.ts';
 import { S3Storage } from '../storage-s3.ts';
 import { readAuthMiddleware, type MiddlewareReading } from './middleware.ts';
@@ -169,7 +169,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     } else if (code === 'actor_role_missing') {
       findings.push({ id: 'resolve_actor_role', severity: 'error', message: 'The handler answered actor_role_missing to a request with no session.', fix: ERRORS.actor_role_missing.fix });
     } else {
-      findings.push({ id: 'handler_unexpected', severity: 'error', message: `The handler answered ${answer.status}${code ? ` ${code}` : ''} to a request with no session; 401 unauthenticated was expected.`, fix: code && code in ERRORS ? ERRORS[code as keyof typeof ERRORS].fix : 'Look at the app\'s server log for this request.' });
+      findings.push({ id: 'handler_unexpected', severity: 'error', message: `The handler answered ${answer.status}${code ? ` ${code}` : ''} to a request with no session; 401 unauthenticated was expected.`, fix: code && Object.hasOwn(ERRORS, code) ? ERRORS[code as keyof typeof ERRORS].fix : 'Look at the app\'s server log for this request.' });
     }
   }
 
@@ -456,7 +456,12 @@ async function database(cwd: string, url: string): Promise<Finding[] | string> {
     const there = await client.query<{ ok: boolean }>(`SELECT to_regclass('filelayer.schema_version') IS NOT NULL AS ok`);
     const version = there.rows[0]?.ok ? (await client.query<{ version: number | null }>('SELECT max(version) AS version FROM filelayer.schema_version')).rows[0]?.version ?? null : null;
     if (version === null) return [{ id: 'schema_missing', severity: 'error', message: 'The database has no Filelayer schema yet.', fix: 'Run the migration (npm run migrate, or migrate(database) in the deploy step) before starting the app.' }];
-    if (version > SCHEMA_VERSION) return [{ id: 'schema_ahead', severity: 'error', message: `The database's Filelayer schema is at ${version}; this version knows up to ${SCHEMA_VERSION}. A newer version of filelayer migrated it.`, fix: 'Install the version that migrated this database (or a newer one); an older one may misread its tables.' }];
+    if (version > SCHEMA_VERSION) {
+      // The same rule as the core (N318): a newer database that accepts this version is used as it is.
+      const v = await schemaVerdict(client as unknown as Queryable);
+      if (v.kind === 'newer' && v.compatible) return [{ id: 'schema_ahead', severity: 'warning', message: `The database's Filelayer schema is at ${version}, newer than this version's ${SCHEMA_VERSION}, and says it can work with this version, which will use it as it is.`, fix: 'Nothing to do now. Install the version that migrated it when you can (npm i filelayer@<that version>).' }];
+      return [{ id: 'schema_ahead', severity: 'error', message: `The database's Filelayer schema is at ${version}; it needs filelayer for schema ${v.kind === 'newer' ? v.minReader : version} or later, and this version is for ${SCHEMA_VERSION}. A newer version of filelayer migrated it.`, fix: 'Install the version that migrated this database (or a newer one); an older one may misread its tables.' }];
+    }
     if (version < SCHEMA_VERSION) return [{ id: 'schema_behind', severity: 'error', message: `The database's Filelayer schema is at ${version}; this version needs ${SCHEMA_VERSION}.`, fix: 'Run the migration again (npm run migrate) with this version installed.' }];
     return [];
   } catch (e) {

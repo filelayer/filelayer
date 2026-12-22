@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 f8065a40c0785fa3). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 0e8bb8956c8d5db9). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 
@@ -89,7 +89,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "clerk": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -103,7 +103,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "authjs": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -117,7 +117,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "custom": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -133,7 +133,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "clerk": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "src/filelayer.ts",
@@ -143,7 +143,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "authjs": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "src/filelayer.ts",
@@ -153,7 +153,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "custom": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "src/filelayer.ts",

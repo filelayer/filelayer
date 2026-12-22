@@ -143,6 +143,11 @@ export function checkSpec(spec) {
     if (routes.has(key)) fail(`${name}: duplicate route ${key}`);
     routes.add(key);
     if (!['required', 'none'].includes(op.actor)) fail(`${name}: actor must be required or none`);
+    // Which credential reaches it: the project key (the default), the account token of filelayer
+    // login, or none (the device flow). Account operations are Managed's alone and take no actor.
+    const credential = op.credential ?? 'projectKey';
+    if (!['projectKey', 'accountToken', 'none'].includes(credential)) fail(`${name}: credential must be projectKey, accountToken or none`);
+    if (credential !== 'projectKey' && (op.actor !== 'none' || String(h.servedBy) !== 'managed')) fail(`${name}: a ${credential} operation takes no actor and is servedBy [managed] only`);
     if (op.audit !== null && !/^[a-z]+\.[a-z]+$/.test(op.audit)) fail(`${name}: audit must be null or resource.action`);
     for (const code of op.errors) {
       if (!(code in errors)) fail(`${name}: lists unknown error ${code}`);
@@ -156,13 +161,23 @@ export function checkSpec(spec) {
     // that path, in a header, or nowhere (omit), exactly once.
     const m = h.managed;
     if (m !== undefined) {
-      if (!m || typeof m.path !== 'string' || !m.path.startsWith('/')) fail(`${name}: http.managed.path must be a path`);
-      const inPath = [...String(m?.path ?? '').matchAll(/\{([a-zA-Z]+)\}/g)].map((x) => x[1]);
-      const inHeaders = Object.keys(m?.headers ?? {});
-      const omitted = m?.omit ?? [];
-      for (const [p, hdr] of Object.entries(m?.headers ?? {})) if (!/^filelayer-[a-z-]+$/.test(String(hdr))) fail(`${name}: http.managed header for ${p} must be filelayer-*, lower case`);
+      if (m.path !== undefined && (typeof m.path !== 'string' || !m.path.startsWith('/'))) fail(`${name}: http.managed.path must be a path`);
+      // The path Managed is asked at: its own (http.managed.path) or, when none is given, the handler's.
+      const inPath = [...String(m.path ?? h.path).matchAll(/\{([a-zA-Z]+)\}/g)].map((x) => x[1]);
+      const inHeaders = Object.keys(m.headers ?? {});
+      const omitted = m.omit ?? [];
+      for (const [p, hdr] of Object.entries(m.headers ?? {})) if (!/^filelayer-[a-z-]+$/.test(String(hdr))) fail(`${name}: http.managed header for ${p} must be filelayer-*, lower case`);
       const placed = [...inPath, ...inHeaders, ...omitted].sort();
       if (placed.join() !== declared.join()) fail(`${name}: http.managed places [${placed}], the path params are [${declared}]; each goes in the path, a header or omit, once`);
+      // A query filter that is an id (uploadedBy, user) may move to a Filelayer-Query-* header in
+      // Managed, so it is percent-encoded instead of sent as a query string the service cannot read
+      // back exactly, and never collides with the actor's Filelayer-User (N229). Each named key must
+      // be a declared query parameter, and its header filelayer-*, lower case.
+      const queryProps = Object.keys(input.query?.properties ?? {});
+      for (const [q, hdr] of Object.entries(m.queryHeaders ?? {})) {
+        if (!queryProps.includes(q)) fail(`${name}: http.managed.queryHeaders names ${q}, which is not a query parameter`);
+        if (!/^filelayer-[a-z-]+$/.test(String(hdr))) fail(`${name}: http.managed.queryHeaders header for ${q} must be filelayer-*, lower case`);
+      }
     }
     // No secret and no file name in a path Managed's API is asked at: the service keeps a log of
     // request paths, and a share link's secret is a credential while a file name is the

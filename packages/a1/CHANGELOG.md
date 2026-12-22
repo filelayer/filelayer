@@ -4,15 +4,167 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
-## 1.0.0-alpha.4 (unreleased)
+## 1.0.0-alpha.4 (22 December 2026)
 
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release makes a Managed project's region a choice you must make, records refused share links in the audit trail, forgets a purged file's name and people, stops error answers from carrying Server-Timing, and says what the package does not do.
+
+- The package says what it does not do: `LIMITATIONS.md`, in the tarball,
+  and a "Know these first" section in the README. The audit rule no longer
+  says the app's database role can never change or remove events: that holds
+  in Managed; self-hosted, whoever has write access to the tables can.
+
+- Responses no longer say, through the number of database queries in
+  `Server-Timing`, whether an id you cannot see exists. Before this version, a
+  member of the same workspace who knew the exact id of a private file or a
+  link could tell that it existed. Nothing of another workspace was ever told,
+  and no content or name. No error answer carries `Server-Timing` any more;
+  answers that succeed keep it, except a link's.
+
+- With Managed, a HEAD on a dead link answers 404 through the mounted
+  handler, as the API does, not 500. A HEAD's answer has no body to read the
+  error from, so the code now comes from the status when it names only one.
+
+- A refused shared link is in the audit trail. A GET on a link that exists
+  and is refused writes a `link.download` deny in its file's workspace, with
+  the reason: `link_revoked` (a person revoked it), `file_trashed`
+  (trashing a file revokes its links for good, so this stays after a
+  restore), `file_purged`, `link_expired` or `link_used_up`. Anyone holding a
+  dead link can send it with no session, so it is recorded about once per
+  link and reason an hour, with no user, no request id and nothing of the
+  visitor's. A HEAD and a secret that matches no link write nothing. The
+  visitor still gets `not_found`, and a link's answer no longer carries
+  `Server-Timing`: its number of queries would tell a refused link from a
+  secret that matches no link. Until now a refused link wrote nothing,
+  which the audit rule did not say.
+
+- A purge now forgets the file's name and the people who touched it. When
+  `jobs.run` purges a trashed file, or an upload that expired unfinished, the
+  file's name becomes `purged`, its metadata is emptied, and its owner, who
+  trashed it, who made each version and who made or holds each share are
+  removed, and its upload sessions lose the idempotency key and request hash
+  they kept (they stay, so `uploads.get` still answers `expired`). Until this version a purged file kept
+  its name and these references in the database after its bytes were gone.
+  The id stays, so a link to the file still answers that it is gone, and audit
+  events, which hold ids only, are kept for `auditRetention`. Files purged
+  before this version are cleaned the same way by `jobs.run`, in batches up to
+  its `limit`, after its purges and expiries; updating the package and running
+  `migrate()` changes nothing by itself, so until `jobs.run` has gone through
+  them they keep their names. Backups of your database taken before then keep
+  them too. The person's actor row stays while anything of theirs uses it.
+- The package no longer says that Managed is not open: it says what Managed
+  is and that https://filelayer.dev/pricing says whether sign-ups are open,
+  which stays true on both sides of the opening. For Managed, `npx filelayer
+  init --managed --apply --region eu` (or `us`) takes the place of setting up
+  a database and a bucket. The reference
+  for `public.content` said a public file is served from a CDN in Managed; it
+  is not: it goes by a redirect to a short-lived URL on the project's content
+  domain, and is not kept in a cache. B2 is no longer named as a bucket
+  `s3()` works with: it has not been tested.
+- A Managed project needs a region: `projects.create` takes `region` (`eu`
+  or `us`) as required, with no default, and `npx filelayer projects create`
+  and `npx filelayer init --managed --apply` stop before signing in or
+  creating anything when it is missing. Where a project's files are stored is the
+  customer's choice, so Filelayer does not make it.
+- An upload given up with `uploads.abort` no longer leaves its file behind.
+  Until this version the file stayed in the database with its name and owner, never
+  shown and never removed; an upload a complete found expired left it the same
+  way. Now abort purges the file in the same statement that closes the upload,
+  with its name and people forgotten as above, and `jobs.run` does the same for
+  files such uploads left before this version. If the store refuses to delete
+  the parts during the abort, `jobs.run` removes them later.
+- Schema 7: `migrate()` adds two columns that may be null. With
+  `migrations: "deploy"`, a process now accepts a database at a newer version
+  when that version says it can work with this code, so a gradual deploy, or
+  going back to the previous version, does not stop the processes still on the
+  other side. A database at an older version is refused, as before. Code never
+  runs its SQL on a database newer than itself. Limit: this starts with
+  1.0.0-alpha.4, so it does not cover the upgrade to it. Once the database is at
+  7, a process on an earlier 1.0.0 alpha that starts with `migrations: "deploy"` refuses
+  it, and one with `migrations: "auto"` runs its own SQL again on it. Stop the
+  processes on the earlier version before you migrate, and start the new ones
+  after.
+- The trash (`files.list` with `state: "trashed"`) no longer lists a file
+  past its `purgeAfter`, so it shows only what restore accepts. Restore
+  already answered `not_found` for such a file; it now goes by the database's
+  clock, not the app server's. Its bytes stay stored, and counted, until `jobs.run`
+  removes them; `jobs.run({ dryRun: true })` counts those files. If you host
+  Filelayer yourself and never run `jobs.run`, they leave the trash listing
+  without leaving the store.
+- `jobs.run` works in short transactions and never calls the store while one
+  is open: each batch takes its rows, changes their state and writes their
+  audit events in one statement, and the store is called between batches. Before,
+  with a project-scoped database the whole run was one transaction, so a slow
+  store held a database connection for all of it. A purge and its `file.purge`
+  event now commit together, with one time. New options: `maxMs` (a time cap,
+  checked between batches) and `dryRun` (count what the purge and expiry steps
+  would do, write nothing). New in the result: `storeFailures`, `bytesRemoved`
+  (purged files whose bytes this call removed from the store), `more` and
+  `oldestPendingAt`. `more` is true only when the call moved something forward
+  and stopped at `limit` or `maxMs` with overdue work left, so a store that
+  refuses every delete never keeps a loop going. A loop that runs while `more`
+  is true can stop with some bytes still waiting behind refused ones; the next
+  scheduled run removes them, and `oldestPendingAt` shows them until then. With
+  `dryRun`, it says whether more than `limit` is due. A delete the store refuses goes
+  to the back of the queue rather than keeping the others waiting. A trashed file
+  under retention is left alone, even once its purge time has passed.
+  `sweepOrphans: false` leaves out the step that
+  aborts orphaned store uploads, and that step now skips any key the store lists
+  outside the deployment's own prefix rather than trusting the store to have
+  filtered it. Unknown or malformed options are refused with
+  `invalid_argument`; before, they were ignored. Nothing to change if you call
+  `jobs.run()` and read `purged`, `expired`, `orphans` or `audit`.
+- New: `fl.trash.empty({ scope: "project" })` empties the project's trash for
+  good, from the app's server only; the mounted handler does not serve it. Every
+  file trashed at or before the cutoff becomes due now and the next `jobs.run`
+  purges it. The first call fixes the cutoff and returns it as `before`; pass it
+  back while `more` is true, so a file trashed meanwhile is kept; a cutoff in
+  the future is refused with `invalid_argument`. The result
+  counts what was marked (`marked`, `bytes`) and what retention holds back
+  (`held`, `heldBytes`), which is left alone. A marked file cannot be restored:
+  a restore that loses the race answers `not_found` and changes nothing. In
+  Managed the service empties the trash, and the call is refused with
+  `forbidden`.
+- A call to S3-compatible storage that does not answer now fails with
+  `storage_unavailable` (503, retryable) instead of holding the request open.
+  Each control call (start, list or abort an upload; head; delete) has a
+  ten-second limit, and all the store calls of one request share a twenty-second
+  budget, so a stalled bucket cannot pin a request -- in Managed, the database
+  connection it is using -- open without end. The budget counts only time spent
+  inside store calls, so a slow database does not spend it and is not blamed on
+  the store. A byte transfer (the upload PUT, a download) is exempt from the
+  fixed limit, since its length is the file's, not the store's slowness.
+  Completing a multipart upload has a larger limit of its own (the store
+  assembles the parts), bounded by what is left of the request's budget --
+  through the mounted handler that is still the twenty seconds, so the two
+  minutes apply only to a call from the app's own server code;
+  completing is idempotent, so a `storage_unavailable` while completing is safe
+  to repeat. Self-hosted only; Managed uploads and downloads go straight to the
+  store over signed URLs.
+- Managed: an id with an unpaired surrogate in an id filter, such as
+  `uploadedBy`, is refused with `invalid_argument` naming the field, before
+  anything is sent. 1.0.0-alpha.3 already refused one in `actor.user` and
+  `actor.workspace`.
+- A `rate_limited` (429) is now waited out rather than thrown straight away. A
+  429 means the request was not processed, so repeating it is safe; the SDK and
+  the browser client wait what the response's `Retry-After` asks (plus a little
+  jitter above it, so callers handed the same value do not all return together),
+  for a bounded number of tries and no longer than ten seconds in all -- past
+  that the `rate_limited` is returned at once rather than holding the call. The
+  retry happens in one layer: a request proxied through the mounted handler is
+  retried by the browser client, not by the handler as well.
+- Managed: actor and id-filter ids cross percent-encoded, and the SDK now says
+  so with a `Filelayer-Actor-Encoding: percent` header on every call that
+  carries an actor. The service decodes each id exactly once and refuses a call
+  that carries an actor without the header, so a non-ASCII id (an accented or
+  Japanese username, an email) survives the hop intact and a mismatched SDK is
+  caught rather than silently misread. Self-hosted is unaffected.
 - Managed: no share link secret and no file name in a path the service is
   asked at. The SDK asks for a share link at `GET /v1/l` with the secret in
   the `Filelayer-Link-Secret` header, and for a public file at
   `GET /v1/p/{fileId}`, without the name; the disposition comes from the
   stored name. The URLs your app's handler serves do not change
   (`<mount>/l/<secret>`, `<mount>/p/<id>/<name>`), and self-hosted behaves as
-  before. An SDK from 1.0.0-alpha.3 or earlier asks at the old paths, which
+  before. An SDK from an earlier 1.0.0 alpha asks at the old paths, which
   Managed refuses: update before using Managed.
 - Signed URLs show nothing of the file. The handler's upload and download
   URLs (`/_put/`, `/_get/`) carry their claims encrypted: format `f2`,
@@ -26,8 +178,7 @@ format; each entry says what to change.
   `https://<project>.filelayercontent.com/<token>`, without the file's name
   (it goes in Content-Disposition), and the token is contract v2,
   `2.A256GCM.<kid>.<iv>.<ct>`, with its claims encrypted the same way. The
-  content Worker accepts both versions while the issuer changes, and v1
-  goes before Managed opens.
+  content Worker accepts both versions while the issuer changes.
 - The audit trail can be read. `audit.list` (`fl.audit.list`, `client.audit.list`,
   `GET /audit`) gives admins and owners their workspace's events, newest
   first, filtered by file, user, decision, action and time. Its ids and
@@ -58,9 +209,9 @@ format; each entry says what to change.
   number removed.
 - Schema 6: `audit_event.recorded_at`, and two tables, `audit_retention_seen`
   and `project_secret` (the key the opaque ids are derived from).
-  With a project-scoped database the app's role may add to those two tables
-  but not remove or rewrite them, and a trigger lets `last_seen` move only
-  forward, so a shorter window cannot skip its week.
+  With a project-scoped database (Managed) the app's role may add to those two
+  tables but not remove or rewrite them. In every installation, a trigger lets
+  `last_seen` move only forward, so a shorter window cannot skip its week.
 - `init` names only what the project does not have yet. With `filelayer`
   already in package.json (it is, when `npx filelayer init` runs from it),
   the self-hosted step is `npm i pg && npm i -D @types/pg`; with everything
@@ -77,7 +228,7 @@ format; each entry says what to change.
   Clerk role is viewer or owner, so a custom role is mapped to give one. The
   map in the Clerk setups is typed with all four roles and says so.
 
-## 1.0.0-alpha.3.1 (21 December 2026)
+## 1.0.0-alpha.3.1 (20 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket, and decides on your own Postgres who may open each one. This release fixes a security problem for apps whose storage is a self-hosted S3-compatible server with the flaw known as PickBucket, such as the last open-source MinIO release. There, a user who could upload a file could get a copy of any object your storage key can read. If you use such a server, upgrade Filelayer **and** fix the server: after you upgrade, uploads are refused until the server is fixed. Cloudflare R2 refused the request in our tests. Backblaze B2 is untested. If a store you trust is refused with `storage_unavailable`, open an issue with the status and code. There is no schema change.
 

@@ -45,8 +45,8 @@ export function checkPart(key: InputKey, value: unknown, where: string): void {
   const v = VALIDATORS[key];
   if (v(value)) {
     // The schema passed, but its string patterns cannot see a lone surrogate (it is not a control
-    // character). Reject it here, in the one check every operation runs, so the value is never
-    // stored, sent or encoded, and the field is named without the value.
+    // character). Reject it here, in the one check both the self-hosted and the Managed paths run,
+    // so the value is never stored, sent or encoded, and the field is named without the value.
     const bad = loneSurrogateAt(value);
     if (bad !== undefined) {
       const field = [where, bad].filter((x) => x !== '').join('.');

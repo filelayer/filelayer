@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 f8065a40c0785fa3). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 0e8bb8956c8d5db9). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -15,7 +15,7 @@
               "managed",
               "selfHosted"
             ],
-            "description": "Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. Managed is not open yet."
+            "description": "Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true."
           },
           "managed": {
             "type": "boolean",
@@ -45,6 +45,22 @@
             "type": "boolean",
             "default": false,
             "description": "Write the files. Without it nothing is written."
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$",
+            "description": "Managed, with apply and no key yet: where the files of the project init creates are stored, eu or us. Required then, and it cannot be changed later; init stops before creating anything without it. An agent asks the person which one."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Managed: the name of the project init creates. Default: the app's package name, else its folder."
+          },
+          "live": {
+            "type": "boolean",
+            "default": false,
+            "description": "Managed: create a live project instead of a test one."
           }
         }
       },
@@ -330,7 +346,7 @@
     },
     {
       "name": "example",
-      "description": "The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed, not open yet) for a given framework and auth library. Generated from guides.examples.",
+      "description": "The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed) for a given framework and auth library. Generated from guides.examples.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -393,6 +409,645 @@
           }
         }
       }
+    },
+    {
+      "name": "login",
+      "description": "Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned. The account tools (projects_create, keys_create, account_plan and the others) use this session. It lasts 30 days without use and 90 at most; logout ends it. Through MCP (npx filelayer mcp) the first call answers status waiting with the page and the code to show the person, and the wait goes on in the server; call login again once they have approved.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+            "description": "What to show on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -. Default: filelayer-cli and the platform."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "signedIn": {
+            "type": "string",
+            "description": "The account's email."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "credentials": {
+            "type": "string",
+            "description": "The file the session is in."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting"
+            ],
+            "description": "MCP only: the person has not approved yet."
+          },
+          "page": {
+            "type": "string"
+          },
+          "userCode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "logout",
+      "description": "Managed: end the session of login, here and at the API.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "loggedOut",
+          "credentials"
+        ],
+        "properties": {
+          "loggedOut": {
+            "type": "boolean"
+          },
+          "credentials": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "keys_create",
+      "description": "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file. Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "envFile": {
+            "type": "string",
+            "default": ".env",
+            "description": "Where to write it, relative to the app's folder. It is listed in .gitignore first."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "environment",
+          "visible",
+          "written"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ]
+          },
+          "visible": {
+            "type": "string",
+            "description": "The first 8 random characters, to tell it apart in keys_list."
+          },
+          "written": {
+            "type": "string",
+            "description": "The file the key is in, as FILELAYER_API_KEY."
+          }
+        }
+      }
+    },
+    {
+      "name": "diagnose",
+      "description": "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request. Give it the error as the SDK or the API returned it (code, message, details, requestId), or only a code. It reads the environment and the app's .env files for the key's format and never returns the key. With a requestId it asks diagnostics.request, sending the key only to the API of FILELAYER_API_URL (or api.filelayer.dev), never to an address given in the call.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "findings"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meaning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "To quote to support if the findings do not settle it."
+          },
+          "request": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked."
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "severity",
+                "message",
+                "fix"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "error",
+                    "warning",
+                    "ok"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "fix": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sessions",
+      "description": "Managed: The account tokens alive for this account, with what asked for each and when it was last used. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "client",
+                "createdAt",
+                "lastUsedAt",
+                "expiresAt",
+                "current"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "client": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+                  "description": "What asked for it, as auth.deviceStart was told."
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastUsedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "30 days after the last use, and never more than 90 after it was approved."
+                },
+                "current": {
+                  "type": "boolean",
+                  "description": "The token making this call."
+                }
+              }
+            }
+          }
+        }
+      },
+      "operation": "auth.sessions"
+    },
+    {
+      "name": "revoke_session",
+      "description": "Managed: Revoke one account token, such as one on a lost laptop. It fails on its next call. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "operation": "auth.revokeSession"
+    },
+    {
+      "name": "projects_create",
+      "description": "Managed: Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "region"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "region": {
+            "description": "Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+          },
+          "environment": {
+            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ],
+            "default": "test"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "region",
+          "environment",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "region": {
+            "description": "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+          },
+          "environment": {
+            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "operation": "projects.create"
+    },
+    {
+      "name": "projects_list",
+      "description": "Managed: The account's projects. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projects"
+        ],
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "region",
+                "environment",
+                "createdAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "region": {
+                  "description": "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+                },
+                "environment": {
+                  "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
+                  "type": "string",
+                  "enum": [
+                    "live",
+                    "test"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "operation": "projects.list"
+    },
+    {
+      "name": "keys_list",
+      "description": "Managed: The project's keys, without the keys themselves. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "description": "An API key as listed. The key itself is never in it; Filelayer keeps a hash.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "projectId",
+                "name",
+                "environment",
+                "visible",
+                "createdAt",
+                "lastUsedAt",
+                "revokedAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^key_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "projectId": {
+                  "type": "string",
+                  "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 100
+                },
+                "environment": {
+                  "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
+                  "type": "string",
+                  "enum": [
+                    "live",
+                    "test"
+                  ]
+                },
+                "visible": {
+                  "type": "string",
+                  "pattern": "^[0-9A-Za-z]{8}$",
+                  "description": "The first 8 random characters, to tell keys apart in a list."
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastUsedAt": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "revokedAt": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "operation": "keys.list"
+    },
+    {
+      "name": "keys_revoke",
+      "description": "Managed: Revoke an API key. It is refused from the very next request. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keyId"
+        ],
+        "properties": {
+          "keyId": {
+            "type": "string",
+            "pattern": "^key_[0-9a-hjkmnp-tv-z]{26}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "operation": "keys.revoke"
+    },
+    {
+      "name": "account_plan",
+      "description": "Managed: The account's plan, its limits and what each project used this period. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan",
+          "periodStart",
+          "periodEnd",
+          "limits",
+          "projects"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "description": "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "usage"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "usage": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "description": "Use this period, by the names of limits."
+                }
+              }
+            }
+          }
+        }
+      },
+      "operation": "account.plan"
     }
   ],
   "errors": {
@@ -411,14 +1066,14 @@
     "unauthenticated": {
       "status": 401,
       "retry": false,
-      "meaning": "No valid API key, or resolveActor returned nothing for this request.",
+      "meaning": "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required.",
       "fix": "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."
     },
     "plan_limit_reached": {
       "status": 402,
       "retry": false,
-      "meaning": "The project is at a limit of its plan. `details` names the limit and the usage.",
-      "fix": "Free space, or change plan in the dashboard."
+      "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
+      "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
     },
     "public_access_disabled": {
       "status": 403,
@@ -515,6 +1170,30 @@
       "retry": false,
       "meaning": "The Range header asks for bytes the file does not have.",
       "fix": "Ask for a range inside the file's size."
+    },
+    "authorization_pending": {
+      "status": 400,
+      "retry": true,
+      "meaning": "The person has not approved the device yet (RFC 8628).",
+      "fix": "Call auth.deviceToken again after interval seconds."
+    },
+    "slow_down": {
+      "status": 400,
+      "retry": true,
+      "meaning": "Asked before interval had passed (RFC 8628). `details.interval` is the new interval, 5 seconds longer.",
+      "fix": "Wait details.interval seconds between calls from now on."
+    },
+    "expired_token": {
+      "status": 400,
+      "retry": false,
+      "meaning": "The device code expired (10 minutes) or was already used (RFC 8628).",
+      "fix": "Start again with auth.deviceStart."
+    },
+    "access_denied": {
+      "status": 400,
+      "retry": false,
+      "meaning": "The person declined the device on the approval page (RFC 8628).",
+      "fix": "Start again with auth.deviceStart if it was a mistake."
     },
     "rate_limited": {
       "status": 429,
@@ -661,7 +1340,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -675,7 +1354,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -689,7 +1368,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -705,7 +1384,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -715,7 +1394,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -725,7 +1404,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",

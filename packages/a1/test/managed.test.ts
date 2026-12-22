@@ -10,8 +10,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { filelayer, FilelayerError } from '../src/index.ts';
-import { API_KEY_PATTERN, crc32, generateApiKey, keyChecksum, parseApiKey } from '../src/keys.ts';
+import { ACCOUNT_TOKEN_PATTERN, API_KEY_PATTERN, apiKeyFormat, crc32, generateAccountToken, generateApiKey, isAccountToken, keyChecksum, parseApiKey } from '../src/keys.ts';
 import { ManagedCore, settingsHash } from '../src/managed.ts';
+import { RETRY_ATTEMPTS, RETRY_BUDGET_MS } from '../src/retry.ts';
+import { createFetchHandler } from '../src/handler.ts';
 import { startManagedService, type ManagedService } from './support/managed-service.ts';
 import { ROUTES } from '../src/generated/api.ts';
 
@@ -69,6 +71,38 @@ test('key format: generated keys parse; a changed checksum, prefix or length doe
   assert.equal(keyChecksum('x').length, 6);
 });
 
+test('M4: the account token is fl_acct_, 32 base62 and 6 of checksum, like a key; fixed vectors', () => {
+  // Fixed vectors of the checksum (CRC32 in base62, the same as keys); checked apart with zlib.
+  // Only the 6 characters are written here: no valid token sits in the package.
+  assert.equal(keyChecksum('fl_acct_' + '0'.repeat(32)), '2Y30UZ');
+  assert.equal(keyChecksum('fl_acct_' + 'A'.repeat(32)), '2TDFxp');
+  assert.equal(keyChecksum('fl_live_' + '0'.repeat(32)), '0uXfBw');
+  assert.ok(isAccountToken('fl_acct_' + '0'.repeat(32) + keyChecksum('fl_acct_' + '0'.repeat(32))));
+  const scan = /\bfl_(live|test|acct)_[0-9A-Za-z]{38}\b/;
+  for (let i = 0; i < 50; i++) {
+    const t = generateAccountToken();
+    assert.match(t, ACCOUNT_TOKEN_PATTERN);
+    assert.match(t, scan, 'the one secret scanning pattern finds it');
+    assert.equal(t.length, 46);
+    assert.ok(isAccountToken(t));
+    const last = t.at(-1)!;
+    assert.ok(!isAccountToken(t.slice(0, -1) + (last === 'a' ? 'b' : 'a')), 'checksum changed');
+    assert.ok(!isAccountToken(t + 'a') && !isAccountToken(t.slice(0, -2)), 'length');
+    assert.ok(!isAccountToken(t.replace('fl_acct_', 'fl_test_')), 'a key prefix');
+    // Neither kind passes for the other.
+    assert.equal(parseApiKey(t), null);
+    assert.equal(apiKeyFormat(t), null);
+    assert.ok(!isAccountToken(generateApiKey('live')));
+  }
+});
+
+test('M4: an account token given as apiKey fails every call with config_api_key, and nothing is sent', async () => {
+  let sent = 0;
+  const fl = filelayer({ apiKey: generateAccountToken(), apiUrl: 'https://api.example', publicUrl: APP, resolveActor: actorFrom, fetch: (async () => { sent++; return new Response('{}'); }) as typeof fetch } as Parameters<typeof filelayer>[0]);
+  await assert.rejects(fl.files.list({ actor: { user: 'u', workspace: 'w', role: 'owner' } } as never), (e: unknown) => e instanceof FilelayerError && e.code === 'config_api_key' && /account token/.test(e.message));
+  assert.equal(sent, 0);
+});
+
 test('no key with a valid checksum is written anywhere in the package (06)', () => {
   const root = join(here, '..');
   const found: string[] = [];
@@ -77,7 +111,7 @@ test('no key with a valid checksum is written anywhere in the package (06)', () 
       if (name === 'node_modules' || name === 'dist' || name.startsWith('.')) continue;
       const p = join(d, name);
       if (statSync(p).isDirectory()) walk(p);
-      else for (const m of readFileSync(p, 'utf8').matchAll(new RegExp(API_KEY_PATTERN.source.slice(1, -1), 'g'))) if (parseApiKey(m[0])) found.push(`${p}: ${m[0].slice(0, 12)}...`);
+      else for (const m of readFileSync(p, 'utf8').matchAll(/fl_(?:live|test|acct)_[0-9A-Za-z]{38}/g)) if (parseApiKey(m[0]) || isAccountToken(m[0])) found.push(`${p}: ${m[0].slice(0, 12)}...`);
     }
   };
   walk(root);
@@ -186,6 +220,227 @@ test("the browser's credentials and Filelayer-* headers never reach the API; the
   assert.equal(h['filelayer-user'], 'ana');
   assert.equal(h['filelayer-workspace'], 'acme');
   assert.equal(h['filelayer-role'], 'member');
+});
+
+test('actor ids cross as percent-encoded Filelayer-* headers: distinct ids stay distinct, a lone surrogate is invalid_argument not internal', async () => {
+  const fl = app(api.keys.a);
+  const sentUser = async (user: string): Promise<string> => {
+    const before = api.seen.length;
+    await fl.files.list({ actor: { user, workspace: 'acme', role: 'member' } });
+    const sent = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
+    assert.equal(sent.length, 1);
+    return sent[0]!.headers['filelayer-user']!;
+  };
+  // Ids a raw header would fold together or mangle: edge whitespace (fetch trims it), an NFC and an
+  // NFD spelling of the same accent, Japanese, an emoji, an email, and an id that already holds a
+  // percent escape. Each must reach the wire as its own encodeURIComponent, and no two may collide.
+  const ids = ['ana', ' ana', 'ana ', '\u00e4', 'a\u0308', '\u65e5\u672c\u8a9e', 'a\u{1f464}b', 'ana@example.com', 'user%40raw'];
+  const wire = new Map<string, string>();
+  for (const id of ids) {
+    const w = await sentUser(id);
+    assert.equal(w, encodeURIComponent(id), id);
+    wire.set(id, w);
+  }
+  assert.equal(new Set(wire.values()).size, wire.size, 'distinct ids must send distinct header values');
+
+  // workspace travels the same way, edge whitespace and all.
+  const before = api.seen.length;
+  await fl.files.list({ actor: { user: 'ana', workspace: 'acm\u00e9 ', role: 'member' } });
+  const ws = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
+  assert.equal(ws[0]!.headers['filelayer-workspace'], encodeURIComponent('acm\u00e9 '));
+  // Every call that carries an actor declares the encoding, so the service decodes the ids once and
+  // can refuse a call from an SDK too old to send it (N242).
+  assert.equal(ws[0]!.headers['filelayer-actor-encoding'], 'percent');
+
+  // A lone (unpaired) surrogate is the app's bad argument, not an internal fault: invalid_argument,
+  // the field named, the value in neither the message nor what is sent -- and nothing goes out.
+  for (const [param, actor] of [
+    ['actor.user', { user: 'a\ud800b', workspace: 'acme', role: 'member' as const }],
+    ['actor.workspace', { user: 'ana', workspace: 'a\udc00', role: 'member' as const }],
+  ] as const) {
+    const n = api.seen.length;
+    await assert.rejects(
+      fl.files.list({ actor }),
+      (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === param && !/[\ud800-\udfff]/.test(e.message),
+      param,
+    );
+    assert.equal(api.seen.length, n, 'nothing is sent for a malformed id');
+  }
+});
+
+test('a 429 is retried after Retry-After, the same request each time, so an idempotency key is kept', async () => {
+  let injected = 0;
+  const keysSeen: (string | undefined)[] = [];
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.endsWith('/v1/uploads') && (init?.method ?? 'GET') === 'POST') {
+      keysSeen.push((init?.headers as Record<string, string> | undefined)?.['idempotency-key']);
+      if (injected === 0) {
+        injected++;
+        return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '0' } });
+      }
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const created = await fl.uploads.create(
+    { actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'x.txt', size: 5, contentType: 'text/plain; charset=utf-8' },
+    { idempotencyKey: 'idem-n238' },
+  );
+  assert.ok((created as { id: string }).id.startsWith('upl_'));
+  assert.equal(injected, 1, 'the 429 was injected exactly once');
+  assert.deepEqual(keysSeen, ['idem-n238', 'idem-n238'], 'the retry carried the same idempotency key');
+});
+
+test('a 429 that never clears is retried a bounded number of times, each after its Retry-After, then thrown as rate_limited (N250)', async () => {
+  // Managed answers rate_limited with Retry-After when a region cannot start a transaction in time
+  // (N250 b1). The app's server code must see what the error table promises: the waits taken, a
+  // limit on tries, and at the end the code rate_limited -- not a 5xx and not a generic error.
+  const sends: number[] = [];
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.endsWith('/v1/uploads') && (init?.method ?? 'GET') === 'POST') {
+      sends.push(Date.now());
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '0.2' } });
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const create = () => fl.uploads.create({ actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'x.txt', size: 5, contentType: 'text/plain; charset=utf-8' });
+  await assert.rejects(create(), (e: unknown) => e instanceof FilelayerError && e.code === 'rate_limited' && e.status === 429 && e.retry === true);
+  assert.equal(sends.length, RETRY_ATTEMPTS + 1, 'sent once and retried RETRY_ATTEMPTS times, no more');
+  for (let i = 1; i < sends.length; i++) assert.ok(sends[i]! - sends[i - 1]! >= 190, `retry ${i} waited Retry-After (${sends[i]! - sends[i - 1]!} ms)`);
+});
+
+test('a 429 on the settings registration is waited out like any call, and a handler-served call forwards it (N250)', async () => {
+  // The registration is the first request a process sends. A rate_limited there used to fail the
+  // call it was made for at once, though the changelog says a 429 is waited out (09, N250).
+  let puts = 0;
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/v1/settings/') && init?.method === 'PUT' && puts++ === 0) {
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '0' } });
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const created = await fl.uploads.create({ actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'x.txt', size: 5, contentType: 'text/plain; charset=utf-8' });
+  assert.ok((created as { id: string }).id.startsWith('upl_'));
+  assert.equal(puts, 2, 'the registration was sent again after its 429');
+
+  // Through the mounted handler the registration's 429 is forwarded with its Retry-After, not
+  // waited: the browser client is the one layer that waits (N256).
+  let busy = 0;
+  const always: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/v1/settings/') && init?.method === 'PUT') {
+      busy++;
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '1' } });
+    }
+    return real(input, init);
+  };
+  const proxied = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: always });
+  const res = await createFetchHandler(proxied, () => ({ user: 'ana', workspace: 'acme', role: 'member' }))(new Request(`${APP}/api/filelayer/files`));
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get('retry-after'), '1');
+  assert.equal(busy, 1, 'the handler path sent the registration once');
+});
+
+test('a call whose registration and operation are both rate limited waits ten seconds in all, not ten for each (N250)', async () => {
+  // The changelog promises "no longer than ten seconds in all". The registration and the operation
+  // of one call share that budget: with separate ones the first call of a process could wait twenty.
+  const busy = (after: string) => new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'busy' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': after } });
+  let puts = 0;
+  let creates = 0;
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/v1/settings/') && init?.method === 'PUT' && puts++ === 0) return busy('4');
+    if (url.endsWith('/v1/uploads') && init?.method === 'POST') {
+      creates++;
+      return busy('4');
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const started = Date.now();
+  await assert.rejects(
+    fl.uploads.create({ actor: { user: 'ana', workspace: 'acme', role: 'member' }, name: 'x.txt', size: 5, contentType: 'text/plain; charset=utf-8' }),
+    (e: unknown) => e instanceof FilelayerError && e.code === 'rate_limited',
+  );
+  const took = Date.now() - started;
+  assert.equal(puts, 2, 'the registration waited its 429 once and then succeeded');
+  assert.ok(creates >= 2, `the operation was retried in what was left of the budget (${creates} sends)`);
+  // A wait is only taken if it ends inside the budget, so the call ends within it plus one send.
+  // With Retry-After 4: shared, the registration's 4 s leave room for one more wait (about 8.5 s in
+  // all); with a budget of its own the operation would wait twice more (about 12.5 s).
+  assert.ok(took <= RETRY_BUDGET_MS + 1000, `the whole call took ${took} ms, more than the ${RETRY_BUDGET_MS} ms budget`);
+});
+
+test('the mounted handler forwards a 429 with its Retry-After and does not retry: the browser client is the one layer that waits', async () => {
+  let calls = 0;
+  const real = globalThis.fetch;
+  const spy: typeof fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    // Only the operation is busy; settings registration reaches the real service, so the retry path
+    // for the operation itself is what this exercises. Retry-After is 1s, inside the whole retry
+    // budget: if the handler path retried, this would be hit RETRY_ATTEMPTS + 1 times, not once. (A
+    // larger Retry-After would be past the budget and give up after one send even without the guard,
+    // so it would not catch a handler that wrongly retries -- the point of this test, N256.)
+    if (url.endsWith('/v1/files') && (init?.method ?? 'GET') === 'GET') {
+      calls++;
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '1' } });
+    }
+    return real(input, init);
+  };
+  const fl = new ManagedCore({ apiKey: api.keys.a, apiUrl: api.url, publicUrl: APP, mount: '/api/filelayer', fetch: spy });
+  const handle = createFetchHandler(fl, () => ({ user: 'ana', workspace: 'acme', role: 'member' }));
+  const res = await handle(new Request(`${APP}/api/filelayer/files`));
+  assert.equal(res.status, 429, 'the 429 is passed through, not waited out');
+  assert.equal(res.headers.get('retry-after'), '1', 'the service Retry-After reaches the client');
+  assert.equal((await res.json()).error.code, 'rate_limited');
+  assert.equal(calls, 1, 'the handler called the service once and did not retry');
+});
+
+test('an id query filter crosses as a Filelayer-Query-* header, percent-encoded and out of the query string', async () => {
+  const fl = app(api.keys.a);
+  const actor = { user: 'ana', workspace: 'acme', role: 'owner' as const };
+  const grab = async (run: () => Promise<unknown>) => {
+    const before = api.seen.length;
+    await run().catch(() => {});
+    const sent = api.seen.slice(before).filter((r) => !r.path.startsWith('/v1/settings/'));
+    assert.equal(sent.length, 1);
+    return sent[0]!;
+  };
+
+  // files.list?uploadedBy -> Filelayer-Query-Uploaded-By. A non-ASCII, edge-spaced id survives, and
+  // uploadedBy is no longer in the query string the service logs and could not read back exactly.
+  const u = 'us\u00e9r ';
+  let r = await grab(() => fl.files.list({ actor, uploadedBy: u }));
+  assert.equal(r.path, '/v1/files');
+  assert.equal(r.headers['filelayer-query-uploaded-by'], encodeURIComponent(u));
+  assert.ok(!r.search.includes('uploadedBy'), `uploadedBy must leave the query string, got ${r.search}`);
+
+  // audit.list?user -> Filelayer-Query-User. The prefix keeps it clear of the actor's own
+  // Filelayer-User: the two are different headers and never overwrite each other.
+  const who = '\u65e5\u672c';
+  r = await grab(() => fl.audit.list({ actor, user: who }));
+  assert.equal(r.path, '/v1/audit');
+  assert.equal(r.headers['filelayer-query-user'], encodeURIComponent(who));
+  assert.equal(r.headers['filelayer-user'], 'ana', "the actor's own header is untouched");
+  assert.ok(!r.search.includes('user'), `user must leave the query string, got ${r.search}`);
+
+  // The filter is encoded by the same guard as the actor: a lone surrogate is invalid_argument and
+  // nothing is sent.
+  const n = api.seen.length;
+  await assert.rejects(
+    fl.files.list({ actor, uploadedBy: 'a\ud800' }),
+    (e: unknown) => e instanceof FilelayerError && e.code === 'invalid_argument' && e.param === 'query.uploadedBy',
+  );
+  assert.equal(api.seen.length, n, 'nothing is sent for a malformed filter');
 });
 
 test('a change from another origin is refused by the app before the API is called', async () => {
@@ -298,6 +553,17 @@ test('a delivery from the API is a redirect, a 304 or a HEAD; bytes from the API
   const head = fakeApi(() => new Response(null, { status: 200, headers: { 'content-length': '5' } }));
   assert.equal((await head.core.links.resolve(secret, 'HEAD', null)).status, 200);
   assert.equal((await fakeApi(() => new Response(null, { status: 304 })).core.links.resolve(secret, 'GET', null)).status, 304);
+});
+
+test('a HEAD on a dead link is the API\'s 404, not a 500: an error with no body is read from its status (N338)', async () => {
+  const secret = 'A'.repeat(43);
+  const gone = fakeApi(() => new Response(null, { status: 404 }));
+  await assert.rejects(gone.core.links.resolve(secret, 'HEAD', null), (e: unknown) => e instanceof FilelayerError && e.code === 'not_found');
+  // Through the app's handler, as a visitor's HEAD arrives.
+  const res = await createFetchHandler(gone.core as never, () => null)(new Request(`${APP}/api/filelayer/l/${secret}`, { method: 'HEAD' }));
+  assert.equal(res.status, 404);
+  // A status that names no single code stays internal.
+  await assert.rejects(fakeApi(() => new Response(null, { status: 409 })).core.links.resolve(secret, 'HEAD', null), (e: unknown) => e instanceof FilelayerError && e.code === 'internal');
 });
 
 test('every path parameter is checked before it is put in a URL; ".." never reaches the API (M2-2)', async () => {

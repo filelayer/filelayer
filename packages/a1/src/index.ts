@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import type { ActorContext, Settings } from './generated/api.ts';
 import { Core, type SigningSecret } from './core.ts';
-export { migrate, signingSecretFrom, type SigningSecret } from './core.ts';
+export { migrate, signingSecretFrom, type SigningSecret, type JobsResult } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { bodyKind, createFetchHandler, errorResponse, type ResolveActor } from './handler.ts';
 import { resolveSettings } from './settings.ts';
@@ -44,7 +44,7 @@ export interface FilelayerOptions {
    * { k1: old, k2: new } }, then drop k1 once the longest URL signed with it has expired.
    */
   signingSecret?: SigningSecret | undefined;
-  /** auto (default): tables created or updated on first use. deploy: run migrate(database) at deploy; a database at another version is refused. */
+  /** auto (default): tables created or updated on first use. deploy: run migrate(database) at deploy; a database at an older version is refused, and one at a newer version unless it says it can work with this code. */
   migrations?: 'auto' | 'deploy';
 }
 
@@ -62,17 +62,17 @@ export function filelayer(options: FilelayerOptions) {
   if (!options || typeof options.resolveActor !== 'function') throw new FilelayerError('config_no_resolve_actor');
   const mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
   let core: Core | ManagedCore;
-  let failure: FilelayerError['code'] | null = null;
+  let failure: FilelayerError | null = null;
   try {
     core = makeCore(options, mount);
   } catch (e) {
     if (!(e instanceof FilelayerError) || !ENVIRONMENT_ERRORS.has(e.code)) throw e;
     resolveSettings(options.settings);
-    failure = e.code;
-    core = unavailable(e.code, mount, options.settings ?? {});
+    failure = e;
+    core = unavailable(e, mount, options.settings ?? {});
   }
   const handle: (request: Request, asker?: unknown) => Promise<Response> = failure
-    ? async () => errorResponse(new FilelayerError(failure!), `req_${randomBytes(12).toString('base64url')}`)
+    ? async () => errorResponse(new FilelayerError(failure!.code, failure!.message), `req_${randomBytes(12).toString('base64url')}`)
     : createFetchHandler(core, options.resolveActor);
   const fetch: Method = (request) => handle(request);
   const next: Record<'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD', Method> = { GET: fetch, POST: fetch, PUT: fetch, DELETE: fetch, HEAD: fetch };
@@ -85,6 +85,8 @@ export function filelayer(options: FilelayerOptions) {
     shares: core.shares,
     links: core.links,
     jobs: core.jobs,
+    /** Empty the project's trash for good; the app's server only. */
+    trash: core.trash,
     /** The audit trail: list for an admin's screen (also through the handler), export for the app's server only. */
     audit: core.auditTrail,
     handlers: { fetch, next, express },
@@ -138,8 +140,9 @@ function makeCore(options: FilelayerOptions, mount: string): Core | ManagedCore 
  * In place of a core the environment did not allow: each operation, under each namespace, rejects
  * with that error when called. Reading fl.files or fl.options at import works.
  */
-function unavailable(code: FilelayerError['code'], mount: string, settings: Settings): Core {
-  const fail = async (): Promise<never> => { throw new FilelayerError(code); };
+function unavailable(cause: FilelayerError, mount: string, settings: Settings): Core {
+  // A new error per call, with the message of the one that set this up (its stack is from setup).
+  const fail = async (): Promise<never> => { throw new FilelayerError(cause.code, cause.message); };
   const namespace = new Proxy({}, { get: (_t, name) => (typeof name === 'string' && name !== 'then' ? fail : undefined) });
   const fields: Record<string, unknown> = { mount, settings, ready: fail };
   return new Proxy({}, { get: (_t, name) => (typeof name !== 'string' || name === 'then' ? undefined : name in fields ? fields[name] : namespace) }) as Core;

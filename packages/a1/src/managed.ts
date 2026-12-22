@@ -2,14 +2,23 @@
 // project's key. The handler mounted in the app is the same one as self-hosted (origin rule,
 // resolveActor, role check, body checks); only what answers each operation changes. The browser
 // never calls the API: its cookies, Authorization and Filelayer-* headers never leave the app.
-import type { Core, Delivery } from './core.ts';
+import type { Core, Delivery, JobsResult } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { ERRORS, ROUTES, type ActorContext, type ErrorCode, type OperationName, type Settings } from './generated/api.ts';
-import { apiKeyFormat } from './keys.ts';
+import { apiKeyFormat, isAccountToken } from './keys.ts';
 import { createHash } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { decodeId } from './ids.ts';
 import { resolveSettings } from './settings.ts';
-import { checkPart } from './validate.ts';
+import { nextRetryWait, sleep } from './retry.ts';
+import { checkPart, hasLoneSurrogate } from './validate.ts';
+
+// True while a call is being made on behalf of the mounted handler, which is proxying a request from
+// a browser or another client. That outer client is the one layer that waits out a 429 (client.ts),
+// so the SDK does not wait here as well -- it forwards the 429 with its Retry-After and lets the
+// client retry once. A direct SDK call (server code calling an operation) runs outside this and is
+// itself that one layer, so it waits (N256).
+const servingHandler = new AsyncLocalStorage<true>();
 
 export interface ManagedOptions {
   apiKey: string;
@@ -40,6 +49,10 @@ export class ManagedCore {
 
   constructor(options: ManagedOptions) {
     // Checked here, before any network call. filelayer() turns this into a failure of every call, not of the import.
+    if (isAccountToken(options.apiKey)) {
+      // The token of `filelayer login` reaches the account, not the files: refused here, never sent.
+      throw new FilelayerError('config_api_key', 'This is an account token (fl_acct_), from filelayer login. It creates projects and keys; it does not reach files. Nothing was sent.');
+    }
     if (!apiKeyFormat(options.apiKey)) throw new FilelayerError('config_api_key');
     this.#key = options.apiKey;
     const api = (options.apiUrl ?? 'https://api.filelayer.dev').replace(/\/+$/, '');
@@ -81,7 +94,7 @@ export class ManagedCore {
   }
 
   inRequest<T>(fn: () => Promise<T>): Promise<T> {
-    return fn();
+    return servingHandler.run(true, fn);
   }
 
   async beforeRequest(): Promise<void> {}
@@ -105,11 +118,17 @@ export class ManagedCore {
   // settings in force are the ones of the code making the call.
   #registered: Promise<string> | null = null;
 
-  #register(): Promise<string> {
+  #register(budget: RetryBudget): Promise<string> {
     this.#registered ??= (async () => {
       const publicBase = `${this.publicUrl}${this.mount}`;
       const hash = settingsHash(publicBase, this.settings);
-      const r = await this.#send(`/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json', 'filelayer-public-base': publicBase }, body: JSON.stringify(this.settings) });
+      const put = () => this.#send(`/settings/${hash}`, { method: 'PUT', headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json', 'filelayer-public-base': publicBase }, body: JSON.stringify(this.settings) });
+      // The registration is waited out on a 429 like any call (N250): it is the first request a
+      // process sends, so a rate_limited here would otherwise fail the call it was made for at once.
+      // It spends the budget of the call that made it, so the call waits ten seconds in all, not
+      // ten for the registration and ten more for the operation. A call that joins a registration
+      // already under way counts that wait too, since its budget is measured from its own start.
+      const r = await waitOutRateLimit(await put(), put, budget);
       if (r.status >= 400) throw await apiError(r);
       return hash;
     })().catch((e) => {
@@ -140,9 +159,25 @@ export class ManagedCore {
       // The same checks as self-hosted, before anything is sent.
       if (actor && typeof actor === 'object' && !Array.isArray(actor) && (actor as { role?: unknown }).role === undefined) throw new FilelayerError('actor_role_missing');
       checkPart('actor', actor, 'actor');
-      headers['filelayer-user'] = String(actor!.user);
-      headers['filelayer-workspace'] = String(actor!.workspace);
+      headers['filelayer-user'] = encodedHeader(String(actor!.user), 'actor.user');
+      headers['filelayer-workspace'] = encodedHeader(String(actor!.workspace), 'actor.workspace');
+      // role is a closed enum (viewer | member | admin | owner, or none): ASCII, so it is sent as is.
       headers['filelayer-role'] = actor!.role === null ? 'none' : String(actor!.role);
+      // Declares that the actor ids (and the Filelayer-Query-* ids) are percent-encoded, so the
+      // service decodes them once and never reads a raw non-ASCII id by mistake. The service rejects
+      // a call that carries an actor without this header, which catches an SDK too old to send it (N242).
+      headers['filelayer-actor-encoding'] = 'percent';
+    }
+    // An id-valued query filter (uploadedBy, user) moves to a Filelayer-Query-* header, percent-
+    // encoded like the actor's, so a non-ASCII id survives the hop and never collides with the
+    // actor's own Filelayer-User; it is taken out of the query string the service would otherwise
+    // read back inexactly (N229). The service reads it with decodeURIComponent, once.
+    for (const [k, header] of Object.entries(route.managedQueryHeaders as Record<string, string>)) {
+      const value = rest[k];
+      if (value !== undefined && value !== null) {
+        headers[header] = encodedHeader(String(value), `query.${k}`);
+        delete rest[k];
+      }
     }
     if (meta.idempotencyKey) headers['idempotency-key'] = meta.idempotencyKey;
     if (deliver?.range) headers['range'] = deliver.range;
@@ -157,13 +192,18 @@ export class ManagedCore {
       for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null) q.set(k, String(v));
       if ([...q].length) url += `?${q}`;
     }
-    const send = async () => this.#send(url, { method, headers: { ...headers, 'filelayer-settings-hash': await this.#register() }, ...(body !== undefined ? { body } : {}) });
+    // One retry budget for the whole call: the registration, a second registration after a 409 and
+    // the operation all wait out their 429s from it (N250).
+    const budget: RetryBudget = { start: Date.now(), attempt: 0 };
+    const send = async () => this.#send(url, { method, headers: { ...headers, 'filelayer-settings-hash': await this.#register(budget) }, ...(body !== undefined ? { body } : {}) });
     let response = await send();
     // The service has none for this project (a new project, or forgotten): register again, once.
     if (response.status === 409 && (await peekCode(response)) === ('settings_not_registered' satisfies ErrorCode)) {
       this.#registered = null;
       response = await send();
     }
+    // Rate limited (429): waited out here, except through the mounted handler (waitOutRateLimit, N256).
+    response = await waitOutRateLimit(response, send, budget);
     if (response.status >= 400) throw await apiError(response);
     return response;
   }
@@ -229,9 +269,16 @@ export class ManagedCore {
     },
   };
 
+  // Emptying the trash is the service's: it runs the purge, and the app's key does not reach it.
+  readonly trash: Core['trash'] = {
+    empty: async () => {
+      throw new FilelayerError('forbidden', 'In Managed, the trash is emptied by the service, not from the app.');
+    },
+  };
+
   // The service runs the jobs on its own schedule; calling them from the app does nothing.
   readonly jobs = {
-    run: async () => ({ purged: 0, expired: 0, orphans: 0, audit: 0 }),
+    run: async (): Promise<JobsResult> => ({ purged: 0, expired: 0, orphans: 0, audit: 0, bytesRemoved: 0, storeFailures: 0, more: false, oldestPendingAt: null }),
   };
 
   readonly auditTrail: Core['auditTrail'] = {
@@ -266,6 +313,21 @@ export class ManagedCore {
   };
 }
 
+/**
+ * A value bound for a Filelayer-* request header. An AppId may hold any non-control character -- an
+ * accent, Japanese, an emoji, a leading or trailing space -- so it is percent-encoded before it
+ * goes in a header: a header carries only a narrow byte range, and fetch trims edge whitespace, so
+ * without this "ana" and " ana", or an NFC and an NFD spelling of the same id, would reach the
+ * service as the same bytes and could not be told apart (N229, N242). The service reads it back
+ * with decodeURIComponent, once. A lone (unpaired) surrogate is not well-formed text and would make
+ * encodeURIComponent throw; that is the app's bad argument, not an internal fault, so it is
+ * invalid_argument -- and the value never enters the message or a log (N244).
+ */
+function encodedHeader(value: string, param: string): string {
+  if (hasLoneSurrogate(value)) throw new FilelayerError('invalid_argument', 'An id is not well-formed text: it contains an unpaired surrogate.', { param });
+  return encodeURIComponent(value);
+}
+
 /** Each path parameter checked against its pattern before it is put in a URL; "." and ".." never are (M2-2). */
 function checkedParam(name: string, value: unknown): string {
   switch (name) {
@@ -293,6 +355,31 @@ export function settingsHash(publicBase: string, settings: Settings): string {
   return `sha256-${createHash('sha256').update(JSON.stringify({ publicBase, settings: sorted })).digest('hex')}`;
 }
 
+/**
+ * Rate limited (429): the service did not process the request, so repeating it is safe -- the
+ * actor's checks and any idempotency key are the same on each send. Wait what Retry-After asks
+ * (plus jitter, never less), until the attempts or the whole budget run out. Not here when the
+ * mounted handler is proxying: it forwards the 429 and the browser client is the one that waits,
+ * so the wait is never taken twice (N256). The operation and the settings registration both use it.
+ */
+async function waitOutRateLimit(response: Response, send: () => Promise<Response>, budget: RetryBudget): Promise<Response> {
+  if (servingHandler.getStore()) return response;
+  while (response.status === 429) {
+    const wait = nextRetryWait(budget.attempt, Date.now() - budget.start, response.headers.get('retry-after'));
+    if (wait === null) break;
+    budget.attempt++;
+    await sleep(wait);
+    response = await send();
+  }
+  return response;
+}
+
+/** What one call has spent waiting out 429s: measured from its start, and its retries counted, across every request it sends (N250). */
+interface RetryBudget {
+  readonly start: number;
+  attempt: number;
+}
+
 async function peekCode(r: Response): Promise<string | undefined> {
   try {
     return ((await r.clone().json()) as { error?: { code?: string } }).error?.code;
@@ -307,9 +394,15 @@ async function apiError(r: Response): Promise<FilelayerError> {
   try {
     e = ((await r.json()) as { error?: typeof e }).error ?? {};
   } catch { /* not JSON */ }
-  const code = typeof e.code === 'string' && Object.hasOwn(ERRORS, e.code) ? (e.code as ErrorCode) : 'internal';
+  // No body to read (a HEAD has none, N338): the status, when it names one code alone (404 is not_found).
+  const byStatus = (Object.keys(ERRORS) as ErrorCode[]).filter((c) => ERRORS[c].status === r.status);
+  const code = typeof e.code === 'string' && Object.hasOwn(ERRORS, e.code) ? (e.code as ErrorCode) : byStatus.length === 1 ? byStatus[0]! : 'internal';
+  // Keep Retry-After so the mounted handler can pass it to the client it is proxying for: that client
+  // is the layer that waits out the 429, and without the header it would guess (N256).
+  const retryAfter = r.headers.get('retry-after');
   return new FilelayerError(code, code === 'internal' ? undefined : e.message, {
     ...(typeof e.param === 'string' ? { param: e.param } : {}),
     ...(e.details && typeof e.details === 'object' ? { details: e.details } : {}),
+    ...(retryAfter !== null ? { retryAfter } : {}),
   });
 }

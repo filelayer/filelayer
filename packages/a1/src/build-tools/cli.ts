@@ -5,17 +5,43 @@
 //   npx filelayer prove_isolation --baseUrl http://localhost:3000 --a-file a.json --b-file b.json
 //   npx filelayer explain_error not_found
 //   npx filelayer example --task upload --framework next --auth clerk
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
-import { DRY_RUN, DRY_RUN_CLI } from './init.ts';
-import { ERRORS, type ErrorCode } from '../generated/api.ts';
+import { accountTool, createKeyInto, credentialsPath, login, logout, provisionManaged, readCredentials, requireRegion, type AccountOptions } from './account.ts';
+import { diagnose, lookupRequest } from './diagnose.ts';
+import { FilelayerError } from '../errors.ts';
+import { DRY_RUN, DRY_RUN_CLI, DRY_RUN_KEYED, DRY_RUN_KEYED_CLI, DRY_RUN_MANAGED, DRY_RUN_MANAGED_CLI } from './init.ts';
+import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
 
-export const TOOLS = ['init', 'check', 'prove_isolation', 'explain_error', 'example'] as const;
+const BUILD = ['init', 'check', 'prove_isolation', 'explain_error', 'example', 'login', 'logout', 'keys_create', 'diagnose'] as const;
+
+/** projects.create is projects_create, auth.revokeSession is revoke_session (the generator's toolName). */
+export function toolName(op: string): string {
+  return op.replace(/^auth\./, '').replace('.', '_').replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+}
+
+/** Every account operation as a tool, as in mcp/build-tools.json; a build tool of the same name wins. */
+export const ACCOUNT_TOOLS: Record<string, OperationName> = Object.fromEntries(
+  (Object.keys(ROUTES) as OperationName[]).filter((op) => ROUTES[op].credential === 'accountToken').map((op) => [toolName(op), op] as const).filter(([t]) => !(BUILD as readonly string[]).includes(t)),
+);
+
+export const TOOLS: readonly string[] = [...BUILD, ...Object.keys(ACCOUNT_TOOLS)];
+
+/** The commands of the CLI: the tools, and mcp, which serves them to an agent over stdio. */
+export const COMMANDS: readonly string[] = [...TOOLS, 'mcp'];
+
+/** A Filelayer project key or account token anywhere in a text. */
+const FILELAYER_SECRET = /fl_(?:acct|live|test)_[0-9A-Za-z]/;
+
+/** The field a bare word fills: npx filelayer keys revoke key_... */
+const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', diagnose: 'code' };
 
 export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON; init a summary, --json for all of it)
 
-  init              write the setup files for this app (Next.js or Express); --apply to write them
+  init              write the setup files for this app (Next.js or Express); --apply to write them.
+                    Managed: --managed --apply --region eu (or us) also creates the project and its key
   check             review the setup and probe the running app (--baseUrl http://localhost:3000)
   prove_isolation   two sessions in two workspaces: B must not reach A's file (--baseUrl; the
                     sessions from --a-file and --b-file, or FILELAYER_A_HEADERS and
@@ -23,12 +49,26 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
                     JSON such as {"cookie":"..."} or as "Name: value" lines)
   explain_error     what an error code means and how to fix it
   example           the code for a task (--task setup|upload|list|share|publicAsset|deploy)
+  login             Managed: sign in or sign up. Opens nothing by itself: shows a page and a code
+                    to confirm in the browser, then keeps the session in
+                    ~/.config/filelayer/credentials (readable by you only). Never prints it.
+  logout            Managed: end the session here and at the API
+  projects create   Managed: a project (--name and --region eu or us; a test project unless
+                    --environment live)
+  projects list     Managed: the account's projects
+  keys create       Managed: a key for a project, written to .env (FILELAYER_API_KEY), never shown
+  keys list         Managed: a project's keys, without the keys
+  keys revoke       Managed: revoke a key (refused from its next request)
+  account plan      Managed: the plan, its limits and this period's use
+  sessions          Managed: where this account is signed in; revoke session ses_... ends one
+  diagnose          why a call failed: the error's fix and what in this setup causes it
+  mcp               serve these tools to an agent over stdio (MCP): npx -y filelayer mcp
 
 Example:
   npx filelayer init --mode selfHosted --apply
   npx filelayer check --baseUrl http://localhost:3000
 `;
-type Tool = (typeof TOOLS)[number];
+type Tool = (typeof BUILD)[number];
 
 /**
  * Request headers written one per line as "Name: value", as a browser's DevTools copies them. Null
@@ -63,7 +103,7 @@ export function render(tool: string | undefined, output: unknown, json: boolean)
     ...(out.env ?? []).map((e) => `  ${e}`),
     '',
     'Next:',
-    ...out.next.map((n, i) => `  ${i + 1}. ${n === DRY_RUN ? DRY_RUN_CLI : n}`),
+    ...out.next.map((n, i) => `  ${i + 1}. ${({ [DRY_RUN]: DRY_RUN_CLI, [DRY_RUN_MANAGED]: DRY_RUN_MANAGED_CLI, [DRY_RUN_KEYED]: DRY_RUN_KEYED_CLI } as Record<string, string>)[n] ?? n}`),
     '',
     'The files in full, with their diffs: npx filelayer init --json' + (out.applied ? '' : ' (add --apply to write them)'),
   ];
@@ -72,12 +112,15 @@ export function render(tool: string | undefined, output: unknown, json: boolean)
 
 /** --name value pairs; a flag with no value is true; a value that starts with { or [ is JSON. */
 export function parseArgs(argv: string[]): { tool: string | undefined; input: Record<string, unknown> } {
-  const [tool, ...rest] = argv;
+  // Two words name one tool: projects create is projects_create.
+  const joined = argv.length > 1 ? `${argv[0]}_${argv[1]}` : '';
+  const [tool, ...rest] = TOOLS.includes(joined) ? [joined, ...argv.slice(2)] : argv;
   const input: Record<string, unknown> = {};
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
     if (!arg.startsWith('--')) {
-      if (tool === 'explain_error' && input['code'] === undefined) input['code'] = arg;
+      const field = tool && Object.hasOwn(POSITIONAL, tool) ? POSITIONAL[tool] : undefined;
+      if (field && input[field] === undefined) input[field] = arg;
       continue;
     }
     const [name, inline] = arg.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
@@ -94,14 +137,79 @@ export function parseArgs(argv: string[]): { tool: string | undefined; input: Re
   return { tool, input };
 }
 
-export async function run(tool: string | undefined, input: Record<string, unknown>): Promise<{ output: unknown; ok: boolean }> {
+/** What the CLI does with a FilelayerError: its code, message and fix, as JSON. Never a token. */
+function failed(e: unknown): { output: unknown; ok: false } {
+  if (!(e instanceof FilelayerError)) throw e;
+  return { output: { error: { code: e.code, message: e.message, ...(Object.keys(e.details).length ? { details: e.details } : {}), fix: e.fix } }, ok: false };
+}
+
+export interface RunOptions extends AccountOptions {
+  cwd?: string;
+  /** Who is calling: a person at the CLI (the default) or an agent through npx filelayer mcp. */
+  via?: 'cli' | 'mcp';
+  /** Where login shows the page and the code. Default: stderr, so stdout stays JSON. */
+  notify?: (page: string, userCode: string) => void;
+}
+
+/** True before and after Managed opens: the page says which (08). */
+export const NEW_HERE_CLI = 'New here? The page says whether sign-ups are open. If they are not, press Ctrl+C to stop waiting.';
+const notifyOnStderr = (page: string, userCode: string) => {
+  process.stderr.write(`To sign in, open ${page}\nand check that the page shows ${userCode}. It asks for your email and sends it a code.\n${NEW_HERE_CLI}\nWaiting...\n`);
+};
+
+export async function run(tool: string | undefined, input: Record<string, unknown>, options: RunOptions = {}): Promise<{ output: unknown; ok: boolean }> {
+  const cwd = options.cwd ?? process.cwd();
+  const env = options.env ?? (process.env as Record<string, string | undefined>);
   if (!tool || !(TOOLS as readonly string[]).includes(tool)) {
     return { output: { error: { code: 'invalid_argument', message: `Name a tool: ${TOOLS.join(', ')}.`, fix: 'Run npx filelayer init to start.' } }, ok: false };
   }
+  if (Object.hasOwn(ACCOUNT_TOOLS, tool)) {
+    try { return { output: await accountTool(ACCOUNT_TOOLS[tool]!, input, { ...options, env }), ok: true }; } catch (e) { return failed(e); }
+  }
   switch (tool as Tool) {
+    case 'keys_create': {
+      try {
+        const out = await createKeyInto({ cwd, projectId: String(input['projectId'] ?? ''), ...(typeof input['name'] === 'string' ? { name: input['name'] } : {}), ...(typeof input['envFile'] === 'string' ? { envFile: input['envFile'] } : {}) }, { ...options, env });
+        return { output: out, ok: true };
+      } catch (e) { return failed(e); }
+    }
+    case 'diagnose': {
+      const { code, message, requestId, details } = input as { code?: string; message?: string; requestId?: string; details?: Record<string, unknown> };
+      const local = diagnose({ ...(code ? { code } : {}), ...(message ? { message } : {}), ...(requestId ? { requestId } : {}), ...(details ? { details } : {}) }, { cwd, env });
+      // With a requestId, what the service recorded about it (diagnostics.request, Managed).
+      if (!local.requestId) return { output: local, ok: true };
+      const looked = await lookupRequest(local.requestId, { cwd, env, ...(options.fetch ? { fetch: options.fetch } : {}) });
+      return { output: { ...local, request: looked.request, findings: [...local.findings, looked.finding] }, ok: true };
+    }
     case 'init': {
-      const out = init(input as Parameters<typeof init>[0], { cwd: process.cwd() });
-      return { output: out, ok: true };
+      // init --managed --apply with no key around: a project and a key first, from the session of
+      // filelayer login (signing in here when there is none), written to .env after .gitignore.
+      const managed = input['managed'] === true || input['mode'] === 'managed';
+      let provisioned: unknown = null;
+      if (managed && input['apply'] === true && !env['FILELAYER_API_KEY'] && !envFileHasKey(cwd)) {
+        try {
+          // N330: the region first, before signing in or creating anything.
+          requireRegion(input['region']);
+          if (!readCredentials(env)) await login({ ...options, env, notify: options.notify ?? notifyOnStderr });
+          const name = String(input['name'] ?? packageName(cwd) ?? basename(cwd));
+          provisioned = await provisionManaged({ cwd, name, region: input['region'] as string, live: input['live'] === true }, { ...options, env });
+        } catch (e) { return failed(e); }
+      }
+      const { name: _n, region: _r, live: _l, ...initInput } = input;
+      const out = init(initInput as Parameters<typeof init>[0], { cwd, env: provisioned ? { ...env, FILELAYER_API_KEY: 'set' } : env });
+      return { output: provisioned ? { ...out, managed: provisioned } : out, ok: true };
+    }
+    case 'login': {
+      try {
+        const out = await login({ ...options, env, notify: options.notify ?? notifyOnStderr, ...(typeof input['client'] === 'string' ? { client: input['client'] } : {}) });
+        return { output: { signedIn: out.account.email, expiresAt: out.expiresAt, credentials: out.credentials }, ok: true };
+      } catch (e) { return failed(e); }
+    }
+    case 'logout': {
+      try {
+        const out = await logout({ ...options, env });
+        return { output: { ...out, credentials: credentialsPath(env) }, ok: true };
+      } catch (e) { return failed(e); }
     }
     case 'check': {
       const out = await check(input as Parameters<typeof check>[0], { cwd: process.cwd(), env: process.env as Record<string, string> });
@@ -112,6 +220,16 @@ export async function run(tool: string | undefined, input: Record<string, unknow
       for (const side of ['a', 'b'] as const) {
         if (input[`${side}-in-argv`]) {
           return { output: { error: { code: 'invalid_argument', message: `--${side} puts a session on the command line, where the shell's history and the process list keep it. It was not read.`, fix: `Write the headers, as JSON such as {"cookie":"..."}, to a file and pass --${side}-file, or set FILELAYER_${side.toUpperCase()}_HEADERS. Delete the file when done.` } }, ok: false };
+        }
+      }
+      // MCP-1 (06): through MCP only sessions given in the call itself. A file or the environment is
+      // the person's way: an agent steered by an injected instruction could point it at any file,
+      // such as the credentials of filelayer login, and send it to any baseUrl.
+      if (options.via === 'mcp') {
+        for (const side of ['a', 'b'] as const) {
+          if (input[`${side}-file`] !== undefined || input[side] === undefined) {
+            return { output: { error: { code: 'invalid_argument', message: `Through MCP, prove_isolation takes the sessions in the call (${side}.headers); it reads no file and no environment variable.`, fix: 'Pass a and b as {"headers": {...}} with the app\'s session headers of two users, or run npx filelayer prove_isolation in a terminal.' } }, ok: false };
+          }
         }
       }
       for (const side of ['a', 'b'] as const) {
@@ -132,13 +250,23 @@ export async function run(tool: string | undefined, input: Record<string, unknow
         }
       }
       const session = (v: unknown) => typeof v === 'object' && v !== null && typeof (v as { headers?: unknown }).headers === 'object';
+      // An app's session never carries a Filelayer key or account token: one that does is refused,
+      // whoever sends it, before anything goes out. The error names the header, never the value.
+      for (const side of ['a', 'b'] as const) {
+        const headers = session(input[side]) ? (input[side] as { headers: Record<string, unknown> }).headers : {};
+        for (const [name, value] of Object.entries(headers)) {
+          if (FILELAYER_SECRET.test(String(value))) {
+            return { output: { error: { code: 'invalid_argument', message: `The ${name} header of session ${side} holds a Filelayer key or account token. prove_isolation sends app sessions only; nothing was sent.`, fix: 'Give the session headers of a signed-in user of your app (its cookie or its bearer token), never FILELAYER_API_KEY nor the session of filelayer login.' } }, ok: false };
+          }
+        }
+      }
       if (!session(input['a']) || !session(input['b'])) return { output: { error: { code: 'invalid_argument', message: 'prove_isolation needs two sessions of signed-in users in two different workspaces.', fix: 'Sign up two users in two workspaces through the app. Put each one\'s request headers, as JSON such as {"cookie":"..."} or as "Name: value" lines, in a file you pass with --a-file and --b-file, or in FILELAYER_A_HEADERS and FILELAYER_B_HEADERS. Delete the files when done. How to copy them from the browser: docs/PROVE-ISOLATION.md in the package.' } }, ok: false };
       const out = await proveIsolation(input as unknown as Parameters<typeof proveIsolation>[0]);
       return { output: out, ok: out.passed };
     }
     case 'explain_error': {
       const code = String(input['code'] ?? '');
-      if (!(code in ERRORS)) return { output: { error: { code: 'invalid_argument', message: `${code || 'No code'} is not a Filelayer error code.`, fix: `One of: ${Object.keys(ERRORS).join(', ')}.` } }, ok: false };
+      if (!Object.hasOwn(ERRORS, (code))) return { output: { error: { code: 'invalid_argument', message: `${code || 'No code'} is not a Filelayer error code.`, fix: `One of: ${Object.keys(ERRORS).join(', ')}.` } }, ok: false };
       const e = ERRORS[code as ErrorCode];
       return { output: { code, status: e.status, meaning: e.meaning, fix: e.fix, retry: e.retry }, ok: true };
     }
@@ -154,3 +282,12 @@ export async function run(tool: string | undefined, input: Record<string, unknow
   }
 }
 
+
+function packageName(cwd: string): string | null {
+  try { return (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { name?: string }).name ?? null; } catch { return null; }
+}
+
+function envFileHasKey(cwd: string): boolean {
+  const p = join(cwd, '.env');
+  return existsSync(p) && /^\s*(export\s+)?FILELAYER_API_KEY\s*=\s*\S/m.test(readFileSync(p, 'utf8'));
+}

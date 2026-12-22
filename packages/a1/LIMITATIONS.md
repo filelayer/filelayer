@@ -1,0 +1,81 @@
+# What filelayer does not do
+
+This is the list for `filelayer`, the 1.0 line, in its alpha releases. The
+0.x library, `@filelayer/core`, has its own list in its own package.
+
+Each entry says what is not there, so you can decide before you depend on it.
+An entry goes when the limitation goes, not when the list gets long.
+
+## Know these first
+
+**Workspaces are kept apart by the library, not by the database.** Every call
+is checked against the workspace that `resolveActor` returns, and
+`npx filelayer prove_isolation` tries every way across with two real sessions.
+But there is no row security per workspace. Self-hosted, your app usually
+connects as the owner of Filelayer's tables, and a query you write yourself
+against them sees every workspace. In Managed, row security keeps each project
+to its own rows; workspaces inside a project are still kept apart by the
+library. Take the user, the workspace and the role from the session, never from
+the URL, the body or a header. Code that reads your Postgres or your bucket
+directly skips these checks, and keeping the bucket private is up to you.
+
+**The audit trail has no seal.** There is no hash chain or signature over the
+events. In Managed, the app's database role can add events and can never change
+or remove them. Self-hosted, your app usually connects as the owner of
+Filelayer's tables, and that role can change or delete audit events; a backup
+restored over the database replaces them.
+
+**Admins do not read other members' private files unless you say so.** A
+private file is its uploader's: `adminPrivateAccess` is `none` by default, and
+admins and owners see someone else's private file only once you set it to
+`read`.
+
+**This is a pre-release.** Until 1.0.0, any alpha may change an operation, a
+setting, an error code, the schema or a format; CHANGELOG.md says what changed
+and what to do. `migrate()` updates the schema in place.
+
+## Sharing
+
+- A file is shared by link, with its workspace, or publicly. Sharing with
+  specific people is not in this version.
+- A link's download limit counts every GET. A mail or chat service that opens
+  links to check them uses a download, and a link with `maxDownloads: 1` can be
+  used up before the person opens it. HEAD does not count.
+- A signed download URL keeps working for `downloadUrlLifetime` (60 seconds by
+  default) after it was issued, even if the file is trashed or the link is
+  revoked in that time.
+- Removing someone from a workspace does not revoke the links they made. Those
+  keep opening until they expire, reach their download limit or are revoked.
+
+## Files
+
+- Uploads are not scanned for malware.
+- The content type is the one the uploader declares. `allowedContentTypes`
+  checks that declaration, not the bytes. Downloads are sent with
+  `X-Content-Type-Options: nosniff`.
+- Filelayer keeps no backup copy of the files, self-hosted or in Managed. Keep
+  your own copy of any file you cannot afford to lose.
+- Self-hosted, purges, expiries and orphan cleanup happen only when `jobs.run`
+  runs: by itself after requests at most every ten minutes, or, with
+  `migrations: 'deploy'`, when you call it. A short-lived process, such as a
+  serverless function, may never run them: call `jobs.run` on a schedule. A backup of your database keeps the
+  names of files purged after it was taken.
+
+## Storage
+
+- `s3()` is tested once a day against a real Cloudflare R2 bucket, since 18
+  December 2026. It has not been tested against AWS S3 or Backblaze B2 in this
+  package.
+- Some self-hosted S3-compatible servers (MinIO and some of its forks) accept
+  an unsigned copy header on an upload URL, which lets an uploader copy another
+  object into their own upload. Filelayer tests the storage before the first
+  upload in each process and refuses uploads to a store that copies
+  (`storage_unsafe`); `npx filelayer check` tells you if yours is one.
+
+## Managed
+
+- A project's region (`eu` or `us`) is chosen when it is created and cannot be
+  changed later. The project's files, with their names, metadata, permissions
+  and audit records, are stored there; some data of every project is stored in
+  the EU (https://filelayer.dev/managed/dpa, clause 6).
+- https://filelayer.dev/pricing says whether sign-ups are open.

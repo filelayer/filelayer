@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { ROUTES, type ActorContext, type OperationName } from './generated/api.ts';
 import { SCHEMAS } from './generated/schemas.ts';
 import { FilelayerError } from './errors.ts';
+import { withS3Budget } from './storage-timeout.ts';
 import type { Core, Delivery } from './core.ts';
 
 /** What the handler needs from whatever answers the operations: the core (self-hosted) or the Managed client. */
@@ -66,15 +67,27 @@ export function createFetchHandler(core: HandlerCore, resolveActor: ResolveActor
         // Managed: ready() first, in a transaction of its own, so what it writes does not depend on
         // whether this request commits. Self-hosted keeps calling it from each operation.
         await core.beforeRequest();
-        response = withId(await core.inRequest(() => route(core, resolve, request), requestId), requestId);
+        // One whole-request budget covers all the store calls this request makes, inside the
+        // transaction and after it, so a stalled store cannot hold the request -- and its database
+        // connection -- open past the budget (N250-A). A background job or a direct call is not
+        // wrapped here, so a long sweep keeps only the per-call ceiling.
+        response = withId(await withS3Budget(() => core.inRequest(() => route(core, resolve, request), requestId)), requestId);
       } catch (e) {
         response = errorResponse(e, requestId);
       }
-      response.headers.set('server-timing', serverTiming(t));
+      // A refusal says nothing of the work behind it: its number of queries would tell a file that
+      // exists from one that does not (N337), or a refused link, which is recorded, from a secret
+      // that matches no link (N313). Nor does a link's answer, also when it is served.
+      if (response.status < 400 && !isLinkRequest(core, request)) response.headers.set('server-timing', serverTiming(t));
       core.maybeRunJobs();
       return response;
     });
   };
+}
+
+function isLinkRequest(core: HandlerCore, request: Request): boolean {
+  const path = new URL(request.url).pathname;
+  return path.startsWith(`${core.mount}/`) && matchRoute('GET', path.slice(core.mount.length))?.op === 'links.content';
 }
 
 async function route(core: HandlerCore, resolveActor: ResolveActor, request: Request): Promise<Response> {
@@ -242,5 +255,9 @@ export function errorResponse(e: unknown, requestId: string): Response {
   if (!(e instanceof FilelayerError)) console.error(`[filelayer] ${requestId}`, e);
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-request-id': requestId };
   if (error.code === 'range_not_satisfiable' && typeof error.details['size'] === 'number') headers['content-range'] = `bytes */${error.details['size']}`;
+  // A 429 the SDK forwarded carries the service's Retry-After: pass it to the client so it waits the
+  // right time rather than guessing. This handler does not wait itself; the client is the one layer
+  // that retries (N256).
+  if (error.retryAfter !== undefined) headers['retry-after'] = error.retryAfter;
   return new Response(JSON.stringify(error.toJSON(requestId)), { status: error.status ?? 500, headers });
 }

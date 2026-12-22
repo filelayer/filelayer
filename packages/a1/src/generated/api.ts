@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 f8065a40c0785fa3). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 0e8bb8956c8d5db9). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -19,6 +19,92 @@ export type Access = "private" | "workspace" | "public";
 export type Duration = number | string;
 
 export type Timestamp = string;
+
+export type ProjectId = string;
+
+/** The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle. */
+export type PlanLimitDetails = {
+  /** units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). */
+  limit: "units" | "storage" | "spend" | "projects" | "testProjects" | "keys" | "members";
+  /** Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count. */
+  used: number;
+  /** The limit, in the same unit. */
+  max: number;
+  /** When a limit that renews by period (units, spend) starts again. Absent for the others. */
+  periodEnd?: Timestamp;
+};
+
+export type RequestId = string;
+
+/** A request as diagnostics.request tells it. Never its body, nor who made it. */
+export type RequestRecord = {
+  requestId: RequestId;
+  /** The operation, such as files.get; null when the request named none. */
+  operation: string | null;
+  status: number;
+  /** The error code it answered, one of this API's error codes, or null for a success. */
+  code: string | null;
+  region: Region;
+  at: Timestamp;
+};
+
+export type KeyId = string;
+
+export type SessionId = string;
+
+/** Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU. */
+export type Region = string;
+
+/** live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects). */
+export type Environment = "live" | "test";
+
+export type Project = {
+  id: ProjectId;
+  name: string;
+  region: Region;
+  environment: Environment;
+  createdAt: Timestamp;
+};
+
+/** An API key as listed. The key itself is never in it; Filelayer keeps a hash. */
+export type ApiKey = {
+  id: KeyId;
+  projectId: ProjectId;
+  name: string | null;
+  environment: Environment;
+  /** The first 8 random characters, to tell keys apart in a list. */
+  visible: string;
+  createdAt: Timestamp;
+  lastUsedAt: Timestamp | null;
+  revokedAt: Timestamp | null;
+};
+
+/** An API key as keys.create answers it, the only time the whole key is shown. */
+export type NewApiKey = {
+  id: KeyId;
+  projectId: ProjectId;
+  name: string | null;
+  environment: Environment;
+  /** The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. */
+  key: string;
+  /** The first 8 random characters, to tell keys apart in a list. */
+  visible: string;
+  createdAt: Timestamp;
+  lastUsedAt: Timestamp | null;
+  revokedAt: Timestamp | null;
+};
+
+export type Session = {
+  id: SessionId;
+  /** What asked for it, as auth.deviceStart was told. */
+  client: string;
+  createdAt: Timestamp;
+  lastUsedAt: Timestamp;
+  /** 30 days after the last use, and never more than 90 after it was approved. */
+  expiresAt: Timestamp;
+  /** The token making this call. */
+  current: boolean;
+};
 
 /** An RFC 3339 time, such as 2026-12-14T09:00:00Z. */
 export type TimestampInput = string;
@@ -110,8 +196,8 @@ export type Share = {
   active: boolean;
 };
 
-/** The operation's audit name; upload.expire and file.purge for what jobs.run removes; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output). */
-export type AuditAction = "upload.create" | "upload.complete" | "upload.abort" | "upload.expire" | "file.list" | "file.get" | "file.download" | "file.trash" | "file.restore" | "file.access" | "file.purge" | "share.create" | "share.list" | "share.revoke" | "link.download" | "audit.list" | "audit.export" | "audit.retention" | "settings.register";
+/** The operation's audit name; upload.expire and file.purge for what jobs.run removes; trash.empty for a trashed file trash.empty made due now; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output). */
+export type AuditAction = "upload.create" | "upload.complete" | "upload.abort" | "upload.expire" | "file.list" | "file.get" | "file.download" | "file.trash" | "file.restore" | "file.access" | "file.purge" | "trash.empty" | "share.create" | "share.list" | "share.revoke" | "link.download" | "audit.list" | "audit.export" | "audit.retention" | "settings.register";
 
 /** An event as audit.list shows it, to a reader in one workspace. */
 export type AuditEvent = {
@@ -120,7 +206,7 @@ export type AuditEvent = {
   at: Timestamp;
   action: AuditAction;
   decision: "allow" | "deny";
-  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...). allow: null, or for file.access the access it set (access:workspace). */
+  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace). */
   reason: string | null;
   /** The app's user id. null for a link or public download, which no signed-in user makes. */
   actor: AppId | null;
@@ -228,6 +314,10 @@ export type ErrorCode =
   | "payload_too_large"
   | "unsupported_media_type"
   | "range_not_satisfiable"
+  | "authorization_pending"
+  | "slow_down"
+  | "expired_token"
+  | "access_denied"
   | "rate_limited"
   | "internal"
   | "storage_unavailable"
@@ -256,14 +346,14 @@ export const ERRORS = {
   "unauthenticated": {
     "status": 401,
     "retry": false,
-    "meaning": "No valid API key, or resolveActor returned nothing for this request.",
+    "meaning": "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required.",
     "fix": "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."
   },
   "plan_limit_reached": {
     "status": 402,
     "retry": false,
-    "meaning": "The project is at a limit of its plan. `details` names the limit and the usage.",
-    "fix": "Free space, or change plan in the dashboard."
+    "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
+    "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
   },
   "public_access_disabled": {
     "status": 403,
@@ -361,6 +451,30 @@ export const ERRORS = {
     "meaning": "The Range header asks for bytes the file does not have.",
     "fix": "Ask for a range inside the file's size."
   },
+  "authorization_pending": {
+    "status": 400,
+    "retry": true,
+    "meaning": "The person has not approved the device yet (RFC 8628).",
+    "fix": "Call auth.deviceToken again after interval seconds."
+  },
+  "slow_down": {
+    "status": 400,
+    "retry": true,
+    "meaning": "Asked before interval had passed (RFC 8628). `details.interval` is the new interval, 5 seconds longer.",
+    "fix": "Wait details.interval seconds between calls from now on."
+  },
+  "expired_token": {
+    "status": 400,
+    "retry": false,
+    "meaning": "The device code expired (10 minutes) or was already used (RFC 8628).",
+    "fix": "Start again with auth.deviceStart."
+  },
+  "access_denied": {
+    "status": 400,
+    "retry": false,
+    "meaning": "The person declined the device on the approval page (RFC 8628).",
+    "fix": "Start again with auth.deviceStart if it was a mistake."
+  },
   "rate_limited": {
     "status": 429,
     "retry": true,
@@ -445,7 +559,19 @@ export type OperationName =
   | "links.content"
   | "audit.list"
   | "audit.export"
-  | "settings.register";
+  | "settings.register"
+  | "diagnostics.request"
+  | "auth.deviceStart"
+  | "auth.deviceToken"
+  | "auth.logout"
+  | "auth.sessions"
+  | "auth.revokeSession"
+  | "projects.create"
+  | "projects.list"
+  | "keys.create"
+  | "keys.list"
+  | "keys.revoke"
+  | "account.plan";
 
 /** Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. */
 
@@ -498,7 +624,7 @@ export type UploadsCompleteOptions = {
 };
 export type UploadsCompleteResult = FileObject;
 
-/** Give up an upload. The parts already sent are removed and the file never appears. */
+/** Give up an upload. The parts already sent are removed and the file never appears; its name and who made it are not kept (if the store refuses to delete the parts, jobs.run removes them later). */
 
 export type UploadsAbortPath = {
   uploadId: UploadId;
@@ -519,7 +645,7 @@ export type FilesListOptions = {
   cursor?: string;
   /** Only files this user uploaded. */
   uploadedBy?: AppId;
-  /** trashed lists the trash: the files this actor may restore. */
+  /** trashed lists the trash: the files this actor may restore. A file past its purgeAfter is not listed, as restore refuses it, though its bytes stay stored and counted until jobs.run removes them; jobs.run({ dryRun: true }) counts those files. */
   state?: "ready" | "trashed";
 };
 export type FilesListResult = {
@@ -600,7 +726,7 @@ export type FilesSetAccessOptions = {
 };
 export type FilesSetAccessResult = FileObject;
 
-/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2). */
+/** The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2). */
 
 export type PublicContentPath = {
   fileId: FileId;
@@ -654,7 +780,7 @@ export type LinksContentPath = {
 export type LinksContentOptions = Record<string, unknown>;
 export type LinksContentResult = Response;
 
-/** The audit trail of the actor's workspace, newest first: every allowed and refused call on its files, shares and uploads. No file names or contents, only ids. */
+/** The audit trail of the actor's workspace, newest first: the allowed and refused calls on its files, shares and uploads, as the audit rule says (a refused link about once per link and reason an hour). No file names or contents, only ids. */
 
 export type AuditListPath = Record<string, unknown>;
 export type AuditListOptions = {
@@ -700,6 +826,139 @@ export type SettingsRegisterPath = {
 export type SettingsRegisterOptions = Record<string, unknown>;
 export type SettingsRegisterResult = void;
 
+/** What happened to one request of this project in the last 7 days, by the requestId of its answer. The operation, status, error code, region and time; never its body nor who made it. */
+
+export type DiagnosticsRequestPath = {
+  requestId: RequestId;
+};
+export type DiagnosticsRequestOptions = Record<string, unknown>;
+export type DiagnosticsRequestResult = RequestRecord;
+
+/** Start signing in (or signing up) from a terminal or an agent. Show the person verificationUri and userCode; they confirm their email there and approve. */
+
+export type AuthDeviceStartPath = Record<string, unknown>;
+export type AuthDeviceStartOptions = {
+  /** What is asking, shown on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -, such as filelayer-cli/1.0.0 (darwin). */
+  client: string;
+};
+export type AuthDeviceStartResult = {
+  /** Secret. Only for auth.deviceToken; never shown to the person. */
+  deviceCode: string;
+  /** What the person checks on the page. */
+  userCode: string;
+  verificationUri: string;
+  /** verificationUri with the userCode already filled in. */
+  verificationUriComplete: string;
+  expiresIn: number;
+  interval: number;
+};
+
+/** Ask whether the person approved; once they have, get the account token. Call it every interval seconds. */
+
+export type AuthDeviceTokenPath = Record<string, unknown>;
+export type AuthDeviceTokenOptions = {
+  deviceCode: string;
+};
+export type AuthDeviceTokenResult = {
+  /** Secret. Reaches the account operations only, never files. Kept by the CLI in ~/.config/filelayer/credentials with mode 600. */
+  accountToken: string;
+  expiresAt: Timestamp;
+  account: {
+    id: string;
+    email: string;
+  };
+};
+
+/** Revoke the account token making the call. */
+
+export type AuthLogoutPath = Record<string, unknown>;
+export type AuthLogoutOptions = Record<string, unknown>;
+export type AuthLogoutResult = void;
+
+/** The account tokens alive for this account, with what asked for each and when it was last used. */
+
+export type AuthSessionsPath = Record<string, unknown>;
+export type AuthSessionsOptions = Record<string, unknown>;
+export type AuthSessionsResult = {
+  sessions: Array<Session>;
+};
+
+/** Revoke one account token, such as one on a lost laptop. It fails on its next call. */
+
+export type AuthRevokeSessionPath = {
+  sessionId: SessionId;
+};
+export type AuthRevokeSessionOptions = Record<string, unknown>;
+export type AuthRevokeSessionResult = void;
+
+/** Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them. */
+
+export type ProjectsCreatePath = Record<string, unknown>;
+export type ProjectsCreateOptions = {
+  name: string;
+  /** Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person. */
+  region: Region;
+  environment?: Environment;
+};
+export type ProjectsCreateResult = Project;
+
+/** The account's projects. */
+
+export type ProjectsListPath = Record<string, unknown>;
+export type ProjectsListOptions = Record<string, unknown>;
+export type ProjectsListResult = {
+  projects: Array<Project>;
+};
+
+/** Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment. */
+
+export type KeysCreatePath = {
+  projectId: ProjectId;
+};
+export type KeysCreateOptions = {
+  name?: string;
+};
+export type KeysCreateResult = NewApiKey;
+
+/** The project's keys, without the keys themselves. */
+
+export type KeysListPath = {
+  projectId: ProjectId;
+};
+export type KeysListOptions = Record<string, unknown>;
+export type KeysListResult = {
+  keys: Array<ApiKey>;
+};
+
+/** Revoke an API key. It is refused from the very next request. */
+
+export type KeysRevokePath = {
+  keyId: KeyId;
+};
+export type KeysRevokeOptions = Record<string, unknown>;
+export type KeysRevokeResult = void;
+
+/** The account's plan, its limits and what each project used this period. */
+
+export type AccountPlanPath = Record<string, unknown>;
+export type AccountPlanOptions = Record<string, unknown>;
+export type AccountPlanResult = {
+  plan: string;
+  periodStart: Timestamp;
+  periodEnd: Timestamp;
+  /** Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit. */
+  limits: {
+    [key: string]: number | null;
+  };
+  projects: Array<{
+    id: ProjectId;
+    /** Use this period, by the names of limits. */
+    usage: {
+      [key: string]: number;
+    };
+  }>;
+};
+
 /** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */
 export const ROUTES = {
   "uploads.create": {
@@ -707,8 +966,10 @@ export const ROUTES = {
     "path": "/uploads",
     "managedPath": "/uploads",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 201,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "upload.create",
     "errors": [
       "forbidden",
@@ -730,8 +991,10 @@ export const ROUTES = {
     "path": "/uploads/{uploadId}",
     "managedPath": "/uploads/{uploadId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": null,
     "errors": [
       "not_found",
@@ -747,8 +1010,10 @@ export const ROUTES = {
     "path": "/uploads/{uploadId}/parts",
     "managedPath": "/uploads/{uploadId}/parts",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": null,
     "errors": [
       "not_found",
@@ -767,8 +1032,10 @@ export const ROUTES = {
     "path": "/uploads/{uploadId}/complete",
     "managedPath": "/uploads/{uploadId}/complete",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "upload.complete",
     "errors": [
       "not_found",
@@ -790,8 +1057,10 @@ export const ROUTES = {
     "path": "/uploads/{uploadId}",
     "managedPath": "/uploads/{uploadId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 204,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "upload.abort",
     "errors": [
       "not_found",
@@ -807,8 +1076,12 @@ export const ROUTES = {
     "path": "/files",
     "managedPath": "/files",
     "managedHeaders": {},
+    "managedQueryHeaders": {
+      "uploadedBy": "filelayer-query-uploaded-by"
+    },
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "file.list",
     "errors": [
       "bad_cursor"
@@ -823,8 +1096,10 @@ export const ROUTES = {
     "path": "/files/{fileId}",
     "managedPath": "/files/{fileId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "file.get",
     "errors": [
       "not_found"
@@ -839,8 +1114,10 @@ export const ROUTES = {
     "path": "/files/{fileId}/download-url",
     "managedPath": "/files/{fileId}/download-url",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "file.download",
     "errors": [
       "not_found"
@@ -855,12 +1132,14 @@ export const ROUTES = {
     "path": "/files/{fileId}/content",
     "managedPath": "/files/{fileId}/content",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": [
       302,
       200,
       206
     ],
     "actor": "required",
+    "credential": "projectKey",
     "audit": "file.download",
     "errors": [
       "not_found",
@@ -876,8 +1155,10 @@ export const ROUTES = {
     "path": "/files/{fileId}",
     "managedPath": "/files/{fileId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 204,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "file.trash",
     "errors": [
       "not_found",
@@ -894,8 +1175,10 @@ export const ROUTES = {
     "path": "/files/{fileId}/restore",
     "managedPath": "/files/{fileId}/restore",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "file.restore",
     "errors": [
       "not_found",
@@ -911,8 +1194,10 @@ export const ROUTES = {
     "path": "/files/{fileId}/access",
     "managedPath": "/files/{fileId}/access",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "file.access",
     "errors": [
       "not_found",
@@ -929,12 +1214,14 @@ export const ROUTES = {
     "path": "/p/{fileId}/{name}",
     "managedPath": "/p/{fileId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": [
       200,
       206,
       302
     ],
     "actor": "none",
+    "credential": "projectKey",
     "audit": null,
     "errors": [
       "not_found",
@@ -950,8 +1237,10 @@ export const ROUTES = {
     "path": "/files/{fileId}/shares",
     "managedPath": "/files/{fileId}/shares",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 201,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "share.create",
     "errors": [
       "not_found",
@@ -968,8 +1257,10 @@ export const ROUTES = {
     "path": "/files/{fileId}/shares",
     "managedPath": "/files/{fileId}/shares",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "share.list",
     "errors": [
       "not_found",
@@ -985,8 +1276,10 @@ export const ROUTES = {
     "path": "/shares/{shareId}",
     "managedPath": "/shares/{shareId}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 204,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "share.revoke",
     "errors": [
       "not_found",
@@ -1004,12 +1297,14 @@ export const ROUTES = {
     "managedHeaders": {
       "secret": "filelayer-link-secret"
     },
+    "managedQueryHeaders": {},
     "success": [
       302,
       200,
       206
     ],
     "actor": "none",
+    "credential": "projectKey",
     "audit": "link.download",
     "errors": [
       "not_found",
@@ -1025,8 +1320,12 @@ export const ROUTES = {
     "path": "/audit",
     "managedPath": "/audit",
     "managedHeaders": {},
+    "managedQueryHeaders": {
+      "user": "filelayer-query-user"
+    },
     "success": 200,
     "actor": "required",
+    "credential": "projectKey",
     "audit": "audit.list",
     "errors": [
       "bad_cursor",
@@ -1042,8 +1341,10 @@ export const ROUTES = {
     "path": "/audit/export",
     "managedPath": "/audit/export",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 200,
     "actor": "none",
+    "credential": "projectKey",
     "audit": "audit.export",
     "errors": [],
     "idempotent": false,
@@ -1056,13 +1357,225 @@ export const ROUTES = {
     "path": "/settings/{hash}",
     "managedPath": "/settings/{hash}",
     "managedHeaders": {},
+    "managedQueryHeaders": {},
     "success": 204,
     "actor": "none",
+    "credential": "projectKey",
     "audit": "settings.register",
     "errors": [],
     "idempotent": false,
     "bytes": false,
     "internal": true,
+    "handler": false
+  },
+  "diagnostics.request": {
+    "method": "GET",
+    "path": "/requests/{requestId}",
+    "managedPath": "/requests/{requestId}",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "projectKey",
+    "audit": null,
+    "errors": [
+      "not_found"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "auth.deviceStart": {
+    "method": "POST",
+    "path": "/auth/device",
+    "managedPath": "/auth/device",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "none",
+    "audit": null,
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "auth.deviceToken": {
+    "method": "POST",
+    "path": "/auth/device/token",
+    "managedPath": "/auth/device/token",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "none",
+    "audit": null,
+    "errors": [
+      "authorization_pending",
+      "slow_down",
+      "expired_token",
+      "access_denied"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "auth.logout": {
+    "method": "POST",
+    "path": "/auth/logout",
+    "managedPath": "/auth/logout",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 204,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "auth.sessions": {
+    "method": "GET",
+    "path": "/auth/sessions",
+    "managedPath": "/auth/sessions",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "auth.revokeSession": {
+    "method": "DELETE",
+    "path": "/auth/sessions/{sessionId}",
+    "managedPath": "/auth/sessions/{sessionId}",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 204,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "not_found"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "projects.create": {
+    "method": "POST",
+    "path": "/projects",
+    "managedPath": "/projects",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 201,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "plan_limit_reached"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "projects.list": {
+    "method": "GET",
+    "path": "/projects",
+    "managedPath": "/projects",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "keys.create": {
+    "method": "POST",
+    "path": "/projects/{projectId}/keys",
+    "managedPath": "/projects/{projectId}/keys",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 201,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "not_found",
+      "plan_limit_reached"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "keys.list": {
+    "method": "GET",
+    "path": "/projects/{projectId}/keys",
+    "managedPath": "/projects/{projectId}/keys",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "not_found"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "keys.revoke": {
+    "method": "DELETE",
+    "path": "/keys/{keyId}",
+    "managedPath": "/keys/{keyId}",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 204,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "not_found"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "account.plan": {
+    "method": "GET",
+    "path": "/account/plan",
+    "managedPath": "/account/plan",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
     "handler": false
   }
 } as const satisfies Record<OperationName, unknown>;
@@ -1070,7 +1583,7 @@ export const ROUTES = {
 /** Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write. */
 
 export type InitInput = {
-  /** Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. Managed is not open yet. */
+  /** Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. */
   mode?: "managed" | "selfHosted";
   /** Same as mode managed. */
   managed?: boolean;
@@ -1078,6 +1591,12 @@ export type InitInput = {
   auth?: "auto" | "clerk" | "authjs" | "custom";
   /** Write the files. Without it nothing is written. */
   apply?: boolean;
+  /** Managed, with apply and no key yet: where the files of the project init creates are stored, eu or us. Required then, and it cannot be changed later; init stops before creating anything without it. An agent asks the person which one. */
+  region?: string;
+  /** Managed: the name of the project init creates. Default: the app's package name, else its folder. */
+  name?: string;
+  /** Managed: create a live project instead of a test one. */
+  live?: boolean;
 };
 export type InitResult = {
   /** Whether the files were written. */
@@ -1154,7 +1673,7 @@ export type ExplainErrorResult = {
   retry?: boolean;
 };
 
-/** The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed, not open yet) for a given framework and auth library. Generated from guides.examples. */
+/** The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed) for a given framework and auth library. Generated from guides.examples. */
 
 export type ExampleInput = {
   task?: "setup" | "setupManaged" | "upload" | "list" | "share" | "publicAsset" | "deploy";
@@ -1165,6 +1684,74 @@ export type ExampleResult = {
   files: Array<{
     path: string;
     code: string;
+  }>;
+};
+
+/** Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned. */
+
+export type LoginInput = {
+  /** What to show on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -. Default: filelayer-cli and the platform. */
+  client?: string;
+};
+export type LoginResult = {
+  /** The account's email. */
+  signedIn?: string;
+  expiresAt?: string;
+  /** The file the session is in. */
+  credentials?: string;
+  /** MCP only: the person has not approved yet. */
+  status?: "waiting";
+  page?: string;
+  userCode?: string;
+};
+
+/** Managed: end the session of login, here and at the API. */
+
+export type LogoutInput = Record<string, never>;
+export type LogoutResult = {
+  loggedOut: boolean;
+  credentials: string;
+};
+
+/** Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file. */
+
+export type KeysCreateToolInput = {
+  projectId: string;
+  name?: string;
+  /** Where to write it, relative to the app's folder. It is listed in .gitignore first. */
+  envFile?: string;
+};
+export type KeysCreateToolResult = {
+  id: string;
+  projectId: string;
+  environment: "live" | "test";
+  /** The first 8 random characters, to tell it apart in keys_list. */
+  visible: string;
+  /** The file the key is in, as FILELAYER_API_KEY. */
+  written: string;
+};
+
+/** Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request. */
+
+export type DiagnoseInput = {
+  code?: string;
+  message?: string;
+  requestId?: string;
+  details?: Record<string, unknown>;
+};
+export type DiagnoseResult = {
+  code?: string | null;
+  meaning?: string | null;
+  fix?: string | null;
+  /** To quote to support if the findings do not settle it. */
+  requestId?: string | null;
+  /** What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked. */
+  request?: Record<string, unknown> | null;
+  findings: Array<{
+    id: string;
+    severity: "error" | "warning" | "ok";
+    message: string;
+    fix: string;
   }>;
 };
 

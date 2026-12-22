@@ -11,6 +11,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
 import { migrate } from '../src/core.ts';
+import { SCHEMA_VERSION } from '../src/schema.ts';
 import { generateApiKey } from '../src/keys.ts';
 import { S3Storage } from '../src/storage-s3.ts';
 import { createLocalS3 } from './support/local-s3.mjs';
@@ -320,7 +321,8 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
   assert.equal(dry.applied, false);
   assert.deepEqual(dry.files.map((f) => [f.path, f.action]), [['lib/filelayer.ts', 'create'], ['app/api/filelayer/[...path]/route.ts', 'create'], ['.env.example', 'create']]);
   assert.equal(existsSync(join(dir, 'lib/filelayer.ts')), false, 'nothing written');
-  assert.ok(dry.next.some((l) => l.startsWith('Nothing was written. Run again with apply: true')), dry.next.slice(0, 2).join('\n'));
+  // Managed with no key yet: apply also creates the project, so the next step names the region (N330).
+  assert.ok(dry.next.some((l) => l.startsWith('Nothing was written. Run again with managed: true, apply: true and region eu or us')), dry.next.slice(0, 2).join('\n'));
   assert.ok(dry.env[0]!.startsWith('FILELAYER_API_KEY'));
   assert.ok(dry.next.some((l) => /Clerk Organizations/.test(l) && /401/.test(l) && /personal workspace/.test(l)), 'what happens without Clerk Organizations');
   const authjs = init({ mode: 'managed' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', 'next-auth': '5.0.0' } }) }) });
@@ -541,7 +543,7 @@ function withPg(files: Record<string, string>, key: string): Record<string, stri
     ...files,
     'package.json': '{"name":"app"}',
     'node_modules/pg/package.json': '{"name":"pg","main":"index.js"}',
-    'node_modules/pg/index.js': `exports.Client = class { constructor(c) { this.url = c.connectionString; } async connect() { if (this.url === 'postgres://down') throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); } query(sql) { return globalThis[${JSON.stringify(key)}].query(sql); } async end() {} };`,
+    'node_modules/pg/index.js': `exports.Client = class { constructor(c) { this.url = c.connectionString; } async connect() { if (this.url === 'postgres://down') throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); } query(sql, params) { return globalThis[${JSON.stringify(key)}].query(sql, params); } async end() {} };`,
   };
 }
 
@@ -577,11 +579,16 @@ test('check reads the project\'s .env files, the process environment over them, 
   await migrate(fresh as never);
   const migrated = await check({ baseUrl: base }, { cwd: dir, env: {} });
   assert.ok(!migrated.findings.some((x) => /^schema_|^database_/.test(x.id)), JSON.stringify(migrated.findings));
-  // A database migrated by a newer version is not this version's either: it cannot pass.
+  // A database migrated by a newer version that does not say it accepts this one cannot pass (N318);
+  // one that says it does is a warning, as the core uses it.
   await fresh.exec('INSERT INTO filelayer.schema_version (version) VALUES (999)');
   const ahead = (await check({ baseUrl: base }, { cwd: dir, env: {} })).findings.find((x) => x.id === 'schema_ahead');
   assert.equal(ahead?.severity, 'error');
-  assert.match(ahead!.message, /at 999; this version knows up to/);
+  assert.match(ahead!.message, /at 999; it needs filelayer for schema 999 or later/);
+  await fresh.exec(`UPDATE filelayer.schema_version SET min_reader = ${SCHEMA_VERSION} WHERE version = 999`);
+  const accepts = await check({ baseUrl: base }, { cwd: dir, env: {} });
+  assert.equal(accepts.findings.find((x) => x.id === 'schema_ahead')?.severity, 'warning', JSON.stringify(accepts.findings));
+  assert.match(accepts.findings.find((x) => x.id === 'schema_ahead')!.message, /at 999, newer than this version's \d+, and says it can work with this version/);
   await fresh.exec('DELETE FROM filelayer.schema_version WHERE version = 999');
   await fresh.exec('UPDATE filelayer.schema_version SET version = 1');
   assert.match((await check({ baseUrl: base }, { cwd: dir, env: {} })).findings.find((x) => x.id === 'schema_behind')!.message, /at 1; this version needs/);
@@ -911,7 +918,7 @@ test('init lists the variables the setup reads in .env.example, with empty value
 });
 
 test('every "npx filelayer <command>" the package tells people to run is a command the CLI has (P1 W50: keys create)', async () => {
-  const { TOOLS } = await import('../src/build-tools/cli.ts');
+  const { COMMANDS: TOOLS } = await import('../src/build-tools/cli.ts');
   const root = join(import.meta.dirname, '..');
   const texts: Record<string, string> = {
     'spec/filelayer.yaml': readFileSync(join(root, 'spec/filelayer.yaml'), 'utf8'),
@@ -922,7 +929,10 @@ test('every "npx filelayer <command>" the package tells people to run is a comma
   }
   const unknown: string[] = [];
   for (const [path, text] of Object.entries(texts)) {
-    for (const m of text.matchAll(/npx filelayer ([a-z_-]+)/g)) if (!(TOOLS as readonly string[]).includes(m[1]!)) unknown.push(`${path}: npx filelayer ${m[1]}`);
+    // Two words name one tool (keys create is keys_create), as parseArgs reads them.
+    for (const m of text.matchAll(/npx filelayer ([a-z_-]+)(?: ([a-z_-]+))?/g)) {
+      if (!(TOOLS as readonly string[]).includes(m[1]!) && !(TOOLS as readonly string[]).includes(`${m[1]}_${m[2]}`)) unknown.push(`${path}: npx filelayer ${m[1]}${m[2] ? ` ${m[2]}` : ''}`);
+    }
   }
   assert.deepEqual(unknown, []);
 });
@@ -955,7 +965,7 @@ test('prove_isolation takes its sessions as "Name: value" lines too, as DevTools
   assert.doesNotMatch(JSON.stringify(half.output), /secret-half|tok-a/);
 });
 
-test('init is self-hosted by default while Managed is not open; managed with --managed, mode managed, or a FILELAYER_API_KEY already set', async () => {
+test('init is self-hosted by default; managed with --managed, mode managed, or a FILELAYER_API_KEY already set', async () => {
   const pkg = JSON.stringify({ dependencies: { next: '15.5.0', '@clerk/nextjs': '7.0.0' } });
   const setup = (out: ReturnType<typeof init>) => out.files.find((f) => f.path === 'lib/filelayer.ts')!;
   const none = init({}, { cwd: project({ 'package.json': pkg }), env: {} });
@@ -990,4 +1000,17 @@ test('A1-1: init opens "/api/filelayer/(.*)", not "/api/filelayer(.*)", which al
   assert.match(after, /createRouteMatcher\(\["\/", "\/sign-in\(\.\*\)", "\/api\/filelayer\/\(\.\*\)"\]\)/);
   assert.doesNotMatch(after, /"\/api\/filelayer\(\.\*\)"/);
   assert.equal(init({ mode: 'managed', apply: true }, { cwd: dir }).files.some((f) => f.path === 'src/middleware.ts'), false, 'run again: nothing to change');
+});
+
+test('check takes an answer whose code is named like a property of every object for an unknown code, with the generic fix', async () => {
+  for (const code of ['constructor', '__proto__', 'toString']) {
+    const server = createServer((_req, res) => { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { code } })); });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    servers.push(server);
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const out = await check({ baseUrl: base }, { cwd: project({ 'lib/filelayer.ts': goodSetup }), env: { FILELAYER_API_KEY: KEY } });
+    const f = out.findings.find((x) => x.id === 'handler_unexpected');
+    assert.ok(f, `${code}: ${JSON.stringify(out.findings.map((x) => x.id))}`);
+    assert.equal(f!.fix, 'Look at the app\'s server log for this request.', code);
+  }
 });

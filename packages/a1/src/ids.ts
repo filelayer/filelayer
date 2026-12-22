@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { FilelayerError } from './errors.ts';
 
-export type IdKind = 'file' | 'upl' | 'shr' | 'wsp' | 'col' | 'ver' | 'loc' | 'prj' | 'act' | 'evt';
+export type IdKind = 'file' | 'upl' | 'shr' | 'wsp' | 'col' | 'ver' | 'loc' | 'prj' | 'act' | 'evt' | 'key' | 'ses';
 
 const ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
 const DECODE = new Map([...ALPHABET].map((c, i) => [c, i]));

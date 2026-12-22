@@ -1,6 +1,6 @@
 {
   "name": "filelayer",
-  "version": "1.0.0-alpha.3.1",
+  "version": "1.0.0-alpha.4",
   "description": "The file layer for SaaS applications: private uploads, workspace permissions, expiring share links and audit, on your own Postgres and S3-compatible bucket.",
   "license": "Apache-2.0",
   "repository": {
@@ -58,7 +58,8 @@
     "skills",
     "mcp",
     "docs",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "LIMITATIONS.md"
   ],
   "scripts": {
     "generate": "node tools/generate.mjs",
@@ -71,6 +72,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.16",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@readme/openapi-parser": "2.7.0",
     "@types/express": "^5.0.6",
     "@types/node": "22.20.7",

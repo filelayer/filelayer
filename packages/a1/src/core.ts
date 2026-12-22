@@ -7,12 +7,13 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
 import { ROUTES, type ActorContext, type AuditEvent, type AuditExportEvent, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
 import { FilelayerError } from './errors.ts';
 import { decodeId, encodeId, uuidv7 } from './ids.ts';
-import { ensureSchema, schemaVersion, SCHEMA_VERSION, type Queryable } from './schema.ts';
+import { ensureSchema, schemaVerdict, newerSchemaMessage, SCHEMA_VERSION, type Queryable } from './schema.ts';
 import type { ProjectScopedDatabase } from './project-scope.ts';
 import { inTransaction, type Database } from './db.ts';
 import { instrument } from './timing.ts';
 import { resolveSettings, seconds, type ResolvedSettings } from './settings.ts';
 import { TooLarge, UploadGone, signs, type ByteRange, type StorageAdapter, type UploadedPart } from './storage.ts';
+import { withS3CleanupBudget } from './storage-timeout.ts';
 import { checkPart } from './validate.ts';
 
 /** Create or update Filelayer's tables, in schema "filelayer". Run it at deploy time with migrations: 'deploy'. */
@@ -27,6 +28,14 @@ export interface CoreOptions {
   projectId?: string;
   /** Managed: the plan's audit window in days. The window in force is the shorter of it and auditRetention, never under 30. */
   auditRetentionCapDays?: number;
+  /**
+   * Managed, for the service's own cores (the jobs cron): false and this core never records the
+   * auditRetention it runs with, nor writes an audit.retention event, in ready() or jobs.run; it reads
+   * the values the app's cores recorded and applies their window. A core built without settings
+   * would otherwise record 'none' on every run, keep the project's whole trail, and show the customer
+   * a change nobody made (N300). Default true.
+   */
+  noteRetention?: boolean;
   /**
    * Managed: the region of this core's database and bucket, an id from the service's list (any
    * lower-case id; no fixed set). The project must already exist there with this region; the core
@@ -54,8 +63,9 @@ export interface CoreOptions {
   signingSecret?: SigningSecret;
   /**
    * auto: create or update Filelayer's tables on first use (the default, for a single app server).
-   * deploy: never touch the schema at run time; migrate() runs at deploy, and a database that is
-   * not at this version is refused (serverless, several instances, Managed).
+   * deploy: never touch the schema at run time; migrate() runs at deploy. A database at an older
+   * version is refused, and one at a newer version too unless that version says it can work with
+   * this code (serverless, several instances, Managed).
    */
   migrations?: 'auto' | 'deploy';
 }
@@ -90,6 +100,109 @@ const STORE_RETRY_MS = 300;
 // An open store upload counts as an orphan only once it is older than the longest an upload can
 // live, plus one more day, so jobs.run never aborts an upload that could still complete.
 export const ORPHAN_AGE_DEFAULT_SECONDS = (MULTIPART_UPLOAD_HOURS + 24) * 3600;
+
+/** Rows a jobs.run step claims per transaction: short enough that a transaction never holds rows long. */
+/** N275. What a purged file keeps of the people who touched it, and of its name: nothing. The name
+ *  becomes PURGED_NAME (the column must hold 1 to 255 characters), the metadata is emptied, and the
+ *  owner, who trashed it, who made each version, who made or holds each grant, and its upload
+ *  sessions' idempotency keys are dropped. The audit trail keeps only ids, and the actor row, the person's identity, stays while
+ *  anything else of theirs uses it (account deletion is a separate procedure). */
+export const PURGED_NAME = 'purged';
+const FORGET_FILE = `name = '${PURGED_NAME}', metadata = '{}', owner_id = NULL, trashed_by = NULL`;
+/** A purged file that FORGET_FILE has not cleaned (one purged before 1.0.0-alpha.4). Only the file's
+ *  own columns: FORGET_FILE and forgetPeople run in one statement, so a file whose columns are clean
+ *  has clean versions, shares and sessions too, and a check of those tables (two have no index on
+ *  file_id) would run over every purged file on every call. */
+const STILL_NAMES = `(name <> '${PURGED_NAME}' OR metadata <> '{}'::jsonb OR owner_id IS NOT NULL OR trashed_by IS NOT NULL)`;
+/** An upload session keeps its row, so uploads.get still answers expired and a late complete
+ *  upload_expired; it loses the caller's idempotency key and the hash of the request. Its actor_id
+ *  stays, an id like the audit trail's. */
+const FORGET_SESSION = `idempotency_key = NULL, request_hash = NULL`;
+/** CTE clauses that forget the people of the files in `cte` (a CTE returning id). With `sessions`, the
+ *  file's upload sessions too; the expire path, which is closing them in that statement, does it there. */
+function forgetPeople(cte: string, sessions = true): string {
+  return [
+    `g AS (UPDATE filelayer."grant" SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = CASE WHEN revoked_at IS NULL THEN 'file_purged' ELSE revoke_reason END,
+             subject_actor_id = NULL, created_by = NULL, idempotency_key = NULL, request_hash = NULL WHERE file_id IN (SELECT id FROM ${cte}))`,
+    `v AS (UPDATE filelayer.file_version SET created_by = NULL WHERE file_id IN (SELECT id FROM ${cte}))`,
+    ...(sessions ? [`s AS (UPDATE filelayer.upload_session SET ${FORGET_SESSION} WHERE file_id IN (SELECT id FROM ${cte}))`] : []),
+  ].join(',\n           ');
+}
+const JOBS_BATCH = 25;
+
+/** What jobs.run did, as counts: no names, no keys. */
+export interface JobsResult {
+  /** Trashed files made purged (their bytes follow). */
+  purged: number;
+  /** Uploads closed because they expired open. */
+  expired: number;
+  /** Store uploads aborted with no upload behind them (signing stores). */
+  orphans: number;
+  /** Audit events removed past auditRetention (self-hosted). */
+  audit: number;
+  /** Purged files whose bytes this call removed from the store (a purge in an earlier call included). */
+  bytesRemoved: number;
+  /** Store calls that failed; their rows stay for the next run. */
+  storeFailures: number;
+  /**
+   * True when a step made progress and stopped at limit or maxMs with overdue work left: call again. A
+   * delete the store keeps refusing does not make it true, so a loop on it can stop with some bytes
+   * still waiting behind refused ones; the next scheduled run removes them, and oldestPendingAt shows
+   * them. With dryRun, whether more than limit is due.
+   */
+  more: boolean;
+  /** When the oldest overdue work still there fell due (RFC 3339), or null. */
+  oldestPendingAt: string | null;
+}
+
+function jobsOptions(options: unknown): { limit: number; maxMs: number | undefined; dryRun: boolean; sweepOrphans: boolean; orphanAgeSeconds: number | undefined } {
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new FilelayerError('invalid_argument', 'The options must be an object.', { param: 'options' });
+  const o = options as Record<string, unknown>;
+  for (const k of Object.keys(o)) {
+    if (!['limit', 'maxMs', 'dryRun', 'sweepOrphans', 'orphanAgeSeconds'].includes(k)) throw new FilelayerError('invalid_argument', `jobs.run has no option ${JSON.stringify(k)}.`, { param: `options.${k}` });
+  }
+  const whole = (k: string, min: number): number | undefined => {
+    const v = o[k];
+    if (v === undefined) return undefined;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < min) throw new FilelayerError('invalid_argument', `${k} must be a whole number, at least ${min}.`, { param: `options.${k}` });
+    return v;
+  };
+  for (const k of ['dryRun', 'sweepOrphans']) {
+    if (o[k] !== undefined && typeof o[k] !== 'boolean') throw new FilelayerError('invalid_argument', `${k} must be true or false.`, { param: `options.${k}` });
+  }
+  return { limit: whole('limit', 1) ?? 100, maxMs: whole('maxMs', 1), dryRun: o['dryRun'] === true, sweepOrphans: o['sweepOrphans'] !== false, orphanAgeSeconds: whole('orphanAgeSeconds', 0) };
+}
+/** What trash.empty did in one call. marked and bytes are what it MARKED due now, not what is removed yet. */
+export interface TrashEmptyResult {
+  /** The cutoff: files trashed at or before it. Pass it back unchanged on the next call. */
+  before: string;
+  marked: number;
+  bytes: number;
+  /** Trashed before the cutoff, under retention (retain_until in the future): counted, not touched. */
+  held: number;
+  heldBytes: number;
+  /** True while files under this cutoff are left to mark: call again, with the same before. */
+  more: boolean;
+}
+
+function trashOptions(options: unknown): { limit: number; before: Date | undefined } {
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new FilelayerError('invalid_argument', 'The options must be an object, with scope: "project".', { param: 'options' });
+  const o = options as Record<string, unknown>;
+  for (const k of Object.keys(o)) {
+    if (!['scope', 'before', 'limit'].includes(k)) throw new FilelayerError('invalid_argument', `trash.empty has no option ${JSON.stringify(k)}.`, { param: `options.${k}` });
+  }
+  // The scope is never implied: emptying a whole project must be asked for by name.
+  if (o['scope'] !== 'project') throw new FilelayerError('invalid_argument', 'scope must be "project": trash.empty empties the whole project\'s trash, and says so.', { param: 'options.scope' });
+  let before: Date | undefined;
+  if (o['before'] !== undefined) {
+    const v = o['before'];
+    before = typeof v === 'string' ? new Date(v) : new Date(NaN);
+    if (Number.isNaN(before.getTime())) throw new FilelayerError('invalid_argument', 'before must be the before of an earlier trash.empty result, unchanged.', { param: 'options.before' });
+  }
+  const l = o['limit'];
+  if (l !== undefined && (typeof l !== 'number' || !Number.isInteger(l) || l < 1)) throw new FilelayerError('invalid_argument', 'limit must be a whole number, at least 1.', { param: 'options.limit' });
+  return { limit: (l as number | undefined) ?? 1000, before };
+}
 const SIGNED_PART_MINUTES = 15;
 const PART_SIZE = 8 * 1024 * 1024;
 const MAX_PARTS = 10_000;
@@ -156,6 +269,7 @@ export class Core {
   #locationId: string | null = null;
   #auditKey: Buffer | null = null;
   readonly #auditRetentionCapDays: number | null;
+  readonly #noteRetention: boolean;
 
   /** Set when the database is project-scoped (Managed): every request runs in its transaction. */
   readonly #scoped: ProjectScopedDatabase | null;
@@ -190,6 +304,7 @@ export class Core {
     ({ keys: this.#secrets, current: this.#kid } = signingKeys(options.signingSecret));
     if (options.auditRetentionCapDays !== undefined && (!Number.isInteger(options.auditRetentionCapDays) || options.auditRetentionCapDays < AUDIT_RETENTION_MIN_DAYS)) throw new Error(`filelayer: auditRetentionCapDays must be a whole number of days, at least ${AUDIT_RETENTION_MIN_DAYS}`);
     this.#auditRetentionCapDays = options.auditRetentionCapDays ?? null;
+    this.#noteRetention = options.noteRetention !== false;
   }
 
   /**
@@ -251,12 +366,16 @@ export class Core {
     try {
       await requestContext.run({ requestId: context.requestId, denials: null }, () => this.#scoped!.run(async () => {
         for (const d of denials) {
+          if (d.link) {
+            await this.#writeLinkDenial(d.link.workspaceId, d.fileId!, d.grantId!, d.reason, d.at);
+            continue;
+          }
           if (d.external) {
             await this.#writeExternal(d.action, d.external.fileId, (await this.principal(d.actor)).workspaceId, d.at);
             continue;
           }
           // The request may have created the workspace or the actor, and rolled back: resolve them again.
-          const p = await this.principal(d.actor);
+          const p = await this.principal(d.actor!);
           await this.audit(p, d.action, 'deny', { reason: d.reason, fileId: d.fileId, grantId: d.grantId, uploadId: d.uploadId, at: d.at });
         }
       }));
@@ -292,12 +411,20 @@ export class Core {
         }
       }
       if (this.migrations === 'deploy') {
-        const version = await schemaVersion(this.db);
-        if (version !== SCHEMA_VERSION) {
+        // The same version, or a newer one that says it accepts this code (N318): a gradual deploy,
+        // or going back, does not stop the processes still on the other side. An older one is refused.
+        const v = await schemaVerdict(this.db);
+        if (v.kind === 'newer' && !v.compatible) {
           this.#ready = null;
-          throw new Error(`filelayer: the database schema is at ${version ?? 'nothing'} and this version needs ${SCHEMA_VERSION}. With migrations: 'deploy', run migrate(database) at deploy time.`);
+          throw new Error(newerSchemaMessage(v.version, v.minReader));
         }
-      } else await migrate(this.db);
+        if (v.kind === 'none' || v.kind === 'older') {
+          this.#ready = null;
+          throw new Error(`filelayer: the database schema is at ${v.kind === 'none' ? 'nothing' : v.version} and this version needs ${SCHEMA_VERSION}. With migrations: 'deploy', run migrate(database) at deploy time.`);
+        }
+      } else {
+        try { await migrate(this.db); } catch (e) { this.#ready = null; throw e; }
+      }
       if (this.region) {
         // The service creates the project in its region; a core never creates one, or serves one from another region.
         const row = (await this.db.query<{ region: string | null }>('SELECT region FROM filelayer.project WHERE id = $1', [this.projectId])).rows[0];
@@ -321,7 +448,11 @@ export class Core {
           [this.#locationId, this.projectId, this.storage.provider]);
       }
     });
-    return this.#ready;
+    // A start that failed, for any reason, is not kept: the next request tries again, instead of
+    // every request of this process failing until it restarts (06, with N345).
+    const starting = this.#ready;
+    starting.catch(() => { if (this.#ready === starting) this.#ready = null; });
+    return starting;
   }
 
   // ------------------------------------------------------------------ who is asking
@@ -515,6 +646,9 @@ export class Core {
       const r = await this.db.query<{ id: string }>(
         `SELECT f.id FROM filelayer.file f LEFT JOIN filelayer.actor o ON o.id = f.owner_id
           WHERE f.workspace_id = $1 AND f.state = $2
+            -- The trash shows only what restore would accept: past purgeAfter, by the database's
+            -- clock as restore reads it, a file waiting for jobs.run is not listed (N320).
+            AND ($2 <> 'trashed' OR f.purge_after IS NULL OR f.purge_after > now())
             AND (f.owner_id = $3 OR $4::boolean
                  OR (EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.revoked_at IS NULL AND g.subject_type IN ('workspace', 'anonymous'))
                      AND ($2 = 'ready' OR $5::boolean)))
@@ -598,13 +732,20 @@ export class Core {
       const p = await this.principal(actor);
       const action = ROUTES['files.restore'].audit;
       const f = await this.#visible(p, action, fileId, ['trashed']);
-      if (f.purge_after && f.purge_after.getTime() <= Date.now()) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
+      // Past purgeAfter by the database's clock, the one the trash listing reads (N320).
+      if (f.purge_after && (await this.db.query<{ due: boolean }>('SELECT $1::timestamptz <= now() AS due', [f.purge_after])).rows[0]!.due) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
       const refusal = this.#mayManage(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
-      await inTransaction(this.db, async (tx) => {
-        await tx.query(`UPDATE filelayer.file SET state = 'ready', trashed_at = NULL, trashed_by = NULL, purge_after = NULL, updated_at = now() WHERE id = $1 AND state = 'trashed'`, [f.id]);
+      // The update decides, not the read above: trash.empty or jobs.run may have made the file due,
+      // or purged it, since. Then nothing changes and the answer is the same not_found as a file
+      // already past purgeAfter: one of the two wins, never half of each.
+      const restored = await inTransaction(this.db, async (tx) => {
+        const r = await tx.query(`UPDATE filelayer.file SET state = 'ready', trashed_at = NULL, trashed_by = NULL, purge_after = NULL, updated_at = now() WHERE id = $1 AND state = 'trashed' AND (purge_after IS NULL OR purge_after > now()) RETURNING id`, [f.id]);
+        if (r.rows.length === 0) return false;
         await tx.query(`DELETE FROM filelayer.job WHERE file_id = $1 AND kind = 'purge_file' AND state = 'queued'`, [f.id]);
+        return true;
       });
+      if (!restored) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
       await this.audit(p, action, 'allow', { fileId: f.id });
       return this.#fileObject((await this.#file(f.id, p.workspaceId))!);
     },
@@ -705,8 +846,11 @@ export class Core {
           uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
       } catch (e) {
         if (storeUploadId !== null && signs(this.storage)) {
+          const signing = this.storage;
           const written = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1 AND project_id = $2`, [uploadId, this.projectId]).then((r) => r.rows.length > 0, () => true);
-          if (!written) await this.storage.abortMultipart(key, storeUploadId).catch(() => {});
+          // A fresh budget of its own: this undoes the request's own half-made store upload, and it must run even
+          // when the request's store budget is already spent, or the store upload is left orphaned (N278).
+          if (!written) await withS3CleanupBudget(() => signing.abortMultipart(key, storeUploadId!)).catch(() => {});
         }
         throw e;
       }
@@ -822,8 +966,16 @@ export class Core {
       // Claim the session in the same statement that checks it is still open. A complete that
       // crossed this abort has already set it 'completed' and written the file; then this UPDATE
       // changes no row, and the bytes below are a finished file's and must not be deleted (N219).
+      // N329: a new file that only this upload was making is purged in the same statement, its name
+      // and people forgotten as a purge forgets them; the bytes below go after, and if the store
+      // refuses, jobs.run removes them (a purged file's version not yet purged). A new version of a
+      // file that exists leaves the file as it is.
       const claimed = await inTransaction(this.db, async (tx) => {
-        const r = await tx.query(`UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now() WHERE id = $1 AND state = 'open' RETURNING id`, [u.id]);
+        const r = await tx.query(
+          `WITH c AS (UPDATE filelayer.upload_session SET state = 'aborted', closed_at = now(), ${FORGET_SESSION} WHERE id = $1 AND state = 'open' RETURNING id, file_id),
+                f AS (UPDATE filelayer.file SET state = 'purged', updated_at = now(), ${FORGET_FILE} WHERE id IN (SELECT file_id FROM c) AND state = 'uploading' RETURNING id),
+                ${forgetPeople('f', false)}
+           SELECT id FROM c`, [u.id]);
         return r.rows.length > 0;
       });
       if (!claimed) {
@@ -836,6 +988,8 @@ export class Core {
       if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
       await this.storage.delete(u.storage_key);
       if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
+      // The bytes are gone: the purge step has nothing left to remove for this version.
+      await this.db.query(`UPDATE filelayer.file_version v SET state = 'purged' FROM filelayer.file f WHERE v.id = $1 AND f.id = v.file_id AND f.state = 'purged'`, [u.version_id]);
       await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
     },
   };
@@ -961,7 +1115,9 @@ export class Core {
       throw e;
     }
     if (written !== t.n) {
-      await this.storage.delete(t.key!);
+      // Best-effort, with a fresh budget of its own, so a spent budget neither leaves the wrong-size object nor
+      // hides the real error (upload_size_mismatch) behind a storage_unavailable (N278).
+      await withS3CleanupBudget(() => this.storage.delete(t.key!)).catch(() => {});
       throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: written } });
     }
   }
@@ -1064,24 +1220,71 @@ export class Core {
     resolve: async (secret: string, method: 'GET' | 'HEAD', range: string | null): Promise<Delivery> => {
       await this.ready();
       if (!/^[A-Za-z0-9_-]{43}$/.test(secret)) throw this.#notFound();
-      const row = (await this.db.query<{ id: string; workspace_id: string; file_id: string }>(
-        `SELECT g.id, g.workspace_id, g.file_id FROM filelayer."grant" g JOIN filelayer.file f ON f.id = g.file_id
-          WHERE g.secret_hash = $1 AND g.project_id = $2 AND g.subject_type = 'link' AND g.revoked_at IS NULL AND g.expires_at > now() AND f.state = 'ready'`, [hash(secret), this.projectId])).rows[0];
+      // N313: the same one lookup for every secret, live or not. A link that exists and is refused
+      // leaves a link.download deny in its file's workspace, with why; an unknown secret leaves
+      // nothing, as there is nobody to tell. The visitor gets the same not_found either way.
+      const row = await this.#linkRow(secret);
       if (!row) throw this.#notFound();
+      const why = linkRefusal(row);
+      if (why) return this.#linkDenied(row, why, method);
       if (method === 'GET') {
         const taken = await this.db.query(
           `UPDATE filelayer."grant" SET download_count = download_count + 1
             WHERE id = $1 AND revoked_at IS NULL AND expires_at > now() AND (max_downloads IS NULL OR download_count < max_downloads) RETURNING id`, [row.id]);
-        if (!taken.rows.length) throw this.#notFound();
-      } else {
-        const left = await this.db.query(`SELECT 1 FROM filelayer."grant" WHERE id = $1 AND (max_downloads IS NULL OR download_count < max_downloads)`, [row.id]);
-        if (!left.rows.length) throw this.#notFound();
+        // Refused between the lookup and now: the last download went to another request, most often.
+        if (!taken.rows.length) {
+          const now = await this.#linkRow(secret);
+          return this.#linkDenied(row, (now && linkRefusal(now)) || 'link_used_up', method);
+        }
       }
       const f = (await this.#file(row.file_id, row.workspace_id))!;
       if (method === 'GET') await this.audit(null, ROUTES['links.content'].audit, 'allow', { workspaceId: row.workspace_id, fileId: f.id, grantId: row.id });
       return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, 'attachment', range, 'private, no-store', method === 'HEAD');
     },
   };
+
+  async #linkRow(secret: string): Promise<LinkRow | undefined> {
+    return (await this.db.query<LinkRow>(
+      `SELECT g.id, g.workspace_id, g.file_id, g.revoked_at IS NOT NULL AS revoked, g.revoke_reason, g.expires_at <= now() AS expired,
+              (g.max_downloads IS NOT NULL AND g.download_count >= g.max_downloads) AS used_up, f.state AS file_state
+         FROM filelayer."grant" g JOIN filelayer.file f ON f.id = g.file_id
+        WHERE g.secret_hash = $1 AND g.project_id = $2 AND g.subject_type = 'link'`, [hash(secret), this.projectId])).rows[0];
+  }
+
+  /**
+   * N313: records a refused link and answers not_found. HEAD records nothing, as an allowed HEAD
+   * does not: link previews send it. Managed writes it after the request's transaction, with the
+   * other refusals.
+   */
+  async #linkDenied(row: LinkRow, reason: LinkRefusal, method: 'GET' | 'HEAD'): Promise<never> {
+    if (method === 'GET') {
+      const pending = requestContext.getStore()?.denials;
+      if (pending) pending.push({ actor: null, action: ROUTES['links.content'].audit, reason, fileId: row.file_id, grantId: row.id, uploadId: null, at: new Date(), link: { workspaceId: row.workspace_id } });
+      else await this.#writeLinkDenial(row.workspace_id, row.file_id, row.id, reason, null);
+    }
+    throw this.#notFound();
+  }
+
+  /**
+   * Anyone holding a dead link can send it again and again, with no session: about one row per link
+   * and reason an hour. The check reads the workspace's latest LINK_DENIAL_WINDOW rows, so it costs
+   * the same whatever the trail's size (a workspace that records more than that in an hour may get
+   * one more). A lock per link and reason in the same statement: whoever does not get it writes
+   * nothing, as another attempt is writing. Nothing of the visitor's: no address, no agent, no
+   * request id either, which would lead to the app's logs, which have the address.
+   */
+  async #writeLinkDenial(workspaceId: string, fileId: string, grantId: string, reason: string, at: Date | null): Promise<void> {
+    await this.db.query(
+      `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, grant_id, request_id, occurred_at)
+       SELECT $1, $2, NULL, $3, 'deny', $4, $5, $6::uuid, NULL, COALESCE($7::timestamptz, clock_timestamp())
+        WHERE pg_try_advisory_xact_lock(hashtextextended($6::uuid::text || $4, 0))
+          AND NOT EXISTS (
+          SELECT 1 FROM (SELECT grant_id, action, decision, reason, recorded_at FROM filelayer.audit_event
+                          WHERE workspace_id = $2 ORDER BY id DESC LIMIT ${LINK_DENIAL_WINDOW}) recent
+           WHERE recent.grant_id = $6::uuid AND recent.action = $3 AND recent.decision = 'deny' AND recent.reason = $4
+             AND recent.recorded_at > now() - interval '1 hour')`,
+      [this.projectId, workspaceId, ROUTES['links.content'].audit, reason, fileId, grantId, at]);
+  }
 
   readonly public = {
     /** public.content: the bytes of a public file, to anyone. */
@@ -1152,9 +1355,13 @@ export class Core {
     const rows = async () => (await this.db.query<{ value: string; recent: boolean; last_seen: Date }>(
       `SELECT value, last_seen > now() - interval '7 days' AS recent, last_seen FROM filelayer.audit_retention_seen WHERE project_id = $1 ORDER BY last_seen DESC`, [this.projectId])).rows;
     const before = await rows();
+    // A core that does not note (the service's): the window of what the app's cores recorded, nothing written.
+    if (!this.#noteRetention) return this.#retentionWindow(before.filter((r) => r.recent).map((r) => r.value));
     await this.db.query(
-      `INSERT INTO filelayer.audit_retention_seen (project_id, value, last_seen) VALUES ($1, $2, now())
-       ON CONFLICT (project_id, value) DO UPDATE SET last_seen = now()`, [this.projectId, value]);
+      // N345: never back. A request that began before another one that already wrote would set an
+      // older last_seen, which the forward-only trigger refuses, failing the whole request with a 500.
+      `INSERT INTO filelayer.audit_retention_seen AS seen (project_id, value, last_seen) VALUES ($1, $2, now())
+       ON CONFLICT (project_id, value) DO UPDATE SET last_seen = greatest(seen.last_seen, now())`, [this.projectId, value]);
     const after = await rows();
     const windowBefore = this.#retentionWindow(before.filter((r) => r.recent).map((r) => r.value));
     const windowNow = this.#retentionWindow(after.filter((r) => r.recent).map((r) => r.value));
@@ -1318,96 +1525,298 @@ export class Core {
     },
   };
 
+  readonly trash = {
+    /**
+     * Empty the project's trash for good: every file trashed at or before the cutoff becomes due now,
+     * so the next jobs.run purges it through its one purge path. The first call fixes the cutoff
+     * (the database's now) and returns it as before; the calls that follow pass it back, so a file
+     * trashed while they run is not swept up. Each batch is one short transaction that marks its
+     * files, moves their purge job and writes a trash.empty event per file. purge_after only moves
+     * earlier: a file already due keeps its time and is not counted. A file under retention is
+     * counted in held and heldBytes and left alone. Once marked, files.restore refuses the file.
+     * The app's server only: the mounted handler never serves it.
+     */
+    empty: async (options: unknown): Promise<TrashEmptyResult> => {
+      const o = trashOptions(options);
+      await this.ready();
+      const tx = <T>(fn: () => Promise<T>): Promise<T> => this.inRequest(fn);
+      const now = (await tx(() => this.db.query<{ now: Date }>('SELECT now() AS now'))).rows[0]!.now;
+      // A cutoff in the future would sweep up files trashed after the call: refused, by the database's clock.
+      if (o.before && o.before.getTime() > now.getTime()) throw new FilelayerError('invalid_argument', 'before must not be in the future.', { param: 'before' });
+      const before = o.before ?? now;
+      const r: TrashEmptyResult = { before: before.toISOString(), marked: 0, bytes: 0, held: 0, heldBytes: 0, more: false };
+      let left = o.limit;
+      while (left > 0) {
+        const n = Math.min(left, JOBS_BATCH);
+        const row = (await tx(() => this.db.query<{ n: number; bytes: string }>(
+          `WITH m AS (
+             UPDATE filelayer.file SET purge_after = now(), updated_at = now()
+              WHERE id IN (SELECT id FROM filelayer.file
+                            WHERE project_id = $2 AND state = 'trashed' AND trashed_at <= $3 AND purge_after > now()
+                              AND (retain_until IS NULL OR retain_until <= now())
+                            ORDER BY trashed_at, id LIMIT $1 FOR UPDATE SKIP LOCKED)
+              RETURNING id, workspace_id, current_version_id),
+           j AS (UPDATE filelayer.job SET run_after = now() WHERE file_id IN (SELECT id FROM m) AND kind = 'purge_file' AND state = 'queued'),
+           a AS (INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, file_id, occurred_at)
+                 SELECT $2, m.workspace_id, NULL, 'trash.empty', 'allow', m.id, clock_timestamp() FROM m)
+           SELECT count(*)::int AS n, coalesce(sum(v.size_bytes), 0)::text AS bytes
+             FROM m LEFT JOIN filelayer.file_version v ON v.id = m.current_version_id`,
+          [n, this.projectId, before]))).rows[0]!;
+        r.marked += row.n;
+        r.bytes += Number(row.bytes);
+        left -= row.n;
+        if (row.n < n) break;
+      }
+      {
+        // Anything left to mark under this cutoff: past the limit, or a row another transaction held
+        // (SKIP LOCKED passes over it), which the next call then marks.
+        r.more = (await tx(() => this.db.query<{ more: boolean }>(
+          `SELECT EXISTS (SELECT 1 FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND trashed_at <= $2 AND purge_after > now()
+                            AND (retain_until IS NULL OR retain_until <= now())) AS more`, [this.projectId, before]))).rows[0]!.more;
+      }
+      const held = (await tx(() => this.db.query<{ n: number; bytes: string }>(
+        `SELECT count(*)::int AS n, coalesce(sum(v.size_bytes), 0)::text AS bytes
+           FROM filelayer.file f LEFT JOIN filelayer.file_version v ON v.id = f.current_version_id
+          WHERE f.project_id = $1 AND f.state = 'trashed' AND f.trashed_at <= $2 AND f.retain_until > now()`, [this.projectId, before]))).rows[0]!;
+      r.held = held.n;
+      r.heldBytes = Number(held.bytes);
+      return r;
+    },
+  };
+
   readonly jobs = {
     /**
-     * The work behind the deletion promises. Each step claims its rows before touching the store,
-     * so two runs at once never do the same work twice; a store call that fails leaves the row to
-     * be retried by the next run.
+     * The work behind the deletion promises, in short transactions (N252). Each batch claims its rows,
+     * changes their state and writes their audit events in ONE statement and commits; the store is
+     * called only between transactions, never inside one, so a slow or refusing store holds no
+     * database connection. A run can be cut at any point and the next goes on; two at once never do
+     * the same work twice (SKIP LOCKED); a store call that fails is counted and its row left for the
+     * next run. A row another run holds is passed over and is that run's: it does not make more true.
+     * Call it outside a request's transaction: inside one, its transactions would join it.
      */
-    run: async (options: { limit?: number; orphanAgeSeconds?: number } = {}): Promise<{ purged: number; expired: number; orphans: number; audit: number }> => (await this.ready(), this.inRequest(async () => {
-      const limit = options.limit ?? 100;
-      let purged = 0;
-      let expired = 0;
-      let orphans = 0;
+    run: async (options: unknown = {}): Promise<JobsResult> => {
+      const o = jobsOptions(options);
+      await this.ready();
+      const deadline = o.maxMs === undefined ? Infinity : Date.now() + o.maxMs;
+      const timeUp = () => Date.now() >= deadline;
+      // One short transaction each in Managed (a top-level inRequest is its own); self-hosted runs
+      // each statement on its own, and each claim is one statement, so it is atomic there too.
+      const tx = <T>(fn: () => Promise<T>): Promise<T> => this.inRequest(fn);
+      const r: JobsResult = { purged: 0, expired: 0, orphans: 0, audit: 0, bytesRemoved: 0, storeFailures: 0, more: false, oldestPendingAt: null };
+      let stopped = false;
 
-      // 1. Trashed files past purgeAfter: the file becomes purged (no route serves it, restore is
-      //    refused), its grants are revoked, and then each version's bytes are removed.
-      const files = await this.db.query<{ id: string; workspace_id: string }>(
-        `UPDATE filelayer.file SET state = 'purged', current_version_id = NULL, updated_at = now()
-          WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'trashed' AND purge_after <= now() ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
-          RETURNING id, workspace_id`, [limit, this.projectId]);
-      for (const f of files.rows) {
-        await this.db.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_purged' WHERE file_id = $1 AND revoked_at IS NULL`, [f.id]);
-        await this.db.query(`UPDATE filelayer.job SET state = 'done', finished_at = now() WHERE file_id = $1 AND kind = 'purge_file' AND state = 'queued'`, [f.id]);
-        await this.audit(null, 'file.purge', 'allow', { workspaceId: f.workspace_id, fileId: f.id });
-        purged += 1;
+      if (o.dryRun) {
+        // Counts what steps 1 and 2 would do now, up to limit, and writes nothing: not the database,
+        // not the store, not the audit trail.
+        const c = (await tx(() => this.db.query<{ trashed: number; open: number }>(
+          `SELECT (SELECT count(*)::int FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND purge_after <= now() AND (retain_until IS NULL OR retain_until <= now())) AS trashed,
+                  (SELECT count(*)::int FROM filelayer.upload_session WHERE project_id = $1 AND state = 'open' AND expires_at <= now()) AS open`,
+          [this.projectId]))).rows[0]!;
+        r.purged = Math.min(c.trashed, o.limit);
+        r.expired = Math.min(c.open, o.limit);
+        r.more = c.trashed > o.limit || c.open > o.limit;
+        r.oldestPendingAt = await this.#oldestPending(tx);
+        return r;
       }
-      // The bytes of purged files, including any a previous run could not remove.
-      const versions = await this.db.query<{ id: string; storage_key: string }>(
-        `SELECT v.id, v.storage_key FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
-          WHERE f.project_id = $2 AND f.state = 'purged' AND v.state <> 'purged' LIMIT $1`, [limit, this.projectId]);
-      for (const v of versions.rows) {
-        try {
-          await this.storage.delete(v.storage_key);
-          await this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [v.id]);
-        } catch (e) {
-          console.error('[filelayer] purge: the store refused a delete; the next run retries it', e);
+
+      // 1. Trashed files past purgeAfter and not under retention (a file whose retain_until is still
+    //    ahead is left alone, here as in trash.empty), a batch per transaction: purged (no route serves it, restore
+      //    is refused), grants revoked, the purge job done and the file.purge event, in one statement:
+      //    the event's time is the change's, and the two commit together or not at all.
+      let left = o.limit;
+      while (left > 0 && !timeUp()) {
+        const n = Math.min(left, JOBS_BATCH);
+        const rows = (await tx(() => this.db.query<{ id: string }>(
+          `WITH f AS (
+             UPDATE filelayer.file SET state = 'purged', current_version_id = NULL, updated_at = now(), ${FORGET_FILE}
+              WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'trashed' AND purge_after <= now() AND (retain_until IS NULL OR retain_until <= now()) ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED)
+              RETURNING id, workspace_id),
+           ${forgetPeople('f')},
+           j AS (UPDATE filelayer.job SET state = 'done', finished_at = now() WHERE file_id IN (SELECT id FROM f) AND kind = 'purge_file' AND state = 'queued'),
+           a AS (INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, file_id, occurred_at)
+                 SELECT $2, f.workspace_id, NULL, 'file.purge', 'allow', f.id, clock_timestamp() FROM f)
+           SELECT id FROM f`, [n, this.projectId]))).rows;
+        r.purged += rows.length;
+        left -= rows.length;
+        if (rows.length < n) break;
+      }
+      if (left === 0 || timeUp()) stopped = true;
+
+      // The bytes of purged files, including any a previous run could not remove (N315). One
+      // statement claims up to limit versions and stamps delete_tried_at before the store is called,
+      // so a refused delete, or one that brings the process down, goes to the back of the queue: the
+      // order is when each was last tried, or else when its file was purged. Only versions not tried
+      // since this call began are taken, so each is tried at most once per call, and two runs at once
+      // never take the same one (SKIP LOCKED). The store is called outside any transaction; a removed
+      // version is then marked in a transaction of its own.
+      if (!timeUp()) {
+        const began = (await tx(() => this.db.query<{ t: Date }>('SELECT clock_timestamp() AS t'))).rows[0]!.t;
+        const versions = (await tx(() => this.db.query<{ id: string; storage_key: string }>(
+          `UPDATE filelayer.file_version SET delete_tried_at = clock_timestamp()
+            WHERE id IN (SELECT v.id FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
+                          WHERE f.project_id = $2 AND f.state = 'purged' AND v.state <> 'purged'
+                            AND (v.delete_tried_at IS NULL OR v.delete_tried_at < $3)
+                          ORDER BY coalesce(v.delete_tried_at, f.updated_at), v.id
+                          LIMIT $1 FOR UPDATE OF v SKIP LOCKED)
+            RETURNING id, storage_key`, [o.limit, this.projectId, began]))).rows;
+        if (versions.length === o.limit) stopped = true;
+        for (const v of versions) {
+          // Past maxMs, stop: a version claimed and not reached keeps its stamp and waits its turn.
+          if (timeUp()) { stopped = true; break; }
+          try {
+            await this.storage.delete(v.storage_key);
+          } catch (e) {
+            r.storeFailures += 1;
+            console.error('[filelayer] purge: the store refused a delete; the next run retries it', e);
+            continue;
+          }
+          await tx(() => this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [v.id]));
+          r.bytesRemoved += 1;
         }
       }
 
-      // 2. Uploads that expired open: closed, their file never appears, what arrived is removed.
-      const uploads = await this.db.query<{ id: string; file_id: string; version_id: string; workspace_id: string; storage_key: string; store_upload_id: string | null; part_count: number | null }>(
-        `WITH closed AS (
-           UPDATE filelayer.upload_session SET state = 'expired', closed_at = now()
-            WHERE id IN (SELECT id FROM filelayer.upload_session WHERE project_id = $2 AND state = 'open' AND expires_at <= now() ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)
-            RETURNING id, file_id, version_id, workspace_id, store_upload_id, part_count)
-         SELECT c.*, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`, [limit, this.projectId]);
-      for (const u of uploads.rows) {
-        await this.db.query(`UPDATE filelayer.file SET state = 'purged', updated_at = now() WHERE id = $1 AND state = 'uploading'`, [u.file_id]);
-        try {
-          if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
-          else for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
-          await this.storage.delete(u.storage_key);
-          await this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [u.version_id]);
-        } catch (e) {
-          console.error('[filelayer] expired upload: the store refused; the orphan step or the next run removes it', e);
+      // 2. Uploads that expired open, a batch per transaction: closed, their file never appears, and
+      //    their upload.expire event, in one statement; then what arrived is removed from the store,
+      //    outside it. A claimed batch's store work is finished even past maxMs, so nothing is left
+      //    half done: maxMs is checked between batches.
+      left = o.limit;
+      while (left > 0 && !timeUp()) {
+        const n = Math.min(left, JOBS_BATCH);
+        const ups = (await tx(() => this.db.query<{ id: string; version_id: string; storage_key: string; store_upload_id: string | null; part_count: number | null }>(
+          `WITH closed AS (
+             UPDATE filelayer.upload_session SET state = 'expired', closed_at = now(), ${FORGET_SESSION}
+              WHERE id IN (SELECT id FROM filelayer.upload_session WHERE project_id = $2 AND state = 'open' AND expires_at <= now() ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+              RETURNING id, file_id, version_id, workspace_id, store_upload_id, part_count),
+           f AS (UPDATE filelayer.file SET state = 'purged', updated_at = now(), ${FORGET_FILE} WHERE id IN (SELECT file_id FROM closed) AND state = 'uploading' RETURNING id),
+           ${forgetPeople('f', false)},
+           a AS (INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, file_id, upload_id, occurred_at)
+                 SELECT $2, c.workspace_id, NULL, 'upload.expire', 'allow', c.file_id, c.id, clock_timestamp() FROM closed c)
+           SELECT c.id, c.version_id, c.store_upload_id, c.part_count, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`,
+          [n, this.projectId]))).rows;
+        for (const u of ups) {
+          try {
+            if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
+            else for (let k = 1; k <= (u.part_count ?? 0); k++) await this.storage.delete(`${u.storage_key}.part-${k}`);
+            await this.storage.delete(u.storage_key);
+          } catch (e) {
+            r.storeFailures += 1;
+            console.error('[filelayer] expired upload: the store refused; the orphan step or the next run removes it', e);
+            continue;
+          }
+          await tx(() => this.db.query(`UPDATE filelayer.file_version SET state = 'purged' WHERE id = $1`, [u.version_id]));
         }
-        await this.audit(null, 'upload.expire', 'allow', { workspaceId: u.workspace_id, fileId: u.file_id, uploadId: u.id });
-        expired += 1;
+        r.expired += ups.length;
+        left -= ups.length;
+        if (ups.length < n) break;
       }
+      if (left === 0 || timeUp()) stopped = true;
+
+      // 2b. N275: files purged before this version still hold their name and people. The same
+      //     forgetting as a purge (FORGET_FILE, forgetPeople), after the purges and expiries above so
+      //     it never delays them, a batch per transaction up to limit. A file it has cleaned no longer
+      //     matches, so each call moves on and the work ends. Only state 'purged'; no audit event.
+      let oldLeft = false;
+      let forgotten = 0;
+      for (let budget = o.limit; budget > 0 && !timeUp();) {
+        const n = Math.min(budget, JOBS_BATCH);
+        const done = (await tx(() => this.db.query<{ n: number }>(
+          `WITH o AS (
+             UPDATE filelayer.file SET ${FORGET_FILE}
+              WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'purged' AND ${STILL_NAMES}
+                            ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
+              RETURNING id),
+           ${forgetPeople('o')}
+           SELECT count(*)::int AS n FROM o`, [n, this.projectId]))).rows[0]!.n;
+        forgotten += done;
+        budget -= done;
+        if (done < n) break;
+        if (budget === 0) oldLeft = true;
+      }
+      // ... and new files left 'uploading' by an upload closed before this version (an abort, or a
+      //     complete that found the upload expired): purged and forgotten the same way, so the bytes
+      //     step removes what they hold. A file has one upload, made with it: closed means it can
+      //     no longer complete (an open or completing upload is never taken).
+      for (let budget = o.limit; budget > 0 && !timeUp();) {
+        const n = Math.min(budget, JOBS_BATCH);
+        const done = (await tx(() => this.db.query<{ n: number }>(
+          `WITH o AS (
+             UPDATE filelayer.file SET state = 'purged', updated_at = now(), ${FORGET_FILE}
+              WHERE id IN (SELECT id FROM filelayer.file WHERE project_id = $2 AND state = 'uploading'
+                              AND EXISTS (SELECT 1 FROM filelayer.upload_session u WHERE u.file_id = file.id AND u.state IN ('aborted', 'expired'))
+                            ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
+              RETURNING id),
+           ${forgetPeople('o')}
+           SELECT count(*)::int AS n FROM o`, [n, this.projectId]))).rows[0]!.n;
+        forgotten += done;
+        budget -= done;
+        if (done < n) break;
+        if (budget === 0) oldLeft = true;
+      }
+      if (timeUp()) { stopped = true; oldLeft = true; }
 
       // 3. Uploads open in the store with no open upload behind them (a create that failed after the
       //    store answered, or a store call above that failed). Only those older than the longest an
       //    upload can live plus a day, so an upload that can still complete is never touched.
-      if (signs(this.storage)) {
-        const age = (options.orphanAgeSeconds ?? ORPHAN_AGE_DEFAULT_SECONDS) * 1000;
+      //    Only under this project's own prefix (in Managed's shared bucket, p/<project>/), and a key the
+      //    store lists outside it is skipped, not trusted: a store that ignored the prefix must not
+      //    let one project abort another's uploads. sweepOrphans false skips the step.
+      if (signs(this.storage) && o.sweepOrphans && !timeUp()) {
+        const age = (o.orphanAgeSeconds ?? ORPHAN_AGE_DEFAULT_SECONDS) * 1000;
+        const prefix = `${this.#keyPrefix}w/`;
         // Told apart by key, which is unique to each upload (it carries the new version's id): R2 lists
         // an upload under a different id than the one its create returned.
-        const open = new Set((await this.db.query<{ storage_key: string }>(
-          `SELECT v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.project_id = $1 AND u.state = 'open'`, [this.projectId])).rows.map((r) => r.storage_key));
-        for (const u of await this.storage.listOpenUploads(`${this.#keyPrefix}w/`)) {
+        const open = new Set((await tx(() => this.db.query<{ storage_key: string }>(
+          `SELECT v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.project_id = $1 AND u.state = 'open'`, [this.projectId]))).rows.map((x) => x.storage_key));
+        for (const u of await this.storage.listOpenUploads(prefix)) {
+          if (timeUp()) { stopped = true; break; }
+          if (!u.key.startsWith(prefix)) continue;
           // A store that does not say when an upload began never has it treated as old.
           const began = u.initiated.getTime();
           if (open.has(u.key) || !Number.isFinite(began) || Date.now() - began < age) continue;
-          await this.storage.abortMultipart(u.key, u.uploadId);
-          orphans += 1;
+          try {
+            await this.storage.abortMultipart(u.key, u.uploadId);
+            r.orphans += 1;
+          } catch (e) {
+            r.storeFailures += 1;
+            console.error('[filelayer] orphan upload: the store refused an abort; the next run retries it', e);
+          }
         }
       }
       // 4. Audit events recorded (by the database's clock) before the window in force. Not with a
       //    project-scoped database: the app's role may not delete them, the service does it with its own.
-      let audit = 0;
-      const window = await this.#seeRetention();
-      if (window !== null && !this.#scoped) {
-        const gone = await this.db.query<{ id: string }>(
-          `DELETE FROM filelayer.audit_event WHERE id IN (
-             SELECT id FROM filelayer.audit_event WHERE project_id = $1 AND recorded_at < now() - make_interval(days => $2) ORDER BY id LIMIT $3)
-           RETURNING id`,
-          [this.projectId, window, limit * 100]);
-        audit = gone.rows.length;
+      if (!timeUp()) {
+        const window = await tx(() => this.#seeRetention());
+        if (window !== null && !this.#scoped) {
+          const gone = await tx(() => this.db.query<{ id: string }>(
+            `DELETE FROM filelayer.audit_event WHERE id IN (
+               SELECT id FROM filelayer.audit_event WHERE project_id = $1 AND recorded_at < now() - make_interval(days => $2) ORDER BY id LIMIT $3)
+             RETURNING id`,
+            [this.projectId, window, o.limit * 100]));
+          r.audit = gone.rows.length;
+        }
       }
-      return { purged, expired, orphans, audit };
-    })),
+
+      r.oldestPendingAt = await this.#oldestPending(tx);
+      // More to do now: this call moved something forward (a file purged, an upload closed, bytes
+      // removed), a step stopped at limit or maxMs, and something overdue is still there. A delete the
+      // store keeps refusing shows in storeFailures and oldestPendingAt, never here, so a caller that
+      // loops while more is true stops when the store is down (N315).
+      const progressed = r.purged + r.expired + r.bytesRemoved > 0;
+      r.more = (progressed && stopped && r.oldestPendingAt !== null) || (forgotten > 0 && oldLeft);
+      return r;
+    },
   };
+
+  /** When the oldest overdue work still there fell due: a trashed file past purgeAfter, an upload past expiresAt, or a purged file's bytes not yet removed. */
+  async #oldestPending(tx: <T>(fn: () => Promise<T>) => Promise<T>): Promise<string | null> {
+    const row = (await tx(() => this.db.query<{ oldest: Date | null }>(
+      `SELECT LEAST(
+         (SELECT min(purge_after) FROM filelayer.file WHERE project_id = $1 AND state = 'trashed' AND purge_after <= now() AND (retain_until IS NULL OR retain_until <= now())),
+         (SELECT min(expires_at) FROM filelayer.upload_session WHERE project_id = $1 AND state = 'open' AND expires_at <= now()),
+         (SELECT min(COALESCE(f.purge_after, f.updated_at)) FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id
+           WHERE f.project_id = $1 AND f.state = 'purged' AND v.state <> 'purged')) AS oldest`, [this.projectId]))).rows[0];
+    return row?.oldest ? iso(row.oldest) : null;
+  }
 
   /** With migrations auto, the jobs run by themselves at most every ten minutes, after a request. */
   maybeRunJobs(): void {
@@ -1519,7 +1928,25 @@ export class Core {
  */
 interface RequestContext {
   requestId: string | null;
-  denials: Array<{ actor: ActorContext; action: string; reason: string; fileId: string | null; grantId: string | null; uploadId: string | null; at: Date; external?: { fileId: string; workspaceId: string } }> | null;
+  denials: Array<{ actor: ActorContext | null; action: string; reason: string; fileId: string | null; grantId: string | null; uploadId: string | null; at: Date; external?: { fileId: string; workspaceId: string }; link?: { workspaceId: string } }> | null;
+}
+
+/** N313: why a link that exists was refused, as its file's workspace sees it in audit.list. */
+export type LinkRefusal = 'link_revoked' | 'file_trashed' | 'file_purged' | 'link_expired' | 'link_used_up';
+/** How far back a refused link looks for its own row of the last hour. */
+const LINK_DENIAL_WINDOW = 500;
+interface LinkRow { id: string; workspace_id: string; file_id: string; revoked: boolean; revoke_reason: string | null; expired: boolean; used_up: boolean; file_state: string }
+/**
+ * null when the link may be used. The cause, not the last state: trashing a file revokes its links
+ * for good (file_trashed), so a link of a file restored since still reads as file_trashed.
+ */
+function linkRefusal(g: LinkRow): LinkRefusal | null {
+  if (g.file_state === 'purged' || g.revoke_reason === 'file_purged') return 'file_purged';
+  if (g.revoke_reason === 'file_trashed' || g.file_state === 'trashed') return 'file_trashed';
+  if (g.revoked || g.file_state !== 'ready') return 'link_revoked';
+  if (g.expired) return 'link_expired';
+  if (g.used_up) return 'link_used_up';
+  return null;
 }
 const requestContext = new AsyncLocalStorage<RequestContext>();
 
