@@ -1,8 +1,8 @@
 {
   "about": "Written by tools/managed-legal.mjs. Do not edit.",
   "fillsStatus": "approved",
-  "fillsSha": "7791ca7352fb7095a0bd842ada70a2fa6945139d4de05f206cfefa3becdd8127",
-  "approvedBy": "not approved yet",
+  "fillsSha": "3123673e27a9a52f81a3e33c97f5dd548cf8b7087ef1e9bf993261c524a46fc6",
+  "approvedBy": "the maintainer, 2026-12-22",
   "pages": [
     {
       "slug": "terms",
