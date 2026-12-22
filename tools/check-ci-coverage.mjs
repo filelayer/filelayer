@@ -30,7 +30,7 @@
  * list of gates, and it is in the workflow too, so it checks itself.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -216,35 +216,96 @@ for (const trigger of ['pull_request', 'merge_group']) {
 // A pull request's CI runs the branch's code, before anyone has reviewed it.
 // The jobs that read the live-storage secrets ran there too, so a change that
 // printed them, or sent them somewhere, would have done it on being opened
-// (N180, 17 December 2026). Every job that reads `secrets.` must therefore carry
-// a job-level `if:` that excludes `pull_request`; skipped by its condition it
-// reports success, and it runs in the merge queue and on main instead. A secret
-// read outside any job would reach every job, so that fails too.
-{
-  const code = workflow.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+// (N180, 17 December 2026). Every job of ci.yml that reads a secret therefore
+// carries exactly `if: github.event_name != 'pull_request'`; skipped by it the
+// job reports success, and it runs in the merge queue and on main instead.
+//
+// That condition is in the branch's own copy of the workflow, so a pull request
+// can take it out (N183). What it cannot change is an environment's branch
+// policy, so the job also names an `environment:`, and every job of ANY workflow
+// that reads a FILELAYER_TEST_ secret names `live-storage`. This cannot see the
+// policy itself, or whether a copy of the secrets is left at repository level:
+// both are GitHub settings.
+//
+// The condition is compared whole, because a pattern found inside it also
+// matches its negation, and any use of the `secrets` context counts as a read,
+// because `secrets: inherit`, `toJSON(secrets)` and `secrets['X']` name no
+// secret at all (N184).
+const ONLY_IF = "github.event_name != 'pull_request'";
+function secretProblems(file, text, isCi) {
+  const found = [];
+  const code = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const reads = (t) =>
+    /\$\{\{(?:(?!\}\})[\s\S])*\bsecrets\b/.test(t) || /^\s*["']?secrets["']?\s*:/m.test(t) || /^\s*if:.*\bsecrets\b/m.test(t);
   const jobsAt = code.search(/^jobs:\s*$/m);
-  const readsSecret = (t) => /\$\{\{[^}]*\bsecrets\./.test(t);
-  if (jobsAt < 0) {
-    problems.push('no `jobs:` key found, so no job could be checked for secrets read on a pull request.');
-  } else {
-    if (readsSecret(code.slice(0, jobsAt))) {
-      problems.push(`${WORKFLOW} reads a secret outside any job, which reaches every job, pull requests included.`);
-    }
-    const jobsText = code.slice(jobsAt);
-    const heads = [...jobsText.matchAll(/^  ([A-Za-z0-9_-]+):\s*$/gm)];
-    heads.forEach((h, i) => {
-      const body = jobsText.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : undefined);
-      if (!readsSecret(body)) return;
-      const cond = (body.match(/^    if:\s*(.+)$/m) ?? [])[1] ?? '';
-      if (!/github\.event_name\s*!=\s*'pull_request'/.test(cond) || /\|\|/.test(cond)) {
-        problems.push(
-          `job \`${h[1]}\` reads a secret and can run on a pull request. Give it ` +
-            "`if: github.event_name != 'pull_request'` at job level: a pull request's CI runs " +
-            'code nobody has reviewed yet.',
-        );
-      }
-    });
+  if (jobsAt < 0) return [`${file}: no \`jobs:\` key found, so no job could be checked for the secrets it reads.`];
+  if (isCi && reads(code.slice(0, jobsAt))) {
+    found.push(`${file} reads a secret outside any job, which reaches every job, pull requests included.`);
   }
+  const jobsText = code.slice(jobsAt);
+  // A job written any other way would be read as part of the job above it.
+  for (const l of jobsText.split('\n').slice(1)) {
+    if (/^(?: {2})?\S/.test(l) && !/^ {2}[A-Za-z0-9_-]+:\s*$/.test(l)) {
+      found.push(`${file}: \`${l.trim()}\` is not a job written as \`name:\` on its own line, so its secrets cannot be checked.`);
+    }
+  }
+  const heads = [...jobsText.matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)];
+  heads.forEach((h, i) => {
+    const body = jobsText.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : undefined);
+    if (!reads(body)) return;
+    const environment = (body.match(/^ {4}environment:\s*([A-Za-z0-9_-]+)\s*$/m) ?? [])[1];
+    const live = /FILELAYER_TEST_/.test(body);
+    if (live && environment !== 'live-storage') {
+      found.push(`${file}, job \`${h[1]}\` reads the live-storage secrets without \`environment: live-storage\`, the one place they are kept.`);
+    } else if (isCi && !environment) {
+      found.push(`${file}, job \`${h[1]}\` reads a secret and names no \`environment:\`, so a pull request that takes its \`if:\` out receives it.`);
+    }
+    if (!isCi) return;
+    const conds = [...body.matchAll(/^ {4}if:\s*(.+?)\s*$/gm)].map((m) => m[1]);
+    if (conds.length !== 1 || conds[0] !== ONLY_IF) {
+      found.push(
+        `${file}, job \`${h[1]}\` reads a secret and can run on a pull request. Give it exactly ` +
+          `\`if: ${ONLY_IF}\` at job level: a pull request's CI runs code nobody has reviewed yet.`,
+      );
+    }
+  });
+  return found;
+}
+
+// Controls: each is a way past an earlier form of this rule, or the shape it exists for.
+{
+  const job = (over = {}) => {
+    const o = { cond: `    if: ${ONLY_IF}\n`, env: '    environment: live-storage\n', read: '          K: ${{ secrets.FILELAYER_TEST_S3_BUCKET }}\n', ...over };
+    return `on:\n  push:\n${o.top ?? ''}jobs:\n  a:\n    runs-on: x\n  live:\n${o.cond}${o.env}    steps:\n      - env:\n${o.read}${o.after ?? ''}`;
+  };
+  const cases = [
+    ['as it should be', job(), true, 0],
+    ['no condition', job({ cond: '' }), true, 1],
+    ['condition negated', job({ cond: `    if: \${{ !(${ONLY_IF}) }}\n` }), true, 1],
+    ['condition widened', job({ cond: `    if: ${ONLY_IF} || always()\n` }), true, 1],
+    ['condition commented out', job({ cond: `    # if: ${ONLY_IF}\n` }), true, 1],
+    ['no environment', job({ env: '' }), true, 1],
+    ['another environment', job({ env: '    environment: other\n' }), true, 1],
+    ['environment commented out', job({ env: '    # environment: live-storage\n' }), true, 1],
+    ['another secret, no environment', job({ env: '', read: '          K: ${{ secrets.OTHER }}\n' }), true, 1],
+    ['secrets: inherit', job({ cond: '', env: '', read: '', after: '  call:\n    uses: ./.github/workflows/x.yml\n    secrets: inherit\n' }), true, 2],
+    ['the whole context', job({ env: '', read: '          K: ${{ toJSON(secrets) }}\n' }), true, 1],
+    ['by index', job({ env: '', read: "          K: ${{ secrets['OTHER'] }}\n" }), true, 1],
+    ['outside any job', job({ top: 'env:\n  K: ${{ secrets.OTHER }}\n' }), true, 1],
+    ['a quoted job name', job({ after: '  "b":\n    runs-on: x\n' }), true, 1],
+    ['another workflow, no environment', job({ cond: '', env: '' }), false, 1],
+    ['another workflow, with it', job({ cond: '' }), false, 0],
+  ];
+  for (const [name, text, isCi, want] of cases) {
+    const got = secretProblems('control', text, isCi).length;
+    if (got !== want) problems.push(`control "${name}": ${got} problem(s) found, ${want} expected. The rule on secrets no longer does what it says.`);
+  }
+}
+
+const WORKFLOWS = '.github/workflows';
+for (const f of readdirSync(join(ROOT, WORKFLOWS)).filter((n) => /\.ya?ml$/.test(n)).sort()) {
+  const file = `${WORKFLOWS}/${f}`;
+  problems.push(...secretProblems(file, readFileSync(join(ROOT, file), 'utf8'), file === WORKFLOW));
 }
 
 if (problems.length) {

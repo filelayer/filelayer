@@ -93,6 +93,7 @@ export const REVIEWED_PROOF_YML = [
   "jobs:",
   "  run:",
   "    name: A1 battery against live R2",
+  "    environment: live-storage",
   "    runs-on: ubuntu-24.04",
   "    timeout-minutes: 30",
   "    outputs:",
