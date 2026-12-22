@@ -10,7 +10,7 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 
 Filelayer is one, for Node.js apps. We make it: it has roles per workspace and share links you can revoke one by one, on Filelayer Managed or on your own Postgres and bucket. If your files are public, or you want a hosted service with a longer record, UploadThing is the better fit.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 ## What each option is
 
@@ -60,7 +60,7 @@ Filelayer is one, for Node.js apps. We make it: it has roles per workspace and s
 - Licence: the SDK is MIT; the service is used under the T3 Tools Terms of Service. ([uploadthing LICENSE](https://github.com/pingdotgg/uploadthing/blob/main/LICENSE); [Terms of Service](https://uploadthing.com/info/terms-of-service); checked 18 Dec 2026)
 
 **Filelayer.**
-- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. ([Who accessed this file?](/guides/who-accessed-this-file))
 - Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
@@ -74,4 +74,4 @@ Filelayer is one, for Node.js apps. We make it: it has roles per workspace and s
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.3.1 specification, tag `filelayer-v1.0.0-alpha.3.1`
+- Filelayer 1.0.0-alpha.4 specification, tag `filelayer-v1.0.0-alpha.4`

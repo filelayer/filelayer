@@ -6,7 +6,7 @@ description: Box and Egnyte are enterprise content platforms with permissions, s
 
 # Filelayer vs Box and Egnyte
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 Box and Egnyte come up when a SaaS team asks where its customers' documents should live. They solve a different problem from Filelayer, and the question is which problem you have.
 
@@ -58,7 +58,7 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 - Licence: proprietary, under the Egnyte Terms of Service. ([Terms of Service](https://www.egnyte.com/terms-of-service/07-2026), checked 18 Dec 2026)
 
 **Filelayer.**
-- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. ([Who accessed this file?](/guides/who-accessed-this-file))
 - Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
@@ -78,4 +78,4 @@ Box and Egnyte come up when a SaaS team asks where its customers' documents shou
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.3.1 specification, tag `filelayer-v1.0.0-alpha.3.1`
+- Filelayer 1.0.0-alpha.4 specification, tag `filelayer-v1.0.0-alpha.4`

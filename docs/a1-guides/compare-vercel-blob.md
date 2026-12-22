@@ -10,7 +10,7 @@ description: Vercel Blob private storage and Vercel's agent prompt build an owne
 
 On Vercel Blob, keep the owner and the workspace of each file in Postgres and check them in the route that serves it. If files are shared by teams with roles, Filelayer is an alternative. We make it: it does those checks for you, on Filelayer Managed or on your own Postgres and bucket.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 If your Next.js app is on Vercel, Vercel Blob is the storage already in your platform, and Vercel publishes a prompt that a coding agent can follow to build a private file library on it. For files that belong to the person who uploaded them, that is a sound design. This page is about what comes next: files that belong to a customer workspace, are shared with someone and taken back, and can be deleted and restored.
 
@@ -67,7 +67,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 - Licence: proprietary, under the Vercel Terms of Service; the `@vercel/blob` SDK is Apache-2.0. ([Terms](https://vercel.com/legal/terms); [vercel/storage licence](https://github.com/vercel/storage/blob/main/license.md); checked 18 Dec 2026)
 
 **Filelayer.**
-- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. ([Who accessed this file?](/guides/who-accessed-this-file))
 - Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
@@ -86,4 +86,4 @@ On both sides, a signed download URL already handed out works until it expires. 
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.3.1 specification, tag `filelayer-v1.0.0-alpha.3.1`
+- Filelayer 1.0.0-alpha.4 specification, tag `filelayer-v1.0.0-alpha.4`

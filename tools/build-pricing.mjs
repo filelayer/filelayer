@@ -609,7 +609,7 @@ function selfTest() {
     ['an access table with a column renamed', (b) => { b.copy.compare.facts.columns[2] = 'License'; }],
     ['the access table removed', (b) => { delete b.copy.compare.facts; }],
     ['a Filelayer access cell without its caveat', (b) => { delete b.copy.compare.facts.rows[0].cells[0].caveat; }],
-    ['a Filelayer access cell cut before "refused links and downloads of a public file are not"', (b) => { const x = b.copy.compare.facts.rows[0].cells[0]; x.text = x.text.replace(/; refused links and downloads of a public file are not$/, ''); }],
+    ['a Filelayer access cell cut before "downloads of a public file are not"', (b) => { const x = b.copy.compare.facts.rows[0].cells[0]; x.text = x.text.replace(/; downloads of a public file are not$/, ''); }],
     ['an Egnyte access cell without its caveat', (b) => { delete b.copy.compare.facts.rows.find((r) => r.name === 'Egnyte').cells[0].caveat; }],
     ['a Cloudinary access cell cut before ", not who asked"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Cloudinary').cells[0]; x.text = x.text.replace(/, not who asked$/, ''); }],
     ['a WorkOS FGA access cell lifted from inside "does not state a record of access checks"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'WorkOS FGA').cells[0]; x.text = 'a record of access checks'; delete x.caveat; }],

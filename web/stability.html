@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.3.1"
+    "softwareVersion": "1.0.0-alpha.4"
   },
   "author": {
     "@type": "Organization",
@@ -101,15 +101,29 @@
 <tr><td>npm downloads, 13 to 19 December 2026</td><td>468, from <a href="https://api.npmjs.org/downloads/point/2026-12-13:2026-12-19/filelayer" rel="noopener">npm</a></td></tr></tbody>
 </table></div>
 <p>npm counts every download, automated ones and our own tests included.</p>
-<h2 id="what-to-know-before-you-use-it">What to know before you use it</h2>
-<ul><li><strong>Your app says who is asking.</strong> Filelayer decides access from the user, the workspace and the role that your <code>resolveActor</code> returns. Take them from the session, never from the URL, the body or a header.</li>
-<li><strong>Access is checked in Filelayer's calls.</strong> Code that reads your Postgres or your bucket directly skips those checks, and keeping the bucket private is up to you.</li>
-<li><strong>A download URL already issued works until it expires:</strong> 60 seconds by default, even if the link is revoked or the file is deleted in the meantime.</li>
-<li><strong>Removing someone from a workspace does not revoke the links they made.</strong> Those keep opening until they expire, reach their download limit or are revoked.</li>
-<li><strong>You can share with a link, not yet with a named person</strong> outside the workspace.</li>
-<li><strong>The record of access is written, but the API cannot read it yet.</strong></li>
-<li><strong>Files are stored as they arrive.</strong> Filelayer does not scan them for viruses, resize images or convert formats.</li>
-<li><strong>Uploads to some S3-compatible servers are refused,</strong> because an upload URL there could copy other files. <code>npx filelayer check</code> tells you if yours is one.</li></ul>
+<h2 id="what-it-does-not-do">What it does not do</h2>
+<p>The list the package ships, in <code>LIMITATIONS.md</code>:</p>
+<h3 id="know-these-first">Know these first</h3>
+<p><strong>Workspaces are kept apart by the library, not by the database.</strong> Every call is checked against the workspace that <code>resolveActor</code> returns, and <code>npx filelayer prove_isolation</code> tries every way across with two real sessions. But there is no row security per workspace. Self-hosted, your app usually connects as the owner of Filelayer's tables, and a query you write yourself against them sees every workspace. In Managed, row security keeps each project to its own rows; workspaces inside a project are still kept apart by the library. Take the user, the workspace and the role from the session, never from the URL, the body or a header. Code that reads your Postgres or your bucket directly skips these checks, and keeping the bucket private is up to you.</p>
+<p><strong>The audit trail has no seal.</strong> There is no hash chain or signature over the events. In Managed, the app's database role can add events and can never change or remove them. Self-hosted, your app usually connects as the owner of Filelayer's tables, and that role can change or delete audit events; a backup restored over the database replaces them.</p>
+<p><strong>Admins do not read other members' private files unless you say so.</strong> A private file is its uploader's: <code>adminPrivateAccess</code> is <code>none</code> by default, and admins and owners see someone else's private file only once you set it to <code>read</code>.</p>
+<p><strong>This is a pre-release.</strong> Until 1.0.0, any alpha may change an operation, a setting, an error code, the schema or a format; CHANGELOG.md says what changed and what to do. <code>migrate()</code> updates the schema in place.</p>
+<h3 id="sharing">Sharing</h3>
+<ul><li>A file is shared by link, with its workspace, or publicly. Sharing with specific people is not in this version.</li>
+<li>A link's download limit counts every GET. A mail or chat service that opens links to check them uses a download, and a link with <code>maxDownloads: 1</code> can be used up before the person opens it. HEAD does not count.</li>
+<li>A signed download URL keeps working for <code>downloadUrlLifetime</code> (60 seconds by default) after it was issued, even if the file is trashed or the link is revoked in that time.</li>
+<li>Removing someone from a workspace does not revoke the links they made. Those keep opening until they expire, reach their download limit or are revoked.</li></ul>
+<h3 id="files">Files</h3>
+<ul><li>Uploads are not scanned for malware.</li>
+<li>The content type is the one the uploader declares. <code>allowedContentTypes</code> checks that declaration, not the bytes. Downloads are sent with <code>X-Content-Type-Options: nosniff</code>.</li>
+<li>Filelayer keeps no backup copy of the files, self-hosted or in Managed. Keep your own copy of any file you cannot afford to lose.</li>
+<li>Self-hosted, purges, expiries and orphan cleanup happen only when <code>jobs.run</code> runs: by itself after requests at most every ten minutes, or, with <code>migrations: 'deploy'</code>, when you call it. A short-lived process, such as a serverless function, may never run them: call <code>jobs.run</code> on a schedule. A backup of your database keeps the names of files purged after it was taken.</li></ul>
+<h3 id="storage">Storage</h3>
+<ul><li><code>s3()</code> is tested once a day against a real Cloudflare R2 bucket, since 18 December 2026. It has not been tested against AWS S3 or Backblaze B2 in this package.</li>
+<li>Some self-hosted S3-compatible servers (MinIO and some of its forks) accept an unsigned copy header on an upload URL, which lets an uploader copy another object into their own upload. Filelayer tests the storage before the first upload in each process and refuses uploads to a store that copies (<code>storage_unsafe</code>); <code>npx filelayer check</code> tells you if yours is one.</li></ul>
+<h3 id="managed">Managed</h3>
+<ul><li>A project's region (<code>eu</code> or <code>us</code>) is chosen when it is created and cannot be changed later. The project's files, with their names, metadata, permissions and audit records, are stored there; some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6).</li>
+<li>https://filelayer.dev/pricing says whether sign-ups are open.</li></ul>
 <p>The code on the guides for this version is generated from its specification and checked against the package from npm on every commit. The foot of each guide says what was checked on that page.</p>
 </article>
 
@@ -126,7 +140,7 @@
     <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.4. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -161,7 +175,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>

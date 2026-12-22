@@ -191,8 +191,8 @@
           "page": "/compare/uploadthing",
           "cells": [
             {
-              "text": "each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not",
-              "caveat": "In this release the trail is written but there is no operation to read it",
+              "text": "each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not",
+              "caveat": "Admins and owners read their workspace's trail with audit.list",
               "sources": [
                 "/guides/who-accessed-this-file"
               ]

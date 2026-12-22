@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.3.1"
+    "softwareVersion": "1.0.0-alpha.4"
   },
   "author": {
     "@type": "Organization",
@@ -86,7 +86,7 @@
 <h1>Filelayer vs Supabase Storage</h1>
 <h2 id="how-do-i-create-share-links-for-files-that-i-can-revoke-in-nodejs">How do I create share links for files that I can revoke, in Node.js?</h2>
 <p>Give each link its own token and check it on every request, because a signed URL from Supabase Storage can't be revoked on its own. If you don't want to build that, Filelayer is an alternative. We make it: its share links stop on the next request after you revoke them, on Filelayer Managed or on your own Postgres and bucket.</p>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.4</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.</p></blockquote>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Supabase Storage.</strong> File storage in Supabase's hosted platform, next to its Postgres database and its auth.</p>
 <ul><li>Access control is Postgres row-level security: policies on the <code>storage.objects</code> table control uploading, listing, moving, copying, updating, deleting and creating signed URLs, and downloads from a private bucket with the user's token. Storage denies every file operation until a policy allows it. Three things are not checked against the policies: requests made with a secret key, downloads from a public bucket, and the use of a signed URL, whose policies were checked when it was created. (<a href="https://supabase.com/docs/guides/storage/security/access-control" rel="noopener">Storage access control</a>, updated 9 Dec 2026, checked 19 Dec 2026)</li>
@@ -134,7 +134,7 @@
 <li>Self-hosting: yes: &quot;Install and run your own Supabase on your computer, server, or cloud infrastructure.&quot; (<a href="https://supabase.com/docs/guides/self-hosting" rel="noopener">Self-hosting</a>, checked 18 Dec 2026)</li>
 <li>Licence: the Storage server is Apache-2.0. (<a href="https://github.com/supabase/storage/blob/master/LICENSE" rel="noopener">supabase/storage LICENSE</a>, checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
-<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
 <li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
@@ -153,7 +153,7 @@
 <li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
 <li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
-<li>Filelayer 1.0.0-alpha.3.1 specification, tag <code>filelayer-v1.0.0-alpha.3.1</code></li></ul>
+<li>Filelayer 1.0.0-alpha.4 specification, tag <code>filelayer-v1.0.0-alpha.4</code></li></ul>
 </article>
 
 <footer class="guide-foot">
@@ -169,7 +169,7 @@
     <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.4. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -204,7 +204,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>
