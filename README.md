@@ -14,7 +14,8 @@
 > **New projects: `npm install filelayer`.** [`filelayer`](https://www.npmjs.com/package/filelayer)
 > is the next version of Filelayer, in alpha, with a new API, documented at
 > [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.38 receives security
-> fixes only.
+> fixes only. New work, including the limits listed below, is done in
+> filelayer, not here.
 
 Per-file permissions, links you can take back, and an audit trail of every
 allowed and denied access, for the files your users upload. A Node library on

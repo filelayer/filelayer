@@ -1,5 +1,8 @@
 # Limitations
 
+This package receives security fixes only, so these limits stay. For
+filelayer, the current package, see https://filelayer.dev/stability.
+
 The complete list. The five to check first are in the
 [README](README.md#know-these-before-you-start); this is everything,
 because a limitations list that lives only in a README gets trimmed for length
