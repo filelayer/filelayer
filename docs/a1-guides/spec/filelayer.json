@@ -1,6 +1,6 @@
 {
-  "$generated": "From docs/a1-guides/spec/filelayer.yaml (sha256 28c55a3044c68507, tag filelayer-v1.0.0-alpha.3.1) by tools/a1-spec.mjs. Do not edit.",
-  "version": "1.0.0-alpha.3.1",
+  "$generated": "From docs/a1-guides/spec/filelayer.yaml (sha256 0e8bb8956c8d5db9, tag filelayer-v1.0.0-alpha.4) by tools/a1-spec.mjs. Do not edit.",
+  "version": "1.0.0-alpha.4",
   "spec": {
     "spec": "filelayer/1.0",
     "slice": "A1",
@@ -8,8 +8,8 @@
     "info": {
       "name": "Filelayer",
       "tagline": "The file layer for SaaS applications.",
-      "summary": "Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Managed (one API key, nothing to provision) is not open yet.",
-      "install": "Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. Managed is not open yet.",
+      "summary": "Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Filelayer Managed runs the database and the storage for you, behind one API key: https://filelayer.dev/pricing says whether sign-ups are open.",
+      "install": "Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. For Managed, `npm i filelayer@next` and `npx filelayer init --managed --apply` with `--region eu` or `--region us`, where the project's files are stored: it signs you in, creates a test project and writes its key to .env. https://filelayer.dev/pricing says whether sign-ups are open.",
       "skillDescription": "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing.",
       "apiVersion": "v1",
       "package": "filelayer",
@@ -53,7 +53,9 @@
           "location": "loc",
           "project": "prj",
           "actor": "act",
-          "event": "evt"
+          "event": "evt",
+          "key": "key",
+          "session": "ses"
         },
         "rules": [
           "Global, not per project. Time-ordered for everything created by 1.0.",
@@ -70,6 +72,12 @@
             "user": "Filelayer-User",
             "workspace": "Filelayer-Workspace",
             "role": "Filelayer-Role"
+          },
+          "encoding": {
+            "header": "Filelayer-Actor-Encoding",
+            "value": "percent",
+            "missing": "invalid_argument",
+            "description": "Managed only. Every call that carries an actor sends it, declaring that Filelayer-User, Filelayer-Workspace and the Filelayer-Query-* id headers are percent-encoded. The service decodes each exactly once and refuses a call that carries an actor without it with invalid_argument, which catches an SDK too old to send it."
           },
           "mountedHandler": "from resolveActor only; the three headers above are rejected with invalid_argument"
         },
@@ -115,6 +123,14 @@
             "manageShares": "visible"
           }
         },
+        "sameOnFiles": "admin and owner allow the same on files. owner is there for apps whose own roles have one.",
+        "mapping": {
+          "clerk": {
+            "org:admin": "admin",
+            "org:member": "member"
+          },
+          "why": "The Clerk setup init writes maps Clerk's two default organization roles, org:admin and org:member, to admin and member. It generates no viewer and no owner, because no default Clerk role means either: map a custom Clerk role to them (\"org:viewer\": \"viewer\"). A Clerk role that is not in the map gets role null, no access. The Auth.js and custom setups return the role your own records hold, any of the four."
+        },
         "visible": "A file is visible to its uploader, and to every member of its workspace when its access is \"workspace\" or \"public\". Admins and owners do not see other people's private files unless the project sets adminPrivateAccess to \"read\". Nobody sees a file of another workspace through the API: there is no setting for that. A public file's bytes are served to anyone at its publicUrl; its metadata, shares and actions stay inside its workspace.",
         "public": "\"public\" is an explicit choice per file, allowed only when the project sets allowPublic to true; otherwise asking for it is 403 public_access_disabled. The uploader, admins and owners may make a file public or take it back. Never a default: defaultAccess cannot be public."
       },
@@ -152,10 +168,10 @@
           "uploads.create",
           "shares.link"
         ],
-        "rule": "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours."
+        "rule": "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
       },
       "audit": {
-        "rule": "Exactly one event per call that reaches an access decision, allowed or refused, named by the operation's `audit` field, with the acting user, the workspace, the file and the request's id (x-request-id). A refusal is kept even though the call fails: in Managed it is written after the request's transaction ends, in one of its own. The app's database role can add events, never change or remove them. Internal checks are never events. A1 writes the trail; reading it is a later slice."
+        "rule": "One event per call that reaches an access decision, allowed or refused, named by the operation's `audit` field, with the acting user, the workspace, the file and the request's id (x-request-id). A shared link is the exception, as anyone holding one can send it with no session: a GET on a link that exists and is refused (revoked, expired, used up, or its file trashed or purged) writes a deny in the file's workspace, with no user and no request id, about once per link and reason an hour; a HEAD writes nothing, allowed or refused, and neither does a secret that matches no link. A refusal is kept even though the call fails: in Managed it is written after the request's transaction ends, in one of its own. In Managed, the app's database role can add events, never change or remove them; self-hosted, whoever has write access to the tables can. Internal checks are never events. Admins and owners read their workspace's trail with audit.list; the app's server exports the whole project's with audit.export. jobs.run removes events recorded (by the database's clock) before auditRetention. The mounted handler serves no operation whose servedBy leaves it out."
       },
       "sdkCalls": "A path parameter is a positional argument; everything else is one options object that also carries `actor`: fl.shares.link(fileId, { actor, expiresIn }).",
       "input": "Unknown fields are invalid_argument. Strings are checked (length, no control characters) before anything is stored or written to the bucket.",
@@ -242,6 +258,19 @@
           "default": "30d",
           "what": "How long a trashed file is kept before its bytes are removed. It can be restored until then."
         },
+        "auditRetention": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^([3-9][0-9]|[1-9][0-9]{2,5})d$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "what": "How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier."
+        },
         "delivery": {
           "type": "string",
           "enum": [
@@ -307,6 +336,322 @@
       "Timestamp": {
         "type": "string",
         "format": "date-time"
+      },
+      "ProjectId": {
+        "type": "string",
+        "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+      },
+      "PlanLimitDetails": {
+        "description": "The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "limit",
+          "used",
+          "max"
+        ],
+        "properties": {
+          "limit": {
+            "type": "string",
+            "enum": [
+              "units",
+              "storage",
+              "spend",
+              "projects",
+              "testProjects",
+              "keys",
+              "members"
+            ],
+            "description": "units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named)."
+          },
+          "used": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count."
+          },
+          "max": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The limit, in the same unit."
+          },
+          "periodEnd": {
+            "$ref": "#/types/Timestamp",
+            "description": "When a limit that renews by period (units, spend) starts again. Absent for the others."
+          }
+        }
+      },
+      "RequestId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9._:-]+$"
+      },
+      "RequestRecord": {
+        "description": "A request as diagnostics.request tells it. Never its body, nor who made it.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "operation",
+          "status",
+          "code",
+          "region",
+          "at"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/types/RequestId"
+          },
+          "operation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z][a-zA-Z]{0,30}\\.[a-z][a-zA-Z]{0,40}$",
+            "description": "The operation, such as files.get; null when the request named none."
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100,
+            "description": "The error code it answered, one of this API's error codes, or null for a success."
+          },
+          "region": {
+            "$ref": "#/types/Region"
+          },
+          "at": {
+            "$ref": "#/types/Timestamp"
+          }
+        }
+      },
+      "KeyId": {
+        "type": "string",
+        "pattern": "^key_[0-9a-hjkmnp-tv-z]{26}$"
+      },
+      "SessionId": {
+        "type": "string",
+        "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$"
+      },
+      "Region": {
+        "description": "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+      },
+      "Environment": {
+        "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
+        "type": "string",
+        "enum": [
+          "live",
+          "test"
+        ]
+      },
+      "Project": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "region",
+          "environment",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/types/ProjectId"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "region": {
+            "$ref": "#/types/Region"
+          },
+          "environment": {
+            "$ref": "#/types/Environment"
+          },
+          "createdAt": {
+            "$ref": "#/types/Timestamp"
+          }
+        }
+      },
+      "ApiKey": {
+        "description": "An API key as listed. The key itself is never in it; Filelayer keeps a hash.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "environment",
+          "visible",
+          "createdAt",
+          "lastUsedAt",
+          "revokedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/types/KeyId"
+          },
+          "projectId": {
+            "$ref": "#/types/ProjectId"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "environment": {
+            "$ref": "#/types/Environment"
+          },
+          "visible": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{8}$",
+            "description": "The first 8 random characters, to tell keys apart in a list."
+          },
+          "createdAt": {
+            "$ref": "#/types/Timestamp"
+          },
+          "lastUsedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/types/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revokedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/types/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NewApiKey": {
+        "description": "An API key as keys.create answers it, the only time the whole key is shown.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "environment",
+          "key",
+          "visible",
+          "createdAt",
+          "lastUsedAt",
+          "revokedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/types/KeyId"
+          },
+          "projectId": {
+            "$ref": "#/types/ProjectId"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "environment": {
+            "$ref": "#/types/Environment"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^fl_(live|test)_[0-9A-Za-z]{38}$",
+            "description": "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash."
+          },
+          "visible": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{8}$",
+            "description": "The first 8 random characters, to tell keys apart in a list."
+          },
+          "createdAt": {
+            "$ref": "#/types/Timestamp"
+          },
+          "lastUsedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/types/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revokedAt": {
+            "oneOf": [
+              {
+                "$ref": "#/types/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "client",
+          "createdAt",
+          "lastUsedAt",
+          "expiresAt",
+          "current"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/types/SessionId"
+          },
+          "client": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+            "description": "What asked for it, as auth.deviceStart was told."
+          },
+          "createdAt": {
+            "$ref": "#/types/Timestamp"
+          },
+          "lastUsedAt": {
+            "$ref": "#/types/Timestamp"
+          },
+          "expiresAt": {
+            "$ref": "#/types/Timestamp",
+            "description": "30 days after the last use, and never more than 90 after it was approved."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The token making this call."
+          }
+        }
+      },
+      "TimestampInput": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$",
+        "description": "An RFC 3339 time, such as 2026-12-14T09:00:00Z."
       },
       "ActorContext": {
         "type": "object",
@@ -645,6 +990,249 @@
             "description": "False once revoked, expired, used up, or when its file is in the trash."
           }
         }
+      },
+      "AuditAction": {
+        "type": "string",
+        "description": "The operation's audit name; upload.expire and file.purge for what jobs.run removes; trash.empty for a trashed file trash.empty made due now; audit.retention for a change of auditRetention. New values may appear within v1, as with every enum (conventions.output).",
+        "enum": [
+          "upload.create",
+          "upload.complete",
+          "upload.abort",
+          "upload.expire",
+          "file.list",
+          "file.get",
+          "file.download",
+          "file.trash",
+          "file.restore",
+          "file.access",
+          "file.purge",
+          "trash.empty",
+          "share.create",
+          "share.list",
+          "share.revoke",
+          "link.download",
+          "audit.list",
+          "audit.export",
+          "audit.retention",
+          "settings.register"
+        ]
+      },
+      "AuditEvent": {
+        "description": "An event as audit.list shows it, to a reader in one workspace.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "at",
+          "action",
+          "decision",
+          "reason",
+          "actor",
+          "workspace",
+          "fileId",
+          "shareId",
+          "uploadId",
+          "private",
+          "external",
+          "requestId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^aud_[0-9a-hjkmnp-tv-z]{26}$",
+            "description": "Opaque, and different from the event's id in audit.export: it says nothing about other workspaces' events."
+          },
+          "at": {
+            "$ref": "#/types/Timestamp"
+          },
+          "action": {
+            "$ref": "#/types/AuditAction"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace)."
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "$ref": "#/types/AppId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The app's user id. null for a link or public download, which no signed-in user makes."
+          },
+          "workspace": {
+            "$ref": "#/types/AppId",
+            "description": "The reader's workspace: audit.list shows no other."
+          },
+          "fileId": {
+            "oneOf": [
+              {
+                "$ref": "#/types/FileId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the file is not this workspace's, or private is true."
+          },
+          "shareId": {
+            "oneOf": [
+              {
+                "$ref": "#/types/ShareId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the share is not on a file of this workspace, or private is true."
+          },
+          "uploadId": {
+            "oneOf": [
+              {
+                "$ref": "#/types/UploadId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the upload is not this workspace's, or private is true."
+          },
+          "private": {
+            "type": "boolean",
+            "description": "True when the event is about another member's private file the reader may not read now (adminPrivateAccess none), judged by the file's current access, or about a file purged since. Then fileId, shareId and uploadId are null."
+          },
+          "external": {
+            "type": "boolean",
+            "description": "True for an attempt on this workspace's file by someone of another workspace: actor is null, and nothing of where it came from is shown. The asker got the same not_found as for a file that does not exist; their own workspace's trail has the attempt, without this file's id. Accepted limits: writing this row makes the answer some microseconds slower than for a file that does not exist, so someone who already holds a file id (ids are not guessable) could time it to learn that it exists elsewhere; and each attempt adds one event here, so a known id can fill this trail. Both attempts stay in both trails."
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The request's x-request-id, to find it in the app's logs."
+          }
+        }
+      },
+      "AuditExportEvent": {
+        "description": "An event as audit.export ships it: every workspace, every id.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "at",
+          "action",
+          "decision",
+          "reason",
+          "actor",
+          "workspace",
+          "fileId",
+          "shareId",
+          "uploadId",
+          "external",
+          "requestId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^aud_[0-9]{1,19}$",
+            "description": "aud_ and a number that grows with every event of the project. after takes it."
+          },
+          "at": {
+            "$ref": "#/types/Timestamp"
+          },
+          "action": {
+            "$ref": "#/types/AuditAction"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in AuditEvent. For audit.retention, the old and new values (from:null to:90d)."
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "$ref": "#/types/AppId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspace": {
+            "oneOf": [
+              {
+                "$ref": "#/types/AppId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for events of no workspace: audit.export, audit.retention, settings.register."
+          },
+          "fileId": {
+            "oneOf": [
+              {
+                "$ref": "#/types/FileId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shareId": {
+            "oneOf": [
+              {
+                "$ref": "#/types/ShareId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uploadId": {
+            "oneOf": [
+              {
+                "$ref": "#/types/UploadId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "external": {
+            "type": "boolean",
+            "description": "As in AuditEvent. The attempt is also an event of the asker's workspace, with the asker and without the file."
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       }
     },
     "errors": {
@@ -663,7 +1251,7 @@
       "unauthenticated": {
         "status": 401,
         "retry": false,
-        "meaning": "No valid API key, or resolveActor returned nothing for this request.",
+        "meaning": "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required.",
         "fix": "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."
       },
       "plan_limit_reached": {
@@ -672,8 +1260,8 @@
         "modes": [
           "managed"
         ],
-        "meaning": "The project is at a limit of its plan. `details` names the limit and the usage.",
-        "fix": "Free space, or change plan in the dashboard."
+        "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
+        "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
       },
       "public_access_disabled": {
         "status": 403,
@@ -773,6 +1361,42 @@
         "retry": false,
         "meaning": "The Range header asks for bytes the file does not have.",
         "fix": "Ask for a range inside the file's size."
+      },
+      "authorization_pending": {
+        "status": 400,
+        "retry": true,
+        "modes": [
+          "managed"
+        ],
+        "meaning": "The person has not approved the device yet (RFC 8628).",
+        "fix": "Call auth.deviceToken again after interval seconds."
+      },
+      "slow_down": {
+        "status": 400,
+        "retry": true,
+        "modes": [
+          "managed"
+        ],
+        "meaning": "Asked before interval had passed (RFC 8628). `details.interval` is the new interval, 5 seconds longer.",
+        "fix": "Wait details.interval seconds between calls from now on."
+      },
+      "expired_token": {
+        "status": 400,
+        "retry": false,
+        "modes": [
+          "managed"
+        ],
+        "meaning": "The device code expired (10 minutes) or was already used (RFC 8628).",
+        "fix": "Start again with auth.deviceStart."
+      },
+      "access_denied": {
+        "status": 400,
+        "retry": false,
+        "modes": [
+          "managed"
+        ],
+        "meaning": "The person declined the device on the approval page (RFC 8628).",
+        "fix": "Start again with auth.deviceStart if it was a mistake."
       },
       "rate_limited": {
         "status": 429,
@@ -1183,7 +1807,7 @@
         ]
       },
       "uploads.abort": {
-        "summary": "Give up an upload. The parts already sent are removed and the file never appears.",
+        "summary": "Give up an upload. The parts already sent are removed and the file never appears; its name and who made it are not kept (if the store refuses to delete the parts, jobs.run removes them later).",
         "sdk": {
           "server": "fl.uploads.abort",
           "client": "files.upload(...).abort()"
@@ -1236,7 +1860,12 @@
         "http": {
           "method": "GET",
           "path": "/files",
-          "success": 200
+          "success": 200,
+          "managed": {
+            "queryHeaders": {
+              "uploadedBy": "filelayer-query-uploaded-by"
+            }
+          }
         },
         "actor": "required",
         "allowed": "any member",
@@ -1266,7 +1895,7 @@
                   "trashed"
                 ],
                 "default": "ready",
-                "description": "trashed lists the trash: the files this actor may restore."
+                "description": "trashed lists the trash: the files this actor may restore. A file past its purgeAfter is not listed, as restore refuses it, though its bytes stay stored and counted until jobs.run removes them; jobs.run({ dryRun: true }) counts those files."
               }
             }
           }
@@ -1712,7 +2341,7 @@
                 "uploadedBy": "user_ana",
                 "version": 1,
                 "metadata": {},
-                "publicUrl": "https://cdn.example/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png",
+                "publicUrl": "https://app.example/api/filelayer/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png",
                 "createdAt": "2026-12-03T10:00:00Z",
                 "updatedAt": "2026-12-03T10:02:00Z"
               }
@@ -1721,8 +2350,8 @@
         ]
       },
       "public.content": {
-        "summary": "The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).",
-        "details": "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.",
+        "summary": "The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).",
+        "details": "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}): the name stays in the URL the handler serves, and the disposition comes from the stored name. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.",
         "sdk": {
           "server": null,
           "client": null
@@ -1739,7 +2368,13 @@
           "servedBy": [
             "mountedHandler",
             "publicDomain"
-          ]
+          ],
+          "managed": {
+            "path": "/p/{fileId}",
+            "omit": [
+              "name"
+            ]
+          }
         },
         "actor": "none",
         "allowed": "anyone, while the file is public",
@@ -1981,7 +2616,7 @@
       },
       "links.content": {
         "summary": "What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.",
-        "details": "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked.",
+        "details": "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked. Managed's API takes the secret in the filelayer-link-secret header, never in the path (GET /l), so it is not in any log of request paths; without the header, or with one of another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret in its path, because that is the link a person opens. A refused GET on a link that exists is in the trail as the audit rule says; the visitor's answer is the same not_found.",
         "sdk": {
           "server": "fl.links.resolve",
           "client": null
@@ -1998,7 +2633,13 @@
           "servedBy": [
             "mountedHandler",
             "linkDomain"
-          ]
+          ],
+          "managed": {
+            "path": "/l",
+            "headers": {
+              "secret": "filelayer-link-secret"
+            }
+          }
         },
         "actor": "none",
         "allowed": "anyone holding the link",
@@ -2034,6 +2675,193 @@
             },
             "response": {
               "status": 302
+            }
+          }
+        ]
+      },
+      "audit.list": {
+        "summary": "The audit trail of the actor's workspace, newest first: the allowed and refused calls on its files, shares and uploads, as the audit rule says (a refused link about once per link and reason an hour). No file names or contents, only ids.",
+        "details": "For a screen of who accessed what. Only events of the actor's workspace, never events of no workspace (audit.export, audit.retention, settings.register). Ids of files, shares and uploads of another workspace are null. An event about another member's private file that the reader may not read now (adminPrivateAccess none) shows who did what and when, with private true and no file, share or upload id. An attempt on this workspace's file from another workspace is here too, external, with no actor. Filters never tell apart an id that exists elsewhere from one that does not: both give an empty list, as does the fileId of a file the reader sees as private, and until at or before since. The cursor is opaque and belongs to the workspace and filters it was issued for: with others it is bad_cursor. Reading the trail is itself an event (audit.list).",
+        "sdk": {
+          "server": "fl.audit.list",
+          "client": "audit.list"
+        },
+        "http": {
+          "method": "GET",
+          "path": "/audit",
+          "success": 200,
+          "managed": {
+            "queryHeaders": {
+              "user": "filelayer-query-user"
+            }
+          }
+        },
+        "actor": "required",
+        "allowed": "admins and owners",
+        "audit": "audit.list",
+        "input": {
+          "query": {
+            "properties": {
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200,
+                "default": 50
+              },
+              "cursor": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "fileId": {
+                "$ref": "#/types/FileId",
+                "description": "Only events about this file, including after it was trashed or purged. Events the reader sees as private are not found by it."
+              },
+              "user": {
+                "$ref": "#/types/AppId",
+                "description": "Only events of this user."
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "allow",
+                  "deny"
+                ]
+              },
+              "action": {
+                "$ref": "#/types/AuditAction"
+              },
+              "since": {
+                "$ref": "#/types/TimestampInput",
+                "description": "Only events at or after this time."
+              },
+              "until": {
+                "$ref": "#/types/TimestampInput",
+                "description": "Only events before this time."
+              }
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "events",
+            "nextCursor"
+          ],
+          "properties": {
+            "events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/types/AuditEvent"
+              }
+            },
+            "nextCursor": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "errors": [
+          "bad_cursor",
+          "forbidden"
+        ],
+        "examples": [
+          {
+            "name": "refusals of one file",
+            "request": {
+              "query": {
+                "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+                "decision": "deny",
+                "limit": 1
+              }
+            },
+            "response": {
+              "status": 200,
+              "body": {
+                "events": [
+                  {
+                    "id": "aud_01jdz9m2q7r4t6v8x0b3c5d7fg",
+                    "at": "2026-12-14T09:12:03Z",
+                    "action": "file.download",
+                    "decision": "deny",
+                    "reason": "not_found",
+                    "actor": "user_9",
+                    "workspace": "org_acme",
+                    "fileId": "file_01jdz3v8k5r3y8n0d6v7x1c2bf",
+                    "shareId": null,
+                    "uploadId": null,
+                    "private": false,
+                    "external": false,
+                    "requestId": "req_7f3a"
+                  }
+                ],
+                "nextCursor": "c1.7Kq2mVx9WbP3nR8tYd0LsA"
+              }
+            }
+          }
+        ]
+      },
+      "audit.export": {
+        "summary": "The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk.",
+        "details": "Never through the mounted handler, in either mode: there is no actor, and the trail spans every workspace. Self-hosted, the server calls fl.audit.export directly; in Managed it is a call with the project's API key, not a delegated one, where actor headers are ignored and the answer is no-store and nosniff. The answer is streamed; from the server SDK, fl.audit.export is an async iterable of AuditExportEvent. Resume with after, the id of the last event received: each event is sent once, in order.",
+        "sdk": {
+          "server": "fl.audit.export",
+          "client": null
+        },
+        "http": {
+          "method": "GET",
+          "path": "/audit/export",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ],
+          "contentType": "application/x-ndjson"
+        },
+        "actor": "none",
+        "allowed": "the app's server (the API key in Managed)",
+        "audit": "audit.export",
+        "input": {
+          "query": {
+            "properties": {
+              "after": {
+                "type": "string",
+                "pattern": "^aud_[0-9]{1,19}$",
+                "description": "Only events after this one. Without it, from the oldest kept."
+              },
+              "until": {
+                "$ref": "#/types/TimestampInput",
+                "description": "Only events before this time."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000,
+                "default": 10000,
+                "description": "At most this many events in one call."
+              }
+            }
+          }
+        },
+        "output": {
+          "type": "string",
+          "description": "NDJSON: one AuditExportEvent per line, oldest first. Fewer lines than limit means there are no more for now."
+        },
+        "errors": [],
+        "examples": [
+          {
+            "name": "from an event on",
+            "request": {
+              "query": {
+                "after": "aud_1841",
+                "limit": 2
+              }
+            },
+            "response": {
+              "status": 200,
+              "body": "{\"id\":\"aud_1842\",\"at\":\"2026-12-14T09:12:03Z\",\"action\":\"file.download\",\"decision\":\"deny\",\"reason\":\"not_found\",\"actor\":\"user_9\",\"workspace\":\"org_acme\",\"fileId\":\"file_01jdz3v8k5r3y8n0d6v7x1c2bf\",\"shareId\":null,\"uploadId\":null,\"external\":false,\"requestId\":\"req_7f3a\"}\n"
             }
           }
         ]
@@ -2095,6 +2923,838 @@
             }
           }
         ]
+      },
+      "diagnostics.request": {
+        "summary": "What happened to one request of this project in the last 7 days, by the requestId of its answer. The operation, status, error code, region and time; never its body nor who made it.",
+        "details": "For an agent that got an error it cannot explain: the requestId is in every error body. A request of another project, or older than 7 days, is not_found, the same answer either way.",
+        "modes": [
+          "managed"
+        ],
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "GET",
+          "path": "/requests/{requestId}",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the project's API key, for that project's requests only",
+        "audit": null,
+        "input": {
+          "path": {
+            "required": [
+              "requestId"
+            ],
+            "properties": {
+              "requestId": {
+                "$ref": "#/types/RequestId"
+              }
+            }
+          }
+        },
+        "output": {
+          "$ref": "#/types/RequestRecord"
+        },
+        "errors": [
+          "not_found"
+        ],
+        "examples": [
+          {
+            "name": "a refused upload",
+            "request": {
+              "path": {
+                "requestId": "aab32306-7d1e-4a3b-80bf-67be609f9385"
+              }
+            },
+            "response": {
+              "status": 200,
+              "body": {
+                "requestId": "aab32306-7d1e-4a3b-80bf-67be609f9385",
+                "operation": "uploads.create",
+                "status": 402,
+                "code": "plan_limit_reached",
+                "region": "eu",
+                "at": "2026-12-16T09:00:00Z"
+              }
+            }
+          }
+        ]
+      },
+      "auth.deviceStart": {
+        "summary": "Start signing in (or signing up) from a terminal or an agent. Show the person verificationUri and userCode; they confirm their email there and approve.",
+        "details": "The device flow of RFC 8628. The approval page asks for an email and sends it a one-time code; a new email becomes an account then. Opening the page approves nothing. Each approval sends a notice to the account's email. Then call auth.deviceToken every interval seconds.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "none",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "POST",
+          "path": "/auth/device",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "anyone; limited per IP",
+        "audit": null,
+        "input": {
+          "body": {
+            "required": [
+              "client"
+            ],
+            "properties": {
+              "client": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+                "description": "What is asking, shown on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -, such as filelayer-cli/1.0.0 (darwin)."
+              }
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deviceCode",
+            "userCode",
+            "verificationUri",
+            "verificationUriComplete",
+            "expiresIn",
+            "interval"
+          ],
+          "properties": {
+            "deviceCode": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 128,
+              "description": "Secret. Only for auth.deviceToken; never shown to the person."
+            },
+            "userCode": {
+              "type": "string",
+              "pattern": "^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$",
+              "description": "What the person checks on the page."
+            },
+            "verificationUri": {
+              "type": "string",
+              "format": "uri"
+            },
+            "verificationUriComplete": {
+              "type": "string",
+              "format": "uri",
+              "description": "verificationUri with the userCode already filled in."
+            },
+            "expiresIn": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 600
+            },
+            "interval": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "errors": [],
+        "examples": [
+          {
+            "name": "start",
+            "request": {
+              "body": {
+                "client": "filelayer-cli/1.0.0 darwin"
+              }
+            },
+            "response": {
+              "status": 200,
+              "body": {
+                "deviceCode": "dvc_0000000000000000000000000000000000000000",
+                "userCode": "BCDF-GHJK",
+                "verificationUri": "https://filelayer.dev/device",
+                "verificationUriComplete": "https://filelayer.dev/device?code=BCDF-GHJK",
+                "expiresIn": 600,
+                "interval": 5
+              }
+            }
+          }
+        ]
+      },
+      "auth.deviceToken": {
+        "summary": "Ask whether the person approved; once they have, get the account token. Call it every interval seconds.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "none",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "POST",
+          "path": "/auth/device/token",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "whoever holds the device code",
+        "audit": null,
+        "input": {
+          "body": {
+            "required": [
+              "deviceCode"
+            ],
+            "properties": {
+              "deviceCode": {
+                "type": "string",
+                "minLength": 32,
+                "maxLength": 128
+              }
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "accountToken",
+            "expiresAt",
+            "account"
+          ],
+          "properties": {
+            "accountToken": {
+              "type": "string",
+              "pattern": "^fl_acct_[0-9A-Za-z]{38}$",
+              "description": "Secret. Reaches the account operations only, never files. Kept by the CLI in ~/.config/filelayer/credentials with mode 600."
+            },
+            "expiresAt": {
+              "$ref": "#/types/Timestamp"
+            },
+            "account": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "email"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^act_[0-9a-hjkmnp-tv-z]{26}$"
+                },
+                "email": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 320
+                }
+              }
+            }
+          }
+        },
+        "errors": [
+          "authorization_pending",
+          "slow_down",
+          "expired_token",
+          "access_denied"
+        ],
+        "examples": [
+          {
+            "name": "waiting",
+            "request": {
+              "body": {
+                "deviceCode": "dvc_0000000000000000000000000000000000000000"
+              }
+            },
+            "response": {
+              "status": 200,
+              "body": {
+                "accountToken": "fl_acct_00000000000000000000000000000000000000",
+                "expiresAt": "2027-03-14T09:00:00Z",
+                "account": {
+                  "id": "act_01jdz3v8k5r3y8n0d6v7x1c2bf",
+                  "email": "ana@example.com"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "auth.logout": {
+        "summary": "Revoke the account token making the call.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "POST",
+          "path": "/auth/logout",
+          "success": 204,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token",
+        "audit": null,
+        "input": {},
+        "output": null,
+        "errors": [],
+        "examples": [
+          {
+            "name": "logout",
+            "request": {},
+            "response": {
+              "status": 204
+            }
+          }
+        ]
+      },
+      "auth.sessions": {
+        "summary": "The account tokens alive for this account, with what asked for each and when it was last used.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "GET",
+          "path": "/auth/sessions",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token",
+        "audit": null,
+        "input": {},
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sessions"
+          ],
+          "properties": {
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/types/Session"
+              }
+            }
+          }
+        },
+        "errors": [],
+        "examples": [
+          {
+            "name": "one",
+            "request": {},
+            "response": {
+              "status": 200,
+              "body": {
+                "sessions": [
+                  {
+                    "id": "ses_01jdz3v8k5r3y8n0d6v7x1c2bf",
+                    "client": "filelayer-cli/1.0.0 darwin",
+                    "createdAt": "2026-12-14T09:00:00Z",
+                    "lastUsedAt": "2026-12-14T09:05:00Z",
+                    "expiresAt": "2027-01-13T09:05:00Z",
+                    "current": true
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "auth.revokeSession": {
+        "summary": "Revoke one account token, such as one on a lost laptop. It fails on its next call.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "DELETE",
+          "path": "/auth/sessions/{sessionId}",
+          "success": 204,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token",
+        "audit": null,
+        "input": {
+          "path": {
+            "required": [
+              "sessionId"
+            ],
+            "properties": {
+              "sessionId": {
+                "$ref": "#/types/SessionId"
+              }
+            }
+          }
+        },
+        "output": null,
+        "errors": [
+          "not_found"
+        ],
+        "examples": [
+          {
+            "name": "revoke",
+            "request": {
+              "path": {
+                "sessionId": "ses_01jdz3v8k5r3y8n0d6v7x1c2bf"
+              }
+            },
+            "response": {
+              "status": 204
+            }
+          }
+        ]
+      },
+      "projects.create": {
+        "summary": "Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "POST",
+          "path": "/projects",
+          "success": 201,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token",
+        "audit": null,
+        "input": {
+          "body": {
+            "required": [
+              "name",
+              "region"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "region": {
+                "$ref": "#/types/Region",
+                "description": "Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person."
+              },
+              "environment": {
+                "$ref": "#/types/Environment",
+                "default": "test"
+              }
+            }
+          }
+        },
+        "output": {
+          "$ref": "#/types/Project"
+        },
+        "errors": [
+          "plan_limit_reached"
+        ],
+        "examples": [
+          {
+            "name": "test project",
+            "request": {
+              "body": {
+                "name": "acme app",
+                "region": "eu"
+              }
+            },
+            "response": {
+              "status": 201,
+              "body": {
+                "id": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf",
+                "name": "acme app",
+                "region": "eu",
+                "environment": "test",
+                "createdAt": "2026-12-14T09:00:00Z"
+              }
+            }
+          }
+        ]
+      },
+      "projects.list": {
+        "summary": "The account's projects.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "GET",
+          "path": "/projects",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token",
+        "audit": null,
+        "input": {},
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "projects"
+          ],
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": {
+                "$ref": "#/types/Project"
+              }
+            }
+          }
+        },
+        "errors": [],
+        "examples": [
+          {
+            "name": "none yet",
+            "request": {},
+            "response": {
+              "status": 200,
+              "body": {
+                "projects": []
+              }
+            }
+          }
+        ]
+      },
+      "keys.create": {
+        "summary": "Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "POST",
+          "path": "/projects/{projectId}/keys",
+          "success": 201,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token of the project's account",
+        "audit": null,
+        "input": {
+          "path": {
+            "required": [
+              "projectId"
+            ],
+            "properties": {
+              "projectId": {
+                "$ref": "#/types/ProjectId"
+              }
+            }
+          },
+          "body": {
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          }
+        },
+        "output": {
+          "$ref": "#/types/NewApiKey"
+        },
+        "errors": [
+          "not_found",
+          "plan_limit_reached"
+        ],
+        "examples": [
+          {
+            "name": "create",
+            "request": {
+              "path": {
+                "projectId": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf"
+              },
+              "body": {
+                "name": "laptop"
+              }
+            },
+            "response": {
+              "status": 201,
+              "body": {
+                "id": "key_01jdz3v8k5r3y8n0d6v7x1c2bf",
+                "projectId": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf",
+                "name": "laptop",
+                "environment": "test",
+                "key": "fl_test_00000000000000000000000000000000000000",
+                "visible": "00000000",
+                "createdAt": "2026-12-14T09:00:00Z",
+                "lastUsedAt": null,
+                "revokedAt": null
+              }
+            }
+          }
+        ]
+      },
+      "keys.list": {
+        "summary": "The project's keys, without the keys themselves.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "GET",
+          "path": "/projects/{projectId}/keys",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token of the project's account",
+        "audit": null,
+        "input": {
+          "path": {
+            "required": [
+              "projectId"
+            ],
+            "properties": {
+              "projectId": {
+                "$ref": "#/types/ProjectId"
+              }
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "keys"
+          ],
+          "properties": {
+            "keys": {
+              "type": "array",
+              "items": {
+                "$ref": "#/types/ApiKey"
+              }
+            }
+          }
+        },
+        "errors": [
+          "not_found"
+        ],
+        "examples": [
+          {
+            "name": "none yet",
+            "request": {
+              "path": {
+                "projectId": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf"
+              }
+            },
+            "response": {
+              "status": 200,
+              "body": {
+                "keys": []
+              }
+            }
+          }
+        ]
+      },
+      "keys.revoke": {
+        "summary": "Revoke an API key. It is refused from the very next request.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "DELETE",
+          "path": "/keys/{keyId}",
+          "success": 204,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token of the key's account",
+        "audit": null,
+        "input": {
+          "path": {
+            "required": [
+              "keyId"
+            ],
+            "properties": {
+              "keyId": {
+                "$ref": "#/types/KeyId"
+              }
+            }
+          }
+        },
+        "output": null,
+        "errors": [
+          "not_found"
+        ],
+        "examples": [
+          {
+            "name": "revoke",
+            "request": {
+              "path": {
+                "keyId": "key_01jdz3v8k5r3y8n0d6v7x1c2bf"
+              }
+            },
+            "response": {
+              "status": 204
+            }
+          }
+        ]
+      },
+      "account.plan": {
+        "summary": "The account's plan, its limits and what each project used this period.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "GET",
+          "path": "/account/plan",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token",
+        "audit": null,
+        "input": {},
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "plan",
+            "periodStart",
+            "periodEnd",
+            "limits",
+            "projects"
+          ],
+          "properties": {
+            "plan": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50
+            },
+            "periodStart": {
+              "$ref": "#/types/Timestamp"
+            },
+            "periodEnd": {
+              "$ref": "#/types/Timestamp"
+            },
+            "limits": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "description": "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."
+            },
+            "projects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "usage"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/types/ProjectId"
+                  },
+                  "usage": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "description": "Use this period, by the names of limits."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "errors": [],
+        "examples": [
+          {
+            "name": "free",
+            "request": {},
+            "response": {
+              "status": 200,
+              "body": {
+                "plan": "free",
+                "periodStart": "2026-12-01T00:00:00Z",
+                "periodEnd": "2027-01-01T00:00:00Z",
+                "limits": {
+                  "projects": 2,
+                  "apiCalls": 100000
+                },
+                "projects": []
+              }
+            }
+          }
+        ]
       }
     },
     "sdk": {
@@ -2116,7 +3776,7 @@
               "description": "Self-hosted. A Postgres pool or client (pg), or a PGlite instance."
             },
             "storage": {
-              "description": "Self-hosted. A storage adapter: s3() for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers), r2() for an R2 binding in a Worker, or disk(). See storage."
+              "description": "Self-hosted. A storage adapter: s3() for any S3-compatible bucket (R2; AWS S3, which has not been tested with this package: see LIMITATIONS.md; or a self-hosted server that refuses unsigned copy headers: see the caution in storage), r2() for an R2 binding in a Worker, or disk(). See storage."
             },
             "publicUrl": {
               "type": "string",
@@ -2143,7 +3803,7 @@
               "$ref": "#/settings"
             },
             "signingSecret": {
-              "description": "Self-hosted with disk storage. Signs the short-lived upload and download URLs the handler serves; set the same value, 16 characters or more, on every instance. Default: random per process. To rotate it without breaking the URLs in flight, give {current, keys}: URLs are signed with keys[current] and accepted with any key listed; drop the old key once the longest URL signed with it has expired.",
+              "description": "Self-hosted with disk storage. Signs the short-lived upload and download URLs the handler serves; set the same value, 16 characters or more, on every instance. Default: random per process. To rotate it without breaking the URLs in flight, give {current, keys}: URLs are signed with keys[current] and accepted with any key listed; drop the old key once the longest URL signed with it has expired. The handler's own URLs (/_get/ and /_put/) carry their claims encrypted (format f2, AES-256-GCM, a key per project from this secret), so neither the file's name nor its storage key shows in a log. URLs that the storage signs (S3, R2) are the storage's format: they carry the storage key in the path and, on download, the name in the disposition parameter. A random 96-bit IV per URL keeps one key safe for about 2^32 URLs; rotate well before that. URLs of format f1 (signed but readable, issued up to 1.0.0-alpha.2) are still accepted during the alphas and not after 1.0.",
               "oneOf": [
                 {
                   "type": "string",
@@ -2182,14 +3842,15 @@
                 "deploy"
               ],
               "default": "auto",
-              "description": "auto: Filelayer's tables are created or updated on first use (one app server). deploy: migrate(database) runs at deploy time and an instance refuses a database at another version (serverless, several instances)."
+              "description": "auto: Filelayer's tables are created or updated on first use (one app server). deploy: migrate(database) runs at deploy time; an instance refuses a database at an older version, and one at a newer version unless that version says it can work with this code (serverless, several instances)."
             }
           }
         },
         "rule": "apiKey, or database and storage: giving both or neither is config_no_backend."
       },
       "storage": {
-        "summary": "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (AWS S3, R2, B2, or a self-hosted server that refuses unsigned copy headers); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk. Some S3-compatible servers are refused. With s3(), the browser sends the bytes straight to the storage. On a server with the flaw known as PickBucket (https://act.security/resources/pickbucket-s3-vulnerability), an upload URL can be used to copy any object your key can read. Filelayer tests the storage before the first upload, with two objects under `filelayer-probe/` that it removes, and answers `storage_unsafe` on such a server. Only `x-amz-copy-source` is tested, and only with `s3()`: an adapter of your own is not, unless it has `copiesOnUnsignedHeader()`. Fix the server, or put a proxy in front that removes any `x-amz-*` header that is not signed, or refuses the request with a 403 and an S3 error body whose code is `AccessDenied`. Give Filelayer a key that can reach only its own bucket. `disk()` and `r2()` are not affected.",
+        "summary": "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (R2; AWS S3, which has not been tested with this package: see LIMITATIONS.md; or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.",
+        "caution": "**Some S3-compatible servers are refused.** With `s3()`, the browser sends the bytes straight to\nthe storage. On a server with the flaw known as\n[PickBucket](https://act.security/resources/pickbucket-s3-vulnerability), an upload URL can be\nused to copy any object your key can read. Filelayer tests the storage before the first upload,\nwith two objects under `filelayer-probe/` that it removes, and answers `storage_unsafe` on such\na server. Only `x-amz-copy-source` is tested, and only with `s3()`: an adapter of your own is\nnot, unless it has `copiesOnUnsignedHeader()`. Fix the server, or put a proxy in front that\nremoves any `x-amz-*` header that is not signed, or refuses the request with a 403 and an S3\nerror body whose code is `AccessDenied`. Give Filelayer a key that can reach only its own\nbucket. `disk()` and `r2()` are not affected.\n",
         "import": "import { s3, r2, disk } from 'filelayer'",
         "s3": {
           "type": "object",
@@ -2204,7 +3865,7 @@
           "properties": {
             "endpoint": {
               "type": "string",
-              "description": "The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com."
+              "description": "The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com."
             },
             "bucket": {
               "type": "string"
@@ -2226,7 +3887,7 @@
             "pathStyle": {
               "type": "boolean",
               "default": true,
-              "description": "https://host/<bucket>/<key>, which R2, B2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.)"
+              "description": "https://host/<bucket>/<key>, which R2 and MinIO use. false for https://<bucket>.host/<key>. (Named pathStyle, not forcePathStyle as in the AWS SDK.)"
             },
             "provider": {
               "type": "string",
@@ -2256,8 +3917,12 @@
         "summary": "fl.actor(request): what resolveActor returns for this request, for server code that then calls an operation."
       },
       "jobs": {
-        "summary": "fl.jobs.run(): the work that keeps the promises about deletion. It removes the bytes of trashed files once their purgeAfter has passed, closes uploads that expired without being completed and removes what they had received, and aborts uploads left open in the store with no record behind them. Safe to run from several places at once. With migrations auto it also runs by itself, at most every ten minutes, after requests; with migrations deploy, call it on a schedule (a cron job or a scheduled Worker). orphanAgeSeconds (default 48 hours: the longest an upload can stay open, 24 hours, plus a day) is how old an open store upload must be before it counts as an orphan. Below 24 hours, two deployments sharing a bucket can abort each other's live uploads: give each deployment its own bucket or prefix.",
-        "returns": "{ purged, expired, orphans }: how many files, uploads and store uploads each step removed."
+        "summary": "fl.jobs.run(): the work that keeps the promises about deletion. It removes the bytes of trashed files once their purgeAfter has passed, closes uploads that expired without being completed and removes what they had received, and aborts uploads left open in the store with no record behind them. Safe to run from several places at once. With migrations auto it also runs by itself, at most every ten minutes, after requests; with migrations deploy, call it on a schedule (a cron job or a scheduled Worker). orphanAgeSeconds (default 48 hours: the longest an upload can stay open, 24 hours, plus a day) is how old an open store upload must be before it counts as an orphan. Below 24 hours, two deployments sharing a bucket can abort each other's live uploads: give each deployment its own bucket or prefix. The orphan step lists only the deployment's own prefix and skips any key the store returns outside it; sweepOrphans false leaves the step out (default true). It works in short transactions and never calls the store while one is open, so call it outside a request's transaction. limit (default 100) caps the rows each step takes in one call; maxMs caps the time, checked between batches (a batch already taken is finished). dryRun counts what the purge and expiry steps would do, up to limit, and writes nothing: not the database, not the store, not the audit trail (on a core's first use, its one-time setup still runs and records the auditRetention it runs with). A purge and its file.purge event are written together, with one time. A purged file, and an upload that expired unfinished, keep neither the name nor the people: the name becomes \"purged\", the metadata is emptied, and the owner, who trashed it, who made each version and who made or holds each share are removed, and its upload sessions lose their idempotency key (they stay, so uploads.get still answers expired). Its id stays, so a link to it still answers that it is gone, and the audit trail keeps its events, which hold ids only. The person's actor row is not deleted here. Files purged before 1.0.0-alpha.4 are cleaned the same way, by jobs.run (not by migrate), up to limit per call and after its purges and expiries; more stays true while some are left. The same goes for the file an upload closed before 1.0.0-alpha.4 left behind (aborted, or found expired by a complete). A trashed file under retention (retain_until still ahead) is left alone, and a row another run holds is that run's.",
+        "returns": "{ purged, expired, orphans, audit, bytesRemoved, storeFailures, more, oldestPendingAt }: how many files, uploads, store uploads and audit events (past auditRetention) each step removed; how many purged files had their bytes removed from the store in this call (bytesRemoved, a purge from an earlier call included); how many store calls failed (their rows stay for the next run); more, true when a step made progress and stopped at limit or maxMs with overdue work left, so call again (a loop on it can stop with some bytes still waiting behind refused ones: the next scheduled run removes them, and oldestPendingAt shows them; with dryRun, whether more than limit is due); and oldestPendingAt, when the oldest overdue work still there fell due, or null. Counts only: no names, no keys. A delete the store keeps refusing shows in storeFailures and oldestPendingAt, not in more."
+      },
+      "trash": {
+        "summary": "fl.trash.empty({ scope: \"project\" }): empty the project's trash for good, the app's server only; the mounted handler never serves it. Every file trashed at or before the cutoff becomes due now, and the next jobs.run purges it, the bytes included; until then it is still counted as stored. The first call fixes the cutoff (the database's time) and returns it as before; pass it back unchanged with { scope: \"project\", before } while more is true, so a file trashed meanwhile is not swept up; a before in the future is refused with invalid_argument. limit (default 1000) caps the files one call marks. Each batch is one short transaction, with a trash.empty event per file. A file already due keeps its time and is not counted; a file under retention is counted in held and heldBytes and left alone. Once marked, a file cannot be restored. In Managed the service empties the trash, and the call is refused with forbidden.",
+        "returns": "{ before, marked, bytes, held, heldBytes, more }: the cutoff; the files and bytes this call marked due (not yet removed); the files and bytes under retention it left; whether to call again."
       },
       "migrate": {
         "summary": "migrate(database): create or update Filelayer's tables, in the schema filelayer. Run at deploy time with migrations deploy.",
@@ -2301,7 +3966,7 @@
                 "managed",
                 "selfHosted"
               ],
-              "description": "Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. Managed is not open yet."
+              "description": "Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true."
             },
             "managed": {
               "type": "boolean",
@@ -2339,6 +4004,22 @@
               "type": "boolean",
               "default": false,
               "description": "Write the files. Without it nothing is written."
+            },
+            "region": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$",
+              "description": "Managed, with apply and no key yet: where the files of the project init creates are stored, eu or us. Required then, and it cannot be changed later; init stops before creating anything without it. An agent asks the person which one."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Managed: the name of the project init creates. Default: the app's package name, else its folder."
+            },
+            "live": {
+              "type": "boolean",
+              "default": false,
+              "description": "Managed: create a live project instead of a test one."
             }
           }
         },
@@ -2609,7 +4290,7 @@
         }
       },
       "example": {
-        "summary": "The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed, not open yet) for a given framework and auth library. Generated from guides.examples.",
+        "summary": "The working code for one task (setup is the whole self-hosted quickstart; setupManaged the same on Managed) for a given framework and auth library. Generated from guides.examples.",
         "input": {
           "type": "object",
           "additionalProperties": false,
@@ -2680,6 +4361,229 @@
             }
           }
         }
+      },
+      "login": {
+        "summary": "Managed: sign in, or sign up, from a terminal or an agent. Shows a page and a code; the person opens the page, types their email, enters the code it gets and approves. The session is saved in ~/.config/filelayer/credentials, readable by this user only, and is never printed or returned.",
+        "details": "The account tools (projects_create, keys_create, account_plan and the others) use this session. It lasts 30 days without use and 90 at most; logout ends it. Through MCP (npx filelayer mcp) the first call answers status waiting with the page and the code to show the person, and the wait goes on in the server; call login again once they have approved.",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "client": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+              "description": "What to show on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -. Default: filelayer-cli and the platform."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "signedIn": {
+              "type": "string",
+              "description": "The account's email."
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "credentials": {
+              "type": "string",
+              "description": "The file the session is in."
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "waiting"
+              ],
+              "description": "MCP only: the person has not approved yet."
+            },
+            "page": {
+              "type": "string"
+            },
+            "userCode": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "logout": {
+        "summary": "Managed: end the session of login, here and at the API.",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "loggedOut",
+            "credentials"
+          ],
+          "properties": {
+            "loggedOut": {
+              "type": "boolean"
+            },
+            "credentials": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "keys_create": {
+        "summary": "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file.",
+        "details": "Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there.",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "projectId"
+          ],
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "envFile": {
+              "type": "string",
+              "default": ".env",
+              "description": "Where to write it, relative to the app's folder. It is listed in .gitignore first."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "id",
+            "projectId",
+            "environment",
+            "visible",
+            "written"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "projectId": {
+              "type": "string"
+            },
+            "environment": {
+              "type": "string",
+              "enum": [
+                "live",
+                "test"
+              ]
+            },
+            "visible": {
+              "type": "string",
+              "description": "The first 8 random characters, to tell it apart in keys_list."
+            },
+            "written": {
+              "type": "string",
+              "description": "The file the key is in, as FILELAYER_API_KEY."
+            }
+          }
+        }
+      },
+      "diagnose": {
+        "summary": "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request.",
+        "details": "Give it the error as the SDK or the API returned it (code, message, details, requestId), or only a code. It reads the environment and the app's .env files for the key's format and never returns the key. With a requestId it asks diagnostics.request, sending the key only to the API of FILELAYER_API_URL (or api.filelayer.dev), never to an address given in the call.",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "details": {
+              "type": "object"
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "findings"
+          ],
+          "properties": {
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "meaning": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fix": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "requestId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "To quote to support if the findings do not settle it."
+            },
+            "request": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked."
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "severity",
+                  "message",
+                  "fix"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "error",
+                      "warning",
+                      "ok"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "fix": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "guides": {
@@ -2688,7 +4592,7 @@
         "steps": [
           {
             "title": "Set up",
-            "text": "Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. Managed is not open yet.",
+            "text": "Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. For Managed, run `npx filelayer init --managed --apply` with `--region eu` or `--region us` instead: no database or bucket to set up. https://filelayer.dev/pricing says whether sign-ups are open.",
             "code": {
               "sh": "npm i filelayer@next pg\nnpx filelayer init\n"
             }
@@ -2702,9 +4606,9 @@
           },
           {
             "title": "Use it",
-            "text": "The browser uploads straight to storage. The server lists, shares and trashes.",
+            "text": "The browser uploads straight to storage. A new file is private, seen only by its uploader, unless it is uploaded with access \"workspace\" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes.",
             "code": {
-              "ts": "// browser\nimport { createClient } from \"filelayer/client\";\nconst files = createClient();\nconst file = await files.upload(input.files[0], { access: \"workspace\" });\n\n// server\nconst actor = await fl.actor(request);\nconst page = await fl.files.list({ actor });\nconst link = await fl.shares.link(file.id, { actor, expiresIn: \"7d\", maxDownloads: 3 });\nawait fl.files.delete(file.id, { actor });   // to the trash, recorded\n"
+              "ts": "// browser\nimport { createClient } from \"filelayer/client\";\nconst files = createClient();\nconst file = await files.upload(input.files[0], { access: \"workspace\" }); // without access: private\n\n// server\nconst actor = await fl.actor(request);\nconst page = await fl.files.list({ actor });\nconst link = await fl.shares.link(file.id, { actor, expiresIn: \"7d\", maxDownloads: 3 });\nawait fl.files.delete(file.id, { actor });   // to the trash, recorded\n"
             }
           }
         ]
@@ -2716,6 +4620,7 @@
         "resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.",
         "Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.",
         "Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.",
+        "On Managed, ask the person whether the project's files go in the EU or the US. It cannot be changed later. Do not choose for them: `--region eu` in the examples is an example.",
         "This version shares a file by link, with its workspace or publicly. Sharing with specific people is not in this version; do not build it around the API with your own lists.",
         "A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.",
         "Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.",
@@ -2751,7 +4656,7 @@
               },
               {
                 "path": "lib/filelayer.ts",
-                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means\n// viewer or owner (owner allows the same as admin on files); map a custom role to give one,\n// as \"org:viewer\": \"viewer\". A Clerk role not in ROLES gets no access (role null).\nconst ROLES: Record<string, \"viewer\" | \"member\" | \"admin\" | \"owner\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  // Migrated in the deploy step (npm run migrate), never on a request.\n  migrations: \"deploy\",\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
               },
               {
                 "path": "app/api/filelayer/[...path]/route.ts",
@@ -2795,7 +4700,7 @@
               },
               {
                 "path": "src/filelayer.ts",
-                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+                "code": "import { filelayer, s3 } from \"filelayer\";\nimport { Pool } from \"pg\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means\n// viewer or owner (owner allows the same as admin on files); map a custom role to give one,\n// as \"org:viewer\": \"viewer\". A Clerk role not in ROLES gets no access (role null).\nconst ROLES: Record<string, \"viewer\" | \"member\" | \"admin\" | \"owner\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  database: new Pool({ connectionString: process.env.DATABASE_URL }),\n  storage: s3({\n    endpoint: process.env.S3_ENDPOINT!,\n    bucket: process.env.S3_BUCKET!,\n    region: process.env.S3_REGION ?? \"auto\",\n    accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  }),\n  publicUrl: process.env.FILELAYER_PUBLIC_URL,\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
               }
             ],
             "authjs": [
@@ -2821,16 +4726,16 @@
           }
         },
         "setupManaged": {
-          "summary": "Managed, which is not open yet: the same setup with FILELAYER_API_KEY in place of a database and a bucket. Use setup until Managed opens.",
+          "summary": "Managed: the same setup with FILELAYER_API_KEY in place of a database and a bucket. It needs a key; https://filelayer.dev/pricing says whether sign-ups are open.",
           "next": {
             "clerk": [
               {
                 "path": "(shell)",
-                "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+                "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
               },
               {
                 "path": "lib/filelayer.ts",
-                "code": "import { filelayer } from \"filelayer\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+                "code": "import { filelayer } from \"filelayer\";\nimport { auth } from \"@clerk/nextjs/server\";\n\n// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means\n// viewer or owner (owner allows the same as admin on files); map a custom role to give one,\n// as \"org:viewer\": \"viewer\". A Clerk role not in ROLES gets no access (role null).\nconst ROLES: Record<string, \"viewer\" | \"member\" | \"admin\" | \"owner\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: async () => {\n    const { userId, orgId, orgRole } = await auth();\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
               },
               {
                 "path": "app/api/filelayer/[...path]/route.ts",
@@ -2840,7 +4745,7 @@
             "authjs": [
               {
                 "path": "(shell)",
-                "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+                "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
               },
               {
                 "path": "lib/filelayer.ts",
@@ -2854,7 +4759,7 @@
             "custom": [
               {
                 "path": "(shell)",
-                "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+                "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
               },
               {
                 "path": "lib/filelayer.ts",
@@ -2870,17 +4775,17 @@
             "clerk": [
               {
                 "path": "(shell)",
-                "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+                "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
               },
               {
                 "path": "src/filelayer.ts",
-                "code": "import { filelayer } from \"filelayer\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets\n// no access (role null: not a member); add it here to give it one.\nconst ROLES: Record<string, \"member\" | \"admin\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
+                "code": "import { filelayer } from \"filelayer\";\nimport { getAuth } from \"@clerk/express\";\nimport type { Request } from \"express\";\n\n// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means\n// viewer or owner (owner allows the same as admin on files); map a custom role to give one,\n// as \"org:viewer\": \"viewer\". A Clerk role not in ROLES gets no access (role null).\nconst ROLES: Record<string, \"viewer\" | \"member\" | \"admin\" | \"owner\"> = { \"org:admin\": \"admin\", \"org:member\": \"member\" };\n\nexport const fl = filelayer({\n  resolveActor: (req: Request) => {\n    const { userId, orgId, orgRole } = getAuth(req);\n    if (!userId || !orgId) return null;\n    return { user: userId, workspace: orgId, role: orgRole && Object.hasOwn(ROLES, orgRole) ? ROLES[orgRole] : null };\n  },\n});\n"
               }
             ],
             "authjs": [
               {
                 "path": "(shell)",
-                "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+                "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
               },
               {
                 "path": "src/filelayer.ts",
@@ -2890,7 +4795,7 @@
             "custom": [
               {
                 "path": "(shell)",
-                "code": "npm i filelayer@next\nnpx filelayer init --apply\n"
+                "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
               },
               {
                 "path": "src/filelayer.ts",
@@ -2905,7 +4810,7 @@
             "*": [
               {
                 "path": "components/upload-button.tsx",
-                "code": "\"use client\";\nimport { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\nexport function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {\n  return (\n    <input\n      type=\"file\"\n      onChange={async (event) => {\n        const file = event.target.files?.[0];\n        if (!file) return;\n        const uploaded = await files.upload(file);\n        onUploaded?.(uploaded.id);\n      }}\n    />\n  );\n}\n"
+                "code": "\"use client\";\nimport { createClient } from \"filelayer/client\";\n\nconst files = createClient();\n\nexport function UploadButton({ onUploaded }: { onUploaded?: (id: string) => void }) {\n  return (\n    <input\n      type=\"file\"\n      onChange={async (event) => {\n        const file = event.target.files?.[0];\n        if (!file) return;\n        // \"workspace\": every member of the workspace sees it. Without access, a file is\n        // \"private\" (the defaultAccess setting): only its uploader sees it.\n        const uploaded = await files.upload(file, { access: \"workspace\" });\n        onUploaded?.(uploaded.id);\n      }}\n    />\n  );\n}\n"
               }
             ]
           },
@@ -2913,7 +4818,7 @@
             "*": [
               {
                 "path": "public/upload.ts",
-                "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  const uploaded = await files.upload(file);\n  console.log(\"uploaded\", uploaded.id);\n});\n"
+                "code": "import { createClient } from \"filelayer/client\";\n\nconst files = createClient();\nconst input = document.querySelector<HTMLInputElement>(\"#file\")!;\n\ninput.addEventListener(\"change\", async () => {\n  const file = input.files?.[0];\n  if (!file) return;\n  // \"workspace\": every member of the workspace sees it. Without access, a file is\n  // \"private\" (the defaultAccess setting): only its uploader sees it.\n  const uploaded = await files.upload(file, { access: \"workspace\" });\n  console.log(\"uploaded\", uploaded.id);\n});\n"
               }
             ]
           }

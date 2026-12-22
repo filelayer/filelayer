@@ -26,26 +26,11 @@ the earlier library, with a different API. It is an alpha too.
 
 npm counts every download, automated ones and our own tests included.
 
-## What to know before you use it
+## What it does not do
 
-- **Your app says who is asking.** Filelayer decides access from the user, the
-  workspace and the role that your `resolveActor` returns. Take them from the
-  session, never from the URL, the body or a header.
-- **Access is checked in Filelayer's calls.** Code that reads your Postgres or
-  your bucket directly skips those checks, and keeping the bucket private is up
-  to you.
-- **A download URL already issued works until it expires:** 60 seconds by
-  default, even if the link is revoked or the file is deleted in the meantime.
-- **Removing someone from a workspace does not revoke the links they made.**
-  Those keep opening until they expire, reach their download limit or are
-  revoked.
-- **You can share with a link, not yet with a named person** outside the
-  workspace.
-- **The record of access is written, but the API cannot read it yet.**
-- **Files are stored as they arrive.** Filelayer does not scan them for viruses,
-  resize images or convert formats.
-- **Uploads to some S3-compatible servers are refused,** because an upload URL
-  there could copy other files. `npx filelayer check` tells you if yours is one.
+The list the package ships, in `LIMITATIONS.md`:
+
+<!-- the list in the package LIMITATIONS.md -->
 
 The code on the guides for this version is generated from its specification
 and checked against the package from npm on every commit. The foot of each

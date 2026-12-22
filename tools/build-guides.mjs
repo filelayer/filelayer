@@ -64,13 +64,39 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAll as compareFacts, selfTest as compareFactsSelfTest } from './check-compare-facts.mjs';
 import { DOCS, fileOf, openingProblems, publicList, readRegister } from './legal-versions.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
+
+// WHAT FILELAYER DOES NOT DO HAS ONE SOURCE: the LIMITATIONS.md the package ships. The package is
+// found, not named: the one directory under packages/ that holds filelayer's specification,
+// spec/filelayer.yaml (on main its package.json is named @filelayer/a1-dev so it cannot be
+// published from here; it is mirrored from the tag and compared with npm by check:a1-spec). /trust and /stability carry the list where
+// their markdown has the marker line, from its first "## " section on, one heading level down.
+// Until alpha.4 each page kept its own list, and the two said different things.
+export function limitsSource(root = ROOT) {
+  const found = readdirSync(join(root, 'packages')).filter((d) => existsSync(join(root, 'packages', d, 'spec', 'filelayer.yaml')));
+  if (found.length !== 1) throw new Error(`one package under packages/ holds spec/filelayer.yaml and is the source of filelayer's limits; found ${found.length}`);
+  if (!existsSync(join(root, 'packages', found[0], 'LIMITATIONS.md'))) throw new Error(`packages/${found[0]} has no LIMITATIONS.md`);
+  return `packages/${found[0]}/LIMITATIONS.md`;
+}
+export const LIMITS_MARKER = '<!-- the list in the package LIMITATIONS.md -->';
+export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
+export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8')) {
+  const from = text.search(/^## /m);
+  if (from < 0) throw new Error('the package LIMITATIONS.md has no "## " section');
+  return text.slice(from).replace(/^## /gm, '### ').replace(/\n*$/, '\n');
+}
+function withLimits(md, src, text) {
+  const n = md.split(LIMITS_MARKER).length - 1;
+  if (LIMITS_PAGES.includes(src) !== (n === 1)) throw new Error(`${src}: the marker ${LIMITS_MARKER} must be in ${LIMITS_PAGES.join(' and ')}, once each, and nowhere else (found ${n})`);
+  return n ? md.replace(LIMITS_MARKER, limitsBlock(text).trimEnd()) : md;
+}
 const SRC = join(ROOT, 'docs', 'guides');
 const OUT = join(ROOT, 'web', 'guides');
 const SITE = 'https://filelayer.dev';
@@ -80,7 +106,7 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json')
 
 // ---- THE A1 GUIDES (D099) ---------------------------------------------------
 //
-// Pages for filelayer@1.0.0-alpha.3.1 live in docs/a1-guides/ and are served
+// Pages for filelayer@1.0.0-alpha.4 live in docs/a1-guides/ and are served
 // beside the 0.37 guides, under /guides/ and in the same index. Their code is
 // not written in the page: a line `{{example: <ref>}}` is replaced by what the
 // specification of that version says, from docs/a1-guides/spec/filelayer.json
@@ -1332,12 +1358,33 @@ if (process.argv.includes('--a1-self-test')) {
       }
     }
   }
+  // The limits list: one source, on the two pages and nowhere else (N343).
+  {
+    const src = '## Know these first\n\n**A.** a.\n\n## Files\n\n- b.\n';
+    const page = `# T\n\nList:\n\n${LIMITS_MARKER}\n\nEnd.\n`;
+    const out = withLimits(page, 'TRUST.md', src);
+    if (!out.includes('### Know these first') || !out.includes('### Files') || out.includes(LIMITS_MARKER)) { console.error('  a1 self-test FAILED: the limits list was not put in /trust one level down'); failed++; }
+    const refused = [
+      ['/stability without the list', () => withLimits('# S\n', 'docs/a1-guides/stability.md', src)],
+      ['the list on a third page', () => withLimits(page, 'docs/a1-guides/compare.md', src)],
+      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'TRUST.md', src)],
+      ['a LIMITATIONS.md with no section', () => limitsBlock('# Only a title\n')],
+    ];
+    for (const [what, f] of refused) { try { f(); console.error(`  a1 self-test FAILED: ${what} was accepted`); failed++; } catch {} }
+    const fake = mkdtempSync(join(tmpdir(), 'limits-'));
+    for (const d of ['a', 'b']) { mkdirSync(join(fake, 'packages', d, 'spec'), { recursive: true }); writeFileSync(join(fake, 'packages', d, 'spec', 'filelayer.yaml'), ''); writeFileSync(join(fake, 'packages', d, 'LIMITATIONS.md'), src); }
+    try { limitsSource(fake); console.error('  a1 self-test FAILED: two packages with the filelayer specification were accepted as the source'); failed++; } catch {}
+    rmSync(join(fake, 'packages', 'b'), { recursive: true }); rmSync(join(fake, 'packages', 'a', 'LIMITATIONS.md'));
+    try { limitsSource(fake); console.error('  a1 self-test FAILED: a package with no LIMITATIONS.md was accepted as the source'); failed++; } catch {}
+    rmSync(fake, { recursive: true, force: true });
+    if (limitsSource() !== 'packages/a1/LIMITATIONS.md') { console.error(`  a1 self-test FAILED: the source of the limits is ${limitsSource()}`); failed++; }
+  }
   // The /compare facts gate (tools/check-compare-facts.mjs), sabotaged here
   // too, so check:guides proves it still catches each case.
   const cf = compareFactsSelfTest();
   for (const f of cf.failed) { console.error(`  a1 self-test FAILED: check-compare-facts: ${f}`); failed++; }
   if (failed) process.exit(1);
-  console.log(`build-guides --a1-self-test: ${cf.count} sabotaged /compare facts are refused; init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
+  console.log(`build-guides --a1-self-test: the filelayer limits list comes from one package and is refused in 6 wrong places; ${cf.count} sabotaged /compare facts are refused; init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
   process.exit(0);
 }
 
@@ -1436,6 +1483,7 @@ function a1IndexSection() {
 }
 const indexMd = (raw, s) => (s.isIndex ? raw.replace(/\n*$/, '\n') + a1IndexSection() : raw);
 
+
 // THE GUIDES INDEX IN CARDS (18 December 2026): each guide on the index, its
 // h3 and what follows it up to the next heading or rule, is one card, and the
 // cards of a section sit in one grid. Markup only; not a word changes.
@@ -1464,7 +1512,7 @@ function cardify(html) {
 const built = [];
 for (const s of [...sources, ...a1Sources]) {
   const raw = readFileSync(join(ROOT, s.src), 'utf8');
-  const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
+  const md = withLimits(s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s), s.src);
   const rendered = render(md, s.src);
   const { ids } = rendered;
   // A list with no paragraph before or after it (the sub-processors) has no first sentence to describe it.
@@ -1738,7 +1786,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
     const f = b.src;
     const raw = readFileSync(join(ROOT, f), 'utf8');
     // An A1 page is checked against its markdown with the examples put in.
-    const md = b.isPost ? frontMatter(raw, f).body : b.isClimbPage ? climbFront(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b);
+    const md = withLimits(b.isPost ? frontMatter(raw, f).body : b.isClimbPage ? climbFront(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b), f);
     const body = b.text.slice(b.text.indexOf('<article'), b.text.indexOf('</article>'));
 
     // Fenced blocks come in pairs, so the opening count is half the fences.

@@ -12,7 +12,7 @@ Start with the storage your app already has: Supabase Storage on Supabase, Verce
 
 We make Filelayer, so check what we say: each comparison linked below gives its sources and the dates we read them.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 ## The short answer
 
@@ -79,4 +79,4 @@ Each one lists what the other product does better, with its sources and the date
 - Vercel, Signed URLs: https://vercel.com/docs/vercel-blob/vercel-signed-urls (checked 20 Dec 2026)
 - Vercel, Vercel Blob overview: https://vercel.com/docs/vercel-blob (last updated 26 Aug 2026)
 - Filelayer Managed, plans and limits: https://filelayer.dev/pricing
-- Filelayer 1.0.0-alpha.3.1 reference: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/docs/REFERENCE.md
+- Filelayer 1.0.0-alpha.4 reference: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/docs/REFERENCE.md
