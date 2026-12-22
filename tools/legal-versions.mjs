@@ -5,9 +5,12 @@
  *     node tools/legal-versions.mjs                 check (CI)
  *     node tools/legal-versions.mjs --offline       the same, without reading main: says UNVERIFIED
  *     node tools/legal-versions.mjs --self-test     every refusal, each seen on its own
- *     node tools/legal-versions.mjs --freeze <doc> --effective YYYY-MM-DD --approved-by "<decision>" [--from <dir>]
+ *     node tools/legal-versions.mjs --freeze <doc> --effective YYYY-MM-DD --approved-by "<who>, YYYY-MM-DD" [--from <dir>]
  *         record the doc's next version from <dir>/<slug>.md (default legal/managed);
  *         a doc's first version is also the one in force
+ *     node tools/legal-versions.mjs --approve "<who>, YYYY-MM-DD"
+ *         write who approved the texts, and when, in every record that says nobody has yet:
+ *         the register, the manifest and the fills. Never over an approval already there
  *     node tools/legal-versions.mjs --in-force <doc>=<n>
  *         make version n the text its page shows
  *
@@ -59,6 +62,9 @@ export const DOCS = {
 const LANGS = ['en', 'es'];
 export const fileOf = (slug, n) => `${slug}-v${n}`;
 
+/** The two other files that say who approved the texts (tools/managed-legal.mjs writes the second from the first). */
+const RECORDS = [`${DIR}/fills.json`, `${DIR}/manifest.json`];
+
 /** The register and its texts, as they are on disk, and the version the manifest says each page shows. */
 export function readRegister(root = ROOT) {
   const at = join(root, REGISTER);
@@ -66,7 +72,8 @@ export function readRegister(root = ROOT) {
   const read = (dir) => (existsSync(join(root, dir)) ? Object.fromEntries(readdirSync(join(root, dir)).filter((f) => f.endsWith('.md')).map((f) => [f, readFileSync(join(root, dir, f), 'utf8')])) : {});
   const manifest = join(root, DIR, 'manifest.json');
   const shown = existsSync(manifest) ? Object.fromEntries(JSON.parse(readFileSync(manifest, 'utf8')).pages.map((p) => [p.slug, p.version])) : {};
-  return { register, texts: read(TEXTS), pages: read(DIR), shown };
+  const records = Object.fromEntries(RECORDS.map((f) => [f, existsSync(join(root, f)) ? JSON.parse(readFileSync(join(root, f), 'utf8')) : {}]));
+  return { register, texts: read(TEXTS), pages: read(DIR), shown, records };
 }
 
 /** What a version's text may not carry: it is final. */
@@ -77,8 +84,20 @@ const UNFINISHED = [
 const validDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * Who approved a version and when, "<who>, YYYY-MM-DD": why it is not that, or null. It is asked
+ * of every version recorded, not only on opening day: a version on main never changes, this field
+ * included, so one merged as "not approved yet" could never be put in order.
+ */
+const today = () => new Date().toISOString().slice(0, 10);
+function unapproved(v, day) {
+  const [, who, on] = /^(.*\S), (\d{4}-\d{2}-\d{2})$/.exec(v.approvedBy ?? '') ?? [];
+  return who && !/\bnot\b|pending/i.test(who) && validDate(on) && on <= day ? null
+    : `has no approval ("${v.approvedBy}"); approvedBy must be who approved it and the date, "<who>, YYYY-MM-DD"`;
+}
+
 /** Everything wrong with a register. `main` is main's register, or null when it was not read. */
-export function problemsOf({ register, texts, pages, shown }, main = null) {
+export function problemsOf({ register, texts, pages, shown, records }, main = null) {
   const out = [];
   if (!register || !Array.isArray(register.versions) || typeof register.inForce !== 'object' || register.inForce === null) return [`${REGISTER}: needs "versions", a list, and "inForce"`];
   const last = {};
@@ -93,7 +112,7 @@ export function problemsOf({ register, texts, pages, shown }, main = null) {
     if (v.version !== (before?.version ?? 0) + 1) out.push(`${name}: the next version is ${(before?.version ?? 0) + 1}`);
     if (!validDate(v.effective)) out.push(`${name}: effective must be a date, YYYY-MM-DD`);
     else if (before && v.effective <= before.effective) out.push(`${name}: applies from ${v.effective}, not later than version ${before.version} (${before.effective})`);
-    if (typeof v.approvedBy !== 'string' || !v.approvedBy.trim()) out.push(`${name}: approvedBy must name the decision that approved it`);
+    if (unapproved(v, today())) out.push(`${name} ${unapproved(v, today())}`);
     if (!same(Object.keys(v.texts ?? {}), LANGS)) out.push(`${name}: must have both languages, ${LANGS.join(' and ')}`);
     for (const lang of LANGS) {
       const f = `${fileOf(slugs[lang], v.version)}.md`;
@@ -104,6 +123,10 @@ export function problemsOf({ register, texts, pages, shown }, main = null) {
       for (const [re, what] of UNFINISHED) { const m = re.exec(text); if (m) out.push(`${TEXTS}/${f}: carries ${what} (${m[0].slice(0, 40)})`); }
     }
     last[v.doc] = v;
+  }
+  if (register.versions.length) for (const f of RECORDS) {
+    const why = unapproved(records?.[f] ?? {}, today());
+    if (why) out.push(`${f}: ${why}`);
   }
   for (const f of Object.keys(texts)) if (!known.has(f)) out.push(`${TEXTS}/${f}: is in no version of ${REGISTER}`);
   for (const doc of Object.keys(register.inForce)) if (!last[doc]) out.push(`${REGISTER}: inForce names ${doc}, which has no version`);
@@ -124,6 +147,23 @@ export function problemsOf({ register, texts, pages, shown }, main = null) {
       else if (!same(register.versions[i], v)) out.push(`${REGISTER}: entry ${i + 1} is not the one main has (version ${v.version} of ${v.doc}). New versions go at the end, and a published one never changes`);
     });
     for (const [doc, n] of Object.entries(main.inForce)) if (!(register.inForce[doc] >= n)) out.push(`${REGISTER}: version ${n} of ${doc} is in force on main; ${JSON.stringify(register.inForce[doc])} would go back`);
+  }
+  return out;
+}
+
+/**
+ * What stops Managed from opening on `today` (YYYY-MM-DD, UTC): every document needs a version
+ * in force that already applies, and the role that approved it with the date, "<who>, YYYY-MM-DD".
+ * Until 20 December 2026 the site could open with texts marked "not approved yet".
+ */
+export function openingProblems(register, today) {
+  const out = [];
+  for (const doc of Object.keys(DOCS)) {
+    const v = register?.versions?.find((x) => x.doc === doc && x.version === register.inForce?.[doc]);
+    if (!v) { out.push(`${REGISTER}: Managed is open and ${doc} has no published version in force; publish the approved texts first (--freeze)`); continue; }
+    const name = `${REGISTER}: Managed is open and version ${v.version} of ${doc}`;
+    if (!validDate(v.effective) || v.effective > today) out.push(`${name} applies from ${v.effective}, which has not come yet`);
+    if (unapproved(v, today)) out.push(`${name} ${unapproved(v, today)}`);
   }
   return out;
 }
@@ -171,6 +211,22 @@ function putInForce(register, doc, n) {
   write(register);
 }
 
+/** One command for the day of the approval, so no record is forgotten. */
+function approve(by) {
+  if (unapproved({ approvedBy: by }, today())) die(`--approve needs "<who>, YYYY-MM-DD", a date that has come; got ${JSON.stringify(by)}`);
+  const { register, records } = readRegister();
+  const done = [];
+  const put = (file, o) => { if (unapproved(o, today())) { o.approvedBy = by; done.push(file); } };
+  for (const v of register.versions) put(`${REGISTER} (version ${v.version} of ${v.doc})`, v);
+  const [fills, manifest] = RECORDS;
+  put(fills, records[fills]);
+  put(manifest, records[manifest]);
+  records[manifest].fillsSha = sha(JSON.stringify(records[fills])); // the manifest pins the fills, approval included
+  write(register);
+  for (const f of RECORDS) writeFileSync(join(ROOT, f), `${JSON.stringify(records[f], null, 2)}\n`);
+  console.log(done.length ? `legal-versions: "${by}" written in ${done.join(', ')}.` : 'legal-versions: every record already says who approved it; nothing written.');
+}
+
 function die(why) { console.error(`legal-versions: ${why}`); process.exit(1); }
 
 function freeze(args) {
@@ -188,6 +244,7 @@ function freeze(args) {
     texts: { ...state.texts, ...Object.fromEntries(LANGS.map((l) => [`${fileOf(DOCS[doc][l], version)}.md`, texts[l]])) },
     pages: state.pages,
     shown: state.shown,
+    records: state.records,
   };
   // A first version goes into force with this command, so its pages are about to be it.
   if (version === 1) {
@@ -234,10 +291,10 @@ function selfTest() {
   const make = () => {
     const t1 = { en: `# T\n\nOne.\n\n${part('en')}`, es: `# T\n\nUno.\n\n${part('es')}` };
     const t2 = { en: `# T\n\nTwo.\n\n${part('en')}`, es: `# T\n\nDos.\n\n${part('es')}` };
-    const e = (version, effective, t) => ({ doc: 'dpa', version, effective, approvedBy: 'a decision', texts: { en: sha(t.en), es: sha(t.es) } });
+    const e = (version, effective, t) => ({ doc: 'dpa', version, effective, approvedBy: 'the maintainer, 2020-01-01', texts: { en: sha(t.en), es: sha(t.es) } });
     const texts = { 'dpa-v1.md': t1.en, 'encargo-de-tratamiento-v1.md': t1.es, 'dpa-v2.md': t2.en, 'encargo-de-tratamiento-v2.md': t2.es };
     const pages = Object.fromEntries(pagesOf('dpa', 1, texts).map(([s, t]) => [`${s}.md`, t]));
-    return { register: { inForce: { dpa: 1 }, versions: [e(1, '2030-01-01', t1), e(2, '2030-03-01', t2)] }, texts, pages, shown: { dpa: 1, 'encargo-de-tratamiento': 1, subprocessors: 1, subencargados: 1, terms: undefined } };
+    return { register: { inForce: { dpa: 1 }, versions: [e(1, '2030-01-01', t1), e(2, '2030-03-01', t2)] }, texts, pages, shown: { dpa: 1, 'encargo-de-tratamiento': 1, subprocessors: 1, subencargados: 1, terms: undefined }, records: Object.fromEntries(RECORDS.map((f) => [f, { approvedBy: 'the maintainer, 2020-01-01' }])) };
   };
   const clean = make();
   const mainNow = { inForce: { dpa: 1 }, versions: [clean.register.versions[0]] };
@@ -254,7 +311,9 @@ function selfTest() {
     ['a version skipped', (s) => { R(s)[1].version = 3; }, /next version is 2/],
     ['a date that is not one', (s) => { R(s)[1].effective = '2030-02-30'; }, /must be a date/],
     ['a version that applies before the last', (s) => { R(s)[1].effective = '2030-01-01'; }, /not later than/],
-    ['no decision', (s) => { R(s)[1].approvedBy = ' '; }, /approvedBy/],
+    ['no approval', (s) => { R(s)[1].approvedBy = ' '; }, /has no approval/],
+    ['a version published before anybody approved it', (s) => { R(s)[0].approvedBy = 'not approved yet'; }, /has no approval/],
+    ...RECORDS.map((f) => [`${f} still saying nobody approved`, (s) => { s.records[f].approvedBy = 'not approved yet'; }, new RegExp(`${f.replaceAll('.', '\\.')}: has no approval`)]),
     ['one language only', (s) => { delete R(s)[1].texts.es; }, /both languages/],
     ['an unknown document', (s) => { R(s)[1].doc = 'constructor'; }, /not a document/],
     ['an extra field', (s) => { R(s)[1].note = 'x'; }, /nothing else/],
@@ -278,16 +337,34 @@ function selfTest() {
     const p = problemsOf(s, main ?? null);
     if (!p.some((x) => why.test(x))) bad.push(`${what} was accepted, or refused for another reason: ${p[0] ?? 'nothing'}`);
   }
+  const ready = () => ({ inForce: Object.fromEntries(Object.keys(DOCS).map((d) => [d, 1])), versions: Object.keys(DOCS).map((doc) => ({ doc, version: 1, effective: '2030-01-02', approvedBy: 'the maintainer, 2030-01-01' })) });
+  const opening = openingProblems(ready(), '2030-01-02');
+  if (opening.length) bad.push(`approved texts in force do not let Managed open: ${opening[0]}`);
+  const shut = [
+    ['a text nobody approved', (r) => { r.versions[1].approvedBy = 'not approved yet'; }, /has no approval/],
+    ['a text not approved, with a date', (r) => { r.versions[1].approvedBy = 'not approved yet, 2030-01-01'; }, /has no approval/],
+    ['an approval without its date', (r) => { r.versions[2].approvedBy = 'the maintainer'; }, /has no approval/],
+    ['an approval without who gave it', (r) => { r.versions[2].approvedBy = '2030-01-01'; }, /has no approval/],
+    ['an approval with a date to come', (r) => { r.versions[0].approvedBy = 'the maintainer, 2030-01-03'; }, /has no approval/],
+    ['a text that does not apply yet', (r) => { r.versions[3].effective = '2030-01-03'; }, /has not come yet/],
+    ['a document with no version in force', (r) => { delete r.inForce.privacy; }, /privacy has no published version/],
+  ];
+  for (const [what, change, why] of shut) {
+    const r = ready();
+    change(r);
+    if (!openingProblems(r, '2030-01-02').some((x) => why.test(x))) bad.push(`Managed could open with ${what}`);
+  }
   for (const [doc, slugs] of Object.entries(DOCS)) for (const l of LANGS) if (!PAGES.some((p) => p.slug === slugs[l] && p.lang === l && !p.section)) bad.push(`${doc}: /managed/${slugs[l]} is not a page of tools/managed-legal.mjs`);
   for (const p of PAGES) if (!p.section && !Object.values(DOCS).some((d) => d[p.lang] === p.slug)) bad.push(`/managed/${p.slug} is a legal page and no document here has it, so it would have no versions`);
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
-  console.log(`legal-versions --self-test: a clean register is accepted alone and against main, and ${cases.length} departures are each refused for their own reason.`);
+  console.log(`legal-versions --self-test: a clean register is accepted alone and against main, and ${cases.length} departures are each refused for their own reason; ${shut.length} ways to open Managed too early are refused.`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.includes('--self-test')) selfTest();
   else if (args.includes('--freeze')) freeze(args);
+  else if (args.includes('--approve')) approve(args[args.indexOf('--approve') + 1]);
   else if (args.includes('--in-force')) {
     const m = /^([\w-]+)=(\d+)$/.exec(args[args.indexOf('--in-force') + 1] ?? '');
     const { register, texts } = readRegister();

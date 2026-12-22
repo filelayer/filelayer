@@ -1,8 +1,8 @@
 {
   "about": "Written by tools/managed-legal.mjs. Do not edit.",
   "fillsStatus": "approved",
-  "fillsSha": "dd3bbaa7143f1793b001b9dbc9305cbc997fec5f5231c0d1f7218616ff592573",
-  "approvedBy": "Approval of the Managed legal texts, 12 Dec 2026 21:40 (G4, with conditions: only parts A and B of the acceptable use policy are published), and of their v2.2 by the lawyer in writing, 13 Dec 2026 01:16",
+  "fillsSha": "3123673e27a9a52f81a3e33c97f5dd548cf8b7087ef1e9bf993261c524a46fc6",
+  "approvedBy": "the maintainer, 2026-12-22",
   "pages": [
     {
       "slug": "terms",
@@ -10,8 +10,9 @@
       "from": "02-TERMS-MANAGED.en.md",
       "lang": "en",
       "section": null,
-      "sourceSha": "3b380807cd947f96f7741d1e1353444dc1160d9c85cd9e47cb6da0272a438cce",
-      "pageSha": "3b380807cd947f96f7741d1e1353444dc1160d9c85cd9e47cb6da0272a438cce"
+      "sourceSha": "545bd2bd2370e1d89890920e6249756d8b7971cf3dcdde6042502e29208a33b8",
+      "pageSha": "545bd2bd2370e1d89890920e6249756d8b7971cf3dcdde6042502e29208a33b8",
+      "version": 1
     },
     {
       "slug": "terminos",
@@ -19,8 +20,9 @@
       "from": "02-TERMINOS-MANAGED.es.md",
       "lang": "es",
       "section": null,
-      "sourceSha": "9e04f932f304864b5cc2bda4e27b33fb9a8a7e74dde393eb794f1048346dbe8e",
-      "pageSha": "9e04f932f304864b5cc2bda4e27b33fb9a8a7e74dde393eb794f1048346dbe8e"
+      "sourceSha": "35e763b33aff6fdde9ed7266a3d835276d9584156b2d6d7c933dafc656ede644",
+      "pageSha": "35e763b33aff6fdde9ed7266a3d835276d9584156b2d6d7c933dafc656ede644",
+      "version": 1
     },
     {
       "slug": "privacy",
@@ -28,8 +30,9 @@
       "from": "03-PRIVACY.en.md",
       "lang": "en",
       "section": null,
-      "sourceSha": "8b39c166b462d3049c984f27bc15f44f86cc671ab420d0a40166a8a40e885b4a",
-      "pageSha": "8b39c166b462d3049c984f27bc15f44f86cc671ab420d0a40166a8a40e885b4a"
+      "sourceSha": "ea4d50a37e690472708315f09472fd3f21550acc27efce25a88cffa7d78742dd",
+      "pageSha": "ea4d50a37e690472708315f09472fd3f21550acc27efce25a88cffa7d78742dd",
+      "version": 1
     },
     {
       "slug": "privacidad",
@@ -37,8 +40,9 @@
       "from": "03-PRIVACIDAD.es.md",
       "lang": "es",
       "section": null,
-      "sourceSha": "a8f98c055133f0deedbeb16d8143f1e2ed1b3fc0de0cd767cae04c3df74782ef",
-      "pageSha": "a8f98c055133f0deedbeb16d8143f1e2ed1b3fc0de0cd767cae04c3df74782ef"
+      "sourceSha": "025bf0b071f70a1a923d14671a7abc18599d1e030f8da09e77f13b69c357953f",
+      "pageSha": "025bf0b071f70a1a923d14671a7abc18599d1e030f8da09e77f13b69c357953f",
+      "version": 1
     },
     {
       "slug": "dpa",
@@ -46,8 +50,9 @@
       "from": "04-DPA.en.md",
       "lang": "en",
       "section": null,
-      "sourceSha": "363d14e8067e50c832853657cad9ef1e9667ae79a47a9a7d68de68906a9a8b65",
-      "pageSha": "363d14e8067e50c832853657cad9ef1e9667ae79a47a9a7d68de68906a9a8b65"
+      "sourceSha": "ef70c35d928a58b634f187f2721544b69cd7f273d2a76677f8c0d8451da0a712",
+      "pageSha": "ef70c35d928a58b634f187f2721544b69cd7f273d2a76677f8c0d8451da0a712",
+      "version": 1
     },
     {
       "slug": "encargo-de-tratamiento",
@@ -55,8 +60,9 @@
       "from": "04-DPA.es.md",
       "lang": "es",
       "section": null,
-      "sourceSha": "eb319803538483e366057852e584ad724917f5483aa83709609309735e787b50",
-      "pageSha": "eb319803538483e366057852e584ad724917f5483aa83709609309735e787b50"
+      "sourceSha": "2500fc3e6d75d9002c515f5eb24a35f7fcf0692eeeb2622bf9e0e134dec54084",
+      "pageSha": "2500fc3e6d75d9002c515f5eb24a35f7fcf0692eeeb2622bf9e0e134dec54084",
+      "version": 1
     },
     {
       "slug": "subprocessors",
@@ -64,8 +70,9 @@
       "from": "04-DPA.en.md",
       "lang": "en",
       "section": "Annex III.",
-      "sourceSha": "363d14e8067e50c832853657cad9ef1e9667ae79a47a9a7d68de68906a9a8b65",
-      "pageSha": "76779c427a642ddbdc38c9b0f090fd8640bff0400568f1d5c62b828454910f87"
+      "sourceSha": "ef70c35d928a58b634f187f2721544b69cd7f273d2a76677f8c0d8451da0a712",
+      "pageSha": "ffde159cd0373f23cc2e99de0c163f928ff548a47469402abe634763f7ac69e8",
+      "version": 1
     },
     {
       "slug": "subencargados",
@@ -73,8 +80,9 @@
       "from": "04-DPA.es.md",
       "lang": "es",
       "section": "Anexo III.",
-      "sourceSha": "eb319803538483e366057852e584ad724917f5483aa83709609309735e787b50",
-      "pageSha": "4448e12e2a8f57e2ad5809b0cab63dc68ec01d01fae75816db24b20c689920a9"
+      "sourceSha": "2500fc3e6d75d9002c515f5eb24a35f7fcf0692eeeb2622bf9e0e134dec54084",
+      "pageSha": "e9eca8a4b409157a5edc7b283eb50565aa8560f6b26c7899e60cbe08f1e46d38",
+      "version": 1
     },
     {
       "slug": "acceptable-use",
@@ -83,7 +91,8 @@
       "lang": "en",
       "section": null,
       "sourceSha": "7bed94362486f699be25de647a8a1a3d6b624616a0739c745aab46bff7ca6e5a",
-      "pageSha": "7bed94362486f699be25de647a8a1a3d6b624616a0739c745aab46bff7ca6e5a"
+      "pageSha": "7bed94362486f699be25de647a8a1a3d6b624616a0739c745aab46bff7ca6e5a",
+      "version": 1
     },
     {
       "slug": "uso-aceptable",
@@ -92,7 +101,8 @@
       "lang": "es",
       "section": null,
       "sourceSha": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd",
-      "pageSha": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd"
+      "pageSha": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd",
+      "version": 1
     },
     {
       "slug": "abuse",
@@ -101,7 +111,8 @@
       "lang": "en",
       "section": "Part B.",
       "sourceSha": "7bed94362486f699be25de647a8a1a3d6b624616a0739c745aab46bff7ca6e5a",
-      "pageSha": "6b7be8cdf9c782da88fe248508df842f8296e34973c39c65dcbf588c661cc7f1"
+      "pageSha": "6b7be8cdf9c782da88fe248508df842f8296e34973c39c65dcbf588c661cc7f1",
+      "version": 1
     },
     {
       "slug": "abusos",
@@ -110,7 +121,8 @@
       "lang": "es",
       "section": "Parte B.",
       "sourceSha": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd",
-      "pageSha": "144e4184dd42dcb4607dfe39dd81d48400058e26e7c520263d895404957ec4a2"
+      "pageSha": "144e4184dd42dcb4607dfe39dd81d48400058e26e7c520263d895404957ec4a2",
+      "version": 1
     }
   ]
 }
