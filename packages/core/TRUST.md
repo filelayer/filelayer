@@ -20,10 +20,10 @@ What it does not do, as the package's `LIMITATIONS.md` lists it:
 
 <!-- the list in the package LIMITATIONS.md -->
 
-*Correction, 23 December 2026:* the `LIMITATIONS.md` in filelayer 1.0.0-alpha.4,
-the version on npm, still says that in Managed the app's database role can never
+*Correction, 23 December 2026:* the `README.md`, `LIMITATIONS.md` and
+`spec/filelayer.yaml` in filelayer 1.0.0-alpha.4, the version on npm, still say that in Managed the app's database role can never
 remove audit events. For expired events that is no longer so; the sentence above
-is the current one, and the next release of the package corrects its copy.
+is the current one, and the next release of the package corrects them.
 
 ## Check it yourself
 
