@@ -87,15 +87,32 @@ export function limitsSource(root = ROOT) {
 }
 export const LIMITS_MARKER = '<!-- the list in the package LIMITATIONS.md -->';
 export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
-export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8')) {
+// A CORRECTION, NOT A SECOND LIST. The package on npm cannot change until its next release, and
+// Managed can change before that. When a sentence in the published LIMITATIONS.md stops being
+// true, the pages print the corrected sentence in its place, and only that sentence: each entry
+// must match the package text exactly once, so the build fails the day a release fixes or
+// rewords it, and the entry is then deleted. Until 23 December 2026 the list said the app's
+// role could never remove audit events; Managed then let it remove expired ones.
+export const LIMITS_CORRECTIONS = [
+  {
+    was: "events. In Managed, the app's database role can add events and can never change\nor remove them.",
+    now: "events. In Managed, the app's database role can add events and can never change\nthem; the only events it can remove are older than the project's audit retention\nperiod, and never less than 30 days old.",
+  },
+];
+export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8'), corrections = LIMITS_CORRECTIONS) {
+  for (const { was, now } of corrections) {
+    const n = text.split(was).length - 1;
+    if (n !== 1) throw new Error(`the package LIMITATIONS.md says ${JSON.stringify(was)} ${n} times, not once: a release changed it, so delete its entry in LIMITS_CORRECTIONS`);
+    text = text.replace(was, now);
+  }
   const from = text.search(/^## /m);
   if (from < 0) throw new Error('the package LIMITATIONS.md has no "## " section');
   return text.slice(from).replace(/^## /gm, '### ').replace(/\n*$/, '\n');
 }
-function withLimits(md, src, text) {
+function withLimits(md, src, text, corrections) {
   const n = md.split(LIMITS_MARKER).length - 1;
   if (LIMITS_PAGES.includes(src) !== (n === 1)) throw new Error(`${src}: the marker ${LIMITS_MARKER} must be in ${LIMITS_PAGES.join(' and ')}, once each, and nowhere else (found ${n})`);
-  return n ? md.replace(LIMITS_MARKER, limitsBlock(text).trimEnd()) : md;
+  return n ? md.replace(LIMITS_MARKER, limitsBlock(text, corrections).trimEnd()) : md;
 }
 const SRC = join(ROOT, 'docs', 'guides');
 const OUT = join(ROOT, 'web', 'guides');
@@ -1362,14 +1379,17 @@ if (process.argv.includes('--a1-self-test')) {
   {
     const src = '## Know these first\n\n**A.** a.\n\n## Files\n\n- b.\n';
     const page = `# T\n\nList:\n\n${LIMITS_MARKER}\n\nEnd.\n`;
-    const out = withLimits(page, 'TRUST.md', src);
+    const out = withLimits(page, 'TRUST.md', src, []);
     if (!out.includes('### Know these first') || !out.includes('### Files') || out.includes(LIMITS_MARKER)) { console.error('  a1 self-test FAILED: the limits list was not put in /trust one level down'); failed++; }
     const refused = [
-      ['/stability without the list', () => withLimits('# S\n', 'docs/a1-guides/stability.md', src)],
-      ['the list on a third page', () => withLimits(page, 'docs/a1-guides/compare.md', src)],
-      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'TRUST.md', src)],
-      ['a LIMITATIONS.md with no section', () => limitsBlock('# Only a title\n')],
+      ['/stability without the list', () => withLimits('# S\n', 'docs/a1-guides/stability.md', src, [])],
+      ['the list on a third page', () => withLimits(page, 'docs/a1-guides/compare.md', src, [])],
+      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'TRUST.md', src, [])],
+      ['a LIMITATIONS.md with no section', () => limitsBlock('# Only a title\n', [])],
+      ['a correction whose sentence the package no longer has', () => limitsBlock(src, [{ was: 'gone.', now: 'x.' }])],
+      ['a correction whose sentence the package has twice', () => limitsBlock(src + '\n- b.\n', [{ was: '- b.', now: 'x.' }])],
     ];
+    if (!limitsBlock(src, [{ was: '- b.', now: '- c.' }]).includes('- c.')) { console.error('  a1 self-test FAILED: a correction was not applied'); failed++; }
     for (const [what, f] of refused) { try { f(); console.error(`  a1 self-test FAILED: ${what} was accepted`); failed++; } catch {} }
     const fake = mkdtempSync(join(tmpdir(), 'limits-'));
     for (const d of ['a', 'b']) { mkdirSync(join(fake, 'packages', d, 'spec'), { recursive: true }); writeFileSync(join(fake, 'packages', d, 'spec', 'filelayer.yaml'), ''); writeFileSync(join(fake, 'packages', d, 'LIMITATIONS.md'), src); }
