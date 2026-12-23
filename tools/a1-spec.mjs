@@ -8,10 +8,10 @@
  *     node tools/a1-spec.mjs --downloads  # after editing the downloads on /stability: fails unless npm gives that figure
  *     node tools/a1-spec.mjs --self-test
  *
- * The guides for filelayer@1.0.0-alpha.3.1 are generated from the specification
+ * The guides for filelayer@1.0.0-alpha.4 are generated from the specification
  * that version was built from (D099), not from whatever packages/a1 holds today.
  * docs/a1-guides/spec/filelayer.yaml is that file, byte for byte, from the tag
- * filelayer-v1.0.0-alpha.3.1. Its sha256 is pinned below, and it is the hash the
+ * filelayer-v1.0.0-alpha.4. Its sha256 is pinned below, and it is the hash the
  * published package names in the header of dist/generated/examples.js, so the
  * pin ties the guides to what an installer gets, not only to a tag.
  *
@@ -32,9 +32,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '1.0.0-alpha.3.1';
-export const TAG = 'filelayer-v1.0.0-alpha.3.1';
-export const PIN = '28c55a3044c68507';
+export const VERSION = '1.0.0-alpha.4';
+export const TAG = 'filelayer-v1.0.0-alpha.4';
+export const PIN = '0e8bb8956c8d5db9';
 export const YAML_PATH = 'docs/a1-guides/spec/filelayer.yaml';
 export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 
@@ -43,7 +43,7 @@ export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 // Pinned by sha256 here, and compared byte for byte with the package on npm by
 // --published.
 export const VENDORED = [
-  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: '38bb7b407dd896704b85daeb1d81a0e70b896749f88a7c7f8ea00432e9bf4221' },
+  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: 'd4b32aa71579e7d1b822e804090828fe2c23df0e38a6f2eee09cdff7bb99c338' },
   { file: 'docs/a1-guides/vendor/PROVE-ISOLATION.md', inPackage: 'docs/PROVE-ISOLATION.md', sha256: 'e1df0dc0fad573b15e1b60d844be9018ecf8f1afe8210028a69ce659eb05bc5d' },
 ];
 
@@ -51,7 +51,7 @@ export const VENDORED = [
 // (08, 17 Dec: its llms.txt had drifted to @filelayer/core and a Managed that is not open). The
 // specification must be the pinned file, so check:a1 (check:generated) holds every generated file
 // to it; --published also compares these with the files filelayer@VERSION ships.
-export const MIRRORED = ['llms.txt', 'llms-full.txt', 'README.md', 'openapi.yaml', 'skills/filelayer/SKILL.md', 'docs/REFERENCE.md', 'mcp/build-tools.json'];
+export const MIRRORED = ['llms.txt', 'llms-full.txt', 'README.md', 'LIMITATIONS.md', 'openapi.yaml', 'skills/filelayer/SKILL.md', 'docs/REFERENCE.md', 'mcp/build-tools.json'];
 export const A1_SPEC = 'packages/a1/spec/filelayer.yaml';
 
 // The YAML parser packages/a1 already depends on (installed for check:a1).

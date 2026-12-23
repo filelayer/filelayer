@@ -6,7 +6,11 @@ description: Vercel Blob private storage and Vercel's agent prompt build an owne
 
 # Filelayer vs Vercel Blob: when owner-only is not enough
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.3.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+## How do I implement per-file permissions in a Next.js app with Postgres?
+
+On Vercel Blob, keep the owner and the workspace of each file in Postgres and check them in the route that serves it. If files are shared by teams with roles, Filelayer is an alternative. We make it: it does those checks for you, on Filelayer Managed or on your own Postgres and bucket.
+
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 If your Next.js app is on Vercel, Vercel Blob is the storage already in your platform, and Vercel publishes a prompt that a coding agent can follow to build a private file library on it. For files that belong to the person who uploaded them, that is a sound design. This page is about what comes next: files that belong to a customer workspace, are shared with someone and taken back, and can be deleted and restored.
 
@@ -18,7 +22,9 @@ If your Next.js app is on Vercel, Vercel Blob is the storage already in your pla
 
 **Vercel's agent prompt**, "Build a private file upload app with Vercel Blob", asks for an owner-only library: signed-in users upload, list and download their own documents, with ownership taken from the server session, server-generated paths, short-lived presigned URLs issued after the ownership check, byte validation and size limits, and tests with two users for list and download isolation and tampered ids. It keeps sharing, public links, deletion and inline previews out of the first version. ([prompt](https://vercel.com/kb/prompts/build-private-file-upload-app), last updated 7 Nov 2026)
 
-**Filelayer.** An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+**Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3 or R2 bucket; Filelayer Managed runs it for you. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
+
+**Before you choose Filelayer Managed.** It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
 
 ## Owner-only, and the next three steps
 
@@ -29,7 +35,7 @@ If your Next.js app is on Vercel, Vercel Blob is the storage already in your pla
 | **Delete, and undo** | A soft-delete column, a restore path, and a job that removes the blob when the retention ends | Trash for 30 days by default, `files.restore`, and `fl.jobs.run()` to purge |
 | **A test that workspaces stay apart** | Tests you write, extending the prompt's two-user tests to workspaces, roles and links | `npx filelayer prove_isolation`, with two real sessions in two workspaces |
 
-On both sides, a signed download URL already handed out works until it expires. With Filelayer a download URL lives 60 seconds by default.
+On both sides, a signed download URL already handed out works until it expires. With Filelayer a download URL lives 60 seconds by default, and never more than 5 minutes on Managed.
 
 `prove_isolation` uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit.
 
@@ -39,7 +45,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 - **Owner-only files.** When each file belongs to the person who uploaded it, the prompt's design is complete: ownership from the session, short-lived URLs, byte checks, isolation tests.
 - **Public files and media.** Vercel's CDN caches every blob, and for public blobs the browser reaches the CDN directly. ([Vercel Blob](https://vercel.com/docs/vercel-blob), last updated 26 Aug 2026)
 - **Python as well as JavaScript.** Vercel publishes a Python SDK. Filelayer is TypeScript on Node.js.
-- **Filelayer doesn't store in Vercel Blob.** It runs on Vercel, but its storage is S3, R2, B2 or disk, and it needs a Postgres database. If you want Blob as your storage, build on Blob.
+- **Filelayer doesn't store in Vercel Blob.** It runs on Vercel. Self-hosted, its storage is S3, R2 or disk, and it needs a Postgres database; Filelayer Managed brings its own. If you want Blob as your storage, build on Blob.
 
 ## What Filelayer adds
 
@@ -51,7 +57,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 
 **Pick Vercel Blob** if your app is on Vercel and the files belong to the person who uploaded them, or are public. Start from Vercel's prompt.
 
-**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you can run a Postgres database and an S3, R2 or B2 bucket.
+**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you accept an alpha.
 
 ## Access record, self-hosting and licence
 
@@ -61,8 +67,8 @@ On both sides, a signed download URL already handed out works until it expires. 
 - Licence: proprietary, under the Vercel Terms of Service; the `@vercel/blob` SDK is Apache-2.0. ([Terms](https://vercel.com/legal/terms); [vercel/storage licence](https://github.com/vercel/storage/blob/main/license.md); checked 18 Dec 2026)
 
 **Filelayer.**
-- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. ([Who accessed this file?](/guides/who-accessed-this-file))
-- Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. ([Add file uploads](/guides/add-file-uploads))
+- Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. ([Who accessed this file?](/guides/who-accessed-this-file))
+- Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. ([Add file uploads](/guides/add-file-uploads))
 - Licence: Apache-2.0. ([LICENSE](https://github.com/filelayer/filelayer/blob/main/LICENSE))
 
 ## Sources
@@ -80,4 +86,4 @@ On both sides, a signed download URL already handed out works until it expires. 
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.3.1 specification, tag `filelayer-v1.0.0-alpha.3.1`
+- Filelayer 1.0.0-alpha.4 specification, tag `filelayer-v1.0.0-alpha.4`

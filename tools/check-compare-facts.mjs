@@ -42,6 +42,11 @@
  *     Sources by hand on 18 December 2026; a reader who reads only Sources must see
  *     every page the section rests on).
  *
+ * /compare ITSELF is the index of those pages, so it has no such section. It
+ * must link every one of them, every product with a column in its table has a
+ * line under Sources, and each line of its Sources about another
+ * product has an https page and a date, "checked" or "last updated".
+ *
  * It cannot tell whether the page linked says what the line says. That is
  * the reviewer's work, line by line; this gate only makes sure every line can be
  * checked by someone.
@@ -69,6 +74,43 @@ export function comparePages(root = ROOT) {
     .map((f) => ({ file: `${DIR}/${f}`, text: readFileSync(join(root, DIR, f), 'utf8') }))
     .filter(({ text }) => /^---\n[\s\S]*?^path:\s*\/compare\/[a-z0-9-]+\s*$[\s\S]*?^---$/m.test(text));
 }
+
+/** The page at /compare, or null. Its file name does not matter. */
+export function compareIndex(root = ROOT) {
+  return readdirSync(join(root, DIR))
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => ({ file: `${DIR}/${f}`, text: readFileSync(join(root, DIR, f), 'utf8') }))
+    .find(({ text }) => /^---\n[\s\S]*?^path:\s*\/compare\s*$[\s\S]*?^---$/m.test(text)) ?? null;
+}
+
+/** Problems in the index: a comparison it does not link, or a source with no https page or date. */
+export function indexProblems(text, file, paths, today = todayUTC()) {
+  const out = [];
+  const linked = new Set([...text.matchAll(/\]\((\/compare\/[a-z0-9-]+)\)/g)].map((m) => m[1]));
+  for (const p of paths) if (!linked.has(p)) out.push(`${file}: does not link ${p}`);
+  for (const p of linked) if (!paths.includes(p)) out.push(`${file}: links ${p}, which is not a comparison here`);
+  const at = text.indexOf('\n## Sources\n');
+  const sources = at < 0 ? [] : text.slice(at).split('\n').filter((l) => l.startsWith('- '));
+  if (!sources.length) out.push(`${file}: no "## Sources" with a line per source`);
+  // Every product with a column in the table has a source: its line starts with
+  // the first word of the product's name, or with AWS for your own code on S3.
+  const head = text.split('\n').slice(text.split('\n').indexOf('## Side by side') + 1).find((l) => l.startsWith('| |'));
+  const products = head && text.includes('\n## Side by side\n') ? head.split('|').map((c) => c.trim()).filter(Boolean) : [];
+  if (products.length < 2) out.push(`${file}: no "## Side by side" table with a column per product`);
+  for (const name of products) {
+    const by = /\bS3$/.test(name) ? 'AWS' : name.split(' ')[0];
+    if (!sources.some((l) => new RegExp(`^- ${by}[ ,]`).test(l))) out.push(`${file}: ${name} has a column and no line under Sources that starts with "${by}"`);
+  }
+  for (const l of sources) {
+    if (!/: https:\/\/\S+/.test(l)) out.push(`${file}: a source without an https page: ${l}`);
+    if (l.startsWith('- Filelayer ')) continue;
+    const dp = dateProblem(l.replace('(last updated ', '(checked '), today);
+    if (dp) out.push(`${file}: ${dp}: ${l}`);
+  }
+  return out;
+}
+
+const pathOf = (text) => /^path:\s*(\S+)\s*$/m.exec(text)[1];
 
 function dateProblem(text, today) {
   const words = [...text.matchAll(/\bchecked\b/gi)];
@@ -184,7 +226,11 @@ export function factBlocks(text) {
 export function checkAll(root = ROOT, today = todayUTC()) {
   const pages = comparePages(root);
   if (pages.length === 0) return [`no /compare page found in ${DIR}: the discovery is broken`];
-  return pages.flatMap(({ file, text }) => factProblems(text, file, today));
+  const index = compareIndex(root);
+  return [
+    ...pages.flatMap(({ file, text }) => factProblems(text, file, today)),
+    ...(index ? indexProblems(index.text, index.file, pages.map((p) => pathOf(p.text)), today) : [`no page with "path: /compare" in ${DIR}`]),
+  ];
 }
 
 /** One sabotage per case; each must produce a problem on a page that is otherwise clean. */
@@ -217,7 +263,7 @@ export function selfTest(root = ROOT) {
     ['the section removed', () => s.replace(new RegExp(`${HEADING}[\\s\\S]*?(?=\\n## )`), '')],
     ['the heading twice', () => s.replace(HEADING, `${HEADING}\n\n${HEADING}`)],
     ['"not stated" with more claims and no source', () => s.replace(lic, '- Licence: not stated in its documentation, but it is surely MIT.')],
-    ['a Filelayer fact with no source', () => s.replace(/(- Self-hosting: it runs inside your app[^\n]*?) \(\[[^\]]+\]\([^)]+\)\)/, '$1')],
+    ['a Filelayer fact with no source', () => s.replace(/(- Self-hosting: yes, inside your app[^\n]*?) \(\[[^\]]+\]\([^)]+\)\)/, '$1')],
     ['a link of the section missing from Sources', () => s.split('\n').filter((l) => !(l.startsWith('- ') && l.includes(': https://') && lic.includes(l.match(/: (https:\/\/\S+)/)[1]))).join('\n')],
     ['the Sources heading removed', () => s.replace('\n## Sources\n', '\n## Further reading\n')],
     ['the Filelayer block removed', () => s.replace(/\n\*\*Filelayer\.\*\*\n(- [^\n]*\n){3}/, '\n')],
@@ -227,11 +273,33 @@ export function selfTest(root = ROOT) {
     if (t === s) failed.push(`${what}: the sabotage did not apply`);
     else if (factProblems(t, pick.file, today).length === 0) failed.push(`${what}: not caught`);
   }
+  const index = compareIndex(root);
+  const paths = pages.map((p) => pathOf(p.text));
+  const day = '2026-12-31';
+  const source = index?.text.split('\n').find((l) => / \(checked \d/.test(l) && l.startsWith('- '));
+  const onIndex = !index || !source ? [] : [
+    ['the index without one of the comparisons', (t) => t.replaceAll(`](${paths[0]})`, '](/pricing)')],
+    ['the index with a comparison that does not exist', (t) => t.replace(`](${paths[0]})`, '](/compare/nobody)')],
+    ['a source of the index without its date', (t) => t.replace(source, source.replace(/ \(checked [^)]*\)/, ''))],
+    ['a source of the index over http', (t) => t.replace(source, source.replace('https://', 'http://'))],
+    ...['AWS', 'Supabase', 'UploadThing', 'Vercel', 'Filelayer'].map((by) => [
+      `the index without its ${by} sources`, (t) => t.split('\n').filter((l) => !new RegExp(`^- ${by}[ ,].*https://`).test(l)).join('\n'),
+    ]),
+    ['the index without its table', (t) => t.replace('\n## Side by side\n', '\n## Table\n')],
+    ['the index without Sources', (t) => t.replace('\n## Sources\n', '\n## Reading\n')],
+  ];
+  if (!onIndex.length) failed.push('no index, or no dated source in it, to sabotage');
+  else if (indexProblems(index.text, index.file, paths, day).length) failed.push('the real index fails');
+  for (const [what, f] of onIndex) {
+    const t = f(index.text);
+    if (t === index.text) failed.push(`${what}: the sabotage did not apply`);
+    else if (!indexProblems(t, index.file, paths, day).length) failed.push(`${what}: not caught`);
+  }
   // Discovery: a /compare page added under another file name is still read.
   const found = pages.length;
   const named = readdirSync(join(root, DIR)).filter((f) => f.startsWith('compare-') && f.endsWith('.md')).length;
   if (found < named) failed.push(`discovery found ${found} pages, but ${named} files are named compare-*.md`);
-  return { failed, count: sabotage.length };
+  return { failed, count: sabotage.length + onIndex.length };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

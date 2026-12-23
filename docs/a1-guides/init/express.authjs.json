@@ -1,6 +1,6 @@
 {
-  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.3.1 on npm. Do not edit: run node tools/a1-init.mjs --write.",
-  "version": "1.0.0-alpha.3.1",
+  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.4 on npm. Do not edit: run node tools/a1-init.mjs --write.",
+  "version": "1.0.0-alpha.4",
   "command": "npx filelayer init --mode selfHosted --apply",
   "fixture": {
     "package.json": "{\n  \"name\": \"app\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"dependencies\": {\n    \"express\": \"^5\",\n    \"typescript\": \"^5\",\n    \"@auth/express\": \"^0\"\n  }\n}\n",
@@ -28,11 +28,11 @@
     ],
     "env": [
       "DATABASE_URL: the Postgres the app already uses. Filelayer keeps its tables in the schema \"filelayer\".",
-      "S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3, R2 or B2). Its CORS must allow PUT and GET from the app's origin.",
+      "S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (tested on Cloudflare R2). Its CORS must allow PUT and GET from the app's origin.",
       "FILELAYER_PUBLIC_URL: the URL people reach the app at."
     ],
     "next": [
-      "Install: npm i filelayer@next pg && npm i -D @types/pg",
+      "Install: npm i filelayer@next pg && npm i -D @types/pg. The setup file just written imports pg: the app does not build without it.",
       "Set the environment variables listed above.",
       "In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.",
       "On one long-running server the defaults migrate and clean up by themselves. With several instances: set migrations: \"deploy\", run migrate(database) in the deploy step, and call fl.jobs.run() on a schedule (npx filelayer example --task deploy --framework express).",

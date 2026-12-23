@@ -29,8 +29,9 @@
   nowhere else. Buttons are ink.
 
   THE DEMO IS A SIMULATION AND SAYS SO. Its answers and its record lines are
-  what filelayer 1.0.0-alpha.3.1 does. A refused request on a share link writes
-  no line: never draw one until a release writes it.
+  what filelayer 1.0.0-alpha.4 does. From alpha.4 a refused request on a link
+  that exists writes one deny line (about once per link and reason an hour); a
+  link that never existed writes nothing.
 
   THESE FACTS ARE NOT PROVISIONAL and must survive every copy edit:
     - Filelayer is authorization middleware, NOT row-level security. Any
@@ -41,8 +42,8 @@
     - Share links in filelayer 1.0 expire, and can carry a download cap. No
       password: do not add one back.
     - filelayer 1.0 ships MCP tool definitions, not an MCP server.
-    - Filelayer Managed is not open. Nothing on this page may say or imply it
-      can be used today.
+    - Of Filelayer Managed only the Free plan is open. Nothing on this page may
+      say or imply that Pro can be bought today.
     - No figures of lines of code.
     - Nothing on this page may say or imply that somebody runs Filelayer in production.
 
@@ -51,7 +52,7 @@
 -->
 
 <title>Filelayer: file uploads, permissions and sharing for SaaS apps</title>
-<meta name="description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API you can run yourself today, on your own Postgres and the S3 or R2 bucket you already own. Open source, Apache-2.0, alpha.">
+<meta name="description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API, managed or on your own Postgres and the S3 or R2 bucket you already own. Open source, Apache-2.0, alpha.">
 
 <link rel="canonical" href="https://filelayer.dev/">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -62,7 +63,7 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://filelayer.dev/">
 <meta property="og:title" content="Filelayer: file uploads, permissions and sharing for SaaS apps">
-<meta property="og:description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API you can run yourself today. Apache-2.0, alpha.">
+<meta property="og:description" content="Ownership, permissions, sharing, lifecycle and an access record for the files your users upload. One API, managed or self-hosted. Apache-2.0, alpha.">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
@@ -78,14 +79,14 @@
   "@type": "SoftwareSourceCode",
   "name": "Filelayer",
   "alternateName": "filelayer",
-  "description": "The file layer for SaaS applications: ownership, permissions, sharing, lifecycle and an access record for the files an application's users upload. One API, run as a library on your own Postgres and S3 or R2 bucket. Public files and private files share one model. It is authorization middleware, not row-level security.",
+  "description": "The file layer for SaaS applications: ownership, permissions, sharing, lifecycle and an access record for the files an application's users upload. One API, managed by Filelayer or run as a library on your own Postgres and S3 or R2 bucket. Public files and private files share one model. It is authorization middleware, not row-level security.",
   "codeRepository": "https://github.com/filelayer/filelayer",
   "programmingLanguage": "TypeScript",
   "runtimePlatform": "Node.js >=22",
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Cross-platform",
-  "softwareVersion": "1.0.0-alpha.3.1",
+  "softwareVersion": "1.0.0-alpha.4",
   "releaseNotes": "https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md",
   "author": { "@type": "Organization", "name": "Technology Pro Bono S.L." }
 }
@@ -125,7 +126,7 @@
         <!-- proofs:start -->
 <!-- proofs:end -->
         <p class="hd-lede">Ownership, permissions, sharing, lifecycle and an access record for the
-          files your users upload. One API you can run yourself today.</p>
+          files your users upload. One API, managed or on your own infrastructure.</p>
         <div class="hd-cta">
           <a class="hd-btn" href="/guides/add-file-uploads">Get started</a>
           <code>npm install filelayer</code>
@@ -159,9 +160,10 @@
           <li><span>share.create</span><span class="ok">allow</span><span>alice q3.pdf</span></li>
           <li><span>link.download</span><span class="ok">allow</span><span>by link, q3.pdf</span></li>
           <li class="cut"><span>share.revoke</span><span class="ok">allow</span><span>alice q3.pdf</span></li>
+          <li class="cut3"><span>link.download</span><span class="no">deny</span><span>link_revoked, q3.pdf</span></li>
         </ol>
-        <p class="small">The record, in your own Postgres. In this alpha, a request refused on a revoked link
-          gets its 404 and writes nothing.</p>
+        <p class="small">The record, as an app would show it, with names where Filelayer keeps ids. Self-hosted, it is in your own Postgres. A request refused on a revoked link
+          gets its 404 and is recorded too, about once an hour per link, with nothing about who sent it.</p>
       </div>
     </div>
   </div>
@@ -195,7 +197,7 @@
     </div>
     <div>
       <h3>Upload, share, take it back</h3>
-      <p>In the browser. The bytes go straight to your bucket.</p>
+      <p>In the browser. The bytes go straight to storage.</p>
       <pre data-file="components/share.ts" tabindex="0"><code>import { createClient } from "filelayer/client";
 
 const files = createClient();
@@ -230,8 +232,8 @@ export async function takeItBack(shareId: string) {
 <section class="hd-cases hd-w" aria-label="Three cases">
   <article>
     <h3>A customer asks who opened a file</h3>
-    <p>When a signed-in user opens a private file, Filelayer records who, which file and when, in
-      your own Postgres. If they are refused, that is recorded too, with the reason. So are downloads
+    <p>When a signed-in user opens a private file, Filelayer records who, which file and when.
+      If they are refused, that is recorded too, with the reason. So are downloads
       through a share link.</p>
   </article>
   <article>
@@ -251,21 +253,21 @@ export async function takeItBack(shareId: string) {
     <h2 class="hd-big" id="run-h">One API, two ways to run it.</h2>
     <div class="hd-ways">
       <div class="hd-way now">
-        <p class="state">Available now</p>
-        <h3>Self-hosted</h3>
-        <p>On your Postgres and the S3 or R2 bucket you already own. You add a dependency, not a vendor.</p>
-        <code>npm install filelayer</code>
+        <p class="state">Free plan open</p>
+        <h3>Filelayer Managed</h3>
+        <p>One API key. Filelayer runs the database and the storage, and you choose the EU or the US for your files.</p>
+        <a href="/guides/add-file-uploads#on-filelayer-managed">Create an account</a>
       </div>
       <div class="hd-way later">
-        <p class="state">Not open yet</p>
-        <h3>Filelayer Managed</h3>
-        <p>The same API behind one endpoint and one API key, with storage in the EU or the US.</p>
-        <a href="/pricing">See pricing</a>
+        <p class="state">Open source</p>
+        <h3>Self-hosted</h3>
+        <p>The same API on your Postgres and the S3 or R2 bucket you already own. You add a dependency, not a vendor.</p>
+        <a href="/guides/add-file-uploads#self-hosted">Run it yourself</a>
       </div>
     </div>
     <div class="hd-agents">
       <span class="lbl">Ready for coding agents:</span>
-      <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a>
+      <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a>
       <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a>
       <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a>
       <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a>
@@ -294,6 +296,7 @@ export async function takeItBack(shareId: string) {
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
@@ -309,7 +312,7 @@ export async function takeItBack(shareId: string) {
       <div>
         <h3>For agents</h3>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>
@@ -338,14 +341,14 @@ export async function takeItBack(shareId: string) {
     </div>
 
     <div class="colophon">
-      <p class="fine">filelayer 1.0.0-alpha.3.1 · @filelayer/core 0.38.2. Apache-2.0, with a patent grant. Copyright 2026 Technology&nbsp;Pro&nbsp;Bono&nbsp;S.L.</p>
+      <p class="fine">filelayer 1.0.0-alpha.4 · @filelayer/core 0.38.2. Apache-2.0, with a patent grant. Copyright 2026 Technology&nbsp;Pro&nbsp;Bono&nbsp;S.L.</p>
       <p>
         <a href="/legal">Legal notice</a> ·
         <a href="/privacy">Privacy</a> ·
         <a href="/terms">Terms</a>
       </p>
       <p class="note">
-        The claims on this page were checked against filelayer 1.0.0-alpha.3.1. What is stable
+        The claims on this page were checked against filelayer 1.0.0-alpha.4. What is stable
         in it and what can still change is on <a href="/stability">the stability page</a>.
       </p>
     </div>

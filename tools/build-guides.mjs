@@ -64,13 +64,56 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAll as compareFacts, selfTest as compareFactsSelfTest } from './check-compare-facts.mjs';
-import { DOCS, fileOf, publicList, readRegister } from './legal-versions.mjs';
+import { DOCS, fileOf, openingProblems, publicList, readRegister } from './legal-versions.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
+
+// WHAT FILELAYER DOES NOT DO HAS ONE SOURCE: the LIMITATIONS.md the package ships. The package is
+// found, not named: the one directory under packages/ that holds filelayer's specification,
+// spec/filelayer.yaml (on main its package.json is named @filelayer/a1-dev so it cannot be
+// published from here; it is mirrored from the tag and compared with npm by check:a1-spec). /trust and /stability carry the list where
+// their markdown has the marker line, from its first "## " section on, one heading level down.
+// Until alpha.4 each page kept its own list, and the two said different things.
+export function limitsSource(root = ROOT) {
+  const found = readdirSync(join(root, 'packages')).filter((d) => existsSync(join(root, 'packages', d, 'spec', 'filelayer.yaml')));
+  if (found.length !== 1) throw new Error(`one package under packages/ holds spec/filelayer.yaml and is the source of filelayer's limits; found ${found.length}`);
+  if (!existsSync(join(root, 'packages', found[0], 'LIMITATIONS.md'))) throw new Error(`packages/${found[0]} has no LIMITATIONS.md`);
+  return `packages/${found[0]}/LIMITATIONS.md`;
+}
+export const LIMITS_MARKER = '<!-- the list in the package LIMITATIONS.md -->';
+export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
+// A CORRECTION, NOT A SECOND LIST. The package on npm cannot change until its next release, and
+// Managed can change before that. When a sentence in the published LIMITATIONS.md stops being
+// true, the pages print the corrected sentence in its place, and only that sentence: each entry
+// must match the package text exactly once, so the build fails the day a release fixes or
+// rewords it, and the entry is then deleted. Until 23 December 2026 the list said the app's
+// role could never remove audit events; Managed then let it remove expired ones.
+export const LIMITS_CORRECTIONS = [
+  {
+    was: "events. In Managed, the app's database role can add events and can never change\nor remove them.",
+    now: "events. In Managed, the app's database role can add events and can never change\nthem. It can remove events older than the project's audit retention period, and\nit can shorten that period, never below 30 days, so no event under 30 days old\ncan be removed.",
+  },
+];
+export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8'), corrections = LIMITS_CORRECTIONS) {
+  for (const { was, now } of corrections) {
+    const n = text.split(was).length - 1;
+    if (n !== 1) throw new Error(`the package LIMITATIONS.md says ${JSON.stringify(was)} ${n} times, not once: a release changed it, so delete its entry in LIMITS_CORRECTIONS`);
+    text = text.replace(was, now);
+  }
+  const from = text.search(/^## /m);
+  if (from < 0) throw new Error('the package LIMITATIONS.md has no "## " section');
+  return text.slice(from).replace(/^## /gm, '### ').replace(/\n*$/, '\n');
+}
+function withLimits(md, src, text, corrections) {
+  const n = md.split(LIMITS_MARKER).length - 1;
+  if (LIMITS_PAGES.includes(src) !== (n === 1)) throw new Error(`${src}: the marker ${LIMITS_MARKER} must be in ${LIMITS_PAGES.join(' and ')}, once each, and nowhere else (found ${n})`);
+  return n ? md.replace(LIMITS_MARKER, limitsBlock(text, corrections).trimEnd()) : md;
+}
 const SRC = join(ROOT, 'docs', 'guides');
 const OUT = join(ROOT, 'web', 'guides');
 const SITE = 'https://filelayer.dev';
@@ -80,7 +123,7 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json')
 
 // ---- THE A1 GUIDES (D099) ---------------------------------------------------
 //
-// Pages for filelayer@1.0.0-alpha.3.1 live in docs/a1-guides/ and are served
+// Pages for filelayer@1.0.0-alpha.4 live in docs/a1-guides/ and are served
 // beside the 0.37 guides, under /guides/ and in the same index. Their code is
 // not written in the page: a line `{{example: <ref>}}` is replaced by what the
 // specification of that version says, from docs/a1-guides/spec/filelayer.json
@@ -953,7 +996,7 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
   </p>
   <p>
     <a href="${quickstart}">Quickstart</a> ·
-    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : '/guides/'}">${climb ? 'Dispatches' : post || blogIndex ? 'All articles' : 'All guides'}</a> ·
+    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : url.includes('/compare/') ? '/compare' : '/guides/'}">${climb ? 'Dispatches' : post || blogIndex ? 'All articles' : url.includes('/compare/') ? 'All comparisons' : 'All guides'}</a> ·
     <a href="/">Filelayer</a> ·
     <a href="${trust}">What is tested</a>
   </p>
@@ -994,7 +1037,14 @@ ${siteFooter()}
 // second copy to drift.
 // THE LINE UNDER THE TITLE OF EVERY MANAGED LEGAL TEXT, not part of it: the texts are approved
 // as they are and pinned, so when they apply is said by the page, not by them.
-// Every Managed legal page and its index must carry it (checked below).
+// Every Managed legal page and its index must carry it (checked below) while MANAGED_OPEN is
+// false, and none may once it is true. It is not a switch of its own: it is whether /pricing
+// opens the Free plan (docs/pricing/pricing.json, managed.plans.free.open), because with two
+// switches /pricing could say "Create an account" while the terms said "not open yet", and
+// every check passed. Open only when sign-up works in production, and then each text needs a
+// version in force that somebody approved (openingProblems): nobody accepts a text that can
+// still change.
+const MANAGED_OPEN = Boolean(JSON.parse(readFileSync(join(ROOT, 'docs/pricing/pricing.json'), 'utf8')).managed.plans.free.open);
 const MANAGED_NOT_OPEN = {
   en: 'Filelayer Managed is not open yet.',
   es: 'Filelayer Managed todavía no está abierto.',
@@ -1006,7 +1056,7 @@ const underTitle = (html, note, file) => {
   if (at < 0) throw new Error(`build-guides: ${file}: no title to put the Managed notice under`);
   return html.slice(0, at + 6) + note + html.slice(at + 6);
 };
-const managedNotice = (lang, version = '') => `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}${version && ` ${version}`}</strong></p>`;
+const managedNotice = (lang, version = '') => MANAGED_OPEN ? '' : `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}${version && ` ${version}`}</strong></p>`;
 // The Filelayer Managed legal pages (tools/managed-legal.mjs), from their manifest.
 const MANAGED_LEGAL = existsSync(join(ROOT, 'legal/managed/manifest.json'))
   ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({ ...p, route: p.route ?? `/managed/${p.slug}` }))
@@ -1051,6 +1101,7 @@ function legalShown(s) {
 /** The line under a legal page's title: that Managed is not open, and which version the page shows. */
 function legalLine(s) {
   const v = legalShown(s);
+  if (MANAGED_OPEN) return v ? `<p class="fine">${LEGAL_WORDS[v.lang].shown(v)}</p>` : '';
   return managedNotice(s.lang ?? 'en', v && LEGAL_WORDS[v.lang].shown(v));
 }
 function legalVersionNote(s) {
@@ -1115,9 +1166,10 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
-  // THE PRIVACY POLICY FOR BUYERS, linked from the pricing page and the terms.
+  // THE PRIVACY POLICY, linked from the pricing page and the terms. Once Managed is open it is
+  // the one in force there, which also covers people who buy a plan or write to us.
   {
-    src: 'legal/PRIVACY.md',
+    src: MANAGED_OPEN ? 'legal/managed/privacy.md' : 'legal/PRIVACY.md',
     out: 'privacy.html',
     url: `${SITE}/privacy`,
     slug: null,
@@ -1323,12 +1375,36 @@ if (process.argv.includes('--a1-self-test')) {
       }
     }
   }
+  // The limits list: one source, on the two pages and nowhere else (N343).
+  {
+    const src = '## Know these first\n\n**A.** a.\n\n## Files\n\n- b.\n';
+    const page = `# T\n\nList:\n\n${LIMITS_MARKER}\n\nEnd.\n`;
+    const out = withLimits(page, 'TRUST.md', src, []);
+    if (!out.includes('### Know these first') || !out.includes('### Files') || out.includes(LIMITS_MARKER)) { console.error('  a1 self-test FAILED: the limits list was not put in /trust one level down'); failed++; }
+    const refused = [
+      ['/stability without the list', () => withLimits('# S\n', 'docs/a1-guides/stability.md', src, [])],
+      ['the list on a third page', () => withLimits(page, 'docs/a1-guides/compare.md', src, [])],
+      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'TRUST.md', src, [])],
+      ['a LIMITATIONS.md with no section', () => limitsBlock('# Only a title\n', [])],
+      ['a correction whose sentence the package no longer has', () => limitsBlock(src, [{ was: 'gone.', now: 'x.' }])],
+      ['a correction whose sentence the package has twice', () => limitsBlock(src + '\n- b.\n', [{ was: '- b.', now: 'x.' }])],
+    ];
+    if (!limitsBlock(src, [{ was: '- b.', now: '- c.' }]).includes('- c.')) { console.error('  a1 self-test FAILED: a correction was not applied'); failed++; }
+    for (const [what, f] of refused) { try { f(); console.error(`  a1 self-test FAILED: ${what} was accepted`); failed++; } catch {} }
+    const fake = mkdtempSync(join(tmpdir(), 'limits-'));
+    for (const d of ['a', 'b']) { mkdirSync(join(fake, 'packages', d, 'spec'), { recursive: true }); writeFileSync(join(fake, 'packages', d, 'spec', 'filelayer.yaml'), ''); writeFileSync(join(fake, 'packages', d, 'LIMITATIONS.md'), src); }
+    try { limitsSource(fake); console.error('  a1 self-test FAILED: two packages with the filelayer specification were accepted as the source'); failed++; } catch {}
+    rmSync(join(fake, 'packages', 'b'), { recursive: true }); rmSync(join(fake, 'packages', 'a', 'LIMITATIONS.md'));
+    try { limitsSource(fake); console.error('  a1 self-test FAILED: a package with no LIMITATIONS.md was accepted as the source'); failed++; } catch {}
+    rmSync(fake, { recursive: true, force: true });
+    if (limitsSource() !== 'packages/a1/LIMITATIONS.md') { console.error(`  a1 self-test FAILED: the source of the limits is ${limitsSource()}`); failed++; }
+  }
   // The /compare facts gate (tools/check-compare-facts.mjs), sabotaged here
   // too, so check:guides proves it still catches each case.
   const cf = compareFactsSelfTest();
   for (const f of cf.failed) { console.error(`  a1 self-test FAILED: check-compare-facts: ${f}`); failed++; }
   if (failed) process.exit(1);
-  console.log(`build-guides --a1-self-test: ${cf.count} sabotaged /compare facts are refused; init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
+  console.log(`build-guides --a1-self-test: the filelayer limits list comes from one package and is refused in 6 wrong places; ${cf.count} sabotaged /compare facts are refused; init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
   process.exit(0);
 }
 
@@ -1355,13 +1431,14 @@ export function a1Body(raw, file) {
     return { body: raw.slice(m[0].length).replace(/^\n+/, ''), fm: null, replaces: fm.replaces };
   }
   for (const k of ['path', 'title', 'description']) if (!fm[k]) throw new Unsupported(file, 1, `front matter needs ${k}`, '---');
-  if (!/^\/(guides|integrations|compare)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug> or /compare/<slug>', fm.path);
+  if (!/^\/(?:(?:guides|integrations|compare)\/[a-z0-9-]+|compare)$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug>, /compare/<slug> or /compare', fm.path);
   const body = raw.slice(m[0].length).replace(/^\n+/, '');
   const h1 = /^# (.*)$/m.exec(body)?.[1];
   if (h1 !== fm.title) throw new Unsupported(file, 1, `title is not the page's h1 (${h1 ?? 'none'})`, fm.title);
   return { body, fm, replaces: fm.replaces };
 }
 
+const compareRank = (url) => (url.includes('/compare/') ? 2 : url.endsWith('/compare') ? 1 : 0);
 const a1Sources = A1 && existsSync(A1_DIR)
   ? readdirSync(A1_DIR)
       .filter((f) => f.endsWith('.md') && f !== 'README.md')
@@ -1386,8 +1463,8 @@ const a1Sources = A1 && existsSync(A1_DIR)
         };
       })
       // The comparisons come after the guides and integrations, in every list
-      // that names them (the guides index, llms.txt).
-      .sort((a, b) => Number(a.url.includes('/compare/')) - Number(b.url.includes('/compare/')))
+      // that names them (the guides index, llms.txt), and /compare opens them.
+      .sort((a, b) => compareRank(a.url) - compareRank(b.url))
   : [];
 for (const s of a1Sources) {
   const clash = sources.find((x) => x.out === s.out);
@@ -1417,7 +1494,7 @@ function a1IndexSection() {
     '',
     `## The ${A1.version} API`,
     '',
-    `These pages are for \`${A1.spec.info.package}@${A1.version}\`, installed with \`npm i ${A1.spec.info.package}@next\`, which you run on your own Postgres and bucket. Managed is not open yet.`,
+    `These pages are for \`${A1.spec.info.package}@${A1.version}\`, installed with \`npm i ${A1.spec.info.package}@next\`, with Filelayer Managed or on your own Postgres and bucket.`,
     '',
     ...guides,
     ...others,
@@ -1425,6 +1502,7 @@ function a1IndexSection() {
   ].join('\n');
 }
 const indexMd = (raw, s) => (s.isIndex ? raw.replace(/\n*$/, '\n') + a1IndexSection() : raw);
+
 
 // THE GUIDES INDEX IN CARDS (18 December 2026): each guide on the index, its
 // h3 and what follows it up to the next heading or rule, is one card, and the
@@ -1454,7 +1532,7 @@ function cardify(html) {
 const built = [];
 for (const s of [...sources, ...a1Sources]) {
   const raw = readFileSync(join(ROOT, s.src), 'utf8');
-  const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
+  const md = withLimits(s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s), s.src);
   const rendered = render(md, s.src);
   const { ids } = rendered;
   // A list with no paragraph before or after it (the sub-processors) has no first sentence to describe it.
@@ -1539,7 +1617,7 @@ if (MANAGED_LEGAL.length) {
   const body = [
     '<h1 id="filelayer-managed-legal">Filelayer Managed legal</h1>',
     // Not part of any approved text: a line about when the texts apply.
-    managedNotice('en'),
+    ...(MANAGED_OPEN ? [] : [managedNotice('en')]),
     `<p>${esc(lede)}</p>`,
     '<h2 id="english">English</h2>',
     '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'en').map(item), '</ul>',
@@ -1629,7 +1707,8 @@ for (const f of climbFiles) {
   built.push({
     src, out: `climb/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isClimbPage: true, climbSlug: slug,
     isDispatch: fields.camp !== undefined, date: fields.date, summary: fields.summary, title, lede, ids,
-    text: page({ url, source: src, title, lede, body: html, climb: { kind: 'page', date: fields.date } }),
+    // A search result shows the first paragraph, or the article's summary when that paragraph is a correction.
+    text: page({ url, source: src, title, lede: /^Correction,/.test(lede) && fields.summary ? fields.summary : lede, body: html, climb: { kind: 'page', date: fields.date } }),
   });
 }
 
@@ -1705,10 +1784,12 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
 // coarse and it catches the failure that matters: content that is simply gone.
 {
   const problems = [];
+  // Open means somebody can accept these texts today, so each has a version in force that cannot change.
+  if (MANAGED_OPEN) problems.push(...openingProblems(LEGAL.register, new Date().toISOString().slice(0, 10)));
   for (const b of built) {
-    // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN).
-    if (b.src.startsWith('legal/managed/') && !b.text.includes(`role="note"><strong>${esc(MANAGED_NOT_OPEN[b.lang ?? 'en'])}`)) {
-      problems.push(`web/${b.out}: a Filelayer Managed legal page without the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
+    // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN) until it is, and then none does.
+    if (b.src.startsWith('legal/managed/') && b.text.includes(`role="note"><strong>${esc(MANAGED_NOT_OPEN[b.lang ?? 'en'])}`) === MANAGED_OPEN) {
+      problems.push(`web/${b.out}: a Filelayer Managed legal page ${MANAGED_OPEN ? 'that still has' : 'without'} the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
     }
     // A page about filelayer 1.0 never sends its reader to a page about
     // @filelayer/core 0.37 as if it were the next step: the template sent
@@ -1725,7 +1806,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
     const f = b.src;
     const raw = readFileSync(join(ROOT, f), 'utf8');
     // An A1 page is checked against its markdown with the examples put in.
-    const md = b.isPost ? frontMatter(raw, f).body : b.isClimbPage ? climbFront(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b);
+    const md = withLimits(b.isPost ? frontMatter(raw, f).body : b.isClimbPage ? climbFront(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b), f);
     const body = b.text.slice(b.text.indexOf('<article'), b.text.indexOf('</article>'));
 
     // Fenced blocks come in pairs, so the opening count is half the fences.
@@ -1792,7 +1873,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
         continue;
       }
       if (/^(https?:|mailto:)/.test(href)) continue;
-      if (['/', '/styles.css', '/quickstart', '/trust'].includes(href)) continue;
+      if (['/', '/styles.css', '/quickstart', '/trust', '/pricing'].includes(href)) continue;
       // A page this generator builds is served at its url (the legal notices
       // link each other this way).
       if (built.some((x) => new URL(x.url).pathname === href.split('#')[0])) continue;
@@ -1995,7 +2076,7 @@ function a1LlmsSection() {
   return [
     `## Pages for ${A1.spec.info.package} ${A1.version}`,
     '',
-    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')}, which the rest of this file describes. It runs on your own Postgres and bucket; Filelayer Managed is not open yet. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
+    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')}, which the rest of this file describes. It runs on Filelayer Managed, with one API key, or on your own Postgres and bucket. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
     '',
     ...items,
     ...others,

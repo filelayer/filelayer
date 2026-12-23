@@ -18,9 +18,9 @@ Technology Pro Bono S.L. develops and distributes Filelayer, the file layer for 
 
 ## 2. Purpose
 
-This site describes Filelayer: its documentation, its guides, its paid plans and, once it exists, the managed service Filelayer Managed. You do not need to register to use the site.
+This site describes Filelayer: its documentation, its guides, its paid plans and the managed service Filelayer Managed. You do not need to register to use the site.
 
-The paid plans have their own terms, at https://filelayer.dev/terms. Filelayer Managed will have its own terms when it opens. Both are offered to businesses and professionals only, not to consumers.
+The paid plans have their own terms, at https://filelayer.dev/terms. Filelayer Managed has its own terms, at https://filelayer.dev/managed/terms. Both are offered to businesses and professionals only, not to consumers.
 
 ## 3. Use of the site
 

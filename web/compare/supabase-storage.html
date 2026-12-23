@@ -13,7 +13,7 @@
 -->
 
 <title>Filelayer vs Supabase Storage · Filelayer</title>
-<meta name="description" content="Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer on your own Postgres and bucket. What each leaves to your code, where Supabase…">
+<meta name="description" content="Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer, managed or on your own Postgres and bucket. What each leaves to your code, where…">
 
 <link rel="canonical" href="https://filelayer.dev/compare/supabase-storage">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/compare/supabase-storage">
 <meta property="og:title" content="Filelayer vs Supabase Storage">
-<meta property="og:description" content="Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer on your own Postgres and bucket. What each leaves to your code, where Supabase…">
+<meta property="og:description" content="Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer, managed or on your own Postgres and bucket. What each leaves to your code, where…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Filelayer vs Supabase Storage">
-<meta name="twitter:description" content="Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer on your own Postgres and bucket. What each leaves to your code, where Supabase…">
+<meta name="twitter:description" content="Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer, managed or on your own Postgres and bucket. What each leaves to your code, where…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Filelayer vs Supabase Storage",
-  "description": "Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer on your own Postgres and bucket. What each leaves to your code, where Supabase…",
+  "description": "Private files per customer workspace with Supabase Storage and row-level security, or with Filelayer, managed or on your own Postgres and bucket. What each leaves to your code, where…",
   "url": "https://filelayer.dev/compare/supabase-storage",
   "inLanguage": "en",
   "isPartOf": {
@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.3.1"
+    "softwareVersion": "1.0.0-alpha.4"
   },
   "author": {
     "@type": "Organization",
@@ -84,13 +84,16 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs Supabase Storage</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<h2 id="how-do-i-create-share-links-for-files-that-i-can-revoke-in-nodejs">How do I create share links for files that I can revoke, in Node.js?</h2>
+<p>Give each link its own token and check it on every request, because a signed URL from Supabase Storage can't be revoked on its own. If you don't want to build that, Filelayer is an alternative. We make it: its share links stop on the next request after you revoke them, on Filelayer Managed or on your own Postgres and bucket.</p>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.4</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.</p></blockquote>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Supabase Storage.</strong> File storage in Supabase's hosted platform, next to its Postgres database and its auth.</p>
 <ul><li>Access control is Postgres row-level security: policies on the <code>storage.objects</code> table control uploading, listing, moving, copying, updating, deleting and creating signed URLs, and downloads from a private bucket with the user's token. Storage denies every file operation until a policy allows it. Three things are not checked against the policies: requests made with a secret key, downloads from a public bucket, and the use of a signed URL, whose policies were checked when it was created. (<a href="https://supabase.com/docs/guides/storage/security/access-control" rel="noopener">Storage access control</a>, updated 9 Dec 2026, checked 19 Dec 2026)</li>
 <li>Private files are served through signed URLs, or through an authenticated endpoint that takes the user's token. (<a href="https://supabase.com/docs/guides/storage/serving/downloads" rel="noopener">Serving assets</a>, updated 5 Nov 2026, checked 9 Dec 2026)</li>
 <li>A CDN, image optimization and resumable uploads over TUS are part of the service; image resizing is on the Pro Plan and above. (<a href="https://supabase.com/docs/guides/storage" rel="noopener">Storage</a>, updated 23 Nov 2026; <a href="https://supabase.com/docs/guides/storage/serving/image-transformations" rel="noopener">Image transformations</a>)</li></ul>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. It runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3, R2 or B2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month (<a href="/pricing">pricing</a>). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
 <h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>Supabase Storage</th><th>Filelayer</th></tr></thead>
@@ -101,9 +104,9 @@
 <tr><td>Delete and undo</td><td>Your choice</td><td>Trash for 30 days by default, and <code>files.restore</code></td></tr>
 <tr><td>Testing that workspaces stay apart</td><td>Tests you write against your policies</td><td><code>npx filelayer prove_isolation</code>, with two real sessions in two workspaces</td></tr></tbody>
 </table></div>
-<p>A signed URL already handed out keeps working until it expires on both sides. With Filelayer a download URL lives 60 seconds by default.</p>
+<p>A signed URL already handed out keeps working until it expires on both sides. With Filelayer a download URL lives 60 seconds by default, and never more than 5 minutes on Managed.</p>
 <h2 id="where-supabase-wins">Where Supabase wins</h2>
-<ul><li><strong>It is a hosted platform.</strong> Database, auth and storage in one service: no bucket to configure, no Postgres to run, no library to upgrade. Filelayer today runs on your Postgres and your bucket, and you operate both. Its managed service is not open yet.</li>
+<ul><li><strong>It is a hosted platform.</strong> Database, auth and storage in one service: no bucket to configure, no Postgres to run, no library to upgrade. Filelayer Managed is hosted too, but it covers files only and has just opened; self-hosted, you operate your own Postgres and bucket.</li>
 <li><strong>A CDN, and image transformations on the Pro Plan and above.</strong> Filelayer has neither.</li>
 <li><strong>Rules that live in the database and fail closed.</strong> With no policy, Storage refuses every file operation in a private bucket that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.</li>
 <li><strong>You may already have it.</strong> If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.</li>
@@ -112,11 +115,11 @@
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
 <ul><li><strong>The permission is part of the file, not of its path.</strong> Owner, workspace, role, access (<code>private</code>, <code>workspace</code>, <code>public</code>), share links with per-link revocation, and trash are one model with one API. Changing who may see a file is a call, not a policy edit.</li>
 <li><strong>Isolation you can test in your own app.</strong> <code>prove_isolation</code> uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. Each check comes back with the request and the answer. It checks these cases in your running app and nothing more; it is not a security audit.</li>
-<li><strong>On your Postgres and your bucket,</strong> S3, R2 or B2. Filelayer Managed is not open yet.</li>
+<li><strong>Managed, or on your Postgres and your bucket</strong> (S3 or R2), with the same API in both.</li>
 <li><strong>Setup and checks from the command line.</strong> One specification generates the API reference, the SDK types, MCP tool definitions and the Agent Skill. <code>npx filelayer init</code> shows the setup for Next.js or Express with Clerk, Auth.js or your own sessions, and writes it with <code>--apply</code>; <code>npx filelayer check</code> says what to fix.</li></ul>
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Pick Supabase Storage</strong> if:</p>
-<ul><li>your app already runs on Supabase, or you want a hosted service today;</li>
+<ul><li>your app already runs on Supabase, or you want database, auth and files in one hosted service;</li>
 <li>you want a CDN, or image transformations (Pro Plan and above);</li>
 <li>your access rules fit in SQL policies you are happy to own;</li>
 <li>your clients are mobile, or your server is not Node.js.</li></ul>
@@ -124,15 +127,15 @@
 <ul><li>you build a B2B SaaS on Node.js where files belong to customer workspaces with roles;</li>
 <li>customers share files outside the workspace and need to take one link back without touching the file;</li>
 <li>you want a test that proves isolation in your own app;</li>
-<li>you can run it on your own Postgres and bucket today, and accept an alpha.</li></ul>
+<li>you accept an alpha.</li></ul>
 <h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
 <p><strong>Supabase Storage.</strong></p>
 <ul><li>Access record: Storage requests appear in the project's logs, with the request URL, method and IP address; the log field reference lists no user field for them. The retention its documentation gives is for &quot;API and database logs&quot;, by plan: 1 day on Free, 7 on Pro, 28 on Team and 90 on Enterprise; a figure for Storage logs is not stated. Platform Audit Logs, on Team and Enterprise, record organization members' dashboard and Platform API actions. (<a href="https://supabase.com/docs/guides/telemetry/logs" rel="noopener">Logs</a>; <a href="https://supabase.com/docs/guides/observability/log-field-reference" rel="noopener">Log field reference</a>; <a href="https://supabase.com/docs/guides/security/platform-audit-logs" rel="noopener">Platform audit logs</a>; checked 18 Dec 2026)</li>
 <li>Self-hosting: yes: &quot;Install and run your own Supabase on your computer, server, or cloud infrastructure.&quot; (<a href="https://supabase.com/docs/guides/self-hosting" rel="noopener">Self-hosting</a>, checked 18 Dec 2026)</li>
 <li>Licence: the Storage server is Apache-2.0. (<a href="https://github.com/supabase/storage/blob/master/LICENSE" rel="noopener">supabase/storage LICENSE</a>, checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
-<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
-<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026, checked 19 Dec 2026)</li>
@@ -150,7 +153,7 @@
 <li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
 <li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
-<li>Filelayer 1.0.0-alpha.3.1 specification, tag <code>filelayer-v1.0.0-alpha.3.1</code></li></ul>
+<li>Filelayer 1.0.0-alpha.4 specification, tag <code>filelayer-v1.0.0-alpha.4</code></li></ul>
 </article>
 
 <footer class="guide-foot">
@@ -161,12 +164,12 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.4. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -185,6 +188,7 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
@@ -200,7 +204,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>

@@ -13,7 +13,7 @@
 -->
 
 <title>File uploads for Next.js with Clerk · Filelayer</title>
-<meta name="description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.">
+<meta name="description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your…">
 
 <link rel="canonical" href="https://filelayer.dev/integrations/nextjs-clerk">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/integrations/nextjs-clerk">
 <meta property="og:title" content="File uploads for Next.js with Clerk">
-<meta property="og:description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.">
+<meta property="og:description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="File uploads for Next.js with Clerk">
-<meta name="twitter:description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.">
+<meta name="twitter:description" content="Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "File uploads for Next.js with Clerk",
-  "description": "Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. Self-hosted on your Postgres and bucket.",
+  "description": "Private file uploads per Clerk organization in a Next.js App Router app. Clerk says who is asking; files stay inside each organization. On Filelayer Managed, or self-hosted on your…",
   "url": "https://filelayer.dev/integrations/nextjs-clerk",
   "inLanguage": "en",
   "isPartOf": {
@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.3.1"
+    "softwareVersion": "1.0.0-alpha.4"
   },
   "author": {
     "@type": "Organization",
@@ -84,8 +84,8 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>File uploads for Next.js with Clerk</h1>
-<blockquote><p><strong>Alpha.</strong> This page uses <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
-<p>Filelayer adds user files to a Next.js App Router app that signs people in with Clerk. Each Clerk organization is a workspace: a file uploaded in one organization can't be listed, read or downloaded from another. The browser uploads straight to your bucket, and the access check and the audit record happen in the route Filelayer mounts in your app.</p>
+<blockquote><p><strong>Alpha.</strong> This page uses <code>filelayer@1.0.0-alpha.4</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<p>Filelayer adds user files to a Next.js App Router app that signs people in with Clerk. Each Clerk organization is a workspace: a file uploaded in one organization can't be listed, read or downloaded from another. The browser uploads straight to storage, and the access check and the audit record happen in the route Filelayer mounts in your app.</p>
 <h2 id="what-clerk-and-filelayer-each-do">What Clerk and Filelayer each do</h2>
 <div class="table-scroll"><table>
 <thead><tr><th>Clerk</th><th>Filelayer</th></tr></thead>
@@ -94,15 +94,17 @@
 </table></div>
 <p>Filelayer keeps no member list of its own. On every request it asks Clerk's <code>auth()</code> through your <code>resolveActor</code>.</p>
 <h2 id="set-it-up">Set it up</h2>
+<p>This is the self-hosted setup. On Filelayer Managed there is no database, bucket, migration or cleanup route to set up, and the Clerk part is the same: <a href="/guides/add-file-uploads#on-filelayer-managed">On Filelayer Managed</a>.</p>
 <pre><code class="lang-sh">npx filelayer init --mode selfHosted --apply</code></pre>
 <p><code>lib/filelayer.ts</code></p>
 <pre><code class="lang-ts">import { filelayer, s3 } from &quot;filelayer&quot;;
 import { Pool } from &quot;pg&quot;;
 import { auth } from &quot;@clerk/nextjs/server&quot;;
 
-// Clerk's organization roles, mapped to Filelayer's four. A Clerk role not in ROLES gets
-// no access (role null: not a member); add it here to give it one.
-const ROLES: Record&lt;string, &quot;member&quot; | &quot;admin&quot;&gt; = { &quot;org:admin&quot;: &quot;admin&quot;, &quot;org:member&quot;: &quot;member&quot; };
+// Clerk's default organization roles, mapped to Filelayer's. No default Clerk role means
+// viewer or owner (owner allows the same as admin on files); map a custom role to give one,
+// as &quot;org:viewer&quot;: &quot;viewer&quot;. A Clerk role not in ROLES gets no access (role null).
+const ROLES: Record&lt;string, &quot;viewer&quot; | &quot;member&quot; | &quot;admin&quot; | &quot;owner&quot;&gt; = { &quot;org:admin&quot;: &quot;admin&quot;, &quot;org:member&quot;: &quot;member&quot; };
 
 export const fl = filelayer({
   database: new Pool({ connectionString: process.env.DATABASE_URL }),
@@ -175,10 +177,10 @@ S3_SECRET_ACCESS_KEY=
 FILELAYER_PUBLIC_URL=
 CRON_SECRET=</code></pre>
 <pre><code class="lang-text">DATABASE_URL: the Postgres the app already uses. Filelayer keeps its tables in the schema &quot;filelayer&quot;.
-S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (S3, R2 or B2). Its CORS must allow PUT and GET from the app's origin.
+S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: the bucket (tested on Cloudflare R2). Its CORS must allow PUT and GET from the app's origin.
 FILELAYER_PUBLIC_URL: the URL people reach the app at.
 CRON_SECRET: a long random value; the cleanup route answers only to Authorization: Bearer &lt;CRON_SECRET&gt;.</code></pre>
-<pre><code class="lang-text">Install: npm i filelayer@next pg &amp;&amp; npm i -D @types/pg
+<pre><code class="lang-text">Install: npm i filelayer@next pg &amp;&amp; npm i -D @types/pg. The setup file just written imports pg: the app does not build without it.
 Set the environment variables listed above.
 The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: &quot;owner&quot; } when there is no orgId.
 Deploy: run npm run migrate (node scripts/filelayer-migrate.mts) before the app starts (on Vercel, as the build command: npm run migrate &amp;&amp; next build). The setup file has migrations: &quot;deploy&quot;, so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).
@@ -214,7 +216,9 @@ export function UploadButton({ onUploaded }: { onUploaded?: (id: string) =&gt; v
       onChange={async (event) =&gt; {
         const file = event.target.files?.[0];
         if (!file) return;
-        const uploaded = await files.upload(file);
+        // &quot;workspace&quot;: every member of the workspace sees it. Without access, a file is
+        // &quot;private&quot; (the defaultAccess setting): only its uploader sees it.
+        const uploaded = await files.upload(file, { access: &quot;workspace&quot; });
         onUploaded?.(uploaded.id);
       }}
     /&gt;
@@ -245,7 +249,7 @@ export async function uploadAvatar(image: File): Promise&lt;string&gt; {
 <p>Verify the integration and say exactly what to fix. Checks that the settings load, the handler is mounted and answers, resolveActor returns a user and a workspace and takes neither from the request's own parameters, and that the backend is reachable (the API key's format and checksum in managed; the database schema, a signed read of the bucket with the app's keys, and its CORS in self-hosted). It reads the process environment over the project's .env, .env.local and .env.development.local. ok is false whenever something could not be checked, and config_missing then lists what and why.</p>
 <p>Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it.</p>
 <p>The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored.</p>
-<p><code>check</code> confirms the handler answers, your bucket's CORS lets the browser upload, and <code>resolveActor</code> takes the organization from Clerk and not from the request. <code>prove_isolation</code> uses two real Clerk users in two organizations and as the second user, and with no session, tries to list, get, download, trash and share the first user's file, list its shares, complete and abort its upload, restore it and change its access; it also checks that a revoked link and the link of a trashed file stop, that a private file is not served at the public path, and that an organization named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit. How to get the two sessions from a browser: <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/docs/PROVE-ISOLATION.md" rel="noopener">Prove isolation</a>.</p>
+<p><code>check</code> confirms the handler answers, your bucket's CORS lets the browser upload, and <code>resolveActor</code> takes the organization from Clerk and not from the request. <code>prove_isolation</code> uses two real Clerk users in two organizations and as the second user, and with no session, tries to list, get, download, trash and share the first user's file, list its shares, complete and abort its upload, restore it and change its access; it also checks that a revoked link and the link of a trashed file stop, that a private file is not served at the public path, and that an organization named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit. How to get the two sessions from a browser: <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/docs/PROVE-ISOLATION.md" rel="noopener">Prove isolation</a>.</p>
 <p>On Vercel, migrate in the deploy step and run the cleanup on a schedule:</p>
 <pre><code class="lang-ts">// In the filelayer({ ... }) call: migrate in the deploy step, never on a request.
 migrations: &quot;deploy&quot;</code></pre>
@@ -294,15 +298,14 @@ export async function GET(request: Request) {
 <li><strong>Removing someone from an organization doesn't revoke the links they made.</strong> Their own access ends once their current Clerk session token expires, within 60 seconds (<a href="https://clerk.com/docs/guides/how-clerk-works/overview" rel="noopener">How Clerk works</a>). Their links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked. An admin can revoke links to files with access <code>workspace</code>, but by default can't see another member's private files, or list or revoke the links to them. A lower <code>linkLifetimeDefault</code> and <code>linkLifetimeMax</code> shorten that time for new links.</li>
 <li><strong>Sharing with a specific person outside the organization</strong> is next. Today: a link that expires, with a download limit, that you can revoke.</li>
 <li><strong>The audit trail is written but cannot be read</strong> through the API yet.</li>
-<li><strong>No thumbnails, virus scanning or text extraction.</strong></li>
-<li><strong>Managed</strong> (one API key, nothing to run) is not open yet.</li></ul>
+<li><strong>No thumbnails, virus scanning or text extraction.</strong></li></ul>
 <h2 id="where-another-option-wins">Where another option wins</h2>
 <ul><li><strong>Vercel Blob</strong>, if the app is on Vercel and each file belongs to the person who uploaded it, or is public: it is already in your platform, and private stores require authentication for every read and write (<a href="https://vercel.com/docs/vercel-blob/private-storage" rel="noopener">Private storage</a>). Who in which organization sees which file stays in your code.</li>
 <li><strong>UploadThing</strong>, a hosted upload service with nothing to run; private files with signed URLs are on paid plans (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>). Per-organization permissions stay in your code.</li>
 <li><strong>Your own S3 or R2 code with Clerk's <code>auth()</code> in each route</strong>, if you want no dependency. The cost is that every route that touches files must repeat the organization check.</li></ul>
 <h2 id="sources">Sources</h2>
-<ul><li>Filelayer 1.0.0-alpha.3.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/spec/filelayer.yaml</li>
-<li>Prove isolation: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/docs/PROVE-ISOLATION.md</li>
+<ul><li>Filelayer 1.0.0-alpha.4 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/spec/filelayer.yaml</li>
+<li>Prove isolation: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/docs/PROVE-ISOLATION.md</li>
 <li>Clerk, Organizations: https://clerk.com/docs/guides/organizations/overview (checked 19 Dec 2026)</li>
 <li>Clerk, How Clerk works: https://clerk.com/docs/guides/how-clerk-works/overview (checked 19 Dec 2026)</li>
 <li>Vercel, Private storage: https://vercel.com/docs/vercel-blob/private-storage (last updated 15 Sep 2026)</li>
@@ -313,7 +316,7 @@ export async function GET(request: Request) {
   <p>
     This page is generated from
     <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/integration-nextjs-clerk.md" rel="noopener"><code>docs/a1-guides/integration-nextjs-clerk.md</code></a>
-    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.3.1 and is not edited by hand. Every file is type-checked against that version from npm on every commit.
+    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.4 and is not edited by hand. Every file is type-checked against that version from npm on every commit.
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
@@ -322,7 +325,7 @@ export async function GET(request: Request) {
     <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.4. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -341,6 +344,7 @@ export async function GET(request: Request) {
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
@@ -356,7 +360,7 @@ export async function GET(request: Request) {
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>

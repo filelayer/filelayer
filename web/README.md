@@ -124,7 +124,7 @@ The domain appears in `canonical`, the Open Graph tags, `robots.txt` and
 `npm run check:live` fetches the served page and compares its version and test
 counts with this tree. Nothing else here makes an HTTP request to the site it
 describes, so without it a deploy that stopped, cached or published the wrong
-branch would look exactly like success. It runs nightly, not on push: a push
+branch would look exactly like success. It runs once a day, not on push: a push
 legitimately precedes the deploy by a minute or two.
 
 **`og.png` is in place** at 1200×630. `tools/check-web.mjs` fails the build if

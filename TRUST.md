@@ -10,11 +10,20 @@ In alpha. What may still change before 1.0 is in its
 [stability policy](https://filelayer.dev/stability).
 
 - **No runtime dependencies.** You install `pg` for your own Postgres.
-- **Run against real storage every night.** The development branch runs its conformance tests against a real Cloudflare R2 bucket. The run of 20 December 2026: 211 passed, 0 failed, 6 skipped. [Every run is public](https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson), failures included.
+- **Run against real storage once a day.** `s3()` is tested once a day against a real Cloudflare R2 bucket, since 18 December 2026. The run of 20 December 2026: 211 passed, 0 failed, 6 skipped. [Every run is public](https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson), failures included.
 - **You can test your own app.** `npx filelayer prove_isolation` uses the sessions of two real users and tries to reach one's file as the other.
 - **Signed provenance on npm.** Every 1.0.0 alpha ties back to the commit and the workflow that built it.
 - **Open source, Apache-2.0**, with a patent grant.
 - **Security advisories are [public](https://github.com/filelayer/filelayer/security/advisories)**, for everyone at the same time.
+
+What it does not do, as the package's `LIMITATIONS.md` lists it:
+
+<!-- the list in the package LIMITATIONS.md -->
+
+*Correction, 23 December 2026:* the `README.md`, `LIMITATIONS.md` and
+specification (`filelayer.yaml`) in filelayer 1.0.0-alpha.4, the version on npm, still say that in Managed the app's database role can never
+remove audit events. For expired events that is no longer so; the sentence above
+is the current one, and the next release of the package corrects them.
 
 ## Check it yourself
 
@@ -58,8 +67,8 @@ version 0.38.2.
 |---|---|
 | Tests | 907 across 179 suites, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17 |
 | Adversarial suite | Our own 26 attacks find no breach in the current version ([advisories](https://github.com/filelayer/filelayer/security/advisories)) |
-| Live Cloudflare R2 | 14 tests every commit, 15 nightly |
-| Live AWS S3 | 14 tests every commit, 15 nightly, `eu-north-1` only |
+| Live Cloudflare R2 | 14 tests every commit, and 15 once a day |
+| Live AWS S3 | 14 tests every commit, and 15 once a day, `eu-north-1` only |
 | Runtime dependencies | **0** |
 | Releases | Published from CI; every version since 0.34.2 carries provenance to its commit and its run |
 | Load | Measured on one machine, with no network and no object store: [`benchmark/load/RESULTS.md`](https://github.com/filelayer/filelayer/blob/main/benchmark/load/RESULTS.md) |

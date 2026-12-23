@@ -368,12 +368,13 @@ body:is(.home, .pricing, .doc) code { font-family: var(--mono); font-stretch: 85
 .hd-log { list-style: none; padding: 0; max-width: none; font-family: var(--mono); font-stretch: 78%; font-size: 13px; line-height: 1.9; }
 .hd-log li { display: grid; grid-template-columns: 9.5em 4em minmax(0, 1fr); gap: 10px; border-top: 1px solid #2c352f; padding-block: 3px; }
 .hd-log .ok { color: var(--yes); }
-.hd-log .cut { display: none; }
+.hd-log .cut, .hd-log .cut3 { display: none; }
+.hd-log .no { color: #ff8371; }
 
 /* the three states: s1 the link works, s2 revoked, s3 the next request */
 #s1:checked ~ .hd-screen .to2, #s2:checked ~ .hd-screen .to3, #s3:checked ~ .hd-screen .to1 { display: flex; }
 #s1:checked ~ .hd-say .is1, #s2:checked ~ .hd-say .is2, #s3:checked ~ .hd-say .is3 { display: block; }
-#s2:checked ~ .hd-say .cut, #s3:checked ~ .hd-say .cut { display: grid; animation: hd-new 0.6s; }
+#s2:checked ~ .hd-say .cut, #s3:checked ~ .hd-say .cut, #s3:checked ~ .hd-say .cut3 { display: grid; animation: hd-new 0.6s; }
 #s2:checked ~ .hd-screen .hd-slash, #s3:checked ~ .hd-screen .hd-slash { transform: translateX(-50%) skewX(-21deg) scaleY(1); }
 #s2:checked ~ .hd-screen .l, #s3:checked ~ .hd-screen .l { transform: translateX(-2.2vw); clip-path: polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%); }
 #s2:checked ~ .hd-screen .r, #s3:checked ~ .hd-screen .r { transform: translateX(2.2vw); clip-path: polygon(26px 0, 100% 0, 100% 100%, 0 100%); }
@@ -486,7 +487,7 @@ body:is(.home, .pricing, .doc) .colophon .fine { font-size: 0.85rem; }
    In the home page's design, led by the prices instead of a colour: green and
    red mean an access allowed and an access denied, and there is none here.
    Self-hosted, which exists today, is the white sheet with the cut corner;
-   Filelayer Managed, not open yet, stays on ink beside it. Every cell of the
+   Filelayer Managed stays on ink beside it. Every cell of the
    comparison is quoted from a /compare page.
    ========================================================================== */
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -514,7 +515,10 @@ body.pricing .pr-card:first-child { background: #ffffff; color: var(--ink); clip
 .pr-cta { order: 5; margin-top: auto; align-self: flex-start; font-weight: 700; }
 a.pr-cta { display: inline-flex; align-items: center; min-height: 50px; padding: 0 2.4rem 0 1.4rem; background: var(--ink); color: #ffffff; text-decoration: none; clip-path: polygon(0 0, 100% 0, calc(100% - 1.1em) 100%, 0 100%); }
 a.pr-cta:hover { background: #26302a; }
+.pr-card + .pr-card a.pr-cta { background: #ffffff; color: var(--ink); }
+.pr-card + .pr-card a.pr-cta:hover { background: #dfe6e2; }
 a.pr-cta:focus-visible { outline: 3px solid #ffffff !important; outline-offset: -7px !important; }
+.pr-card + .pr-card a.pr-cta:focus-visible { outline-color: var(--ink) !important; }
 .pr-cta[aria-disabled] { color: #c5cec8; padding-block: 0.8rem; }
 body.pricing .pr-notice { max-width: 90ch; padding-block: 1.8rem 2.4rem; font-size: 0.95rem; color: #c5cec8; }
 .pr-notice strong { color: #ffffff; }

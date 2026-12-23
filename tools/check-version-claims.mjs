@@ -731,10 +731,13 @@ if (recorded) {
       while ((m = re.exec(text)) !== null) {
         const n = asNumber(m[1]);
         if (n === undefined || n === perCommit) continue;
-        // `thirteen` is the nightly figure and legitimately appears beside the
-        // per-commit one; only flag it when the sentence does not say nightly.
+        // The full count is the scheduled run's figure and legitimately appears
+        // beside the per-commit one; only flag it when the sentence does not say
+        // which run. That run is once a day, not at night: GitHub starts the
+        // 04:17 UTC schedule hours late (10:13 UTC on 20 December 2026), so the
+        // pages say "daily" since then, and "nightly" is still accepted.
         const line = text.split('\n')[text.slice(0, m.index).split('\n').length - 1] ?? '';
-        if (n === totalLive && /nightly/i.test(line)) continue;
+        if (n === totalLive && /nightly|daily|once a day/i.test(line)) continue;
         violations.push(
           `${file}:${text.slice(0, m.index).split('\n').length} says ${m[1]} live-storage ` +
             `test(s) per commit; test/s3-live.test.ts has ${totalLive} with ${gatedLive} behind ` +

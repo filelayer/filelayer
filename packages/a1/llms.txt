@@ -1,8 +1,8 @@
 # Filelayer
 
-> The file layer for SaaS applications. Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Managed (one API key, nothing to provision) is not open yet.
+> The file layer for SaaS applications. Private user files per workspace: direct uploads, listing, downloads, share links, public assets and trash, with the access check and the audit record built in. It runs in your app, on your Postgres and an S3-compatible bucket. Filelayer Managed runs the database and the storage for you, behind one API key: https://filelayer.dev/pricing says whether sign-ups are open.
 
-Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. Managed is not open yet.
+Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. For Managed, `npm i filelayer@next` and `npx filelayer init --managed --apply` with `--region eu` or `--region us`, where the project's files are stored: it signs you in, creates a test project and writes its key to .env. https://filelayer.dev/pricing says whether sign-ups are open.
 
 ## Rules for coding agents
 
@@ -11,6 +11,7 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - resolveActor returns the user's role in that workspace from your own membership records, or null when they are not a member. Never a default role: an actor without role is refused.
 - Avatars, logos and other public assets: set allowPublic and upload with access public; use the file's publicUrl. Everything else stays private or workspace.
 - Every limit is a setting: the largest upload, the content types, how long a link may live, who may share, how long the trash keeps a file. Set it; do not check it in your own code in front of the handler.
+- On Managed, ask the person whether the project's files go in the EU or the US. It cannot be changed later. Do not choose for them: `--region eu` in the examples is an example.
 - This version shares a file by link, with its workspace or publicly. Sharing with specific people is not in this version; do not build it around the API with your own lists.
 - A file of another workspace answers 404. A member who may see a file and not act on it answers 403. Do not rewrite either.
 - Never read, store or forward the file's bytes in your server. Uploads go to storage; downloads are a signed URL.
@@ -22,7 +23,7 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - `uploads.get` (`GET /uploads/{uploadId}`): The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes. Server: `await fl.uploads.get("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
 - `uploads.signParts` (`POST /uploads/{uploadId}/parts`): Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again. Server: `await fl.uploads.signParts("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor, partNumbers: [3] })`
 - `uploads.complete` (`POST /uploads/{uploadId}/complete`): Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable. Server: `await fl.uploads.complete("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
-- `uploads.abort` (`DELETE /uploads/{uploadId}`): Give up an upload. The parts already sent are removed and the file never appears. Server: `await fl.uploads.abort("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
+- `uploads.abort` (`DELETE /uploads/{uploadId}`): Give up an upload. The parts already sent are removed and the file never appears; its name and who made it are not kept (if the store refuses to delete the parts, jobs.run removes them later). Server: `await fl.uploads.abort("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
 - `files.list` (`GET /files`): The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards. Server: `await fl.files.list({ actor, limit: 2 })`
 - `files.get` (`GET /files/{fileId}`): One file's metadata. Server: `await fl.files.get("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.downloadUrl` (`POST /files/{fileId}/download-url`): A short-lived URL that downloads the file. For server code that hands a link to a signed-in user. Server: `await fl.files.downloadUrl("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
@@ -30,11 +31,25 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - `files.delete` (`DELETE /files/{fileId}`): Move a file to the trash. It stops being listed and readable at once, its links stop working, and its bytes are removed after trashRetention. Server: `await fl.files.delete("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.restore` (`POST /files/{fileId}/restore`): Bring a file back from the trash, as it was, until its purgeAfter time. Server: `await fl.files.restore("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.setAccess` (`PUT /files/{fileId}/access`): Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. Server: `await fl.files.setAccess("file_01jdz3v8k7t5a0q2f8x9z3e4dh", { actor, access: "public" })`
-- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed it is served from the CDN; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3, R2, B2).
+- `public.content` (`GET /p/{fileId}/{name}`): The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).
 - `shares.link` (`POST /files/{fileId}/shares`): Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit. Server: `await fl.shares.link("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor, expiresIn: "7d", maxDownloads: 3 })`
 - `shares.list` (`GET /files/{fileId}/shares`): The shares of a file, without their secrets. Server: `await fl.shares.list("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `shares.revoke` (`DELETE /shares/{shareId}`): Revoke a share. A link stops working on the very next request. Server: `await fl.shares.revoke("shr_01jdz3v8k6s4z9p1e7w8y2d3cg", { actor })`
 - `links.content` (`GET /l/{secret}`): What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
+- `audit.list` (`GET /audit`): The audit trail of the actor's workspace, newest first: the allowed and refused calls on its files, shares and uploads, as the audit rule says (a refused link about once per link and reason an hour). No file names or contents, only ids. Server: `await fl.audit.list({ actor, fileId: "file_01jdz3v8k5r3y8n0d6v7x1c2bf", decision: "deny", limit: 1 })`
+- `audit.export` (`GET /audit/export`): The whole project's audit trail, every workspace, oldest first, as NDJSON (one AuditExportEvent per line). For the app's server: a scheduled job that ships it to a log store such as Datadog or Splunk.
+- `diagnostics.request` (`GET /requests/{requestId}`): What happened to one request of this project in the last 7 days, by the requestId of its answer. The operation, status, error code, region and time; never its body nor who made it.
+- `auth.deviceStart` (`POST /auth/device`): Start signing in (or signing up) from a terminal or an agent. Show the person verificationUri and userCode; they confirm their email there and approve.
+- `auth.deviceToken` (`POST /auth/device/token`): Ask whether the person approved; once they have, get the account token. Call it every interval seconds.
+- `auth.logout` (`POST /auth/logout`): Revoke the account token making the call.
+- `auth.sessions` (`GET /auth/sessions`): The account tokens alive for this account, with what asked for each and when it was last used.
+- `auth.revokeSession` (`DELETE /auth/sessions/{sessionId}`): Revoke one account token, such as one on a lost laptop. It fails on its next call.
+- `projects.create` (`POST /projects`): Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them.
+- `projects.list` (`GET /projects`): The account's projects.
+- `keys.create` (`POST /projects/{projectId}/keys`): Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.
+- `keys.list` (`GET /projects/{projectId}/keys`): The project's keys, without the keys themselves.
+- `keys.revoke` (`DELETE /keys/{keyId}`): Revoke an API key. It is refused from the very next request.
+- `account.plan` (`GET /account/plan`): The account's plan, its limits and what each project used this period.
 
 ## More
 
@@ -42,4 +57,4 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 28c55a3044c68507). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 0e8bb8956c8d5db9). Do not edit: change the spec and run npm run generate. -->

@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.3.1"
+    "softwareVersion": "1.0.0-alpha.4"
   },
   "author": {
     "@type": "Organization",
@@ -84,7 +84,7 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Private files per customer workspace</h1>
-<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.4</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
 <p>In a B2B SaaS app, each customer has a workspace, and a file uploaded in one workspace must never be readable, listable or downloadable from another. This page explains how Filelayer decides who sees a file, and how to check it in your own app.</p>
 <h2 id="the-model-in-five-rules">The model in five rules</h2>
 <ol><li><strong>Your app says who is asking.</strong> On every request it returns the user, the workspace and the role (<code>viewer</code>, <code>member</code>, <code>admin</code> or <code>owner</code>) from your own session and membership records. Filelayer keeps no member list of its own, so there are never two membership systems to keep in step.</li>
@@ -146,15 +146,14 @@ content-type: application/json
 <ul><li><strong>Sharing a file with a specific person outside the workspace</strong> is next. Today, use a link that expires (<a href="/guides/expiring-and-revocable-file-links">guide</a>) or give that person the role <code>viewer</code> in a workspace made for them.</li>
 <li><strong>Collections with inherited permissions</strong> come in a later release.</li>
 <li><strong>Removing someone from a workspace doesn't revoke the links they made.</strong> Their own access ends on the first request where your <code>resolveActor</code> returns <code>role: null</code> for them. Their links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked. An admin can revoke links to files with access <code>workspace</code>, but by default can't see another member's private files, or list or revoke the links to them. A lower <code>linkLifetimeDefault</code> and <code>linkLifetimeMax</code> shorten that time for new links.</li>
-<li><strong>The audit trail is written but cannot be read</strong> through the API yet.</li>
-<li><strong>Managed</strong> is not open yet.</li></ul>
+<li><strong>The audit trail is written but cannot be read</strong> through the API yet.</li></ul>
 <h2 id="where-another-option-wins">Where another option wins</h2>
 <ul><li><strong>Your own S3 or R2 bucket, a table and a check on each route.</strong><ul><li>Done carefully, this is correct.</li><li>The cost is that the check lives in every route that touches files, and a new route can forget it.</li></ul></li>
 <li><strong>Supabase Storage with row level security.</strong><ul><li>The policy lives in the database. In a private bucket, Storage refuses every file operation until a policy allows it, so a new route that sends the user's own token is still checked. A server route that uses a secret key is not: those requests skip every policy (<a href="https://supabase.com/docs/guides/storage/security/access-control" rel="noopener">Storage access control</a>, updated 9 Dec 2026, checked 19 Dec 2026).</li><li>The cost: the tenant model is written as path conventions and SQL policies that you maintain, and a policy that covers a whole bucket, such as <code>using (bucket_id = 'avatars')</code>, lets any client list every file in it.</li></ul></li>
 <li><strong>UploadThing.</strong><ul><li>Private files with short-lived signed URLs on paid plans, with nothing to run (<a href="https://docs.uploadthing.com/regions-and-acl" rel="noopener">Regions and ACL</a>).</li><li>Which member of which organization sees which file is decided in your app.</li></ul></li></ul>
 <h2 id="sources">Sources</h2>
-<ul><li>Filelayer 1.0.0-alpha.3.1 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/spec/filelayer.yaml</li>
-<li>Filelayer 1.0.0-alpha.3.1, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/src/core.ts</li>
+<ul><li>Filelayer 1.0.0-alpha.4 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/spec/filelayer.yaml</li>
+<li>Filelayer 1.0.0-alpha.4, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/src/core.ts</li>
 <li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)</li>
 <li>Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026, checked 19 Dec 2026)</li></ul>
 </article>
@@ -163,7 +162,7 @@ content-type: application/json
   <p>
     This page is generated from
     <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/private-files-per-workspace.md" rel="noopener"><code>docs/a1-guides/private-files-per-workspace.md</code></a>
-    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.3.1 and is not edited by hand. Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.
+    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.4 and is not edited by hand. Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
@@ -172,7 +171,7 @@ content-type: application/json
     <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.4. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -191,6 +190,7 @@ content-type: application/json
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
@@ -206,7 +206,7 @@ content-type: application/json
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>

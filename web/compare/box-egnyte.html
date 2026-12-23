@@ -13,7 +13,7 @@
 -->
 
 <title>Filelayer vs Box and Egnyte · Filelayer</title>
-<meta name="description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own…">
+<meta name="description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library for your SaaS app, managed or on your own…">
 
 <link rel="canonical" href="https://filelayer.dev/compare/box-egnyte">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/compare/box-egnyte">
 <meta property="og:title" content="Filelayer vs Box and Egnyte">
-<meta property="og:description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own…">
+<meta property="og:description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library for your SaaS app, managed or on your own…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Filelayer vs Box and Egnyte">
-<meta name="twitter:description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own…">
+<meta name="twitter:description" content="Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library for your SaaS app, managed or on your own…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Filelayer vs Box and Egnyte",
-  "description": "Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library that runs inside your SaaS app on your own…",
+  "description": "Box and Egnyte are enterprise content platforms with permissions, sharing and audit, which you can embed or integrate. Filelayer is a library for your SaaS app, managed or on your own…",
   "url": "https://filelayer.dev/compare/box-egnyte",
   "inLanguage": "en",
   "isPartOf": {
@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.3.1"
+    "softwareVersion": "1.0.0-alpha.4"
   },
   "author": {
     "@type": "Organization",
@@ -84,16 +84,16 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs Box and Egnyte</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.4</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
 <p>Box and Egnyte come up when a SaaS team asks where its customers' documents should live. They solve a different problem from Filelayer, and the question is which problem you have.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Box Platform.</strong> Box's content cloud, which you can build on and embed: previews through embed links that expire after a minute (<a href="https://developer.box.com/guides/embed/box-view/create-preview" rel="noopener">Create a preview</a>), the Box web app inside your app (<a href="https://developer.box.com/guides/embed/box-embed" rel="noopener">Box Embed</a>), and APIs for permissions and retention (<a href="https://www.box.com/platform/app-development" rel="noopener">Box Platform</a>). Your users' files live in Box.</p>
 <p><strong>Egnyte.</strong> An enterprise file platform with a public API for folders, permissions (effective permissions included), links, audit reporting and webhooks. Partner apps go through certification (<a href="https://developers.egnyte.com/docs/read/Getting_Started" rel="noopener">Getting started</a>), and the API is not available on Trial, Legacy Office or Team plans (<a href="https://developers.egnyte.com/integration/cfs/api-docs/getting-started" rel="noopener">API getting started</a>). (<a href="https://developers.egnyte.com/integration/cfs/api-docs/permissions-api" rel="noopener">Permissions API</a>, read 10 Dec 2026)</p>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js that runs inside your SaaS app, on your Postgres and your S3, R2 or B2 bucket. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account, viewer or user interface.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your SaaS app, on your Postgres and your S3 or R2 bucket; Filelayer Managed runs it for you. Your app's users and workspaces are its users and workspaces: it asks your app who is asking on each signed-in request; public files and share links are served without a session. There is no separate account for your users, and no viewer or user interface.</p>
 <h2 id="who-each-is-built-around">Who each is built around</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>Box, Egnyte</th><th>Filelayer</th></tr></thead>
-<tbody><tr><td>Whose files</td><td>Content in the vendor's cloud, organized in its folders and accounts</td><td>Your app's files, in your bucket, with records in your Postgres</td></tr>
+<tbody><tr><td>Whose files</td><td>Content in the vendor's cloud, organized in its folders and accounts</td><td>Your app's files, on Filelayer Managed or in your own bucket and Postgres</td></tr>
 <tr><td>Who the users are</td><td>Accounts in the platform (Box also has service accounts)</td><td>Your app's own users and workspaces, from your session</td></tr>
 <tr><td>What your app does</td><td>Embeds or integrates the platform's content, previews and permissions</td><td>Calls an API and mounts routes; the user interface is yours</td></tr>
 <tr><td>Permissions, sharing, audit</td><td>The platform's own, rich</td><td>Four roles per workspace, per-file access, share links with revocation, trash</td></tr></tbody>
@@ -103,12 +103,12 @@
 <li><strong>Customers who already use them.</strong> If your customers' documents already live in Box or Egnyte, integrating with that is what they will ask for.</li>
 <li><strong>A user interface.</strong> Filelayer has none; you build every screen.</li></ul>
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
-<ul><li><strong>Infrastructure embedded in your SaaS app.</strong> The files belong to your app's users and workspaces, live in your bucket and follow your app's own sessions, with no second account system.</li>
+<ul><li><strong>Infrastructure embedded in your SaaS app.</strong> The files belong to your app's users and workspaces and follow your app's own sessions, with no second account system for them. Self-hosted, they live in your bucket.</li>
 <li><strong>The permission is part of the file</strong>: owner, workspace, role, access, share links with per-link revocation, and trash, in one API.</li>
 <li><strong>Isolation you can test in your own app</strong> with <code>npx filelayer prove_isolation</code>. It checks the cases it lists in your running app and nothing more; it is not a security audit.</li></ul>
 <h2 id="when-to-pick-which">When to pick which</h2>
 <p><strong>Pick Box or Egnyte</strong> if your customers want their documents in an enterprise content platform they administer, or already use one.</p>
-<p><strong>Pick Filelayer</strong> if the files are part of your own product, belong to your app's users and workspaces, and should live in your infrastructure.</p>
+<p><strong>Pick Filelayer</strong> if the files are part of your own product and belong to your app's users and workspaces.</p>
 <h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
 <p><strong>Box Platform.</strong></p>
 <ul><li>Access record: the enterprise event stream records downloads and previews, among other events; an enterprise admin or co-admin reads it, with up to one year of history. Which plans include it is not stated in its documentation. (<a href="https://developer.box.com/guides/events/enterprise-events/for-enterprise/" rel="noopener">Enterprise events</a>; <a href="https://developer.box.com/guides/events/" rel="noopener">Events</a>; checked 18 Dec 2026)</li>
@@ -119,8 +119,8 @@
 <li>Self-hosting: hosted by Egnyte: &quot;Egnyte provides the Services in a hosted, cloud-based format.&quot; (<a href="https://www.egnyte.com/terms-of-service/07-2026" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li>
 <li>Licence: proprietary, under the Egnyte Terms of Service. (<a href="https://www.egnyte.com/terms-of-service/07-2026" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
-<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
-<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Box, Create a preview: https://developer.box.com/guides/embed/box-view/create-preview</li>
@@ -137,7 +137,7 @@
 <li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
 <li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
-<li>Filelayer 1.0.0-alpha.3.1 specification, tag <code>filelayer-v1.0.0-alpha.3.1</code></li></ul>
+<li>Filelayer 1.0.0-alpha.4 specification, tag <code>filelayer-v1.0.0-alpha.4</code></li></ul>
 </article>
 
 <footer class="guide-foot">
@@ -148,12 +148,12 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.4. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -172,6 +172,7 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
@@ -187,7 +188,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>

@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.3.1"
+    "softwareVersion": "1.0.0-alpha.4"
   },
   "author": {
     "@type": "Organization",
@@ -84,18 +84,18 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs Uploadcare, Filestack and Cloudinary</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.3.1</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed is not open yet.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.4</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
 <h2 id="what-each-option-is">What each option is</h2>
 <p>These three services own the file's journey: the upload widget, transformations (resizing, format conversion and more), and delivery from a CDN. All three can keep files private.</p>
 <ul><li><strong>Uploadcare.</strong> Signed delivery keeps CDN files private until your backend grants access. The CDN checks a token with an expiry, the path it covers and an HMAC signature, and answers 403 when it is missing, expired or for another path. Signed URLs are on all plans, free included. (<a href="https://uploadcare.com/docs/security/secure-delivery/" rel="noopener">Secure delivery</a>, checked 9 Dec 2026)</li>
 <li><strong>Filestack.</strong> Every request can be checked against a policy signed with a shared secret: the policy has an expiry, and can limit the operations allowed (upload, read, delete), a single file, storage paths and upload sizes. Requests that change existing files or account settings are authenticated by default; uploads and delivery are not until you turn security on. (<a href="https://www.filestack.com/docs/security/" rel="noopener">Security</a>, checked 9 Dec 2026; <a href="https://www.filestack.com/docs/security/policies" rel="noopener">Policies</a>, read 10 Dec 2026)</li>
 <li><strong>Cloudinary.</strong> Assets uploaded as <code>private</code> need a signed URL for the original; <code>authenticated</code> assets need one for the original and every derived version. Token-based access, by time, IP or URL pattern, is on the Advanced plan or higher. (<a href="https://cloudinary.com/documentation/control_access_to_media" rel="noopener">Media access methods</a>; <a href="https://cloudinary.com/documentation/delivery_url_signatures" rel="noopener">Delivery URL signatures</a>; checked 9 Dec 2026)</li></ul>
 <p>In each, the signing secret stays on your backend, and your backend decides which of your users gets a signed URL or token. Uploadcare's signing-proxy example, for instance, asks you to replace its sample permission check with your application's own.</p>
-<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js, running inside your app on your Postgres and your S3, R2 or B2 bucket. It has no transformations and no CDN of its own. What it owns is the decision those services leave to your backend: which user of which workspace may upload, list, download, share or delete each file.</p>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3 or R2 bucket; Filelayer Managed runs it for you. It has no transformations and no CDN of its own. What it owns is the decision those services leave to your backend: which user of which workspace may upload, list, download, share or delete each file.</p>
 <h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>Uploadcare, Filestack, Cloudinary</th><th>Filelayer</th></tr></thead>
-<tbody><tr><td>Upload widget, transformations, CDN</td><td>Theirs, and mature</td><td>Not in Filelayer; uploads go straight from the browser to your bucket</td></tr>
+<tbody><tr><td>Upload widget, transformations, CDN</td><td>Theirs, and mature</td><td>Not in Filelayer; uploads go straight from the browser to storage</td></tr>
 <tr><td>Keeping a file private</td><td>Signed URLs, tokens or signed policies</td><td><code>private</code> by default, <code>workspace</code> or <code>public</code> per file</td></tr>
 <tr><td>Which user of which customer workspace gets a token</td><td>Your backend's code</td><td>The library's check, from the workspace and role your app returns</td></tr>
 <tr><td>Listing a workspace's files for one user</td><td>Your app's records</td><td><code>files.list</code>, filtered by the same check</td></tr>
@@ -104,7 +104,7 @@
 <h2 id="where-they-win">Where they win</h2>
 <ul><li><strong>Transformations and delivery.</strong> Resizing, format conversion and global CDN delivery, which Filelayer doesn't do.</li>
 <li><strong>Upload widgets</strong> that are mature and cover many sources.</li>
-<li><strong>Nothing to run.</strong> Filelayer today runs on your Postgres and bucket; its managed service is not open yet.</li>
+<li><strong>Nothing to run.</strong> They have run for years. Filelayer Managed needs no bucket or database from you either, but it has just opened.</li>
 <li><strong>Many languages.</strong> Uploadcare publishes token libraries for Node.js, Python, Ruby, Java, Go, PHP and C#. Filelayer is TypeScript on Node.js.</li></ul>
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
 <ul><li><strong>The permission is part of the file</strong>: owner, workspace, role, access, share links with revocation and trash, in one API.</li>
@@ -126,8 +126,8 @@
 <li>Self-hosting: hosted by Cloudinary: &quot;Cloudinary's secure and safe cloud-based solution is accessible via secure and authenticated HTTPS APIs.&quot; (<a href="https://cloudinary.com/documentation/solution_overview" rel="noopener">Solution overview</a>, checked 18 Dec 2026)</li>
 <li>Licence: proprietary, under the Cloudinary Terms of Use; its Node.js SDK is MIT. (<a href="https://cloudinary.com/tos" rel="noopener">Terms of Use</a>; <a href="https://github.com/cloudinary/cloudinary_npm/blob/master/LICENSE" rel="noopener">cloudinary_npm LICENSE</a>; checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
-<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not. In this release the trail is written but there is no operation to read it. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
-<li>Self-hosting: it runs inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed is not open yet. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Uploadcare, Secure delivery: https://uploadcare.com/docs/security/secure-delivery/ (checked 9 Dec 2026)</li>
@@ -148,7 +148,7 @@
 <li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
 <li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
 <li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
-<li>Filelayer 1.0.0-alpha.3.1 specification, tag <code>filelayer-v1.0.0-alpha.3.1</code></li></ul>
+<li>Filelayer 1.0.0-alpha.4 specification, tag <code>filelayer-v1.0.0-alpha.4</code></li></ul>
 </article>
 
 <footer class="guide-foot">
@@ -159,12 +159,12 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/guides/">All guides</a> ·
+    <a href="/compare">All comparisons</a> ·
     <a href="/">Filelayer</a> ·
     <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.3.1. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.4. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -183,6 +183,7 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
           <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
@@ -198,7 +199,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.3.1/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>

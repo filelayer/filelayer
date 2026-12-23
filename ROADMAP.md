@@ -27,7 +27,7 @@ how to check it, is in
 ## Filelayer Managed
 
 The same API with one key, for teams that would rather not run the database and
-the bucket. It is not open yet. The library stays open source under Apache-2.0,
+the bucket. Its Free plan is open; Pro is not open yet. The library stays open source under Apache-2.0,
 and you can keep running it on your own Postgres and bucket.
 
 ## Not planned

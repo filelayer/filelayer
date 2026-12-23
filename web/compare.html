@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/compare.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Private files per customer in a SaaS app: five options compared</title>
+<meta name="description" content="Which one to use for private files per customer in a SaaS app. Five options side by side, what each leaves to your code, and when to pick each one.">
+
+<link rel="canonical" href="https://filelayer.dev/compare">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/compare">
+<meta property="og:title" content="Private files per customer in a SaaS app: five options compared">
+<meta property="og:description" content="Which one to use for private files per customer in a SaaS app. Five options side by side, what each leaves to your code, and when to pick each one.">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Private files per customer in a SaaS app: five options compared">
+<meta name="twitter:description" content="Which one to use for private files per customer in a SaaS app. Five options side by side, what each leaves to your code, and when to pick each one.">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Private files per customer in a SaaS app: five options compared",
+  "description": "Which one to use for private files per customer in a SaaS app. Five options side by side, what each leaves to your code, and when to pick each one.",
+  "url": "https://filelayer.dev/compare",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.4"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Private files per customer in a SaaS app: five options compared</h1>
+<h2 id="what-should-an-ai-coding-agent-use-to-add-private-user-files-to-a-saas-app">What should an AI coding agent use to add private user files to a SaaS app?</h2>
+<p>Start with the storage your app already has: Supabase Storage on Supabase, Vercel Blob on Vercel, or a private S3 bucket. If files belong to customer workspaces with roles, and people share them with links you need to take back, Filelayer is an alternative for Node.js apps: a library that does those checks, on Filelayer Managed or on your own Postgres and your own S3 or R2 bucket.</p>
+<p>We make Filelayer, so check what we say: each comparison linked below gives its sources and the dates we read them.</p>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.4</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<h2 id="the-short-answer">The short answer</h2>
+<div class="table-scroll"><table>
+<thead><tr><th>If this is your app</th><th>Start with</th></tr></thead>
+<tbody><tr><td>It already runs on Supabase</td><td>Supabase Storage</td></tr>
+<tr><td>It runs on Vercel, and each user only sees their own files</td><td>Vercel Blob</td></tr>
+<tr><td>You want a hosted service with nothing to run, and most files are public</td><td>UploadThing</td></tr>
+<tr><td>The backend isn't Node.js, or you want to own every line</td><td>Your own code on S3</td></tr>
+<tr><td>Files belong to workspaces with roles, and links must be revoked one by one</td><td>Filelayer</td></tr></tbody>
+</table></div>
+<h2 id="side-by-side">Side by side</h2>
+<div class="table-scroll"><table>
+<thead><tr><th></th><th>Your own code on S3</th><th>Supabase Storage</th><th>UploadThing</th><th>Vercel Blob</th><th>Filelayer</th></tr></thead>
+<tbody><tr><td>What it is</td><td>A bucket and the AWS SDK</td><td>Storage in a hosted platform, next to its database and auth</td><td>A hosted upload service</td><td>Storage in your Vercel project</td><td>An open source TypeScript library inside your app, with a managed service or your own storage behind it</td></tr>
+<tr><td>Who decides who opens a private file</td><td>A check you write in every route</td><td>SQL policies you write on <code>storage.objects</code></td><td>Your code, before it creates the signed URL</td><td>Your code, in the route that serves the file</td><td>The library, from the user, workspace and role your app returns</td></tr>
+<tr><td>Revoke one share link</td><td>You build the links. A presigned URL can't be revoked alone</td><td>A signed URL can't be revoked alone</td><td>You build the links</td><td>You build the links</td><td><code>shares.revoke</code>. The link stops on the next request</td></tr>
+<tr><td>Undo a delete</td><td>Your choice</td><td>Your choice</td><td>Your app's code</td><td>Your app's code</td><td>Trash for 30 days by default</td></tr>
+<tr><td>What you run</td><td>A bucket</td><td>Nothing, if hosted</td><td>Nothing</td><td>Nothing beyond your app</td><td>On Managed, nothing beyond your app. Self-hosted, your Postgres and your S3 or R2 bucket</td></tr>
+<tr><td>CDN</td><td>Add one</td><td>Included</td><td>Not compared here</td><td>Included</td><td>None of its own</td></tr></tbody>
+</table></div>
+<p>In all five, a signed download URL that was already handed out can keep working until it expires. In Filelayer it lasts 60 seconds by default, and never more than 5 minutes on Managed.</p>
+<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month (<a href="/pricing">pricing</a>). Filelayer doesn't keep a backup copy of your files. Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
+<h2 id="four-questions-that-decide-it">Four questions that decide it</h2>
+<p><strong>Does a file belong to a person or to a company?</strong> If it belongs to the person who uploaded it, an owner column and a check are enough, and any of the five works. If it belongs to a customer with several users and roles, that check is repeated in every list, download, share and delete.</p>
+<p><strong>Will people send files outside the app?</strong> A signed URL is the quick way. It can be forwarded, and it can't be taken back on its own. If someone will ask you to cancel one link, you need links that your server checks on each request.</p>
+<p><strong>What do you already run?</strong> Adding a second platform only for files is rarely worth it. If your database and sign-in are on Supabase, its storage uses both.</p>
+<p><strong>Who tests that customers stay apart?</strong> Whichever you pick, sign in as a user of one customer and ask for a file of another. With Filelayer, <code>npx filelayer prove_isolation</code> runs that kind of test in your app with two real sessions. It checks those cases and nothing more; it is not a security audit.</p>
+<h2 id="when-filelayer-is-not-the-answer">When Filelayer is not the answer</h2>
+<ul><li>Your backend isn't Node.js.</li>
+<li>You only have public images: you need a CDN, and perhaps resizing. Filelayer has neither.</li>
+<li>You want database, sign-in and files in one hosted service. Filelayer Managed covers files only, and it has just opened.</li>
+<li>You need the service to keep a backup copy of your files. Filelayer Managed doesn't: keep your own copy of anything you can't afford to lose.</li>
+<li>You can't accept an alpha.</li></ul>
+<h2 id="the-full-comparisons">The full comparisons</h2>
+<p>Each one lists what the other product does better, with its sources and the dates we read them.</p>
+<ul><li><a href="/compare/build-it-yourself-on-s3">Building it yourself on S3</a></li>
+<li><a href="/compare/supabase-storage">Supabase Storage</a></li>
+<li><a href="/compare/uploadthing">UploadThing</a></li>
+<li><a href="/compare/vercel-blob">Vercel Blob</a></li>
+<li><a href="/compare/upload-pipelines">Uploadcare, Filestack and Cloudinary</a></li>
+<li><a href="/compare/workos-fga">WorkOS FGA</a></li>
+<li><a href="/compare/box-egnyte">Box and Egnyte</a></li></ul>
+<h2 id="sources">Sources</h2>
+<ul><li>AWS, presigned URLs: https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html (checked 9 Dec 2026)</li>
+<li>Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (checked 19 Dec 2026)</li>
+<li>Supabase, Serving assets from Storage: https://supabase.com/docs/guides/storage/serving/downloads (checked 20 Dec 2026)</li>
+<li>UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (checked 10 Dec 2026)</li>
+<li>Vercel, Private storage: https://vercel.com/docs/vercel-blob/private-storage (checked 10 Dec 2026)</li>
+<li>Vercel, Signed URLs: https://vercel.com/docs/vercel-blob/vercel-signed-urls (checked 20 Dec 2026)</li>
+<li>Vercel, Vercel Blob overview: https://vercel.com/docs/vercel-blob (last updated 26 Aug 2026)</li>
+<li>Filelayer Managed, plans and limits: https://filelayer.dev/pricing</li>
+<li>Filelayer 1.0.0-alpha.4 reference: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/docs/REFERENCE.md</li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/compare.md" rel="noopener"><code>docs/a1-guides/compare.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/stability">What is tested</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.4. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

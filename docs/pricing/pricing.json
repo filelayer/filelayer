@@ -3,8 +3,8 @@
   "charging": false,
   "page": {
     "title": "Pricing",
-    "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with public prices for what goes past it, and a spending limit you set.",
-    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. The prices below are the approved prices for Managed, and the calculator uses the same file."
+    "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan, open now, that never charges. A Pro plan, with public prices and a spending limit you set, is not open yet.",
+    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. Its Free plan is open; Pro is not open yet. The prices below are the approved prices for Managed, and the calculator uses the same file."
   },
   "selfHosted": {
     "name": "Self-hosted",
@@ -29,7 +29,15 @@
       "free": {
         "name": "Free",
         "for": "Trying it, and small apps",
-        "over": "Never charged. Past the included units, requests are refused until the next month. Past the included storage, new uploads are refused until there is room."
+        "open": {
+          "badge": "Open",
+          "label": "Create an account",
+          "href": "/guides/add-file-uploads#on-filelayer-managed"
+        },
+        "over": "Never charged. Share links and public files stop at {visitors} of the units. Past the included units, requests are refused until the next month, except listing, deleting and a further {allowance} of downloads with your API key. Past the included storage, new uploads are refused until there is room.",
+        "notes": [
+          "For businesses and professionals. Filelayer does not keep a backup copy of your files."
+        ]
       },
       "pro": {
         "name": "Pro",
@@ -39,16 +47,18 @@
     },
     "orderText": "What a plan includes is used first. Only what goes past it is billed, and only on Pro.",
     "limitText": "On Pro you set a monthly spending limit. Past it, requests that would cost more are refused with an error your app can read, and nothing is deleted. Free has no extra charges at all.",
-    "preview": "Preview (not yet open to sign-ups)",
-    "previewLine": "Filelayer Managed is in preview (not yet open to sign-ups).",
+    "preview": "Preview (not open yet)",
+    "previewLine": "The Free plan of Filelayer Managed is open. Pro is not open yet.",
     "notOpen": "Not open yet"
   },
   "units": {
     "intro": "A unit is how operations are counted. Reading costs one; an upload costs more as the file gets bigger, because storing it costs more.",
     "downloadText": "A download",
+    "linkText": "A request to a share link or a public file: {download} unit. If it is refused, such as an expired link: 0.",
     "metadataText": "A metadata call",
     "uploadText": "An upload, for each started block",
-    "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted."
+    "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted. Refused requests to share links and public files are not counted either.",
+    "visitorsText": "Share links and public files stop opening when your account has used {visitors} of the month's units, so that visitors cannot use up the units your own app needs. On Free, that is {visitorsFree}. They open again on the first day of the next month, at 00:00 UTC."
   },
   "calculator": {
     "intro": "An estimate of one month, from the figures you enter and the prices in /pricing.json. It is not a bill.",
@@ -79,11 +89,11 @@
           }
         },
         {
-          "text": "Your app's files, in your bucket, with records in your Postgres",
+          "text": "Your app's files, on Filelayer Managed or in your own bucket and Postgres",
           "source": "/compare/box-egnyte"
         },
         {
-          "text": "The permission, storage, delivery, links and trash in one place on your own infrastructure",
+          "text": "The permission, storage, delivery, links and trash in one place",
           "source": "/compare/workos-fga"
         }
       ]
@@ -181,15 +191,15 @@
           "page": "/compare/uploadthing",
           "cells": [
             {
-              "text": "each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded; refused links and downloads of a public file are not",
-              "caveat": "In this release the trail is written but there is no operation to read it",
+              "text": "each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not",
+              "caveat": "Admins and owners read their workspace's trail with audit.list",
               "sources": [
                 "/guides/who-accessed-this-file"
               ]
             },
             {
-              "text": "it runs inside your app, on your own Postgres and S3-compatible bucket",
-              "caveat": "Filelayer Managed is not open yet",
+              "text": "yes, inside your app, on your own Postgres and S3-compatible bucket",
+              "caveat": "Filelayer Managed runs the same API for you, and its Free plan is open",
               "sources": [
                 "/guides/add-file-uploads"
               ]
@@ -500,7 +510,7 @@
   "faq": [
     {
       "q": "What happens if I go over what my plan includes?",
-      "a": "On Free, nothing is charged. Past the included units, requests are refused until the next month. Past the included storage, new uploads are refused until files leave the trash for good and make room. Or you can move to Pro. On Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
+      "a": "On Free, nothing is charged. Share links and public files stop at {visitors} of the month's units. Past the included units, requests are refused until the next month. You can still list and delete files, and download them with your API key up to a further {allowance}. Past the included storage, new uploads are refused until files leave the trash for good and make room. Pro is not open yet; on Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
     },
     {
       "q": "How am I billed?",
