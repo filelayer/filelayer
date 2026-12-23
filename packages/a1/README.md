@@ -13,7 +13,8 @@ This is a pre-release of 1.0, published under the `next` dist-tag.
   write yourself against Filelayer's tables sees every workspace.
 - The audit trail has no seal. Self-hosted, your app usually connects as the
   owner of Filelayer's tables, which can change or delete its events; in
-  Managed, the app can only add them.
+  Managed, the app can add them, never change them, and delete only those older
+  than the audit window, never one less than 30 days old.
 - Admins do not read other members' private files unless you set
   `adminPrivateAccess` to `read`.
 - Until 1.0.0, any alpha may change the API, the schema or a format.

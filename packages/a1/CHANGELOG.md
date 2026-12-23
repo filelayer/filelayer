@@ -4,6 +4,17 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
+## 1.0.0-alpha.5 (unreleased)
+
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release corrects what the package says about the audit trail in Managed.
+
+- `LIMITATIONS.md`, the README and the audit rule of the specification said
+  that in Managed the app's database role can never change or remove audit
+  events. Managed now deletes events past the project's audit window with
+  that role, so the role can delete events older than the window, which
+  Managed keeps between 30 and 90 days, and never one less than 30 days old.
+  It still cannot change an event. Nothing in the library changed.
+
 ## 1.0.0-alpha.4 (22 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release makes a Managed project's region a choice you must make, records refused share links in the audit trail, forgets a purged file's name and people, stops error answers from carrying Server-Timing, and says what the package does not do.
