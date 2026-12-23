@@ -96,7 +96,7 @@ export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
 export const LIMITS_CORRECTIONS = [
   {
     was: "events. In Managed, the app's database role can add events and can never change\nor remove them.",
-    now: "events. In Managed, the app's database role can add events and can never change\nthem; the only events it can remove are older than the project's audit retention\nperiod, and never less than 30 days old.",
+    now: "events. In Managed, the app's database role can add events and can never change\nthem. It can remove events older than the project's audit retention period, and\nit can shorten that period, never below 30 days, so no event under 30 days old\ncan be removed.",
   },
 ];
 export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8'), corrections = LIMITS_CORRECTIONS) {
