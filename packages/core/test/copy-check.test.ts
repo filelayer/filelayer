@@ -2,7 +2,11 @@
 // (PickBucket), a direct upload URL from createUpload() could copy another object into the upload.
 // createUpload() and completeUpload() ask the store, once per store and process, and refuse on one that
 // copies. A check that gets an answer it cannot read refuses that call and is asked again; it never counts
-// as a pass. Each test has a store of its own, so the answer one test leaves is not another's.
+// as a pass. Each test has a store of its own and a bucket of its own. The answer is kept per process
+// by endpoint, bucket and key, and the endpoint is 127.0.0.1 on a port the system chooses, which
+// can come back in a later test of this file: with one bucket for all of them, a test then got the
+// answer an earlier one had left (main, 24 December 2026: case B saw 409 where it expects 500). The
+// bucket is what keeps one test's answer from another's.
 
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -13,13 +17,15 @@ import { Filelayer, DIRECT_UPLOAD_ACKNOWLEDGEMENT } from '../src/filelayer.ts';
 import { S3Storage, COPY_PROBE_PREFIX, COPY_CHECK_LIMIT_MS } from '../src/storage.ts';
 import { rejects } from './helpers.ts';
 
-const AK = 'AKIAFILELAYERCOPY000', SK = 'copy-check-secret-key', BUCKET = 'fl-copy';
+const AK = 'AKIAFILELAYERCOPY000', SK = 'copy-check-secret-key';
+let stores = 0;
 
 async function withStore(fn: (s3: ReturnType<typeof createLocalS3>, storage: () => S3Storage) => Promise<void>): Promise<void> {
-  const s3 = createLocalS3({ accessKeyId: AK, secretAccessKey: SK, bucket: BUCKET });
+  const bucket = `fl-copy-${++stores}`;
+  const s3 = createLocalS3({ accessKeyId: AK, secretAccessKey: SK, bucket });
   await s3.listen();
   try {
-    await fn(s3, () => new S3Storage({ endpoint: s3.endpoint(), bucket: BUCKET, region: 'auto', accessKeyId: AK, secretAccessKey: SK }));
+    await fn(s3, () => new S3Storage({ endpoint: s3.endpoint(), bucket, region: 'auto', accessKeyId: AK, secretAccessKey: SK }));
   } finally {
     await s3.close();
   }
