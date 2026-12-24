@@ -46,6 +46,18 @@ test('the copy check names /bucket/key behind a base path, so a store that copie
   assert.equal(await storage.probeCopyHeader(), false);
 });
 
+test("N365: the bucket's own URL as the endpoint is refused, saying where the bucket goes", () => {
+  const at = (endpoint: string, bucket = 'files') => new S3Storage({ endpoint, bucket, region: 'auto', accessKeyId: 'a', secretAccessKey: 's' });
+  for (const endpoint of ['https://acct.r2.cloudflarestorage.com/files', 'https://acct.r2.cloudflarestorage.com/files/', 'https://minio.example/files']) {
+    assert.throws(() => at(endpoint).signPut('k', 1, 'text/plain', 60), /looks like the bucket\. Put the bucket name in bucket/, endpoint);
+  }
+  // R2 and AWS serve no base path, whatever its last segment.
+  assert.throws(() => at('https://acct.r2.cloudflarestorage.com/other').signPut('k', 1, 'text/plain', 60), /looks like the bucket/);
+  assert.throws(() => at('https://s3.eu-central-1.amazonaws.com/other').signPut('k', 1, 'text/plain', 60), /looks like the bucket/);
+  assert.doesNotThrow(() => at('https://acct.r2.cloudflarestorage.com').signPut('k', 1, 'text/plain', 60));
+  assert.doesNotThrow(() => at('https://project.supabase.co/storage/v1/s3').signPut('k', 1, 'text/plain', 60));
+});
+
 test('a path with virtual-hosted style is refused, and so are a query or a fragment', () => {
   const at = (endpoint: string, pathStyle = true) => new S3Storage({ endpoint, bucket: 'b', region: 'r', accessKeyId: 'a', secretAccessKey: 's', pathStyle });
   assert.throws(() => at('https://x.example/storage/v1/s3', false).signPut('k', 1, 'text/plain', 60), /needs pathStyle: true/);

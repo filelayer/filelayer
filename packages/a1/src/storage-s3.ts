@@ -98,6 +98,16 @@ export class S3Storage implements SigningStorage {
     const basePath = base.pathname.replace(/\/+$/, '');
     if (basePath && !pathStyle) throw new TypeError(`s3(): an endpoint with a path (${base.pathname}) needs pathStyle: true.`);
     if (base.search || base.hash) throw new TypeError('s3(): the endpoint must not carry a query or a fragment.');
+    // N365: the commonest mistake is the bucket's own URL as the endpoint (R2's dashboard shows
+    // https://<account>.r2.cloudflarestorage.com/<bucket>). Taken as a base path it would address
+    // /<bucket>/<bucket>/key and fail far away with a 403 or 404 that names neither. R2 and AWS serve no base
+    // path at all, and a path that ends in the bucket's name is that mistake on any host.
+    if (basePath) {
+      const last = decodeURIComponent(basePath.split('/').pop() ?? '');
+      if (last === options.bucket || /(^|\.)r2\.cloudflarestorage\.com$|(^|\.)amazonaws\.com$/.test(base.hostname)) {
+        throw new TypeError(`s3(): the endpoint carries a path (${base.pathname}) that looks like the bucket. Put the bucket name in bucket and the endpoint without it, such as ${base.origin}.`);
+      }
+    }
     this.#checked = { endpoint: options.endpoint, basePath, bucket: options.bucket, region: options.region, accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey, pathStyle, prefix: options.prefix ?? '', sessionToken: options.sessionToken };
     return this.#checked;
   }
