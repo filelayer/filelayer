@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/leaving-filelayer.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Leaving Filelayer · Filelayer</title>
+<meta name="description" content="What of a self-hosted Filelayer is yours, how to take the files, links and audit trail with you, and what to delete in which order.">
+
+<link rel="canonical" href="https://filelayer.dev/guides/leaving-filelayer">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/guides/leaving-filelayer">
+<meta property="og:title" content="Leaving Filelayer">
+<meta property="og:description" content="What of a self-hosted Filelayer is yours, how to take the files, links and audit trail with you, and what to delete in which order.">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Leaving Filelayer">
+<meta name="twitter:description" content="What of a self-hosted Filelayer is yours, how to take the files, links and audit trail with you, and what to delete in which order.">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Leaving Filelayer",
+  "description": "What of a self-hosted Filelayer is yours, how to take the files, links and audit trail with you, and what to delete in which order.",
+  "url": "https://filelayer.dev/guides/leaving-filelayer",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.5"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Leaving Filelayer</h1>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.5</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<p>Before you adopt a library that holds your customers' files, you should know how to stop using it. This page is about self-hosted Filelayer: what it leaves in your database and your bucket, how to take it with you, and what to delete. Leaving Filelayer Managed is not covered here.</p>
+<h2 id="what-is-yours">What is yours</h2>
+<p>Self-hosted, everything Filelayer keeps is in two places you already own:</p>
+<ul><li><strong>Your Postgres</strong>, in one schema, <code>filelayer</code>: the workspaces and users it has been told about, the files and their versions, uploads in progress, links and access (<code>filelayer.&quot;grant&quot;</code>), the audit trail (<code>filelayer.audit_event</code>) and the project's audit key (<code>filelayer.project_secret</code>). The signing secret is in your app's configuration, not in the database.</li>
+<li><strong>Your bucket</strong>: one object per file version, at the key in <code>filelayer.file_version.storage_key</code>, which is <code>w/&lt;workspace&gt;/f/&lt;file&gt;/v/&lt;version&gt;</code>, under the <code>prefix</code> you set if you set one. The object is the bytes that were uploaded: the library does not encrypt them.</li></ul>
+<p>It calls nothing else. In the published package, Filelayer's servers are named only by Managed mode (<code>dist/managed.js</code>) and by the command-line tool's account commands (<code>dist/build-tools/account.js</code>); in the check below, no request leaves the app during the whole run.</p>
+<p>The tables are not part of the API and can change before 1.0. Every statement on this page is run against alpha.5 on every commit (see Check it yourself).</p>
+<h2 id="take-it-with-you">Take it with you</h2>
+<p><strong>1. Stop writes.</strong> Unmount the handler, or stop the app, and stop calling <code>fl.jobs.run</code>, so nothing is uploaded, trashed or purged while you copy.</p>
+<p><strong>2. Files.</strong> This query lists every file that is not in the trash, in every workspace, with its uploader and the key of its object:</p>
+<p><code>SELECT f.id, f.name, w.external_id AS workspace, a.external_id AS uploaded_by, v.storage_key, v.content_type, v.size_bytes FROM filelayer.file f JOIN filelayer.workspace w ON w.id = f.workspace_id LEFT JOIN filelayer.actor a ON a.id = f.owner_id JOIN filelayer.file_version v ON v.id = f.current_version_id WHERE f.state = 'ready'</code></p>
+<p>Copy each object at <code>storage_key</code> with your bucket's own tools. Workspaces and users are your app's own ids (<code>external_id</code>), so you can match them to your records. Files in the trash have <code>state</code> <code>trashed</code>; leave the condition out to take them too.</p>
+<p><strong>3. Links and access.</strong> Share links are rows of the same table as access, with <code>subject_type</code> <code>link</code>. Their secrets are stored only as a hash, so the links themselves cannot be moved; their files, expiry and use can:</p>
+<p><code>SELECT file_id, expires_at, max_downloads, download_count, revoked_at FROM filelayer.&quot;grant&quot; WHERE subject_type = 'link'</code></p>
+<p>A file shared with its whole workspace has a row with <code>subject_type</code> <code>workspace</code>; a public file has one with <code>anonymous</code>; a private file has neither.</p>
+<p><strong>4. The audit trail.</strong> <code>fl.audit.export</code> on your server gives every workspace's events, oldest first, the refusals included. It is an async iterable; resume with <code>after</code>, the id of the last event received.</p>
+<h2 id="delete-in-this-order">Delete, in this order</h2>
+<ol><li>Check your copies: the number of objects and of rows, and the bytes of a few.</li>
+<li>Drop the schema: <code>DROP SCHEMA filelayer CASCADE</code>. That removes every table, the audit trail and the audit key at once.</li>
+<li>Delete the objects under <code>w/</code> (under your <code>prefix</code> if you set one). Filelayer writes nothing else to the bucket, so the bucket's other objects are untouched. On an S3 or R2 store, also abort any unfinished multipart uploads under <code>w/</code>: they are not objects, so a listing of objects does not show them.</li>
+<li>Remove the package and the handler's route from your app.</li></ol>
+<h2 id="check-it-yourself">Check it yourself</h2>
+<p><code>node tools/a1-guide-proofs.mjs</code> in the Filelayer repository installs alpha.5 from npm, runs it with Postgres in the process and the bucket in a folder, uploads files to two workspaces, makes a link and records a refusal, and then does what this page says. It checks that:</p>
+<ul><li>the files query returns every file, private ones included;</li>
+<li>each object read at its <code>storage_key</code> is the bytes uploaded;</li>
+<li>the link is one row with its secret absent;</li>
+<li><code>fl.audit.export</code> has both workspaces and the refusal;</li>
+<li><code>DROP SCHEMA filelayer CASCADE</code> leaves no schema;</li>
+<li>deleting under <code>w/</code> leaves only the bucket's other objects;</li>
+<li>no request left the app during the whole run.</li></ul>
+<p>Each statement it runs must appear on this page exactly as written, so the page and the check cannot drift apart.</p>
+<h2 id="sources">Sources</h2>
+<ul><li>Filelayer 1.0.0-alpha.5, the schema: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/src/schema.ts</li>
+<li>Filelayer 1.0.0-alpha.5 specification, audit.export: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/spec/filelayer.yaml</li>
+<li>The checks behind this page: https://github.com/filelayer/filelayer/blob/main/tools/a1-guide-proofs.mjs</li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/leaving-filelayer.md" rel="noopener"><code>docs/a1-guides/leaving-filelayer.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/stability">What is tested</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.5. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
