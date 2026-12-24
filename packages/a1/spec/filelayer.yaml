@@ -120,7 +120,7 @@ conventions:
       about once per link and reason an hour; a HEAD writes nothing, allowed or refused, and neither
       does a secret that matches no link. A refusal is kept even though the call fails: in Managed it is written after the
       request's transaction ends, in one of its own. In Managed, the app's database role can add
-      events, never change or remove them; self-hosted, whoever has write access to the tables can. Internal checks are never events. Admins and owners read their
+      events, never change them, and delete only events older than the project's audit window, which Managed keeps between 30 and 90 days, so never one less than 30 days old; self-hosted, whoever has write access to the tables can change or delete them. Internal checks are never events. Admins and owners read their
       workspace's trail with audit.list; the app's server exports the whole project's with
       audit.export. jobs.run removes events recorded (by the database's clock) before
       auditRetention. The mounted handler serves no operation whose servedBy leaves it out.

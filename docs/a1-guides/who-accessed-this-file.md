@@ -6,7 +6,7 @@ description: What Filelayer records when someone opens a file or is refused, and
 
 # Who accessed this file?
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.4`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.5`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 A customer asks who opened one of their documents, or whether someone outside their workspace tried to. This page shows what Filelayer records for each file, and what it doesn't.
 
@@ -44,7 +44,7 @@ Each call by a signed-in user that reaches an access decision writes one audit e
 
 Admins and owners read their workspace's trail with `audit.list` (`fl.audit.list` on your server, `client.audit.list` in the browser, `GET /audit`), newest first, filtered by file, user, decision, action and time. An event about another member's private file that the reader may not open shows who, what and when, without ids. Your server can export the whole project's trail, oldest first, with `audit.export`; the mounted handler never serves it.
 
-On Filelayer Managed, the events are kept by the service. Self-hosted, they are rows in your own Postgres, in the `filelayer` schema ([schema at alpha.4](https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/src/schema.ts)). Their table layout is not part of the API and can change before 1.0.
+On Filelayer Managed, the events are kept by the service. Self-hosted, they are rows in your own Postgres, in the `filelayer` schema ([schema at alpha.5](https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/src/schema.ts)). Their table layout is not part of the API and can change before 1.0.
 
 ## Where another option wins
 
@@ -55,6 +55,6 @@ On Filelayer Managed, the events are kept by the service. Self-hosted, they are 
 
 ## Sources
 
-- Filelayer 1.0.0-alpha.4 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/spec/filelayer.yaml
-- Filelayer 1.0.0-alpha.4, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/src/core.ts
+- Filelayer 1.0.0-alpha.5 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/spec/filelayer.yaml
+- Filelayer 1.0.0-alpha.5, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/src/core.ts
 - AWS, Amazon S3 server access logging: https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html (read 10 Dec 2026)

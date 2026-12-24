@@ -1,6 +1,6 @@
 {
-  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.4 on npm. Do not edit: run node tools/a1-init.mjs --write.",
-  "version": "1.0.0-alpha.4",
+  "$generated": "Captured by tools/a1-init.mjs from filelayer@1.0.0-alpha.5 on npm. Do not edit: run node tools/a1-init.mjs --write.",
+  "version": "1.0.0-alpha.5",
   "command": "npx filelayer init --mode selfHosted --apply",
   "fixture": {
     "package.json": "{\n  \"name\": \"app\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"dependencies\": {\n    \"next\": \"^15\",\n    \"react\": \"^19\",\n    \"react-dom\": \"^19\"\n  }\n}\n",

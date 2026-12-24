@@ -10,7 +10,7 @@ description: Private user files in a SaaS app: an S3 bucket with presigned URLs 
 
 Keep the bucket private, record which organization each file belongs to, and check it in your server before signing every URL. If you'd rather not write and test that yourself, Filelayer is an alternative for Node.js apps. We make it: it does that check on Filelayer Managed, or on your own Postgres and bucket.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.5`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 Most teams that need private user files in a SaaS app don't pick a product. They put the files in S3 or an S3-compatible bucket, hand out presigned URLs, and write the permission checks in their own database. That is the most common alternative to Filelayer, so it comes first.
 
@@ -93,4 +93,4 @@ One thing stays the same on both sides: a signed download URL already handed out
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.4 specification, tag `filelayer-v1.0.0-alpha.4`: settings, operations `shares.link`, `shares.revoke`, `files.restore`, build tool `prove_isolation`
+- Filelayer 1.0.0-alpha.5 specification, tag `filelayer-v1.0.0-alpha.5`: settings, operations `shares.link`, `shares.revoke`, `files.restore`, build tool `prove_isolation`

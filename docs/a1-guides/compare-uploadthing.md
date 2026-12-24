@@ -10,7 +10,7 @@ description: UploadThing is a hosted upload service with nothing to run. Filelay
 
 Filelayer is one, for Node.js apps. We make it: it has roles per workspace and share links you can revoke one by one, on Filelayer Managed or on your own Postgres and bucket. If your files are public, or you want a hosted service with a longer record, UploadThing is the better fit.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.5`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 ## What each option is
 
@@ -74,4 +74,4 @@ Filelayer is one, for Node.js apps. We make it: it has roles per workspace and s
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.4 specification, tag `filelayer-v1.0.0-alpha.4`
+- Filelayer 1.0.0-alpha.5 specification, tag `filelayer-v1.0.0-alpha.5`

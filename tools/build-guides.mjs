@@ -93,12 +93,8 @@ export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
 // must match the package text exactly once, so the build fails the day a release fixes or
 // rewords it, and the entry is then deleted. Until 23 December 2026 the list said the app's
 // role could never remove audit events; Managed then let it remove expired ones.
-export const LIMITS_CORRECTIONS = [
-  {
-    was: "events. In Managed, the app's database role can add events and can never change\nor remove them.",
-    now: "events. In Managed, the app's database role can add events and can never change\nthem. It can remove events older than the project's audit retention period, and\nit can shorten that period, never below 30 days, so no event under 30 days old\ncan be removed.",
-  },
-];
+// filelayer 1.0.0-alpha.5 says so itself, so the list has no correction now.
+export const LIMITS_CORRECTIONS = [];
 export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8'), corrections = LIMITS_CORRECTIONS) {
   for (const { was, now } of corrections) {
     const n = text.split(was).length - 1;
@@ -123,7 +119,7 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json')
 
 // ---- THE A1 GUIDES (D099) ---------------------------------------------------
 //
-// Pages for filelayer@1.0.0-alpha.4 live in docs/a1-guides/ and are served
+// Pages for filelayer@1.0.0-alpha.5 live in docs/a1-guides/ and are served
 // beside the 0.37 guides, under /guides/ and in the same index. Their code is
 // not written in the page: a line `{{example: <ref>}}` is replaced by what the
 // specification of that version says, from docs/a1-guides/spec/filelayer.json

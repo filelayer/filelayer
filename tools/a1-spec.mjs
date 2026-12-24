@@ -8,10 +8,10 @@
  *     node tools/a1-spec.mjs --downloads  # after editing the downloads on /stability: fails unless npm gives that figure
  *     node tools/a1-spec.mjs --self-test
  *
- * The guides for filelayer@1.0.0-alpha.4 are generated from the specification
+ * The guides for filelayer@1.0.0-alpha.5 are generated from the specification
  * that version was built from (D099), not from whatever packages/a1 holds today.
  * docs/a1-guides/spec/filelayer.yaml is that file, byte for byte, from the tag
- * filelayer-v1.0.0-alpha.4. Its sha256 is pinned below, and it is the hash the
+ * filelayer-v1.0.0-alpha.5. Its sha256 is pinned below, and it is the hash the
  * published package names in the header of dist/generated/examples.js, so the
  * pin ties the guides to what an installer gets, not only to a tag.
  *
@@ -32,9 +32,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '1.0.0-alpha.4';
-export const TAG = 'filelayer-v1.0.0-alpha.4';
-export const PIN = '0e8bb8956c8d5db9';
+export const VERSION = '1.0.0-alpha.5';
+export const TAG = 'filelayer-v1.0.0-alpha.5';
+export const PIN = '8251f9b1891bfee1';
 export const YAML_PATH = 'docs/a1-guides/spec/filelayer.yaml';
 export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 
@@ -43,7 +43,7 @@ export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 // Pinned by sha256 here, and compared byte for byte with the package on npm by
 // --published.
 export const VENDORED = [
-  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: 'd4b32aa71579e7d1b822e804090828fe2c23df0e38a6f2eee09cdff7bb99c338' },
+  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: 'eb4356cffbabb3313f1a3ac655d2c62fd344738fd15a0784b4cbabd22ad639d9' },
   { file: 'docs/a1-guides/vendor/PROVE-ISOLATION.md', inPackage: 'docs/PROVE-ISOLATION.md', sha256: 'e1df0dc0fad573b15e1b60d844be9018ecf8f1afe8210028a69ce659eb05bc5d' },
 ];
 
