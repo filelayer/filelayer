@@ -49,6 +49,28 @@ and what to do. `migrate()` updates the schema in place.
 - Removing someone from a workspace does not revoke the links they made. Those
   keep opening until they expire, reach their download limit or are revoked.
 
+## Your own rule per file (fileAccess)
+
+- Self-hosted only. With an API key (Managed), `filelayer()` refuses the
+  option rather than run without it.
+- It only takes access away. It cannot give access that Filelayer's rules do
+  not, and it is not a way to share with specific people.
+- A signed download URL issued while the rule allowed keeps working for
+  `downloadUrlLifetime` (60 seconds by default), even if the rule would refuse
+  by then.
+- No cache: it is asked on every access, and for every row of every page of
+  `files.list`. A page can come back shorter than `limit`, or empty with a
+  `nextCursor`; keep going until `nextCursor` is null.
+- How long your rule takes shows in the response time, up to
+  `fileAccessTimeoutMs`, but only to someone who already passes Filelayer's
+  own rules for that file.
+- A refusal is recorded for a single file, a share link and a server call. A
+  row left out of a listing and a refused public file are not recorded, as no
+  listing row and no public read is.
+- Uploads, an upload's status, revoking a link and the audit trail do not ask
+  it: there is no file yet, or the call only takes access away, or it shows
+  events and never a file's bytes or name.
+
 ## Files
 
 - Uploads are not scanned for malware.

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 8251f9b1891bfee1). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 e62598678c0a363b). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -206,7 +206,7 @@ export type AuditEvent = {
   at: Timestamp;
   action: AuditAction;
   decision: "allow" | "deny";
-  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace). */
+  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace). */
   reason: string | null;
   /** The app's user id. null for a link or public download, which no signed-in user makes. */
   actor: AppId | null;
@@ -635,7 +635,7 @@ export type UploadsAbortOptions = {
 };
 export type UploadsAbortResult = void;
 
-/** The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards. */
+/** The files of the actor's workspace that the actor may read, newest first. Filelayer's permission filter is part of the query, never applied afterwards. With fileAccess set, it is asked for every row of the page and a refused row is left out, so a page can be shorter than limit, or empty with a nextCursor; keep going until nextCursor is null. */
 
 export type FilesListPath = Record<string, unknown>;
 export type FilesListOptions = {
