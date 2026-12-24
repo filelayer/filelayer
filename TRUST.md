@@ -32,22 +32,54 @@ It lists each attempt with the request and the answer, and ends with an error
 if one gets through. [How to get the two sessions](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/docs/PROVE-ISOLATION.md).
 It tests the routes Filelayer adds to your app, not the ones you write yourself.
 
-## Who maintains this
+## Who builds and maintains Filelayer?
 
-Jorge Urios, in Madrid, who builds and runs software products, maintains it: [github.com/jorgeurios](https://github.com/jorgeurios).
+Filelayer is maintained by [Jorge Urios](https://github.com/jorgeurios), an
+independent founder based in Madrid, Spain, working alongside nine specialized
+AI agents.
 
-The library is and will remain Apache-2.0. It runs in your process, on your
-Postgres and your bucket, with no service of ours to depend on, so your files
-and your data stay with you and you can fork the code.
+This is a deliberately structured way of building infrastructure with a small,
+highly leveraged team.
 
-## How this is built
+Each agent has a defined responsibility across engineering, independent code
+auditing, verification of public claims and sources, website and distribution,
+technical storytelling, Filelayer Managed, gateways, growth, and strategic
+direction.
 
-Filelayer is built with the assistance of AI agents. All externally published
-claims, product documentation and technical specifications are subject to
-defined validation gates and tests, and routine changes are verified by those
-gates. A human remains accountable for public-facing information: material
-public claims, product documentation, technical specifications and every
-release are reviewed and approved by a human before they are published.
+The agents do the work. The founder sets direction, makes the important
+decisions, and remains accountable for every release.
+
+## What happens if the maintainer disappears?
+
+Filelayer is designed to remain useful and maintainable independently of its
+original creator.
+
+- **Open source.** The core library is and will remain Apache-2.0 licensed.
+- **No runtime dependencies.** The core library does not rely on third-party runtime packages.
+- **Your infrastructure, your data.** Your files and data remain under your control, using infrastructure you can operate independently.
+- **Forkable by design.** Anyone can fork, modify, maintain, and release their own version.
+- **No privileged knowledge of the code.** Its architecture, documentation, tests and the gates that check them are in the public repository.
+
+A fork should be able to reproduce the same engineering standards, testing
+requirements, and release safeguards without depending on the original
+maintainer.
+
+## How is Filelayer built and governed?
+
+Filelayer follows an explicit engineering and release process.
+
+- Every change to `main` must arrive through a pull request.
+- CI must pass before changes can be merged; it runs every step of `npm run verify` (58 steps).
+- Every change receives an additional review from an audit agent that did not author it.
+- Security-sensitive changes receive additional scrutiny.
+- Public technical claims are checked against their underlying evidence before publication.
+- Every release requires explicit human review and approval.
+
+AI agents can write code, investigate problems, run tests, review changes, and
+propose decisions. They cannot independently authorize a production release.
+
+The principle is simple: AI-assisted development, independently verified work,
+and human accountability.
 
 Security reports: see [`SECURITY.md`](https://github.com/filelayer/filelayer/blob/main/SECURITY.md).
 

@@ -201,6 +201,13 @@ const CLAIMS = [
   { file: 'packages/core/package-lock.json', kind: 'version',
     re: /"name":\s*"@filelayer\/core",\s*\n\s*"version":\s*"(\d+\.\d+\.\d+)"/g },
 
+  // HOW MANY STEPS `npm run verify` HAS. TRUST.md says it to a stranger
+  // deciding whether to depend on a project kept by one person and AI agents
+  // (24 December 2026), so it is measured from package.json, the same way
+  // tools/verify-stepwise.mjs discovers the steps, and never typed by hand.
+  { file: 'TRUST.md', kind: 'verifysteps',
+    re: /every step of `npm run verify` \((\d+) steps\)/g },
+
   // HOW MANY CHECKS THE STARTER'S `verify.mjs` RUNS.
   //
   // Registered on 7 October 2026 because the three surfaces that stated this
@@ -288,6 +295,18 @@ for (const c of claims.filter((c) => c.kind === 'minor')) {
         `${VERSION}, so the supported line is \`${MAJOR}.${MINOR}.x\`. As written, the security ` +
         `policy declares the current release unsupported.\n      > ${c.text}`,
     );
+}
+
+{
+  const verifyScript = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts?.verify ?? '';
+  const verifySteps = verifyScript.split('&&').map((x) => x.trim()).filter(Boolean).length;
+  for (const c of claims.filter((x) => x.kind === 'verifysteps')) {
+    if (Number(c.value) !== verifySteps)
+      violations.push(
+        `${c.file}:${c.line} says \`npm run verify\` has ${c.value} steps; package.json's verify ` +
+          `script has ${verifySteps}.\n      > ${c.text}`,
+      );
+  }
 }
 
 for (const kind of ['tests', 'suites']) {

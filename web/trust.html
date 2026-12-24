@@ -119,11 +119,29 @@
 <p>Add Filelayer to an app, sign in as two users in two workspaces, and run:</p>
 <pre><code class="lang-sh">npx filelayer prove_isolation --baseUrl http://localhost:3000 --a-file a.txt --b-file b.txt</code></pre>
 <p>It lists each attempt with the request and the answer, and ends with an error if one gets through. <a href="https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/docs/PROVE-ISOLATION.md" rel="noopener">How to get the two sessions</a>. It tests the routes Filelayer adds to your app, not the ones you write yourself.</p>
-<h2 id="who-maintains-this">Who maintains this</h2>
-<p>Jorge Urios, in Madrid, who builds and runs software products, maintains it: <a href="https://github.com/jorgeurios" rel="noopener">github.com/jorgeurios</a>.</p>
-<p>The library is and will remain Apache-2.0. It runs in your process, on your Postgres and your bucket, with no service of ours to depend on, so your files and your data stay with you and you can fork the code.</p>
-<h2 id="how-this-is-built">How this is built</h2>
-<p>Filelayer is built with the assistance of AI agents. All externally published claims, product documentation and technical specifications are subject to defined validation gates and tests, and routine changes are verified by those gates. A human remains accountable for public-facing information: material public claims, product documentation, technical specifications and every release are reviewed and approved by a human before they are published.</p>
+<h2 id="who-builds-and-maintains-filelayer">Who builds and maintains Filelayer?</h2>
+<p>Filelayer is maintained by <a href="https://github.com/jorgeurios" rel="noopener">Jorge Urios</a>, an independent founder based in Madrid, Spain, working alongside nine specialized AI agents.</p>
+<p>This is a deliberately structured way of building infrastructure with a small, highly leveraged team.</p>
+<p>Each agent has a defined responsibility across engineering, independent code auditing, verification of public claims and sources, website and distribution, technical storytelling, Filelayer Managed, gateways, growth, and strategic direction.</p>
+<p>The agents do the work. The founder sets direction, makes the important decisions, and remains accountable for every release.</p>
+<h2 id="what-happens-if-the-maintainer-disappears">What happens if the maintainer disappears?</h2>
+<p>Filelayer is designed to remain useful and maintainable independently of its original creator.</p>
+<ul><li><strong>Open source.</strong> The core library is and will remain Apache-2.0 licensed.</li>
+<li><strong>No runtime dependencies.</strong> The core library does not rely on third-party runtime packages.</li>
+<li><strong>Your infrastructure, your data.</strong> Your files and data remain under your control, using infrastructure you can operate independently.</li>
+<li><strong>Forkable by design.</strong> Anyone can fork, modify, maintain, and release their own version.</li>
+<li><strong>No privileged knowledge of the code.</strong> Its architecture, documentation, tests and the gates that check them are in the public repository.</li></ul>
+<p>A fork should be able to reproduce the same engineering standards, testing requirements, and release safeguards without depending on the original maintainer.</p>
+<h2 id="how-is-filelayer-built-and-governed">How is Filelayer built and governed?</h2>
+<p>Filelayer follows an explicit engineering and release process.</p>
+<ul><li>Every change to <code>main</code> must arrive through a pull request.</li>
+<li>CI must pass before changes can be merged; it runs every step of <code>npm run verify</code> (58 steps).</li>
+<li>Every change receives an additional review from an audit agent that did not author it.</li>
+<li>Security-sensitive changes receive additional scrutiny.</li>
+<li>Public technical claims are checked against their underlying evidence before publication.</li>
+<li>Every release requires explicit human review and approval.</li></ul>
+<p>AI agents can write code, investigate problems, run tests, review changes, and propose decisions. They cannot independently authorize a production release.</p>
+<p>The principle is simple: AI-assisted development, independently verified work, and human accountability.</p>
 <p>Security reports: see <a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md" rel="noopener"><code>SECURITY.md</code></a>.</p>
 <hr>
 <h2 id="filelayercore-the-previous-package"><code>@filelayer/core</code>, the previous package</h2>
