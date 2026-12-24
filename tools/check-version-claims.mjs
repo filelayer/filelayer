@@ -49,6 +49,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
+import { NOT_IN_CI } from './not-in-ci.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8'));
@@ -201,12 +202,15 @@ const CLAIMS = [
   { file: 'packages/core/package-lock.json', kind: 'version',
     re: /"name":\s*"@filelayer\/core",\s*\n\s*"version":\s*"(\d+\.\d+\.\d+)"/g },
 
-  // HOW MANY STEPS `npm run verify` HAS. TRUST.md says it to a stranger
-  // deciding whether to depend on a project kept by one person and AI agents
-  // (24 December 2026), so it is measured from package.json, the same way
-  // tools/verify-stepwise.mjs discovers the steps, and never typed by hand.
-  { file: 'TRUST.md', kind: 'verifysteps',
-    re: /every step of `npm run verify` \((\d+) steps\)/g },
+  // HOW MANY CHECKS OF `npm run verify` CI RUNS. TRUST.md says it to a
+  // stranger deciding whether to depend on a project kept by one person and AI
+  // agents (24 December 2026). It is measured from package.json, the same way
+  // tools/verify-stepwise.mjs discovers the steps, minus the steps CI
+  // deliberately does not run (tools/not-in-ci.mjs, the list check-ci-coverage
+  // reads), and never typed by hand. The first version counted every step and
+  // so counted the local release stamp as a check CI runs.
+  { file: 'TRUST.md', kind: 'cichecks',
+    re: /every check of `npm run verify` except a local release stamp \((\d+) checks\)/g },
 
   // HOW MANY CHECKS THE STARTER'S `verify.mjs` RUNS.
   //
@@ -299,12 +303,14 @@ for (const c of claims.filter((c) => c.kind === 'minor')) {
 
 {
   const verifyScript = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts?.verify ?? '';
-  const verifySteps = verifyScript.split('&&').map((x) => x.trim()).filter(Boolean).length;
-  for (const c of claims.filter((x) => x.kind === 'verifysteps')) {
-    if (Number(c.value) !== verifySteps)
+  const verifySteps = verifyScript.split('&&').map((x) => x.trim().replace(/^npm run /, '')).filter(Boolean);
+  const ciChecks = verifySteps.filter((g) => !NOT_IN_CI[g]).length;
+  for (const c of claims.filter((x) => x.kind === 'cichecks')) {
+    if (Number(c.value) !== ciChecks)
       violations.push(
-        `${c.file}:${c.line} says \`npm run verify\` has ${c.value} steps; package.json's verify ` +
-          `script has ${verifySteps}.\n      > ${c.text}`,
+        `${c.file}:${c.line} says CI runs ${c.value} checks of \`npm run verify\`; package.json's ` +
+          `verify script has ${verifySteps.length} steps, of which tools/not-in-ci.mjs keeps ` +
+          `${verifySteps.length - ciChecks} out of CI, so CI runs ${ciChecks}.\n      > ${c.text}`,
       );
   }
 }

@@ -136,12 +136,13 @@
 <p>Filelayer follows an explicit engineering and release process.</p>
 <p>GitHub requires:</p>
 <ul><li>Every change to <code>main</code> must arrive through a pull request.</li>
-<li>CI must pass before changes can be merged; it runs every step of <code>npm run verify</code> (58 steps).</li>
-<li>Every release requires explicit human review and approval.</li></ul>
+<li>CI must pass before changes can be merged; it runs every check of <code>npm run verify</code> except a local release stamp (57 checks).</li>
+<li>Every npm release waits for approval from the maintainer's account.</li></ul>
 <p>Our process adds:</p>
 <ul><li>Every change is also reviewed by an audit agent that did not author it.</li>
 <li>A change to CI, where the live-storage secrets are, must say so explicitly before it is reviewed.</li>
-<li>Public technical claims are checked against their underlying evidence before publication.</li></ul>
+<li>Public technical claims are checked against their underlying evidence before publication.</li>
+<li>The approval of each npm release is given by the maintainer himself, never by an agent.</li></ul>
 <p>AI agents can write code, investigate problems, run tests, review changes, and propose decisions. They do not authorize releases: every npm release waits for the maintainer's approval in GitHub.</p>
 <p>The principle is simple: AI-assisted execution, founder-led accountability.</p>
 <p>Security reports: see <a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md" rel="noopener"><code>SECURITY.md</code></a>.</p>

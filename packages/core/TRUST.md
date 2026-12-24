@@ -70,14 +70,15 @@ Filelayer follows an explicit engineering and release process.
 GitHub requires:
 
 - Every change to `main` must arrive through a pull request.
-- CI must pass before changes can be merged; it runs every step of `npm run verify` (58 steps).
-- Every release requires explicit human review and approval.
+- CI must pass before changes can be merged; it runs every check of `npm run verify` except a local release stamp (57 checks).
+- Every npm release waits for approval from the maintainer's account.
 
 Our process adds:
 
 - Every change is also reviewed by an audit agent that did not author it.
 - A change to CI, where the live-storage secrets are, must say so explicitly before it is reviewed.
 - Public technical claims are checked against their underlying evidence before publication.
+- The approval of each npm release is given by the maintainer himself, never by an agent.
 
 AI agents can write code, investigate problems, run tests, review changes, and
 propose decisions. They do not authorize releases: every npm release waits for
