@@ -10,7 +10,7 @@ description: Private files per customer workspace with Supabase Storage and row-
 
 Give each link its own token and check it on every request, because a signed URL from Supabase Storage can't be revoked on its own. If you don't want to build that, Filelayer is an alternative. We make it: its share links stop on the next request after you revoke them, on Filelayer Managed or on your own Postgres and bucket.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.5`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 ## What each option is
 
@@ -95,4 +95,4 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.4 specification, tag `filelayer-v1.0.0-alpha.4`
+- Filelayer 1.0.0-alpha.5 specification, tag `filelayer-v1.0.0-alpha.5`

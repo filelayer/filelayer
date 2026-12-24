@@ -57,4 +57,4 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 0e8bb8956c8d5db9). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 8251f9b1891bfee1). Do not edit: change the spec and run npm run generate. -->

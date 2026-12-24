@@ -6,7 +6,7 @@ description: Let users upload an avatar or a workspace logo and show it to anyon
 
 # Public files and avatars
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.4`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.5`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 Avatars, workspace logos and product images are meant to be seen by anyone. This page shows how to make a file public, and when a different tool is the better choice.
 
@@ -56,7 +56,7 @@ All of this is `public.content` in the specification (see Sources).
 
 ## Sources
 
-- Filelayer 1.0.0-alpha.4 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/spec/filelayer.yaml
+- Filelayer 1.0.0-alpha.5 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/spec/filelayer.yaml
 - AWS, Blocking public access to your Amazon S3 storage: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html (read 10 Dec 2026)
 - UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)
 - Supabase, Image transformations: https://supabase.com/docs/guides/storage/serving/image-transformations (updated 26 Nov 2026)

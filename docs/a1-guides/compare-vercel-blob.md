@@ -10,7 +10,7 @@ description: Vercel Blob private storage and Vercel's agent prompt build an owne
 
 On Vercel Blob, keep the owner and the workspace of each file in Postgres and check them in the route that serves it. If files are shared by teams with roles, Filelayer is an alternative. We make it: it does those checks for you, on Filelayer Managed or on your own Postgres and bucket.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.4`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.5`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 If your Next.js app is on Vercel, Vercel Blob is the storage already in your platform, and Vercel publishes a prompt that a coding agent can follow to build a private file library on it. For files that belong to the person who uploaded them, that is a sound design. This page is about what comes next: files that belong to a customer workspace, are shared with someone and taken back, and can be deleted and restored.
 
@@ -86,4 +86,4 @@ On both sides, a signed download URL already handed out works until it expires. 
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.4 specification, tag `filelayer-v1.0.0-alpha.4`
+- Filelayer 1.0.0-alpha.5 specification, tag `filelayer-v1.0.0-alpha.5`

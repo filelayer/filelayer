@@ -119,7 +119,7 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json')
 
 // ---- THE A1 GUIDES (D099) ---------------------------------------------------
 //
-// Pages for filelayer@1.0.0-alpha.4 live in docs/a1-guides/ and are served
+// Pages for filelayer@1.0.0-alpha.5 live in docs/a1-guides/ and are served
 // beside the 0.37 guides, under /guides/ and in the same index. Their code is
 // not written in the page: a line `{{example: <ref>}}` is replaced by what the
 // specification of that version says, from docs/a1-guides/spec/filelayer.json
