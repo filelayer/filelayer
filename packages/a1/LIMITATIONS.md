@@ -89,7 +89,9 @@ and what to do. `migrate()` updates the schema in place.
 
 - `s3()` is tested once a day against a real Cloudflare R2 bucket, since 18
   December 2026. It has not been tested against AWS S3 or Backblaze B2 in this
-  package.
+  package. Supabase Storage (its S3 endpoint, `/storage/v1/s3`) has been tried
+  only against a local `supabase start` (24 December 2026, the conformance
+  tests passed), not against a hosted Supabase project.
 - Some self-hosted S3-compatible servers (MinIO and some of its forks) accept
   an unsigned copy header on an upload URL, which lets an uploader copy another
   object into their own upload. Filelayer tests the storage before the first
