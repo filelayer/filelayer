@@ -12,7 +12,7 @@ Your app has rules Filelayer does not know: a user may open a document only whil
 
 ## Where your rule goes: resolveActor
 
-Filelayer asks your app one question on every request to the mounted handler: who is asking. Your `resolveActor` answers it from the session, with the user, the workspace and the user's role in that workspace, taken from your own records. Filelayer decides from that answer and from the file's access (`private`, `workspace` or `public`), and from nothing else.
+Filelayer asks your app one question on every request to the mounted handler: who is asking. Your `resolveActor` answers it from the session, with the user, the workspace and the user's role in that workspace, taken from your own records. Filelayer decides from that answer, from the file's access (`private`, `workspace` or `public`) and from three project settings you declare in code: `adminPrivateAccess`, `linkSharing` and `allowPublic`. A share link is the one way in without a signed-in user: whoever has the link gets the file, until it expires, is used up or is revoked.
 
 So a rule of your app is part of that answer:
 

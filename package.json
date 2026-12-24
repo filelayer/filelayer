@@ -74,7 +74,7 @@
     "check:a1-init": "node tools/a1-init.mjs --self-test && node tools/a1-init.mjs",
     "check:a1-examples": "node tools/a1-examples-typecheck.mjs --self-test && node tools/a1-examples-typecheck.mjs",
     "check:a1-operations": "node tools/a1-operations-run.mjs --self-test && node tools/a1-operations-run.mjs",
-    "check:a1-guide-proofs": "node tools/a1-guide-proofs.mjs",
+    "check:a1-guide-proofs": "node tools/a1-guide-proofs.mjs --self-test && node tools/a1-guide-proofs.mjs",
     "check:proofs": "node tools/build-proofs.mjs && node tools/build-proofs.mjs --self-test",
     "check:content-paths": "node tools/content-paths.mjs --self-test",
     "check:content-automerge": "node tools/check-content-automerge.mjs && node tools/check-content-automerge.mjs --self-test",

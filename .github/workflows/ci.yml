@@ -308,6 +308,13 @@ jobs:
       - name: Every A1 HTTP example answers as its page shows, against the published package
         run: npm run check:a1-operations
 
+      # D165: the two A1 guides on your own access rules and on leaving
+      # Filelayer, every claim run against filelayer@VERSION from npm,
+      # self-hosted on disk and on a local S3, with no request leaving the
+      # machine. A test step only: no secret, no new permission.
+      - name: Every claim of the A1 guides on own rules and on leaving holds against the published package
+        run: npm run check:a1-guide-proofs
+
       - name: Every documented code sample runs
         run: npm run check:docs
 

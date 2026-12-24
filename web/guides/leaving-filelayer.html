@@ -89,14 +89,14 @@
 <h2 id="what-is-yours">What is yours</h2>
 <p>Self-hosted, everything Filelayer keeps is in two places you already own:</p>
 <ul><li><strong>Your Postgres</strong>, in one schema, <code>filelayer</code>: the workspaces and users it has been told about, the files and their versions, uploads in progress, links and access (<code>filelayer.&quot;grant&quot;</code>), the audit trail (<code>filelayer.audit_event</code>) and the project's audit key (<code>filelayer.project_secret</code>). The signing secret is in your app's configuration, not in the database.</li>
-<li><strong>Your bucket</strong>: one object per file version, at the key in <code>filelayer.file_version.storage_key</code>, which is <code>w/&lt;workspace&gt;/f/&lt;file&gt;/v/&lt;version&gt;</code>, under the <code>prefix</code> you set if you set one. The object is the bytes that were uploaded: the library does not encrypt them.</li></ul>
-<p>It calls nothing else. In the published package, Filelayer's servers are named only by Managed mode (<code>dist/managed.js</code>) and by the command-line tool's account commands (<code>dist/build-tools/account.js</code>); in the check below, no request leaves the app during the whole run.</p>
-<p>The tables are not part of the API and can change before 1.0. Every statement on this page is run against alpha.5 on every commit (see Check it yourself).</p>
+<li><strong>Your bucket</strong>: one object per file version, at the key in <code>filelayer.file_version.storage_key</code>, which is <code>w/&lt;workspace&gt;/f/&lt;file&gt;/v/&lt;version&gt;</code>, under the <code>prefix</code> you set if you set one. The object is the bytes that were uploaded: the library does not encrypt them. On a store made with <code>s3()</code>, Filelayer also checks the store with short-lived objects under <code>filelayer-probe/</code> (under your <code>prefix</code> too). The check deletes them, but one cut short leaves objects or unfinished multipart uploads there until a later check sweeps them.</li></ul>
+<p>It calls nothing else. In the published package, Filelayer's servers are named only by Managed mode (<code>dist/managed.js</code>) and by the command-line tool's account commands (<code>dist/build-tools/account.js</code>); in the check below, no request leaves the machine the app, its Postgres and its bucket run on.</p>
+<p>The tables are not part of the API and can change before 1.0. Every SQL statement on this page, and the deletes in the bucket, are run against alpha.5 on every commit, on a bucket in a folder and on a local S3 (see Check it yourself). Aborting multipart uploads is not run.</p>
 <h2 id="take-it-with-you">Take it with you</h2>
 <p><strong>1. Stop writes.</strong> Unmount the handler, or stop the app, and stop calling <code>fl.jobs.run</code>, so nothing is uploaded, trashed or purged while you copy.</p>
 <p><strong>2. Files.</strong> This query lists every file that is not in the trash, in every workspace, with its uploader and the key of its object:</p>
 <p><code>SELECT f.id, f.name, w.external_id AS workspace, a.external_id AS uploaded_by, v.storage_key, v.content_type, v.size_bytes FROM filelayer.file f JOIN filelayer.workspace w ON w.id = f.workspace_id LEFT JOIN filelayer.actor a ON a.id = f.owner_id JOIN filelayer.file_version v ON v.id = f.current_version_id WHERE f.state = 'ready'</code></p>
-<p>Copy each object at <code>storage_key</code> with your bucket's own tools. Workspaces and users are your app's own ids (<code>external_id</code>), so you can match them to your records. Files in the trash have <code>state</code> <code>trashed</code>; leave the condition out to take them too.</p>
+<p>Copy each object at <code>storage_key</code> with your bucket's own tools. Workspaces and users are your app's own ids (<code>external_id</code>), so you can match them to your records. Files in the trash have <code>state</code> <code>trashed</code> and keep their object until they are purged; to take them too, change the condition to that state as well. Do not simply drop the condition: the table also holds rows of files that were purged, with no object left, and of uploads that never finished.</p>
 <p><strong>3. Links and access.</strong> Share links are rows of the same table as access, with <code>subject_type</code> <code>link</code>. Their secrets are stored only as a hash, so the links themselves cannot be moved; their files, expiry and use can:</p>
 <p><code>SELECT file_id, expires_at, max_downloads, download_count, revoked_at FROM filelayer.&quot;grant&quot; WHERE subject_type = 'link'</code></p>
 <p>A file shared with its whole workspace has a row with <code>subject_type</code> <code>workspace</code>; a public file has one with <code>anonymous</code>; a private file has neither.</p>
@@ -104,7 +104,7 @@
 <h2 id="delete-in-this-order">Delete, in this order</h2>
 <ol><li>Check your copies: the number of objects and of rows, and the bytes of a few.</li>
 <li>Drop the schema: <code>DROP SCHEMA filelayer CASCADE</code>. That removes every table, the audit trail and the audit key at once.</li>
-<li>Delete the objects under <code>w/</code> (under your <code>prefix</code> if you set one). Filelayer writes nothing else to the bucket, so the bucket's other objects are untouched. On an S3 or R2 store, also abort any unfinished multipart uploads under <code>w/</code>: they are not objects, so a listing of objects does not show them.</li>
+<li>Delete the objects under <code>w/</code> and under <code>filelayer-probe/</code> (both under your <code>prefix</code> if you set one). Filelayer writes nothing else to the bucket, so the bucket's other objects are untouched. On an S3 or R2 store, also abort any unfinished multipart uploads under those two: they are not objects, so a listing of objects does not show them.</li>
 <li>Remove the package and the handler's route from your app.</li></ol>
 <h2 id="check-it-yourself">Check it yourself</h2>
 <p><code>node tools/a1-guide-proofs.mjs</code> in the Filelayer repository installs alpha.5 from npm, runs it with Postgres in the process and the bucket in a folder, uploads files to two workspaces, makes a link and records a refusal, and then does what this page says. It checks that:</p>
@@ -114,7 +114,8 @@
 <li><code>fl.audit.export</code> has both workspaces and the refusal;</li>
 <li><code>DROP SCHEMA filelayer CASCADE</code> leaves no schema;</li>
 <li>deleting under <code>w/</code> leaves only the bucket's other objects;</li>
-<li>no request left the app during the whole run.</li></ul>
+<li>on a store made with <code>s3()</code>, against a local S3 with a <code>prefix</code>, every key Filelayer writes is under <code>w/</code> or <code>filelayer-probe/</code> within that prefix, and deleting both leaves only the bucket's other objects;</li>
+<li>no request left the machine during the whole run, where the app, its Postgres and its bucket all run.</li></ul>
 <p>Each statement it runs must appear on this page exactly as written, so the page and the check cannot drift apart.</p>
 <h2 id="sources">Sources</h2>
 <ul><li>Filelayer 1.0.0-alpha.5, the schema: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/src/schema.ts</li>

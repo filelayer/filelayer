@@ -25,6 +25,7 @@
  * self-hosted Filelayer calls nothing outside your app, your Postgres and your
  * bucket.
  */
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -64,30 +65,60 @@ function install() {
   return { dir, pkg: req.resolve(PKG), pglite: req.resolve('@electric-sql/pglite') };
 }
 
-// Any request leaving the app fails the run (the "calls nothing outside" sentence).
+// Any request that leaves this machine fails the run (the "calls nothing outside" sentence). The app,
+// its Postgres (PGlite, in the process) and its bucket (a folder, or the local S3 on 127.0.0.1) are all
+// on it, so anything else is a call outside.
 const outside = [];
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
-  if (url.origin !== ORIGIN) { outside.push(url.href); throw new Error(`a request left the app: ${url.href}`); }
+  if (!LOOPBACK.has(url.hostname)) { outside.push(url.href); throw new Error(`a request left this machine: ${url.href}`); }
   return realFetch(input, init);
 };
-// And any socket opened by other means (node:http, a driver), to a host that is not this machine.
+// And any socket opened by other means (node:http, net.connect, a driver). net.connect and node:http
+// call connect with ONE argument, an array [options, callback] (06, N368: a first version read the
+// host from the array, found none, and took every such socket for localhost).
 const realConnect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...args) {
-  const o = typeof args[0] === 'object' && args[0] !== null ? args[0] : { port: args[0], host: typeof args[1] === 'string' ? args[1] : undefined };
-  const host = o.path ? 'local socket' : (o.host ?? 'localhost');
-  if (!['localhost', '127.0.0.1', '::1', 'local socket'].includes(host)) outside.push(`socket to ${host}:${o.port}`);
+  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+  const o = typeof first === 'object' && first !== null ? first : { port: first, host: typeof args[1] === 'string' ? args[1] : undefined };
+  const host = o.path ? 'localhost' : (o.host ?? 'localhost');
+  if (!LOOPBACK.has(host)) outside.push(`socket to ${host}:${o.port}`);
   return realConnect.apply(this, args);
 };
 
-async function bench(mod, settings = {}) {
+// --self-test: the guard must see a socket opened by net.connect and by node:http to a host outside, the
+// two ways the first version missed. Nothing needs to answer: the attempt is what is recorded.
+if (process.argv.includes('--self-test')) {
+  const { default: http } = await import('node:http');
+  const tries = [
+    ['net.connect to example.invalid:443', () => net.connect({ host: 'example.invalid', port: 443 })],
+    ['node:http to 192.0.2.1:80', () => http.get({ host: '192.0.2.1', port: 80, path: '/', timeout: 50 })],
+    ['fetch to https://example.com', () => fetch('https://example.com').catch(() => {})],
+  ];
+  let bad = 0;
+  for (const [name, open] of tries) {
+    const n = outside.length;
+    const s = open();
+    s?.on?.('error', () => {}); s?.destroy?.();
+    if (outside.length !== n + 1) { bad++; console.error(`  self-test FAILED: ${name} was not seen`); }
+  }
+  const n = outside.length;
+  net.connect({ host: '127.0.0.1', port: 9 }).on('error', () => {}).destroy();
+  if (outside.length !== n) { bad++; console.error('  self-test FAILED: a socket to 127.0.0.1 was counted as outside'); }
+  if (bad) process.exit(1);
+  console.log(`a1-guide-proofs --self-test: the guard sees ${tries.length} calls outside, each by a different means, and lets this machine through.`);
+  process.exit(0);
+}
+
+async function bench(mod, settings = {}, store = null) {
   const { filelayer, disk } = await import(pathToFileURL(mod.pkg));
   const { PGlite } = await import(pathToFileURL(mod.pglite));
   const bucket = mkdtempSync(join(tmpdir(), 'a1-guide-bucket-'));
   const database = new PGlite();
   let resolve = () => null;
-  const fl = filelayer({ database, storage: disk(bucket), publicUrl: ORIGIN, signingSecret: 'ci-only-signing-secret', resolveActor: (r) => resolve(r), settings });
+  const fl = filelayer({ database, storage: store ?? disk(bucket), publicUrl: ORIGIN, signingSecret: 'ci-only-signing-secret', resolveActor: (r) => resolve(r), settings });
   await fl.ready();
   const call = (method, path, body) => fl.handlers.fetch(new Request(`${ORIGIN}${MOUNT}${path}`, {
     method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
@@ -95,7 +126,9 @@ async function bench(mod, settings = {}) {
   const bytes = (s) => new TextEncoder().encode(s);
   async function file(actor, name, text, access) {
     const up = await fl.uploads.create({ actor, name, size: bytes(text).length, contentType: 'text/plain', ...(access ? { access } : {}) });
-    const res = await fl.handlers.fetch(new Request(up.put.url, { method: up.put.method ?? 'PUT', headers: up.put.headers ?? {}, body: bytes(text) }));
+    // disk() takes the bytes through the handler; s3() hands a URL signed for the store itself.
+    const req = new Request(up.put.url, { method: up.put.method ?? 'PUT', headers: up.put.headers ?? {}, body: bytes(text) });
+    const res = new URL(up.put.url).origin === ORIGIN ? await fl.handlers.fetch(req) : await fetch(req);
     if (!res.ok) throw new Error(`storage PUT answered ${res.status}`);
     await fl.uploads.complete(up.id, { actor });
     return up.fileId;
@@ -142,12 +175,11 @@ async function ownRules(mod) {
   const before = (await t.fl.audit.list({ actor: admin })).events.length;
   check('not signed in (resolveActor returns null): 401, and nothing is recorded', (await t.call('GET', '/files')).status === 401 && (await t.fl.audit.list({ actor: admin })).events.length === before + 1 /* the admin's own audit.list */);
 
-  // The limit: a check in your server code before downloadUrl does not stop the handler.
+  // The limit. Your server code may run its own check and, when it says no, not call fl.files.downloadUrl:
+  // that is your code, and Filelayer never sees it, so nothing here can measure it. What is measured is
+  // the other half: the same user, asking the mounted handler for the same file, is served.
   session = { user: 'user_ana', ws: 'finance' };
-  const anaActor = await t.fl.actor(new Request(`${ORIGIN}/page`));
-  const yourCheckSaysNo = true;
-  const linkHandedOut = yourCheckSaysNo ? null : await t.fl.files.downloadUrl(fileId, { actor: anaActor });
-  check('a per-file check in your own server code decides the links you hand out, and the mounted handler still serves that file to the same user', linkHandedOut === null && (await t.call('GET', `/files/${fileId}/content`)).status === 200);
+  check('a per-file check in your own server code does not stop the mounted handler: the same user gets the same file from it', (await t.call('GET', `/files/${fileId}/content`)).status === 200);
   await t.cleanup();
 }
 
@@ -218,15 +250,59 @@ async function leaving(mod) {
   await t.cleanup();
 }
 
+// The same exit on a store made with s3(), against the repository's local S3 (06, N369: on disk() the copy
+// check does not run, so a run on disk alone could not show what it leaves in a bucket).
+async function leavingS3(mod) {
+  const page = readFileSync(join(ROOT, LEAVING), 'utf8');
+  const { s3, COPY_PROBE_PREFIX } = await import(pathToFileURL(mod.pkg));
+  check(`the page names the copy check's prefix, ${COPY_PROBE_PREFIX}, as the installed package exports it`, page.includes(`\`${COPY_PROBE_PREFIX}\``));
+  // tools/a1-local-s3.mjs is packages/a1/test/support/local-s3.mjs at the tag, byte for byte (the core one has
+  // no ListParts, which the a1 copy check uses). Pinned, so an edit here cannot pass for the tag's file.
+  const LOCAL_S3 = join(ROOT, 'tools/a1-local-s3.mjs');
+  const pinned = 'aba67090f3f20ed91ed9faea9547fb92097b70ea8c721003ab1f1decfcb95553';
+  const got = createHash('sha256').update(readFileSync(LOCAL_S3)).digest('hex');
+  check('tools/a1-local-s3.mjs is the local S3 of the tag, unchanged (sha256 pinned)', got === pinned, got);
+  const { createLocalS3 } = await import(pathToFileURL(LOCAL_S3));
+  const AK = 'AKIAGUIDEPROOFS00000', SK = 'guide-proofs-secret', BUCKET = 'fl-leaving', PREFIX = 'app/';
+  const local = createLocalS3({ accessKeyId: AK, secretAccessKey: SK, bucket: BUCKET });
+  await local.listen();
+  // As AWS and R2 do: a PUT carrying an unsigned x-amz-copy-source is refused, so the copy check passes.
+  local.setCopySource('refuse', { status: 403, code: 'AccessDenied' });
+  try {
+    const store = s3({ endpoint: local.endpoint(), bucket: BUCKET, region: 'auto', accessKeyId: AK, secretAccessKey: SK, pathStyle: true, prefix: PREFIX });
+    const t = await bench(mod, {}, store);
+    const ana = { user: 'user_ana', workspace: 'org_acme', role: 'member' };
+    await t.file(ana, 'contract.pdf', 'acme contract', 'workspace');
+    await t.file(ana, 'notes.txt', 'ana private notes');
+    const writes = local.requestLog.filter((r) => r.method === 'PUT' || r.method === 'POST').map((r) => r.key);
+    const elsewhere = writes.filter((k) => !k.startsWith(`${PREFIX}w/`) && !k.startsWith(`${PREFIX}${COPY_PROBE_PREFIX}`));
+    check(`on an s3() store, every key Filelayer writes is under <prefix>w/ or <prefix>${COPY_PROBE_PREFIX}`, writes.length > 0 && elsewhere.length === 0, elsewhere.join(', '));
+    check(`and the copy check did write under <prefix>${COPY_PROBE_PREFIX} during the run`, writes.some((k) => k.startsWith(`${PREFIX}${COPY_PROBE_PREFIX}`)));
+    // A check cut short leaves its objects until a later check sweeps them: simulated here, as is another
+    // use of the bucket.
+    const sample = [...local.objects.values()][0];
+    local.objects.set(`${PREFIX}${COPY_PROBE_PREFIX}${Date.now()}-cut-short/canary`, sample);
+    local.objects.set('other/keep.txt', sample);
+    for (const k of [...local.objects.keys()]) if (k.startsWith(`${PREFIX}w/`) || k.startsWith(`${PREFIX}${COPY_PROBE_PREFIX}`)) local.objects.delete(k);
+    check(`deleting under <prefix>w/ and <prefix>${COPY_PROBE_PREFIX} leaves only the bucket's other objects`, JSON.stringify([...local.objects.keys()]) === JSON.stringify(['other/keep.txt']), [...local.objects.keys()].join(', '));
+    const openUploads = [...(local.uploads?.values?.() ?? [])].map((u) => u.key ?? '').filter((k) => !k.startsWith(`${PREFIX}w/`) && !k.startsWith(`${PREFIX}${COPY_PROBE_PREFIX}`));
+    check('no unfinished multipart upload outside those two prefixes', openUploads.length === 0, openUploads.join(', '));
+    await t.cleanup();
+  } finally {
+    await local.close();
+  }
+}
+
 const mod = install();
 try {
   await ownRules(mod);
   await leaving(mod);
+  await leavingS3(mod);
 } finally {
   rmSync(mod.dir, { recursive: true, force: true });
 }
-check('no request left the app during the run', outside.length === 0, outside.join(', '));
-console.log(`a1-guide-proofs: against ${PKG}@${VERSION} from npm, self-hosted (PGlite, disk)`);
+check('no request left this machine during the run', outside.length === 0, outside.join(', '));
+console.log(`a1-guide-proofs: against ${PKG}@${VERSION} from npm, self-hosted (PGlite, disk and a local S3)`);
 console.log(results.join('\n'));
 if (failures) { console.error(`a1-guide-proofs: ${failures} claim(s) the package does not do.`); process.exit(1); }
 console.log(`a1-guide-proofs: clean. ${results.length} claims of ${RULES} and ${LEAVING} hold.`);

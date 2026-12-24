@@ -15,11 +15,11 @@ Before you adopt a library that holds your customers' files, you should know how
 Self-hosted, everything Filelayer keeps is in two places you already own:
 
 - **Your Postgres**, in one schema, `filelayer`: the workspaces and users it has been told about, the files and their versions, uploads in progress, links and access (`filelayer."grant"`), the audit trail (`filelayer.audit_event`) and the project's audit key (`filelayer.project_secret`). The signing secret is in your app's configuration, not in the database.
-- **Your bucket**: one object per file version, at the key in `filelayer.file_version.storage_key`, which is `w/<workspace>/f/<file>/v/<version>`, under the `prefix` you set if you set one. The object is the bytes that were uploaded: the library does not encrypt them.
+- **Your bucket**: one object per file version, at the key in `filelayer.file_version.storage_key`, which is `w/<workspace>/f/<file>/v/<version>`, under the `prefix` you set if you set one. The object is the bytes that were uploaded: the library does not encrypt them. On a store made with `s3()`, Filelayer also checks the store with short-lived objects under `filelayer-probe/` (under your `prefix` too). The check deletes them, but one cut short leaves objects or unfinished multipart uploads there until a later check sweeps them.
 
-It calls nothing else. In the published package, Filelayer's servers are named only by Managed mode (`dist/managed.js`) and by the command-line tool's account commands (`dist/build-tools/account.js`); in the check below, no request leaves the app during the whole run.
+It calls nothing else. In the published package, Filelayer's servers are named only by Managed mode (`dist/managed.js`) and by the command-line tool's account commands (`dist/build-tools/account.js`); in the check below, no request leaves the machine the app, its Postgres and its bucket run on.
 
-The tables are not part of the API and can change before 1.0. Every statement on this page is run against alpha.5 on every commit (see Check it yourself).
+The tables are not part of the API and can change before 1.0. Every SQL statement on this page, and the deletes in the bucket, are run against alpha.5 on every commit, on a bucket in a folder and on a local S3 (see Check it yourself). Aborting multipart uploads is not run.
 
 ## Take it with you
 
@@ -29,7 +29,7 @@ The tables are not part of the API and can change before 1.0. Every statement on
 
 `SELECT f.id, f.name, w.external_id AS workspace, a.external_id AS uploaded_by, v.storage_key, v.content_type, v.size_bytes FROM filelayer.file f JOIN filelayer.workspace w ON w.id = f.workspace_id LEFT JOIN filelayer.actor a ON a.id = f.owner_id JOIN filelayer.file_version v ON v.id = f.current_version_id WHERE f.state = 'ready'`
 
-Copy each object at `storage_key` with your bucket's own tools. Workspaces and users are your app's own ids (`external_id`), so you can match them to your records. Files in the trash have `state` `trashed`; leave the condition out to take them too.
+Copy each object at `storage_key` with your bucket's own tools. Workspaces and users are your app's own ids (`external_id`), so you can match them to your records. Files in the trash have `state` `trashed` and keep their object until they are purged; to take them too, change the condition to that state as well. Do not simply drop the condition: the table also holds rows of files that were purged, with no object left, and of uploads that never finished.
 
 **3. Links and access.** Share links are rows of the same table as access, with `subject_type` `link`. Their secrets are stored only as a hash, so the links themselves cannot be moved; their files, expiry and use can:
 
@@ -43,7 +43,7 @@ A file shared with its whole workspace has a row with `subject_type` `workspace`
 
 1. Check your copies: the number of objects and of rows, and the bytes of a few.
 2. Drop the schema: `DROP SCHEMA filelayer CASCADE`. That removes every table, the audit trail and the audit key at once.
-3. Delete the objects under `w/` (under your `prefix` if you set one). Filelayer writes nothing else to the bucket, so the bucket's other objects are untouched. On an S3 or R2 store, also abort any unfinished multipart uploads under `w/`: they are not objects, so a listing of objects does not show them.
+3. Delete the objects under `w/` and under `filelayer-probe/` (both under your `prefix` if you set one). Filelayer writes nothing else to the bucket, so the bucket's other objects are untouched. On an S3 or R2 store, also abort any unfinished multipart uploads under those two: they are not objects, so a listing of objects does not show them.
 4. Remove the package and the handler's route from your app.
 
 ## Check it yourself
@@ -56,7 +56,8 @@ A file shared with its whole workspace has a row with `subject_type` `workspace`
 - `fl.audit.export` has both workspaces and the refusal;
 - `DROP SCHEMA filelayer CASCADE` leaves no schema;
 - deleting under `w/` leaves only the bucket's other objects;
-- no request left the app during the whole run.
+- on a store made with `s3()`, against a local S3 with a `prefix`, every key Filelayer writes is under `w/` or `filelayer-probe/` within that prefix, and deleting both leaves only the bucket's other objects;
+- no request left the machine during the whole run, where the app, its Postgres and its bucket all run.
 
 Each statement it runs must appear on this page exactly as written, so the page and the check cannot drift apart.
 
