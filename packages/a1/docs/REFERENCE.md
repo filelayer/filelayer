@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 d9cc431b1daa37b6). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 e2fd9e95cd78f634). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -37,7 +37,7 @@ Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket 
 import { s3 } from "filelayer";
 
 const storage = s3({
-  endpoint: process.env.S3_ENDPOINT!,          // no path
+  endpoint: process.env.S3_ENDPOINT!,
   bucket: process.env.S3_BUCKET!,
   region: process.env.S3_REGION ?? "auto",     // "auto" for R2
   accessKeyId: process.env.S3_ACCESS_KEY_ID!,
@@ -50,7 +50,7 @@ s3() options:
 
 | Option | Required | What it is |
 |---|---|---|
-| `endpoint` | yes | The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. |
+| `endpoint` | yes | The service's endpoint: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. A path only where the service is served under one, such as Supabase Storage's https://<project>.supabase.co/storage/v1/s3, and then with pathStyle true (the default). |
 | `bucket` | yes |  |
 | `region` | yes | auto for R2; the bucket's region elsewhere. |
 | `accessKeyId` | yes |  |
