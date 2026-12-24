@@ -17,22 +17,24 @@ audit record built in. Self-hosted, it runs in your app, on your Postgres and
 an S3-compatible bucket (tested on Cloudflare R2); Filelayer Managed runs
 the database and the storage for you. → **[filelayer.dev](https://filelayer.dev)**
 
-![Your app sends Filelayer the user's session and a file id; Filelayer checks access, records the call and returns a short-lived signed URL by default, or a not-found; the browser talks to storage directly](docs/how-a-request-flows.svg)
+![Your app tells Filelayer who is asking and which file; Filelayer checks access, records the call and returns a short-lived signed URL by default, or a not-found; with Managed or s3(), the browser talks to storage directly](docs/how-a-request-flows.svg)
 
 <details>
 <summary>The same, as text</summary>
 
 ```text
 your app                   Filelayer                             storage
-the user's session  ---->  may this user open this file?         your bucket,
-+ a file id                yes: a short-lived signed URL, ---->  or Managed's
-                           by default
+who is asking:      ---->  may this user open this file?         Managed's,
+user, workspace,           yes: a short-lived signed URL, ---->  or your own
+role + a file id           by default
                            no:  as for a file that does not exist
                            either way, the call goes in the audit record
 
-the browser uploads to storage directly, and by default downloads
-from it too, with the signed URL. Self-hosted, downloads can instead
-stream through your app (delivery: proxy).
+With Managed or the s3() store, the browser uploads to storage
+directly, and by default downloads from it too, with the signed URL;
+self-hosted, downloads can instead stream through your app
+(delivery: proxy). With disk() or r2(binding), uploads and downloads
+go through your app's handler.
 ```
 
 </details>
