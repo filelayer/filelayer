@@ -37,6 +37,9 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// The start pages, /start/<channel>, copies of one guide (see the canonical check).
+const START_PAGE = /^web\/start\/[a-z0-9-]+\.html$/;
+const START_GUIDE = 'guides/add-file-uploads';
 // The versions a page footer names (see "the footer names the current version").
 const A1_VERSION = JSON.parse(readFileSync(join(ROOT, 'docs/a1-guides/spec/filelayer.json'), 'utf8')).version;
 const CORE_VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8')).version;
@@ -363,6 +366,10 @@ for (const [label, file] of PAGES) {
     // The not-found page is reached by a URL that does not exist; linking to it
     // would make it a page.
     if (label === 'web/404.html') continue;
+    // A start page (/start/<channel>, built by tools/build-guides.mjs) is
+    // reached from a post somewhere else, which is its whole purpose; a reader
+    // browsing the site reaches the same text at the guide it copies.
+    if (START_PAGE.test(label)) continue;
     if (!linkedTo.has(label)) {
       fail(
         label,
@@ -432,6 +439,14 @@ if (existsSync(join(WEB, 'og.png'))) {
 
 // EVERY PAGE'S CANONICAL IS ITS OWN URL, AND EVERY PAGE IS IN THE SITEMAP.
 //
+// Except a start page, /start/<channel> (24 Dec 2026): the Managed start guide
+// again, under an address only one channel's posts link to, so the site can
+// tell which post brought a reader without a tracking parameter. Its canonical
+// is the guide, it asks not to be indexed and it is in no sitemap, all three or
+// it fails: a start page that kept its own canonical, or went into the
+// sitemap, would compete with the guide in a search. tools/build-guides.mjs
+// --check holds its text to the guide's, byte for byte, but for the noindex.
+//
 // Added for the blog (D070, 21 Nov 2026): an article published here first and
 // copied elsewhere relies on this page's canonical pointing at this page. A
 // canonical copied from a template, or pointing at another page, would hand
@@ -449,6 +464,13 @@ if (existsSync(join(WEB, 'og.png'))) {
       const path = label.replace(/^web\//, '').replace(/\.html$/, '');
       const want = path === 'index' ? root : path.endsWith('/index') ? `${root}${path.slice(0, -'/index'.length)}/` : `${root}${path}`;
       const got = /<link rel="canonical" href="([^"]+)"/i.exec(html)?.[1];
+      if (START_PAGE.test(label)) {
+        const guide = `${root}${START_GUIDE}`;
+        if (got !== guide) fail(label, `a start page's canonical must be the guide it copies, ${guide}; it is ${got ?? 'missing'}`);
+        if (!/<meta name="robots" content="noindex"/i.test(html)) fail(label, 'a start page must ask not to be indexed');
+        if (locs.has(want)) fail(label, `${want} is in web/sitemap.xml, and a start page asks not to be indexed`);
+        continue;
+      }
       if (got && got !== want) fail(label, `canonical is ${got}; this page is served at ${want}`);
       // A fixed version of a legal text (tools/legal-versions.mjs) is linked from
       // the page in force and asks not to be indexed, so it is in no sitemap.

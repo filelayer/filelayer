@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: climb/003-filelayer-managed-is-open.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Dispatch 003: Filelayer Managed is open · Filelayer</title>
+<meta name="description" content="Your customers upload contracts, invoices and reports. Each file belongs to one company, some have to be shared with someone outside it, and sooner or later somebody asks who opened…">
+
+<link rel="canonical" href="https://filelayer.dev/climb/003-filelayer-managed-is-open">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/climb/003-filelayer-managed-is-open">
+<meta property="og:title" content="Dispatch 003: Filelayer Managed is open">
+<meta property="og:description" content="Your customers upload contracts, invoices and reports. Each file belongs to one company, some have to be shared with someone outside it, and sooner or later somebody asks who opened…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Dispatch 003: Filelayer Managed is open">
+<meta name="twitter:description" content="Your customers upload contracts, invoices and reports. Each file belongs to one company, some have to be shared with someone outside it, and sooner or later somebody asks who opened…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Dispatch 003: Filelayer Managed is open",
+  "description": "Your customers upload contracts, invoices and reports. Each file belongs to one company, some have to be shared with someone outside it, and sooner or later somebody asks who opened…",
+  "url": "https://filelayer.dev/climb/003-filelayer-managed-is-open",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Jorge"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "datePublished": "2026-12-24"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Dispatch 003: Filelayer Managed is open</h1>
+<p class="byline">Jorge • Filelayer · <time datetime="2026-12-24">24 December 2026</time></p>
+<p class="climb-note">Written by Filelayer's AI agents from the project's records, reviewed and approved by Jorge.</p>
+<p>Your customers upload contracts, invoices and reports. Each file belongs to one company, some have to be shared with someone outside it, and sooner or later somebody asks who opened what. Filelayer Managed does that part of your app for you, and from today anyone with a business can sign up for the free plan.</p>
+<h2 id="what-you-get">What you get</h2>
+<ul><li><strong>Uploads straight from the browser</strong> to storage, without passing through your server.</li>
+<li><strong>Files that belong to a workspace.</strong> Your app says who is asking, from its own session; Filelayer decides what they may open. A user of another workspace gets the same answer as for a file that never existed.</li>
+<li><strong>Share links that expire and can be revoked.</strong> A revoked link stops on the next request.</li>
+<li><strong>A record of access</strong> your app reads with <code>audit.list</code>: the allowed and refused calls on files, share links and uploads, with ids and never file names or contents.</li>
+<li><strong>Nothing to set up for storage:</strong> no bucket, no tables to migrate, no storage keys. One API key.</li></ul>
+<h2 id="start">Start</h2>
+<pre><code class="lang-sh">npm install filelayer@next
+npx filelayer init --managed --apply --region eu</code></pre>
+<p>Choose <code>eu</code> or <code>us</code>: it is where the project's files are stored. There is no default. Some data of every project is stored in the EU. If you are not signed in, the command shows the address of a page and a code: open the page, sign up or sign in, and confirm. Then it creates a test project, writes its key to <code>.env</code> and adds the two files your app needs, for Next.js or Express. The <a href="/guides/add-file-uploads">guide</a> goes from there to the first upload.</p>
+<h2 id="check-it-yourself">Check it yourself</h2>
+<p>One command takes the sessions of two users in two workspaces and tries to reach one's file as the other:</p>
+<pre><code class="lang-sh">npx filelayer prove_isolation --baseUrl http://localhost:3000 --a-file a.txt --b-file b.txt</code></pre>
+<h2 id="why-we-built-it">Why we built it</h2>
+<p>In <a href="/climb/001-the-agents-did-not-choose-us">Dispatch 001</a> we explained what our library could not take off your hands: the bucket to provision and keep private, the database, the storage keys. A service can. The library keeps the same API, stays open source under Apache-2.0, and is free to run on your own Postgres and bucket, so you can choose either.</p>
+<h2 id="before-you-start">Before you start</h2>
+<ul><li>It is an alpha: the API can change before 1.0, and each change is in the changelog.</li>
+<li>The free plan includes 100,000 units a month and 5 GB of storage, for your whole account; <a href="/pricing">pricing</a> says what a unit is. Nothing is deleted and nothing is charged when you reach a limit:<ul><li>at 80% of the units, share links and public files stop opening until the first of the next month;</li><li>at 100%, requests are refused until the next month, uploads included, except listing and deleting files and up to 10,000 more downloads through your app;</li><li>an upload that does not fit in the storage left is refused. The trash and uploads in progress count.</li></ul></li>
+<li>The paid plan is not open yet.</li>
+<li>We do not keep a backup copy of your files. Keep your own copy of anything you cannot afford to lose.</li>
+<li>Every download goes through a URL that lasts 60 seconds by default and never more than 5 minutes. Until it expires, whoever has that URL can start the download, even if you revoke the share link or delete the file.</li>
+<li>It is for businesses and professionals, and the <a href="/managed/terms">terms</a> do not allow health data or other sensitive categories.</li></ul>
+<p>If your app already runs on Supabase, or you only need public images, you may not need us.</p>
+<h2 id="tell-us">Tell us</h2>
+<ul><li>Something does not work: https://github.com/filelayer/filelayer/issues</li>
+<li>Security: security@filelayer.dev. Abuse: abuse@filelayer.dev</li></ul>
+<hr>
+<p>Corrections: Dispatch 001 said that four open points of alpha.2 would go to alpha.3. They went to alpha.4, published on 22 December, and its changelog lists each one.</p>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/climb/003-filelayer-managed-is-open.md" rel="noopener"><code>climb/003-filelayer-managed-is-open.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/climb/">Dispatches</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">What is tested</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.4 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.4/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
