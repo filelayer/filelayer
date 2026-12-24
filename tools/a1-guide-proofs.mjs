@@ -183,6 +183,26 @@ async function ownRules(mod) {
   await t.cleanup();
 }
 
+// The two ways in with no signed-in user (08): a public file, and a share link, which stops when the file
+// goes to the trash as well as when it expires, is used up or is revoked.
+async function noUser(mod) {
+  const t = await bench(mod, { allowPublic: true });
+  const admin = { user: 'user_admin', workspace: 'finance', role: 'admin' };
+  const logo = await t.file(admin, 'logo.txt', 'the logo', 'public');
+  const plan = await t.file(admin, 'plan.txt', 'the plan', 'workspace');
+  t.as(() => null);
+  const { publicUrl } = await t.fl.files.get(logo, { actor: admin });
+  const pub = await t.fl.handlers.fetch(new Request(publicUrl));
+  check('a public file (allowPublic) is served at its publicUrl with no signed-in user', pub.status === 200 && (await pub.text()) === 'the logo', `${pub.status}`);
+  const link = await t.fl.shares.link(plan, { actor: admin, expiresIn: '7d' });
+  const before = await t.fl.handlers.fetch(new Request(link.url));
+  check('a share link serves its file with no signed-in user', before.status === 200 && (await before.text()) === 'the plan', `${before.status}`);
+  await t.fl.files.delete(plan, { actor: admin });
+  const after = await t.fl.handlers.fetch(new Request(link.url));
+  check('and stops when the file goes to the trash', after.status !== 200 && after.status < 500, `${after.status}`);
+  await t.cleanup();
+}
+
 function filesUnder(dir) {
   const out = [];
   const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); statSync(p).isDirectory() ? walk(p) : out.push(relative(dir, p)); } };
@@ -296,6 +316,7 @@ async function leavingS3(mod) {
 const mod = install();
 try {
   await ownRules(mod);
+  await noUser(mod);
   await leaving(mod);
   await leavingS3(mod);
 } finally {
