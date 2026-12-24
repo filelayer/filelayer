@@ -121,27 +121,29 @@
 <p>It lists each attempt with the request and the answer, and ends with an error if one gets through. <a href="https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/docs/PROVE-ISOLATION.md" rel="noopener">How to get the two sessions</a>. It tests the routes Filelayer adds to your app, not the ones you write yourself.</p>
 <h2 id="who-builds-and-maintains-filelayer">Who builds and maintains Filelayer?</h2>
 <p>Filelayer is maintained by <a href="https://github.com/jorgeurios" rel="noopener">Jorge Urios</a>, an independent founder based in Madrid, Spain, working alongside nine specialized AI agents.</p>
-<p>This is a deliberately structured way of building infrastructure with a small, highly leveraged team.</p>
+<p>An independent founder, supported by specialized AI agents.</p>
 <p>Each agent has a defined responsibility across engineering, independent code auditing, verification of public claims and sources, website and distribution, technical storytelling, Filelayer Managed, gateways, growth, and strategic direction.</p>
 <p>The agents do the work. The founder sets direction, makes the important decisions, and remains accountable for every release.</p>
 <h2 id="what-happens-if-the-maintainer-disappears">What happens if the maintainer disappears?</h2>
 <p>Filelayer is designed to remain useful and maintainable independently of its original creator.</p>
 <ul><li><strong>Open source.</strong> The core library is and will remain Apache-2.0 licensed.</li>
-<li><strong>No runtime dependencies.</strong> The core library does not rely on third-party runtime packages.</li>
+<li><strong>No runtime dependencies.</strong> The core library has no runtime dependencies; you install <code>pg</code> for your own Postgres.</li>
 <li><strong>Your infrastructure, your data.</strong> Your files and data remain under your control, using infrastructure you can operate independently.</li>
 <li><strong>Forkable by design.</strong> Anyone can fork, modify, maintain, and release their own version.</li>
 <li><strong>No privileged knowledge of the code.</strong> Its architecture, documentation, tests and the gates that check them are in the public repository.</li></ul>
 <p>A fork should be able to reproduce the same engineering standards, testing requirements, and release safeguards without depending on the original maintainer.</p>
 <h2 id="how-is-filelayer-built-and-governed">How is Filelayer built and governed?</h2>
 <p>Filelayer follows an explicit engineering and release process.</p>
+<p>GitHub requires:</p>
 <ul><li>Every change to <code>main</code> must arrive through a pull request.</li>
 <li>CI must pass before changes can be merged; it runs every step of <code>npm run verify</code> (58 steps).</li>
-<li>Every change receives an additional review from an audit agent that did not author it.</li>
-<li>Security-sensitive changes receive additional scrutiny.</li>
-<li>Public technical claims are checked against their underlying evidence before publication.</li>
 <li>Every release requires explicit human review and approval.</li></ul>
-<p>AI agents can write code, investigate problems, run tests, review changes, and propose decisions. They cannot independently authorize a production release.</p>
-<p>The principle is simple: AI-assisted development, independently verified work, and human accountability.</p>
+<p>Our process adds:</p>
+<ul><li>Every change is also reviewed by an audit agent that did not author it.</li>
+<li>A change to CI, where the live-storage secrets are, must say so explicitly before it is reviewed.</li>
+<li>Public technical claims are checked against their underlying evidence before publication.</li></ul>
+<p>AI agents can write code, investigate problems, run tests, review changes, and propose decisions. They do not authorize releases: every npm release waits for the maintainer's approval in GitHub.</p>
+<p>The principle is simple: AI-assisted execution, founder-led accountability.</p>
 <p>Security reports: see <a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md" rel="noopener"><code>SECURITY.md</code></a>.</p>
 <hr>
 <h2 id="filelayercore-the-previous-package"><code>@filelayer/core</code>, the previous package</h2>

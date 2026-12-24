@@ -38,8 +38,7 @@ Filelayer is maintained by [Jorge Urios](https://github.com/jorgeurios), an
 independent founder based in Madrid, Spain, working alongside nine specialized
 AI agents.
 
-This is a deliberately structured way of building infrastructure with a small,
-highly leveraged team.
+An independent founder, supported by specialized AI agents.
 
 Each agent has a defined responsibility across engineering, independent code
 auditing, verification of public claims and sources, website and distribution,
@@ -55,7 +54,7 @@ Filelayer is designed to remain useful and maintainable independently of its
 original creator.
 
 - **Open source.** The core library is and will remain Apache-2.0 licensed.
-- **No runtime dependencies.** The core library does not rely on third-party runtime packages.
+- **No runtime dependencies.** The core library has no runtime dependencies; you install `pg` for your own Postgres.
 - **Your infrastructure, your data.** Your files and data remain under your control, using infrastructure you can operate independently.
 - **Forkable by design.** Anyone can fork, modify, maintain, and release their own version.
 - **No privileged knowledge of the code.** Its architecture, documentation, tests and the gates that check them are in the public repository.
@@ -68,18 +67,23 @@ maintainer.
 
 Filelayer follows an explicit engineering and release process.
 
+GitHub requires:
+
 - Every change to `main` must arrive through a pull request.
 - CI must pass before changes can be merged; it runs every step of `npm run verify` (58 steps).
-- Every change receives an additional review from an audit agent that did not author it.
-- Security-sensitive changes receive additional scrutiny.
-- Public technical claims are checked against their underlying evidence before publication.
 - Every release requires explicit human review and approval.
 
-AI agents can write code, investigate problems, run tests, review changes, and
-propose decisions. They cannot independently authorize a production release.
+Our process adds:
 
-The principle is simple: AI-assisted development, independently verified work,
-and human accountability.
+- Every change is also reviewed by an audit agent that did not author it.
+- A change to CI, where the live-storage secrets are, must say so explicitly before it is reviewed.
+- Public technical claims are checked against their underlying evidence before publication.
+
+AI agents can write code, investigate problems, run tests, review changes, and
+propose decisions. They do not authorize releases: every npm release waits for
+the maintainer's approval in GitHub.
+
+The principle is simple: AI-assisted execution, founder-led accountability.
 
 Security reports: see [`SECURITY.md`](https://github.com/filelayer/filelayer/blob/main/SECURITY.md).
 
