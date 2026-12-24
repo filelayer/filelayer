@@ -74,6 +74,26 @@ and what to do. `migrate()` updates the schema in place.
   upload in each process and refuses uploads to a store that copies
   (`storage_unsafe`); `npx filelayer check` tells you if yours is one.
 
+## Leaving (`npx filelayer export`)
+
+- Self-hosted only. On Managed it does not run; Managed's export is not
+  built.
+- CLI only. It is not an MCP tool, and `npx filelayer mcp` refuses it even
+  when it is named, because it writes the files and data of every user to
+  disk.
+- Not incremental and not resumable: an export cut short is run again, into
+  a new folder. It writes only to a folder that does not exist or is empty.
+- It copies every object, so it needs room for all of them on the machine
+  that runs it, and it reads them one at a time.
+- It exports each file's current version only, and only ready files unless
+  `--includeTrashed`; older versions and purged files are not exported.
+- No link secret is exported, so a share link cannot be moved to another
+  system: the export lists the links (expiry, download count, revoked), not
+  a way to open them.
+- It deletes nothing. What to delete afterwards (the schema, the objects
+  under `w/` and `filelayer-probe/`, unfinished multipart uploads) is in its
+  answer, and only once every object was exported.
+
 ## Managed
 
 - A project's region (`eu` or `us`) is chosen when it is created and cannot be

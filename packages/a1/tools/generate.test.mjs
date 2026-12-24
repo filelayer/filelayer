@@ -146,7 +146,9 @@ test('every build tool is in the MCP list and every error is in it with its fix'
   const { spec } = loadSpec(text);
   const mcp = JSON.parse(readFileSync(join(ROOT, 'mcp/build-tools.json'), 'utf8'));
   const account = accountTools(spec).map((t) => t.name).filter((n) => !(n in spec.buildTools));
-  assert.deepEqual(mcp.tools.map((t) => t.name), [...Object.keys(spec.buildTools), ...account]);
+  // mcp: false keeps a build tool to the CLI; today that is export alone (D167).
+  assert.deepEqual(Object.entries(spec.buildTools).filter(([, t]) => t.mcp === false).map(([n]) => n), ['export']);
+  assert.deepEqual(mcp.tools.map((t) => t.name), [...Object.entries(spec.buildTools).filter(([, t]) => t.mcp !== false).map(([n]) => n), ...account]);
   assert.deepEqual(account, ['sessions', 'revoke_session', 'projects_create', 'projects_list', 'keys_list', 'keys_revoke', 'account_plan']);
   for (const [code, e] of Object.entries(spec.errors)) assert.equal(mcp.errors[code].fix, e.fix);
 });

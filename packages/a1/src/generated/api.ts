@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 8251f9b1891bfee1). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 fa07128ca0463f62). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1747,7 +1747,34 @@ export type DiagnoseResult = {
   requestId?: string | null;
   /** What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked. */
   request?: Record<string, unknown> | null;
-  findings: Array<{
+};
+
+/** Self-hosted: write to a folder, in standard formats, what an app needs to leave Filelayer: the record and the bytes of each file's current version (ready files, and those in the trash with --includeTrashed), its access, the share links without their secrets, and the audit trail, as JSONL (files also as CSV), with a manifest of the sha256 of each. Read only; deletes nothing. */
+
+export type ExportInput = {
+  /** The folder to write; it must not exist or be empty. */
+  out?: string;
+  /** The bucket is this folder (disk()), instead of the S3_* variables. */
+  disk?: string;
+  /** Also export files in the trash. */
+  includeTrashed?: boolean;
+};
+export type ExportResult = {
+  ok: boolean;
+  out: string;
+  counts: {
+    files?: number;
+    links?: number;
+    auditEvents?: number;
+    objects?: number;
+  };
+  errors: Array<{
+    fileId: string;
+    error: string;
+  }>;
+  /** What to delete to remove Filelayer, once every object is exported: the schema, the objects under w/ and filelayer-probe/ (under the prefix), and unfinished multipart uploads under those two. */
+  next: Array<string>;
+  findings?: Array<{
     id: string;
     severity: "error" | "warning" | "ok";
     message: string;
