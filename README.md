@@ -17,6 +17,28 @@ audit record built in. Self-hosted, it runs in your app, on your Postgres and
 an S3-compatible bucket (tested on Cloudflare R2); Filelayer Managed runs
 the database and the storage for you. → **[filelayer.dev](https://filelayer.dev)**
 
+![Your app tells Filelayer who is asking and which file; Filelayer checks access, records the call and returns a short-lived signed URL by default, or a not-found; with Managed or s3(), the browser talks to storage directly](docs/how-a-request-flows.svg)
+
+<details>
+<summary>The same, as text</summary>
+
+```text
+your app                   Filelayer                             storage
+who is asking:      ---->  may this user open this file?         Managed's,
+user, workspace,           yes: a short-lived signed URL, ---->  or your own
+role + a file id           by default
+                           no:  as for a file that does not exist
+                           either way, the call goes in the audit record
+
+With Managed or the s3() store, the browser uploads to storage
+directly, and by default downloads from it too, with the signed URL;
+self-hosted, downloads can instead stream through your app
+(delivery: proxy). With disk() or r2(binding), uploads and downloads
+go through your app's handler.
+```
+
+</details>
+
 The package is [`filelayer`](https://www.npmjs.com/package/filelayer), a
 pre-release of 1.0. Its alphas are published under the `next` dist-tag, and
 `latest` points to an alpha as well, so `npm install filelayer` without
