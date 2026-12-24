@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 e2fd9e95cd78f634). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 4447e24420c77255). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -50,7 +50,7 @@ s3() options:
 
 | Option | Required | What it is |
 |---|---|---|
-| `endpoint` | yes | The service's endpoint: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. A path only where the service is served under one, such as Supabase Storage's https://<project>.supabase.co/storage/v1/s3, and then with pathStyle true (the default). |
+| `endpoint` | yes | The service's endpoint: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. Never the bucket: the bucket goes in bucket. A path only where the service is served under one, such as Supabase Storage's https://<project>.supabase.co/storage/v1/s3, and then with pathStyle true (the default). |
 | `bucket` | yes |  |
 | `region` | yes | auto for R2; the bucket's region elsewhere. |
 | `accessKeyId` | yes |  |
