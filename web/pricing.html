@@ -130,7 +130,7 @@
   <li>An upload, for each started block of 8 MiB: 12 units. A file smaller than a block counts as one block.</li>
 </ul>
 <p>Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted. Refused requests to share links and public files are not counted either.</p>
-<p>On Free, share links and public files stop opening when your account has used 80% of the month's units, which is 80,000 units, so that visitors cannot use up the units your own app needs. They open again on the first day of the next month, at 00:00 UTC. On Pro, they stop opening at your spending limit, and with a limit of 0, when the month's included units are used.</p>
+<p>On Free, share links and public files stop opening when your account has used 80% of the month's units, which is 80,000 units, so that visitors cannot use up the units your own app needs. They open again on the first day of the next month, at 00:00 UTC. On Pro, they stop opening at your spending limit, and with a limit of 0, when the month's included units are used. They open again when what the month has cost is below your limit again: when a new month starts, at 00:00 UTC, or when you raise the limit.</p>
 
 <div class="table-scroll">
 <table>
@@ -158,7 +158,7 @@
   <p><label>Downloads a month <input name="downloads" type="number" min="0" step="1" value="0"></label></p>
   <p><label>Metadata calls a month <input name="metadata" type="number" min="0" step="1" value="0"></label></p>
   <p><label>Storage, GB <input name="storage" type="number" min="0" step="any" value="0"></label></p>
-  <p><label>Spending limit a month, USD (Pro; empty for none) <input name="limit" type="number" min="0" step="any"></label></p>
+  <p><label>Spending limit a month, USD (Pro; required, and 0 means never more than the plan's price) <input name="limit" type="number" min="0" step="any" value="0" required></label></p>
 </form>
 <p id="calculator-result" aria-live="polite"></p>
 </section>

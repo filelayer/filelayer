@@ -74,14 +74,20 @@ if (typeof document !== 'undefined') {
         const num = (n) => n.toLocaleString('en-US');
         const read = () => {
           const v = (id) => Number(form.elements[id].value || 0);
-          const limit = form.elements.limit.value === '' ? NaN : Number(form.elements.limit.value);
+          // On Pro the spending limit is required; 0 is a limit, not "none".
+          const limit = Number(form.elements.limit.value || 0);
           return {
             plan: form.elements.plan.value,
+            limitMissing: form.elements.limit.value === '',
             usage: { uploads: v('uploads'), uploadBytes: v('size') * MIB, downloads: v('downloads'), metadataCalls: v('metadata'), storageGb: v('storage'), spendingLimit: limit },
           };
         };
         const show = () => {
-          const { plan, usage } = read();
+          const { plan, usage, limitMissing } = read();
+          if (pricing.plans[plan].overage && limitMissing) {
+            result.textContent = 'On Pro a spending limit is required: enter 0 or more. With 0, a month never costs more than the plan.';
+            return;
+          }
           const e = estimate(pricing, plan, usage);
           const lines = [`${num(e.units)} units a month, ${num(e.includedUnits)} included.`];
           if (e.refused) lines.push('Over what Free includes. Free never charges: past the units, requests are refused until the next month; past the storage, uploads are refused until there is room. Or you can move to Pro.');
