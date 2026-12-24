@@ -21,7 +21,9 @@ directly skips these checks, and keeping the bucket private is up to you.
 
 **The audit trail has no seal.** There is no hash chain or signature over the
 events. In Managed, the app's database role can add events and can never change
-or remove them. Self-hosted, your app usually connects as the owner of
+them. It can delete events older than the project's audit window, which the app
+sets and Managed keeps between 30 and 90 days, so never an event less than 30
+days old; a shorter window takes effect within 7 days. Self-hosted, your app usually connects as the owner of
 Filelayer's tables, and that role can change or delete audit events; a backup
 restored over the database replaces them.
 
