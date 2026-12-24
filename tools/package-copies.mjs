@@ -31,31 +31,15 @@ export const PKG_DIR = 'packages/core';
  * not expected to. Nothing here hard-codes a version number.
  */
 export const COPIES = [
-  {
-    file: 'README.md',
-    why: 'the first thing a stranger reads, on GitHub and in the tarball',
-    // PATHS AS AN INSTALL SEES THEM. The checkout has the package under
-    // `packages/core/`; the tarball IS that directory, so a path a reader of an
-    // install is told to open must not carry the prefix. Found by a cold
-    // first-user run on 11 November 2026. The links stay GitHub URLs, which
-    // work on npmjs.com and anywhere with a network; what changes is the path a
-    // reader reads, and the one file that ships under another name.
-    rewrite: [
-      ['| `packages/core/dev/` | Diagnostic scripts. Not published. |', '| `dev/` | Diagnostic scripts. In the repository only, not in this package. |'],
-      ['`packages/core/', '`'],
-      ['[`openapi.yaml`](https://github.com/filelayer/filelayer/blob/main/openapi.yaml): the two HTTP routes the library serves, as OpenAPI 3.1',
-       '[`openapi.json`](https://github.com/filelayer/filelayer/blob/main/packages/core/openapi.json): the two HTTP routes the library serves, as OpenAPI 3.1, on disk in this package'],
-    ],
-    // NO STAMP, SINCE 0.16.0, AND THAT IS A CHANGE WORTH EXPLAINING. The stamp
-    // was the "Each one is current as of `0.4.3`" sentence introducing the
-    // limitations list, and the list moved to LIMITATIONS.md, where the stamp
-    // went with it. Leaving the regex here would fail the build for a sentence
-    // that is correctly somewhere else, and inventing a second version number
-    // for this file would be one more hand-maintained figure that can only go
-    // stale -- which is the defect this whole family of gates exists for. The
-    // npm badge at the top of the README is the live answer.
-    versionStamp: null,
-  },
+  // README.md IS NOT A COPY SINCE 24 DECEMBER 2026. It was, from the first
+  // release: the repository's front page and @filelayer/core's README on npm
+  // were one text, with three path rewrites. When the front page moved to the
+  // `filelayer` package (1.0), keeping them one would have put another
+  // package's install line on @filelayer/core's npm page at its next release.
+  // So packages/core/README.md is now its own file, the README of 0.38, and the
+  // root README.md is the repository's. Every gate that read README.md for a
+  // claim about @filelayer/core now reads packages/core/README.md; the PR that
+  // made this change lists them one by one.
   {
     file: 'LICENSE',
     why: 'the licence the package advertises must be the licence it ships',

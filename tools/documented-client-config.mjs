@@ -53,6 +53,7 @@ const ARGS = /"args":\s*(\[[^\]]*\])/;
 export function configSurfaces() {
   return [
     'README.md',
+    'packages/core/README.md',
     'llms.txt',
     ...readdirSync(join(ROOT, 'docs'))
       .filter((f) => f.endsWith('.md'))

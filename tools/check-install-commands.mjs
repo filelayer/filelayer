@@ -113,10 +113,11 @@ const CORE_PKG = 'packages/core/package.json';
 const POLICY = [{ pkg: '@electric-sql/pglite', rangeFrom: 'devDependencies', bareOk: true }];
 
 /** The files that must contain the canonical command exactly. */
-const VERBATIM_IN = ['README.md', 'docs/QUICKSTART.md', 'packages/core/src/db.ts'];
+const VERBATIM_IN = ['README.md', 'packages/core/README.md', 'docs/QUICKSTART.md', 'packages/core/src/db.ts'];
 
-/** Where the canonical command is read from. The first thing a stranger opens. */
-const CANONICAL_SOURCE = 'README.md';
+/** Where the canonical command is read from: @filelayer/core's README, the first thing a stranger
+ *  installing it opens (on npm). Not the root README since the two split, 24 December 2026. */
+const CANONICAL_SOURCE = 'packages/core/README.md';
 
 // -----------------------------------------------------------------------------
 // A very small semver: enough for caret, tilde and exact pins, and loud about

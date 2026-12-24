@@ -11,8 +11,9 @@
  * THE DEFECT THIS EXISTS TO PREVENT
  * -----------------------------------------------------------------------------
  *
- * Five files are the same file seen from two places: README.md, LICENSE,
- * NOTICE, llms.txt and openapi.json live at the repository root, where a person
+ * Four files are the same file seen from two places: LICENSE, NOTICE,
+ * llms.txt and openapi.json live at the repository root (README.md was the
+ * fifth until 24 December 2026, see tools/package-copies.mjs), where a person
  * reads them on GitHub, and inside `packages/core`, where they are what an
  * installed consumer -- or an agent with nothing but `node_modules` -- has to
  * read instead.

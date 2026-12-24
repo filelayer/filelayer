@@ -96,9 +96,11 @@ const CLAIMS = [
     re: /\|\s*Tests\s*\|\s*(\d+) across \d+ suites, every commit/g },
   { file: 'TRUST.md', kind: 'suites',
     re: /\|\s*Tests\s*\|\s*\d+ across (\d+) suites, every commit/g },
-  { file: 'README.md', kind: 'tests',
+  // packages/core/README.md, not README.md, since the two stopped being one text (24 Dec 2026,
+  // tools/package-copies.mjs): the counts describe @filelayer/core's suite.
+  { file: 'packages/core/README.md', kind: 'tests',
     re: /\| The suite \| \*\*(\d+) tests across \d+ suites\*\*/g },
-  { file: 'README.md', kind: 'suites',
+  { file: 'packages/core/README.md', kind: 'suites',
     re: /\| The suite \| \*\*\d+ tests across (\d+) suites\*\*/g },
   { file: 'packages/core/llms.txt', kind: 'version',
     re: /Status of `@filelayer\/core`: alpha, version ([\d.]+), security fixes only/g },
@@ -178,7 +180,7 @@ const CLAIMS = [
   // when the three places that said this became one. The phrase-based sweep
   // further down checks whatever wording it has, wherever it sits, so this
   // registered pattern is not replaced with another one that can go stale.
-  { file: 'README.md', kind: 'livetests',
+  { file: 'packages/core/README.md', kind: 'livetests',
     re: /\*\*(\d+) tests against live Cloudflare R2/g },
   { file: 'llms.txt', kind: 'livetests',
     re: /in CI on every commit \((\d+) tests each/g },

@@ -111,11 +111,13 @@ const fail = (what, detail) => {
 // -----------------------------------------------------------------------------
 // What does the documentation actually tell a reader to type?
 // -----------------------------------------------------------------------------
-const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+// @filelayer/core's README, which is what npm serves for it; the root README is the repository's and
+// leads with another package (tools/package-copies.mjs, 24 December 2026).
+const readme = readFileSync(join(ROOT, 'packages/core/README.md'), 'utf8');
 const m = readme.match(new RegExp(`npm install (${PKG}(?:@[^\\s\`]+)?)`));
 if (!m) {
   console.error(
-    `check-published-install: no \`npm install ${PKG}\` command found in README.md.\n` +
+    `check-published-install: no \`npm install ${PKG}\` command found in packages/core/README.md.\n` +
       'This check derives the command it runs from the README rather than hard-coding\n' +
       'it, so that the thing verified is always the thing published. Refusing to pass.',
   );
