@@ -257,7 +257,8 @@ for (const doc of DOCS) {
   const md = readFileSync(abs, 'utf8');
   const lines = md.split('\n');
   const anchors = headingAnchors(md);
-  const shipsFromTarball = doc === 'README.md' || doc.startsWith('packages/core/');
+  // The root README.md no longer ships (packages/core/README.md is its own file since 24 December 2026).
+  const shipsFromTarball = doc.startsWith('packages/core/');
 
   lines.forEach((rawLine, i) => {
     const n = i + 1;
@@ -319,7 +320,7 @@ for (const doc of DOCS) {
       if (shipsFromTarball) {
         // Relative to packages/core for a shipped doc; README lives at the repo
         // root but is copied into the tarball, so it must not reach upward.
-        const fromCore = doc === 'README.md' ? rel : relative(join(ROOT, 'packages/core'), resolved);
+        const fromCore = relative(join(ROOT, 'packages/core'), resolved);
         const top = String(fromCore).split('/')[0];
         if (!TARBALL_ROOTS.has(top)) {
           fail(
@@ -553,6 +554,7 @@ for (const entry of corePkg.files ?? []) {
 // -----------------------------------------------------------------------------
 const COHERENCE_FILES = [
   'README.md',
+  'packages/core/README.md',
   'llms.txt',
   'packages/core/CHANGELOG.md',
   'packages/core/MIGRATIONS.md',
