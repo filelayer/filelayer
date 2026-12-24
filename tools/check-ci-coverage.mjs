@@ -71,7 +71,18 @@ function gatesInVerify(pkg) {
 function missing(gates, workflow) {
   const out = [];
   for (const g of gates) {
-    if (new RegExp(`npm run ${g.replace(/[:]/g, '[:]')}(\\s|$)`, 'm').test(workflow)) continue;
+    const inWorkflow = new RegExp(`npm run ${g.replace(/[:]/g, '[:]')}(\\s|$)`, 'm').test(workflow);
+    // A step declared NOT_IN_CI that the workflow runs anyway is a declaration
+    // that lies, and TRUST.md's count of the checks CI runs subtracts it: the
+    // public figure would be one too low while this gate printed clean.
+    if (NOT_IN_CI[g] && inWorkflow) {
+      out.push(
+        `${g}: declared in tools/not-in-ci.mjs as deliberately absent from CI, but ` +
+          `${WORKFLOW} runs it. Remove the declaration, or remove the step.`,
+      );
+      continue;
+    }
+    if (inWorkflow) continue;
     // A step that must NOT run in CI is a third case, and it was missing. Both
     // existing outcomes assume the step belongs in the workflow -- either
     // directly or under another name -- so a step whose correctness depends on
@@ -105,6 +116,14 @@ const CONTROLS = [
   {
     name: 'a prefix is not mistaken for the whole name',
     ok: () => missing(['check:web-samples'], '    - run: npm run check:web\n').length === 1,
+  },
+  {
+    name: 'a NOT_IN_CI step that the workflow runs anyway is reported',
+    ok: () => missing(['stamp:verified'], '    - run: npm run stamp:verified\n').length === 1,
+  },
+  {
+    name: 'a NOT_IN_CI step absent from the workflow is not reported',
+    ok: () => missing(['stamp:verified'], '    - run: npm run check:links\n').length === 0,
   },
   {
     name: 'a RUN_DIFFERENTLY entry whose command is gone is reported',
