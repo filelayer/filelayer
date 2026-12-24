@@ -2014,6 +2014,30 @@ if (!CLIMB_DRAFT) {
   }
 }
 
+// THE START PAGES, /start/<channel>: one per place a post links to, so the
+// site can tell which post brought a reader without a tracking parameter or a
+// script. Each is the Managed start guide byte for byte, with the guide's own
+// canonical URL and one line more, which asks not to be indexed; none is in
+// the sitemap. A channel with no page, a page that differs from the guide by
+// anything else, or a tracked page under web/start/ for a channel not listed
+// here fails --check.
+export const START_CHANNELS = ['linkedin', 'dev', 'x', 'reddit', 'review', 'hello'];
+const START_GUIDE = `${SITE}${A1_QUICKSTART.href}`;
+const startGuide = built.find((b) => b.url === START_GUIDE);
+if (!startGuide) {
+  console.error(`build-guides: the start pages copy ${START_GUIDE}, which this generator does not build.`);
+  process.exit(1);
+}
+const START_CANONICAL = `<link rel="canonical" href="${START_GUIDE}">\n`;
+if (startGuide.text.split(START_CANONICAL).length !== 2 || startGuide.text.includes('name="robots"')) {
+  console.error(`build-guides: ${START_GUIDE} does not have exactly one canonical line and no robots line, so its start pages cannot be built from it.`);
+  process.exit(1);
+}
+const startPages = START_CHANNELS.map((c) => ({
+  path: join('web', 'start', `${c}.html`),
+  text: startGuide.text.replace(START_CANONICAL, `${START_CANONICAL}<meta name="robots" content="noindex">\n`),
+}));
+
 const sitemapEntries = execFileSync('git', ['ls-files', '-z', '--', 'web'], {
   cwd: ROOT,
   encoding: 'utf8',
@@ -2024,6 +2048,8 @@ const sitemapEntries = execFileSync('git', ['ls-files', '-z', '--', 'web'], {
   .filter((f) => f !== 'web/404.html')
   // A fixed version of a legal text asks not to be indexed either: the page in force is the one to find.
   .filter((f) => !LEGAL_VERSIONS.some((v) => f === `web/managed/${v.file}.html`))
+  // A start page is the start guide again, under another address: the guide is the one to find.
+  .filter((f) => !f.startsWith('web/start/'))
   .map(pageUrl)
   // Root first, then alphabetically, which is what the previous ordering
   // produced and what keeps the diff on this file readable.
@@ -2098,6 +2124,7 @@ const artifacts = [
   ...LEGAL_VERSIONS.map((v) => ({ path: join('web', 'managed', `${v.file}.txt`), text: v.text })),
   ...(LEGAL.register ? [{ path: join('web', 'managed', 'versions.json'), text: `${JSON.stringify(publicList(LEGAL.register, SITE), null, 2)}\n` }] : []),
   ...verbatim.map((v) => ({ path: v.path, text: readFileSync(join(ROOT, v.from), 'utf8') })),
+  ...startPages,
 ];
 
 if (CHECK) {
@@ -2108,6 +2135,9 @@ if (CHECK) {
   }
   for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web/managed'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)) {
     if (!builtPaths.has(f)) stale.push(`${f}: tracked, and nothing under legal/managed/ renders to it.`);
+  }
+  for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web/start'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)) {
+    if (!builtPaths.has(f)) stale.push(`${f}: tracked, and its channel is not in START_CHANNELS. Remove it, or add the channel.`);
   }
   for (const a of artifacts) {
     const full = join(ROOT, a.path);
