@@ -5,8 +5,15 @@
   <link href="https://filelayer.dev/climb/"/>
   <link rel="self" href="https://filelayer.dev/climb/feed.xml"/>
   <id>https://filelayer.dev/climb/</id>
-  <updated>2026-12-20T00:00:00Z</updated>
+  <updated>2026-12-24T00:00:00Z</updated>
   <author><name>Jorge • Filelayer</name></author>
+  <entry>
+    <title>Dispatch 003: Filelayer Managed is open</title>
+    <link href="https://filelayer.dev/climb/003-filelayer-managed-is-open"/>
+    <id>https://filelayer.dev/climb/003-filelayer-managed-is-open</id>
+    <updated>2026-12-24T00:00:00Z</updated>
+    <summary>Your customers upload contracts, invoices and reports. Each file belongs to one company, some have to be shared with someone outside it, and sooner or later somebody asks who opened what. Filelayer Managed does that part of your app for you, and from today anyone with a business can sign up for the free plan.</summary>
+  </entry>
   <entry>
     <title>Dispatch 002: Try to break into your own app, with one command</title>
     <link href="https://filelayer.dev/climb/002-try-to-break-into-your-own-app"/>
