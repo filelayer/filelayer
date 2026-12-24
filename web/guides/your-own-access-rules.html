@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/your-own-access-rules.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Your own access rules · Filelayer</title>
+<meta name="description" content="Where a rule of your app, such as an active subscription, decides who gets a file in Filelayer, and what it cannot decide.">
+
+<link rel="canonical" href="https://filelayer.dev/guides/your-own-access-rules">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/guides/your-own-access-rules">
+<meta property="og:title" content="Your own access rules">
+<meta property="og:description" content="Where a rule of your app, such as an active subscription, decides who gets a file in Filelayer, and what it cannot decide.">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Your own access rules">
+<meta name="twitter:description" content="Where a rule of your app, such as an active subscription, decides who gets a file in Filelayer, and what it cannot decide.">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Your own access rules",
+  "description": "Where a rule of your app, such as an active subscription, decides who gets a file in Filelayer, and what it cannot decide.",
+  "url": "https://filelayer.dev/guides/your-own-access-rules",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.5"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Your own access rules</h1>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.5</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<p>Your app has rules Filelayer does not know: a user may open a document only while their subscription is active, and only if they belong to the customer's finance department. This page shows where such a rule goes, what happens to the user when it says no, and which rules this version cannot enforce.</p>
+<h2 id="where-your-rule-goes-resolveactor">Where your rule goes: resolveActor</h2>
+<p>Filelayer asks your app one question on every request to the mounted handler: who is asking. Your <code>resolveActor</code> answers it from the session, with the user, the workspace and the user's role in that workspace, taken from your own records. Filelayer decides from that answer, from the file's access (<code>private</code>, <code>workspace</code> or <code>public</code>) and from three project settings you declare in code: <code>adminPrivateAccess</code>, <code>linkSharing</code> and <code>allowPublic</code>. Two things open a file without a signed-in user. A public file, which needs <code>allowPublic</code>, is served at its <code>publicUrl</code> to anyone. A share link gives the file to whoever has the link, until it expires, is used up or is revoked, or the file goes to the trash.</p>
+<p>So a rule of your app is part of that answer:</p>
+<ul><li><strong>Which workspace.</strong> A workspace is whatever your app makes it: a customer, or a department of one. &quot;Belongs to the finance department&quot; is resolveActor returning the finance workspace for a user your records place there, and role <code>null</code> for anyone else.</li>
+<li><strong>Which role.</strong> <code>viewer</code> reads and downloads and may not upload, delete or share. <code>member</code> uploads and manages its own files. <code>admin</code> and <code>owner</code> manage every file they can see. A rule that should let someone read and not change anything returns <code>viewer</code>.</li>
+<li><strong>No role at all.</strong> A rule that says no returns role <code>null</code>. For example, a cancelled subscription:<p><code>role: subscription.status === &quot;cancelled&quot; ? null : membership.role</code></p></li></ul>
+<p><strong>What the user gets when the rule says no:</strong></p>
+<ul><li>Role <code>null</code>: every call answers 404 <code>not_found</code>, as if the files were not there, and each attempt is recorded in that workspace's audit trail with the user.</li>
+<li>No answer at all (resolveActor returns <code>null</code>): 401, meaning not signed in, and nothing is recorded.</li></ul>
+<p>The setup <code>init</code> writes already has resolveActor in it, reading your session and your membership records; your rule goes there.</p>
+<pre><code class="lang-sh">npm i filelayer@next pg
+npm i -D @types/pg
+npx filelayer init --apply</code></pre>
+<p><code>lib/filelayer.ts</code></p>
+<pre><code class="lang-ts">import { filelayer, s3 } from &quot;filelayer&quot;;
+import { Pool } from &quot;pg&quot;;
+import { getSession } from &quot;@/lib/session&quot;;
+
+export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? &quot;auto&quot;,
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  // Migrated in the deploy step (npm run migrate), never on a request.
+  migrations: &quot;deploy&quot;,
+  resolveActor: async (request: Request) =&gt; {
+    const session = await getSession(request);
+    // The session's workspace and the user's role in it. If the workspace comes from the
+    // request (URL, cookie, header), check the user is a member and take the role from
+    // that membership.
+    return session &amp;&amp; { user: session.userId, workspace: session.workspaceId, role: session.role };
+  },
+});</code></pre>
+<p><code>app/api/filelayer/[...path]/route.ts</code></p>
+<pre><code class="lang-ts">import { fl } from &quot;@/lib/filelayer&quot;;
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;</code></pre>
+<h2 id="what-your-rule-cannot-decide-in-this-version">What your rule cannot decide in this version</h2>
+<ul><li><strong>A rule about one file.</strong> Filelayer decides per workspace, role and access level. &quot;This PDF only for users on the Pro plan&quot; has no place to go: there is no per-file condition, and no list of people per file. The closest you can get is to keep such files in a workspace of their own and give that workspace only to the users your rule allows.</li>
+<li><strong>A check in your own server code.</strong> Your server can run your check and then call <code>fl.files.downloadUrl</code> to hand a link to a user who passes it. That decides which links you hand out. It does not stop the same user from asking the mounted handler for the same file: the handler answers from resolveActor and the file's access, not from your check. Measured against alpha.5: with your check saying no, the handler still served the file to that user.</li>
+<li><strong>Inherited permissions.</strong> None: a file's access is its own, and nothing in this version passes a permission down to a file.</li></ul>
+<p>The package's own rules say the same: mount the handler <code>init</code> wrote, do not write download routes of your own, and do not check limits in your own code in front of the handler. A route of your own that reads a file and sends its bytes is outside Filelayer's checks and its audit trail.</p>
+<h2 id="check-it-yourself">Check it yourself</h2>
+<p><code>node tools/a1-guide-proofs.mjs</code> in the Filelayer repository installs alpha.5 from npm, runs it with Postgres in the process and the bucket in a folder, and checks each claim on this page: an active subscription downloads; a cancelled one and a user outside the department get 404, recorded; a viewer reads and may not upload; no session gets 401, unrecorded; and a check in server code does not stop the handler. It runs on every commit.</p>
+<h2 id="sources">Sources</h2>
+<ul><li>Filelayer 1.0.0-alpha.5 specification, roles and the actor convention: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/spec/filelayer.yaml</li>
+<li>The checks behind this page: https://github.com/filelayer/filelayer/blob/main/tools/a1-guide-proofs.mjs</li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/your-own-access-rules.md" rel="noopener"><code>docs/a1-guides/your-own-access-rules.md</code></a>
+    in a public repository. The code on this page is generated from the specification of filelayer@1.0.0-alpha.5 and is not edited by hand. Every file is type-checked against that version from npm on every commit.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/stability">What is tested</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.5. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
