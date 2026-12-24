@@ -26,7 +26,9 @@ export interface AccountService {
   close(): Promise<void>;
 }
 
-export async function startAccountService(options: { interval?: number; expiresIn?: number; liveProjects?: number; liveKeys?: number; testProjects?: number } = {}): Promise<AccountService> {
+export async function startAccountService(options: { interval?: number; expiresIn?: number; liveProjects?: number; liveKeys?: number; testProjects?: number; plan?: 'free' | 'pro'; spent?: number } = {}): Promise<AccountService> {
+  // D166: the spend limit each account set, in cents (pro only).
+  const spendLimits = new Map<string, number>();
   if (process.env['NODE_ENV'] === 'production') throw new Error('the account stand-in is for tests');
   const interval = options.interval ?? 5;
   const devices = new Map<string, Device>();
@@ -43,7 +45,7 @@ export async function startAccountService(options: { interval?: number; expiresI
     res.writeHead(status, body === undefined ? {} : { 'content-type': 'application/json' });
     res.end(body === undefined ? undefined : JSON.stringify(body));
   };
-  const error = (res: ServerResponse, status: number, code: string, details?: Record<string, unknown>) => send(res, status, { error: { code, message: code, ...(details ? { details } : {}), fix: '' } });
+  const error = (res: ServerResponse, status: number, code: string, details?: Record<string, unknown>, param?: string) => send(res, status, { error: { code, message: code, ...(param ? { param } : {}), ...(details ? { details } : {}), fix: '' } });
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -145,7 +147,18 @@ export async function startAccountService(options: { interval?: number; expiresI
       k.revokedAt = now();
       return send(res, 204);
     }
-    if (route === 'GET /v1/account/plan') return send(res, 200, { plan: 'free', periodStart: now(), periodEnd: now(), limits: { projects: options.liveProjects ?? 2 }, projects: [] });
+    const plan = options.plan ?? 'free', spent = options.spent ?? 0;
+    if (route === 'GET /v1/account/plan') {
+      return send(res, 200, plan === 'free'
+        ? { plan, periodStart: now(), periodEnd: now(), limits: { projects: options.liveProjects ?? 2 }, usage: {}, projects: [] }
+        : { plan, periodStart: now(), periodEnd: now(), limits: { spend: spendLimits.get(s.account) ?? 0, downloadsAfterLimit: 200000 }, usage: { spend: spent, downloadsAfterLimit: 0 }, projects: [] });
+    }
+    if (route === 'PUT /v1/account/plan/spend-limit') {
+      if (plan !== 'pro') return error(res, 400, 'invalid_argument', undefined, 'cents');
+      if (!Number.isInteger(body.cents) || body.cents < 0) return error(res, 400, 'invalid_argument', undefined, 'cents');
+      spendLimits.set(s.account, body.cents);
+      return send(res, 200, { spend: body.cents, spent, periodEnd: now() });
+    }
     return error(res, 404, 'not_found');
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));

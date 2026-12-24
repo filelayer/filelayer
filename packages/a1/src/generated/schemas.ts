@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 8251f9b1891bfee1). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 819a89a12ca43fad). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -76,17 +76,18 @@ export const SCHEMAS = {
             "units",
             "storage",
             "spend",
+            "downloadsAfterLimit",
             "projects",
             "testProjects",
             "keys",
             "members"
           ],
-          "description": "units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named)."
+          "description": "units, storage and spend are metered (spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes)); downloadsAfterLimit is the units of download an account keeps each month after it reaches its plan's limit (units on Free, spend on Pro), for files.content and files.downloadUrl with the project's key, never share links or public files: those stop at account.plan's limits.sharedUnits on Free (80% of the month's units) and at the spend limit on Pro; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). The same names are the keys of account.plan's limits and usage."
         },
         "used": {
           "type": "integer",
           "minimum": 0,
-          "description": "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count."
+          "description": "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents beyond the plan's price, units of download, or a count."
         },
         "max": {
           "type": "integer",
@@ -95,7 +96,7 @@ export const SCHEMAS = {
         },
         "periodEnd": {
           "$ref": "#/$defs/Timestamp",
-          "description": "When a limit that renews by period (units, spend) starts again. Absent for the others."
+          "description": "When a limit that renews by period (units, spend, downloadsAfterLimit) starts again. Absent for the others."
         }
       }
     },
@@ -1975,13 +1976,15 @@ export const SCHEMAS = {
           "periodStart",
           "periodEnd",
           "limits",
+          "usage",
           "projects"
         ],
         "properties": {
           "plan": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 50
+            "maxLength": 50,
+            "description": "free or pro."
           },
           "periodStart": {
             "$ref": "#/$defs/Timestamp"
@@ -1998,7 +2001,15 @@ export const SCHEMAS = {
               ],
               "minimum": 0
             },
-            "description": "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."
+            "description": "Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units."
+          },
+          "usage": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The account's use this period, by the same names and in the same units: spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes), downloadsAfterLimit the units of download used after the plan's limit was reached."
           },
           "projects": {
             "type": "array",
@@ -2023,6 +2034,49 @@ export const SCHEMAS = {
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "account.setSpendLimit": {
+      "path": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cents"
+        ],
+        "properties": {
+          "cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000,
+            "description": "The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "spend",
+          "spent",
+          "periodEnd"
+        ],
+        "properties": {
+          "spend": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The limit now, in cents."
+          },
+          "spent": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "What this period has cost beyond the plan's price, in cents, on the same base as spend."
+          },
+          "periodEnd": {
+            "$ref": "#/$defs/Timestamp"
           }
         }
       }

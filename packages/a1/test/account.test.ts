@@ -241,7 +241,7 @@ test('M4: the CLI and the MCP list name the same tools; every account operation 
   const { TOOLS, ACCOUNT_TOOLS } = await import('../src/build-tools/cli.ts');
   const mcp = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'mcp', 'build-tools.json'), 'utf8')) as { tools: Array<{ name: string; inputSchema: unknown }> };
   assert.deepEqual([...mcp.tools.map((t) => t.name)].sort(), [...TOOLS].sort());
-  assert.deepEqual(Object.values(ACCOUNT_TOOLS).sort(), ['account.plan', 'auth.revokeSession', 'auth.sessions', 'keys.list', 'keys.revoke', 'projects.create', 'projects.list']);
+  assert.deepEqual(Object.values(ACCOUNT_TOOLS).sort(), ['account.plan', 'account.setSpendLimit', 'auth.revokeSession', 'auth.sessions', 'keys.list', 'keys.revoke', 'projects.create', 'projects.list']);
   assert.ok(!JSON.stringify(mcp.tools).includes('$ref'), 'each tool schema stands alone');
 });
 
@@ -573,7 +573,7 @@ test('testProjects: an account has up to 20 test projects, refused past that wit
 test('the spec says for each limit whether used and max are of the account or of the project', async () => {
   const { SCHEMAS } = await import('../src/generated/schemas.ts');
   const limit = (SCHEMAS as unknown as { $defs: Record<string, { properties: Record<string, { enum?: string[]; description?: string }> }> }).$defs['PlanLimitDetails']!.properties['limit']!;
-  assert.deepEqual(limit.enum, ['units', 'storage', 'spend', 'projects', 'testProjects', 'keys', 'members']);
+  assert.deepEqual(limit.enum, ['units', 'storage', 'spend', 'downloadsAfterLimit', 'projects', 'testProjects', 'keys', 'members']);
   assert.match(limit.description!, /Every limit is of the account except keys, which is of the project/);
 });
 
@@ -658,4 +658,64 @@ test('second layer: the fix of a request finding comes only from an own error co
   const { ERRORS } = await import('../src/generated/api.ts');
   for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'no_such_code', '', null, undefined]) assert.equal(fixFor(code as string | null | undefined), '', String(code));
   assert.equal(fixFor('not_found'), ERRORS.not_found.fix);
+});
+
+test('D166: account set_spend_limit from the CLI: on pro it sets the limit in cents and account plan shows it, with spend counted beyond the plan\'s fee; the free plan refuses it as invalid_argument on cents', async () => {
+  const { parseArgs } = await import('../src/build-tools/cli.ts');
+  const pro = await startAccountService({ interval: 1, plan: 'pro', spent: 500 });
+  try {
+    for (const [service, plan] of [[pro, 'pro'], [svc, 'free']] as const) {
+      const opts = { cwd: temp(), apiUrl: service.url, env: { HOME: temp() }, sleep: shortWait, notify: (_page: string, code: string) => { setTimeout(() => service.approve(code, 'gil@example.com'), 5); } };
+      const call = async (line: string) => { const { tool, input } = parseArgs(line.split(' ')); return run(tool, input, opts); };
+      assert.equal((await call('login')).ok, true);
+      const set = await call('account set_spend_limit 20000');
+      if (plan === 'pro') {
+        assert.equal(set.ok, true, JSON.stringify(set.output));
+        assert.deepEqual({ ...(set.output as object), periodEnd: undefined }, { spend: 20000, spent: 500, periodEnd: undefined });
+        const shown = (await call('account plan')).output as { plan: string; limits: Record<string, number | null>; usage: Record<string, number> };
+        assert.equal(shown.plan, 'pro');
+        assert.equal(shown.limits['spend'], 20000, 'the cents travel as a number, not the text the CLI read');
+        assert.equal(shown.usage['spend'], 500);
+      } else {
+        assert.equal(set.ok, false);
+        const e = (set.output as { error: { code: string; param?: string } }).error;
+        assert.equal(e.code, 'invalid_argument');
+        assert.equal(e.param, 'cents');
+      }
+    }
+  } finally {
+    await pro.close();
+  }
+});
+
+test('N372: wherever a visitor with no account can get plan_limit_reached (share links, public files), the spec says it carries no details and no fix', async () => {
+  // The generator has no per-operation error shape, so this holds the text: a route served to anyone
+  // (actor none, no credential) that lists plan_limit_reached must say what the visitor does not get.
+  const { parse } = await import('yaml');
+  const spec = parse(readFileSync(join(import.meta.dirname, '..', 'spec', 'filelayer.yaml'), 'utf8')) as { operations: Record<string, { actor: string; credential?: string; errors?: string[]; details?: string }> };
+  const visitor = Object.entries(spec.operations).filter(([, o]) => o.actor === 'none' && !o.credential && (o.errors ?? []).includes('plan_limit_reached'));
+  assert.deepEqual(visitor.map(([n]) => n).sort(), ['links.content', 'public.content']);
+  for (const [name, o] of visitor) assert.match(o.details ?? '', /402 plan_limit_reached with no details and no fix/, name);
+});
+
+test('N373: spend is what a period costs beyond the plan\'s price. The pro example\'s usage.spend is its units past the included at the price per million, never the plan\'s price, and setSpendLimit\'s example says the same', async () => {
+  // The figures of web/pricing.json (main 6992fd6, frozen 15 Dec 2026). a1-core does not carry that file yet;
+  // wherever it exists (main, and this branch once main is merged for alpha.6) it must say the same, or this fails.
+  const PRICING = { proPrice: 49, includedUnits: 2_000_000, includedStorageGb: 50, perMillionUnits: 10 };
+  const live = join(import.meta.dirname, '..', '..', '..', 'web', 'pricing.json');
+  if (existsSync(live)) {
+    const p = JSON.parse(readFileSync(live, 'utf8')) as { plans: { pro: { price_month: number; included_units: number; included_storage_gb: number } }; overage: { per_million_units: number } };
+    assert.deepEqual({ proPrice: p.plans.pro.price_month, includedUnits: p.plans.pro.included_units, includedStorageGb: p.plans.pro.included_storage_gb, perMillionUnits: p.overage.per_million_units }, PRICING, 'web/pricing.json changed: update the figures and the examples');
+  }
+  const { parse } = await import('yaml');
+  type Ex = { name: string; response: { body: Record<string, unknown> } };
+  const spec = parse(readFileSync(join(import.meta.dirname, '..', 'spec', 'filelayer.yaml'), 'utf8')) as { operations: Record<string, { examples?: Ex[] }> };
+  const pro = spec.operations['account.plan']!.examples!.find((e) => e.name === 'pro')!.response.body as { usage: { units: number; storage: number; spend: number } };
+  assert.ok(pro.usage.storage <= PRICING.includedStorageGb * 1e9, 'the example keeps storage within the included, so only units cost extra');
+  assert.ok(pro.usage.units > PRICING.includedUnits, 'the example goes past the included units, so the rule is tested with a cost, not with 0');
+  const extraCents = Math.round(((pro.usage.units - PRICING.includedUnits) / 1_000_000) * PRICING.perMillionUnits * 100);
+  assert.equal(pro.usage.spend, extraCents, 'usage.spend = units past the included at the price per million, in cents');
+  assert.notEqual(pro.usage.spend, PRICING.proPrice * 100, 'never the plan\'s price');
+  const set = spec.operations['account.setSpendLimit']!.examples![0]!.response.body as { spent: number };
+  assert.equal(set.spent, pro.usage.spend, 'setSpendLimit\'s spent is on the same base');
 });

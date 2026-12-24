@@ -360,6 +360,8 @@ export function requireRegion(region: unknown): void {
 /** An account operation by its tool's input: path fields to the path, the rest to the body. */
 export async function accountTool(op: OperationName, input: Record<string, unknown>, options: AccountOptions): Promise<unknown> {
   if (op === 'projects.create') requireRegion(input['region']);
+  // The CLI hands every value as text: the spend limit is whole cents.
+  if (op === 'account.setSpendLimit' && typeof input['cents'] === 'string' && /^\d+$/.test(input['cents'])) input = { ...input, cents: Number(input['cents']) };
   const c = session(options);
   const names = [...ROUTES[op].path.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]!);
   const path: Record<string, string> = {};

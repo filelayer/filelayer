@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 8251f9b1891bfee1). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 819a89a12ca43fad). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -24,13 +24,13 @@ export type ProjectId = string;
 
 /** The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle. */
 export type PlanLimitDetails = {
-  /** units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). */
-  limit: "units" | "storage" | "spend" | "projects" | "testProjects" | "keys" | "members";
-  /** Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count. */
+  /** units, storage and spend are metered (spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes)); downloadsAfterLimit is the units of download an account keeps each month after it reaches its plan's limit (units on Free, spend on Pro), for files.content and files.downloadUrl with the project's key, never share links or public files: those stop at account.plan's limits.sharedUnits on Free (80% of the month's units) and at the spend limit on Pro; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). The same names are the keys of account.plan's limits and usage. */
+  limit: "units" | "storage" | "spend" | "downloadsAfterLimit" | "projects" | "testProjects" | "keys" | "members";
+  /** Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents beyond the plan's price, units of download, or a count. */
   used: number;
   /** The limit, in the same unit. */
   max: number;
-  /** When a limit that renews by period (units, spend) starts again. Absent for the others. */
+  /** When a limit that renews by period (units, spend, downloadsAfterLimit) starts again. Absent for the others. */
   periodEnd?: Timestamp;
 };
 
@@ -352,8 +352,8 @@ export const ERRORS = {
   "plan_limit_reached": {
     "status": 402,
     "retry": false,
-    "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
-    "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
+    "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, downloadsAfterLimit, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend, downloadsAfterLimit). Too many requests is rate_limited, not this. To a visitor of a share link or a public file it carries no details and no fix: the visitor learns nothing about the account.",
+    "fix": "On Free, move to Pro; on Pro, raise the spend limit (account_set_spend_limit), or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
   },
   "public_access_disabled": {
     "status": 403,
@@ -571,7 +571,8 @@ export type OperationName =
   | "keys.create"
   | "keys.list"
   | "keys.revoke"
-  | "account.plan";
+  | "account.plan"
+  | "account.setSpendLimit";
 
 /** Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. */
 
@@ -943,12 +944,17 @@ export type KeysRevokeResult = void;
 export type AccountPlanPath = Record<string, unknown>;
 export type AccountPlanOptions = Record<string, unknown>;
 export type AccountPlanResult = {
+  /** free or pro. */
   plan: string;
   periodStart: Timestamp;
   periodEnd: Timestamp;
-  /** Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit. */
+  /** Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units. */
   limits: {
     [key: string]: number | null;
+  };
+  /** The account's use this period, by the same names and in the same units: spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes), downloadsAfterLimit the units of download used after the plan's limit was reached. */
+  usage: {
+    [key: string]: number;
   };
   projects: Array<{
     id: ProjectId;
@@ -957,6 +963,21 @@ export type AccountPlanResult = {
       [key: string]: number;
     };
   }>;
+};
+
+/** Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing, deleting and emptying the trash go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted. */
+
+export type AccountSetSpendLimitPath = Record<string, unknown>;
+export type AccountSetSpendLimitOptions = {
+  /** The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now. */
+  cents: number;
+};
+export type AccountSetSpendLimitResult = {
+  /** The limit now, in cents. */
+  spend: number;
+  /** What this period has cost beyond the plan's price, in cents, on the same base as spend. */
+  spent: number;
+  periodEnd: Timestamp;
 };
 
 /** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */
@@ -1044,6 +1065,7 @@ export const ROUTES = {
       "upload_closed",
       "upload_expired",
       "upload_lost",
+      "plan_limit_reached",
       "storage_unsafe",
       "storage_unavailable"
     ],
@@ -1120,7 +1142,8 @@ export const ROUTES = {
     "credential": "projectKey",
     "audit": "file.download",
     "errors": [
-      "not_found"
+      "not_found",
+      "plan_limit_reached"
     ],
     "idempotent": false,
     "bytes": false,
@@ -1143,7 +1166,8 @@ export const ROUTES = {
     "audit": "file.download",
     "errors": [
       "not_found",
-      "range_not_satisfiable"
+      "range_not_satisfiable",
+      "plan_limit_reached"
     ],
     "idempotent": false,
     "bytes": true,
@@ -1225,7 +1249,8 @@ export const ROUTES = {
     "audit": null,
     "errors": [
       "not_found",
-      "range_not_satisfiable"
+      "range_not_satisfiable",
+      "plan_limit_reached"
     ],
     "idempotent": false,
     "bytes": true,
@@ -1308,7 +1333,8 @@ export const ROUTES = {
     "audit": "link.download",
     "errors": [
       "not_found",
-      "range_not_satisfiable"
+      "range_not_satisfiable",
+      "plan_limit_reached"
     ],
     "idempotent": false,
     "bytes": true,
@@ -1566,6 +1592,22 @@ export const ROUTES = {
     "method": "GET",
     "path": "/account/plan",
     "managedPath": "/account/plan",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "account.setSpendLimit": {
+    "method": "PUT",
+    "path": "/account/plan/spend-limit",
+    "managedPath": "/account/plan/spend-limit",
     "managedHeaders": {},
     "managedQueryHeaders": {},
     "success": 200,
