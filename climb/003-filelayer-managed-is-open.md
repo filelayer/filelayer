@@ -1,6 +1,7 @@
 ---
 title: "Dispatch 003: Filelayer Managed is open"
 date: 2026-12-24
+summary: "The free plan of Filelayer Managed is open: files per workspace, share links and a record of access, behind one API key."
 camp: 1
 byline: "Jorge • Filelayer"
 ---

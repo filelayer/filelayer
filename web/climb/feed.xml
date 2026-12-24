@@ -12,7 +12,7 @@
     <link href="https://filelayer.dev/climb/003-filelayer-managed-is-open"/>
     <id>https://filelayer.dev/climb/003-filelayer-managed-is-open</id>
     <updated>2026-12-24T00:00:00Z</updated>
-    <summary>Your customers upload contracts, invoices and reports. Each file belongs to one company, some have to be shared with someone outside it, and sooner or later somebody asks who opened what. Filelayer Managed does that part of your app for you, and from today anyone with a business can sign up for the free plan.</summary>
+    <summary>The free plan of Filelayer Managed is open: files per workspace, share links and a record of access, behind one API key.</summary>
   </entry>
   <entry>
     <title>Dispatch 002: Try to break into your own app, with one command</title>
