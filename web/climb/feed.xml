@@ -19,7 +19,7 @@
     <link href="https://filelayer.dev/climb/002-try-to-break-into-your-own-app"/>
     <id>https://filelayer.dev/climb/002-try-to-break-into-your-own-app</id>
     <updated>2026-12-20T00:00:00Z</updated>
-    <summary>A command that tries to open one customer's files as another, on your own app.</summary>
+    <summary>Filelayer, an open-source TypeScript library for your users' files, comes with a command that tries to open one customer's files as another, on your own app.</summary>
   </entry>
   <entry>
     <title>Update, 18 December: the first selection reading</title>
