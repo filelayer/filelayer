@@ -3,3 +3,8 @@
 # file names do not change when their content does.
 /fonts/*
   Cache-Control: public, max-age=86400
+
+# The brand references of the growth scenarios on /pricing are read only by the
+# text shown on choosing a scenario, so search engines are asked not to index them.
+/pricing-references.json
+  X-Robots-Tag: noindex

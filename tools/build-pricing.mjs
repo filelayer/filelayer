@@ -35,6 +35,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { factBlocks } from './check-compare-facts.mjs';
+import * as scen from './pricing-scenarios.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PRICING = 'web/pricing.json';
@@ -152,7 +153,7 @@ const fill = (p, text) => {
 };
 
 /** The page: the plans as cards above the article, the rest of it below. */
-export function render(p, c, proofs, pages = compareSources()) {
+export function render(p, c, proofs, pages = compareSources(), sc = scen.readScenarios(ROOT)) {
   const plans = Object.entries(p.plans);
   const top = [];
   top.push('<div class="pr-top">', '<section class="wrap pr-hero">', `<h1 id="pricing">${esc(c.page.title)}</h1>`, `<p>${esc(c.page.intro)}</p>`, '</section>', '');
@@ -191,15 +192,15 @@ export function render(p, c, proofs, pages = compareSources()) {
   h.push('<div class="table-scroll">', '<table>', '  <thead>', '    <tr><th>An upload of</th><th>Units</th></tr>', '  </thead>', '  <tbody>');
   for (const e of p.examples) h.push(`    <tr><td>${esc(e.file)}</td><td>${num(e.upload_units)}</td></tr>`);
   h.push('  </tbody>', '</table>', '</div>', '');
+  if (c.scenarios) h.push(scenarioSection(p, c, sc));
   h.push('<section class="pr-calc">', `<h3 id="calculator-heading">Estimate a month</h3>`, `<p>${esc(c.calculator.intro)}</p>`,
     `<noscript><p>${esc(c.calculator.noscript)}</p></noscript>`,
     '<form id="calculator" hidden>',
     `  <p><label>Plan <select name="plan">${plans.map(([id]) => `<option value="${id}"${id === plans[plans.length - 1][0] ? ' selected' : ''}>${esc(c.managed.plans[id].name)}</option>`).join('')}</select></label></p>`,
-    '  <p><label>Uploads a month <input name="uploads" type="number" min="0" step="1" value="0"></label></p>',
-    '  <p><label>Typical upload size, MiB <input name="size" type="number" min="0" step="any" value="1"></label></p>',
-    '  <p><label>Downloads a month <input name="downloads" type="number" min="0" step="1" value="0"></label></p>',
-    '  <p><label>Metadata calls a month <input name="metadata" type="number" min="0" step="1" value="0"></label></p>',
-    '  <p><label>Storage, GB <input name="storage" type="number" min="0" step="any" value="0"></label></p>',
+    // Each figure has a slider beside its box (logarithmic: data-exp is the power of ten at its end), used by the script.
+    ...[['uploads', 'Uploads a month', 'step="1" value="0"', 8], ['size', 'Typical upload size, MiB', 'step="any" value="1"', 4], ['downloads', 'Downloads a month', 'step="1" value="0"', 9],
+      ['metadata', 'Metadata calls a month', 'step="1" value="0"', 9], ['storage', 'Storage, GB', 'step="any" value="0"', 6]].map(([name, label, attrs, exp]) =>
+      `  <p><label>${label} <input name="${name}" type="number" min="0" ${attrs}><input class="pr-range" type="range" data-for="${name}" data-exp="${exp}" min="0" max="1000" step="1" value="0" aria-label="${label}" tabindex="-1"></label></p>`),
     `  <p><label>Spending limit a month, ${esc(p.currency)} (Pro; required, and 0 means never more than the plan's price) <input name="limit" type="number" min="0" step="any" value="0" required></label></p>`,
     '</form>', '<p id="calculator-result" aria-live="polite"></p>', '</section>', '');
   const faq = c.faq.filter((f) => !f.proof || proven(proofs, f.proof));
@@ -237,6 +238,52 @@ export function render(p, c, proofs, pages = compareSources()) {
   }
   after.push('</div></section>');
   return page(c, top.join('\n'), h.join('\n'), after.join('\n'));
+}
+
+/**
+ * The growth scenarios (tools/pricing-scenarios.mjs): a table that is the whole
+ * answer without JavaScript, and a slider over the same rows that loads the
+ * calculator. Each month is estimate() on the scenario's assumptions; no
+ * amount is written anywhere else.
+ */
+function scenarioSection(p, c, sc) {
+  const w = c.scenarios;
+  // In MiB, as the calculator asks for the typical upload, so a scenario's figure is the one it loads there.
+  const size = (b) => (b >= MIB ? `${num(+(b / MIB).toFixed(1))} MiB` : `${num(+(b / 1024).toFixed(1))} KiB`);
+  const shown = { ...Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, (a) => num(a[k])])), avgUploadBytes: (a) => size(a.avgUploadBytes), storedGb: (a) => `${num(a.storedGb)} GB` };
+  const rows = sc.scenarios.map(({ s }) => {
+    const a = scen.current(s);
+    const e = scen.planFor(p, calc.estimate, a);
+    const label = scen.loadLabel(a, sc.evidence).label;
+    const needsClosed = !c.managed.plans[e.plan]?.open;
+    return { s, a, e, label, needsClosed };
+  });
+  const out = ['<section class="pr-scen" aria-labelledby="scenarios">', `<h3 id="scenarios">${esc(w.title)}</h3>`, `<p>${esc(w.intro)}</p>`,
+    `<p class="pr-scen-note"><strong>${esc(w.note)}</strong> ${esc(w.estimates)} ${esc(w.usersAreContext)}</p>`,
+    `<p class="pr-scen-note">${esc(w.noBackup)}</p>`];
+  // With JavaScript: the slider and the scenario it points at. Hidden until the script shows it.
+  out.push('<div id="scenario-pick" hidden>', `  <label for="scenario-slider">${esc(w.slider)}</label>`,
+    `  <input id="scenario-slider" type="range" min="0" max="${rows.length - 1}" step="1" value="0" list="scenario-ticks">`,
+    `  <datalist id="scenario-ticks">${rows.map((r, i) => `<option value="${i}" label="${esc(r.s.product)}"></option>`).join('')}</datalist>`,
+    '  <div id="scenario-card" aria-live="polite"></div>', '</div>');
+  // Without it, and for every reader: the table.
+  out.push('<div class="table-scroll">', '<table class="pr-scen-table">', '  <thead>',
+    `    <tr><th scope="col">Scenario</th>${scen.ASSUMPTIONS.map((k) => `<th scope="col">${esc(w.assumptionNames[k])}</th>`).join('')}<th scope="col">Plan</th><th scope="col">Estimated month</th></tr>`,
+    '  </thead>', '  <tbody>');
+  // A scenario without the label says what it is under, and when, and that this is not a production ceiling.
+  const underLoad = sc.evidence ? w.underLoad.replace('{date}', new Date(sc.evidence.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })) : '';
+  rows.forEach((r, i) => {
+    const flags = [r.needsClosed ? w.proNotOpen : '', r.label ? w.loadLabel : underLoad].filter(Boolean);
+    const data = { size: r.s.size, product: r.s.product, label: r.label, assumptions: Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, r.a[k]])) };
+    out.push(`    <tr data-scenario="${esc(r.s.id)}" data-values="${esc(JSON.stringify(data))}"><th scope="row">${esc(r.s.size)}<span class="pr-scen-kind">${esc(r.s.product)}</span></th>${scen.ASSUMPTIONS.map((k) => `<td>${shown[k](r.a)}</td>`).join('')}<td>${esc(c.managed.plans[r.e.plan].name)}</td><td>${usd(p, Math.round(r.e.total * 100) / 100)}${flags.map((f) => `<span class="pr-scen-flag">${esc(f)}</span>`).join('')}</td></tr>`);
+  });
+  // After the last row, where "Past the last one" reads true.
+  out.push(`    <tr class="pr-scen-more"><td colspan="${scen.ASSUMPTIONS.length + 3}">${esc(w.sameFormula)}</td></tr>`);
+  out.push('  </tbody>', '</table>', '</div>', `<p class="fine">${esc(w.baseline)}</p>`);
+  // What the script reads is on the elements above: each row's data-values (no brand, no amount) and these words.
+  out[out.findIndex((x) => x === '<div id="scenario-pick" hidden>')] = `<div id="scenario-pick" hidden data-load-label="${esc(w.loadLabel)}" data-under-load="${esc(underLoad)}" data-pro-not-open="${esc(w.proNotOpen)}" data-closed="${esc(Object.keys(p.plans).filter((id) => !c.managed.plans[id]?.open).join(' '))}">`;
+  out.push('</section>', '');
+  return out.join('\n');
 }
 
 function page(c, top, body, after) {
@@ -364,7 +411,7 @@ function allowedFigures(p) {
 }
 
 /** What is wrong, as sentences. Empty when the page, the files and the calculator agree. */
-export function problems({ pricingText, copy, calcSource, html, proofs, compareSources, llms }) {
+export function problems({ pricingText, copy, calcSource, html, proofs, compareSources, llms, scenarios }) {
   const out = [];
   if (sha(pricingText) !== PRICING_SHA) out.push(`${PRICING} is not the approved pricing file (sha256 ${sha(pricingText).slice(0, 12)}, pinned ${PRICING_SHA.slice(0, 12)}): a new price is a new version, approved, with a new pin in tools/build-pricing.mjs`);
   let p;
@@ -536,13 +583,21 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   const want = render(p, copy, proofs, pages);
   let ours = html;
   for (const q of vendor) ours = ours.replace(`>${sentence(q)}<`, '><');
-  const text = ours.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+  // The scenarios' amounts are estimate() on their assumptions (scenarioSection), checked by html === render.
+  const text = ours.replace(/<section class="pr-scen"[\s\S]*?<\/section>/, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
   for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(USD|units?|GB-month|GB|MiB|KB)\b|per million units/g)) {
     if (!m[1]) continue;
     const n = Number(m[1].replace(/,/g, ''));
     if (!allowed.has(n)) out.push(`${OUT} shows "${m[0]}", which is not a value of ${PRICING}`);
   }
   if (html !== want) out.push(`${OUT} is not what ${PRICING} and ${COPY} render; run node tools/build-pricing.mjs --write`);
+  // The growth scenarios, and the file their brand references are served from.
+  if (scenarios) {
+    out.push(...scen.scenarioProblems({ ...scenarios, words: copy.scenarios }, scenarios.main ?? null));
+    if (scenarios.referencesOut !== `${JSON.stringify(scenarios.references, null, 2)}\n`) out.push(`${scen.REFERENCES_OUT} is not ${scen.REFERENCES}; run node tools/build-pricing.mjs --write`);
+    const day = scenarios.commitDay;
+    for (const { s } of scenarios.scenarios) if (day && s.baseline?.date > day) out.push(`${scen.DIR}/${s.id}.json: its baseline says ${s.baseline.date}, after the commit that recorded it (${day})`);
+  }
   return out;
 }
 
@@ -558,12 +613,20 @@ function compareSources() {
   return out;
 }
 
+function scenarioState() {
+  const sc = scen.readScenarios(ROOT);
+  let referencesOut = '';
+  try { referencesOut = read(scen.REFERENCES_OUT); } catch { /* not written yet */ }
+  return { ...sc, published: scen.publishedTexts(ROOT), referencesOut, commitDay: scen.baselineCommitDay(ROOT) };
+}
+
 function current() {
-  return { pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), llms: read(LLMS), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
+  return { scenarios: scenarioState(), pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), llms: read(LLMS), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
 }
 
 function selfTest() {
   const base = current();
+  base.scenarios = undefined; // the scenarios have their own self-test, below, on synthetic files
   const p = JSON.parse(base.pricingText);
   const bad = [];
   const first = problems(base);
@@ -674,7 +737,10 @@ function selfTest() {
     if (got.length !== n) bad.push(`the fact ${label} of ${name} is cut into ${got.length} sentences, not ${n}`);
   }
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
-  console.log(`build-pricing --self-test: the page, the calculator and ${PRICING} agree; every comparison cell is quoted from its page, and every access, self-hosting and licence cell from its product's fact, with that fact's sources and date; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
+  const st = scen.selfTest();
+  for (const b of st.bad) console.error(`  self-test FAILED (scenarios): ${b}`);
+  if (st.bad.length) process.exit(1);
+  console.log(`build-pricing --self-test: ${st.count} departures of the growth scenarios are refused; the page, the calculator and ${PRICING} agree; every comparison cell is quoted from its page, and every access, self-hosting and licence cell from its product's fact, with that fact's sources and date; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
 }
 
 const args = process.argv.slice(2);
@@ -684,11 +750,17 @@ else if (args.includes('--write')) {
   const unreadable = notTextCells(b.copy);
   if (unreadable.length) { for (const l of unreadable) console.error(`build-pricing: ${l}`); process.exit(1); }
   writeFileSync(join(ROOT, OUT), render(JSON.parse(b.pricingText), b.copy, b.proofs));
+  writeFileSync(join(ROOT, scen.REFERENCES_OUT), `${JSON.stringify(b.scenarios.references, null, 2)}\n`);
   const left = problems(current());
   if (left.length) { for (const l of left) console.error(`build-pricing: ${l}`); process.exit(1); }
   console.log(`build-pricing: ${OUT} written from ${PRICING} (${PRICING_VERSION}) and ${COPY}.`);
 } else {
-  const left = problems(current());
+  // main's history of each scenario is read here, where a network answer can be waited for.
+  const b = current();
+  const read = args.includes('--offline') ? { main: null, why: '--offline' } : await scen.readMain(b.scenarios.scenarios.map((x) => x.file));
+  b.scenarios.main = read.main;
+  const left = problems(b);
   if (left.length) { for (const l of left) console.error(`build-pricing: ${l}`); process.exit(1); }
+  if (read.why) console.log(`build-pricing: UNVERIFIED: that main's scenario histories are still where they were (${read.why}).`);
   console.log(`build-pricing: clean. ${OUT} is what ${PRICING} (${PRICING_VERSION}, pinned) and ${COPY} render; every figure on it and in the calculator comes from the pricing file.`);
 }

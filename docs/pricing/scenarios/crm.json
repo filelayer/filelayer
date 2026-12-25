@@ -1,0 +1,40 @@
+{
+  "id": "crm",
+  "order": 3,
+  "placeholder": false,
+  "size": "CRM, 5,000 active users",
+  "product": "a CRM",
+  "baseline": {
+    "date": "2026-12-20",
+    "assumptions": {
+      "activeUsers": 5000,
+      "uploadsPerMonth": 10000,
+      "avgUploadBytes": 1572864,
+      "downloadsPerMonth": 40000,
+      "metadataCallsPerMonth": 500000,
+      "storedGb": 180
+    },
+    "why": {
+      "activeUsers": "The size of the example.",
+      "uploadsPerMonth": "2 uploads per active user a month.",
+      "avgUploadBytes": "A typical file of 1.5 MiB.",
+      "downloadsPerMonth": "Each file is downloaded 4 times.",
+      "metadataCallsPerMonth": "100 listings and lookups per active user a month.",
+      "storedGb": "12 months of uploads kept."
+    }
+  },
+  "history": [
+    {
+      "date": "2026-12-20",
+      "field": "storedGb",
+      "to": 189,
+      "reason": "Computed from the same bytes as the file size: uploads x file size x months kept, in decimal GB. The first version mixed decimal MB with MiB."
+    },
+    {
+      "date": "2026-12-20",
+      "field": "peakFactor",
+      "to": 20,
+      "reason": "The busiest second carries 20 times the average second of the month, because use concentrates in working hours and in bursts."
+    }
+  ]
+}
