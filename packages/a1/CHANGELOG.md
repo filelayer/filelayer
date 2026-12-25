@@ -60,6 +60,12 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
 
 - The CLI and MCP error output carries `param`, as the API answers it. It
   was dropped, so an `invalid_argument` did not say which argument.
+- `npx filelayer init` on Next.js writes imports in the project's own form:
+  the alias its tsconfig gives the app's root (`~/` in create-t3-app) or a
+  relative path when there is none, and `auth` from the file that exports it
+  (`src/server/auth` in create-t3-app). It wrote `@/auth` and `@/lib/...`
+  whatever the project used, and in a create-t3-app project that did not
+  typecheck. When no file exports `auth`, init says which files it looked in.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 
