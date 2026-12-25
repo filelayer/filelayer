@@ -815,7 +815,7 @@ const clip = (s, n) => {
 // A PAGE IN ANOTHER LANGUAGE (the Spanish legal notice, 4 Dec 2026) says so in
 // <html lang> and in the JSON-LD; the header and footer stay in English and
 // carry lang="en" themselves, so a screen reader switches voice correctly.
-function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null, earlier = false, noindex = false }) {
+function page({ url, source, title, tabTitle = null, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null, earlier = false, noindex = false }) {
   const chromeLang = lang === 'en' ? '' : ' lang="en"';
   // Every page's Quickstart is filelayer 1.0's, as the header's is (17 December
   // 2026). A page about the 1.0 package links its stability policy; the others
@@ -863,7 +863,7 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
   // pages at all. They had been live, and in Google's indexing queue, with
   // titles that would have been cut mid-sentence.
   const withBrand = `${title} · Filelayer`;
-  const pageTitle = withBrand.length <= 70 ? withBrand : title;
+  const pageTitle = tabTitle ?? (withBrand.length <= 70 ? withBrand : title);
   const ld = {
     '@context': 'https://schema.org',
     '@type': 'TechArticle',
@@ -1238,6 +1238,12 @@ const sources = [
 //     ---
 //     # The title
 //
+// Optional: `pageTitle:`, a shorter title for the browser tab and search
+// results only, when the article's own title is over the 70 characters check:web
+// allows there (26 Dec 2026: an 85-character title). The h1, the Open Graph and
+// JSON-LD titles and the blog index keep the article's title as written, so the
+// text the author approved is not cut; the short one is reviewed like any text.
+//
 // Both fields are required; nothing is defaulted, so no page goes out with an
 // invented date or a note nobody wrote. The index exists only when there is at
 // least one post: an empty blog is not a page worth publishing.
@@ -1258,12 +1264,13 @@ function frontMatter(md, file) {
     fields[kv[1]] = /^".*"$/.test(v) ? v.slice(1, -1) : v;
   }
   for (const k of Object.keys(fields)) {
-    if (!['title', 'date', 'authorNote'].includes(k)) throw new Unsupported(file, 1, `front matter field ${k} is not one this generator reads (title, date, authorNote)`, k);
+    if (!['title', 'date', 'authorNote', 'pageTitle'].includes(k)) throw new Unsupported(file, 1, `front matter field ${k} is not one this generator reads (title, date, authorNote, pageTitle)`, k);
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.date ?? '') || Number.isNaN(Date.parse(fields.date))) {
     throw new Unsupported(file, 1, 'date must be YYYY-MM-DD', fields.date ?? '(missing)');
   }
   if (!fields.authorNote) throw new Unsupported(file, 1, 'authorNote is required; it is written by the author', '(missing)');
+  if (fields.pageTitle !== undefined && !fields.pageTitle.trim()) throw new Unsupported(file, 1, 'pageTitle, when given, is the text of the browser tab and cannot be empty', '(empty)');
   let body = md.slice(m[0].length);
   // The title may be given in the front matter instead of as an h1, never both.
   const hasH1 = /^# /m.test(body);
@@ -1582,7 +1589,7 @@ for (const f of postFiles) {
     src, out: `blog/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isPost: true,
     date: fields.date, title, lede, ids,
     text: page({
-      url, source: src, title, lede, body: html, earlier: teachesEarlier(src),
+      url, source: src, title, tabTitle: fields.pageTitle ?? null, lede, body: html, earlier: teachesEarlier(src),
       post: { date: fields.date, authorNote: inline(fields.authorNote, src, 1) },
     }),
   });

@@ -1,5 +1,6 @@
 ---
 title: "There is no switch to revoke one S3 presigned URL. Here is the SQL that gives you one"
+pageTitle: "No switch to revoke one S3 presigned URL: the SQL that gives you one"
 date: 2026-12-26
 authorNote: "Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log)."
 ---
