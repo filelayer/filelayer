@@ -36,7 +36,7 @@ export const COMMANDS: readonly string[] = [...TOOLS, 'mcp'];
 const FILELAYER_SECRET = /fl_(?:acct|live|test)_[0-9A-Za-z]/;
 
 /** The field a bare word fills: npx filelayer keys revoke key_... */
-const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', diagnose: 'code' };
+const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', account_set_spend_limit: 'cents', diagnose: 'code' };
 
 export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON; init a summary, --json for all of it)
 
@@ -60,6 +60,7 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
   keys list         Managed: a project's keys, without the keys
   keys revoke       Managed: revoke a key (refused from its next request)
   account plan      Managed: the plan, its limits and this period's use
+  account set_spend_limit  Managed, Pro: the most a period may cost, in cents
   sessions          Managed: where this account is signed in; revoke session ses_... ends one
   diagnose          why a call failed: the error's fix and what in this setup causes it
   mcp               serve these tools to an agent over stdio (MCP): npx -y filelayer mcp
@@ -140,7 +141,8 @@ export function parseArgs(argv: string[]): { tool: string | undefined; input: Re
 /** What the CLI does with a FilelayerError: its code, message and fix, as JSON. Never a token. */
 function failed(e: unknown): { output: unknown; ok: false } {
   if (!(e instanceof FilelayerError)) throw e;
-  return { output: { error: { code: e.code, message: e.message, ...(Object.keys(e.details).length ? { details: e.details } : {}), fix: e.fix } }, ok: false };
+  // param names the argument for invalid_argument, as the API answers it (D166: it was dropped here).
+  return { output: { error: { code: e.code, message: e.message, ...(e.param ? { param: e.param } : {}), ...(Object.keys(e.details).length ? { details: e.details } : {}), fix: e.fix } }, ok: false };
 }
 
 export interface RunOptions extends AccountOptions {

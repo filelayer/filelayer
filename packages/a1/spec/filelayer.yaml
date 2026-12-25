@@ -179,10 +179,10 @@ types:
     additionalProperties: false
     required: [limit, used, max]
     properties:
-      limit:     {type: string, enum: [units, storage, spend, projects, testProjects, keys, members], description: "units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named)."}
-      used:      {type: integer, minimum: 0, description: "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count."}
+      limit:     {type: string, enum: [units, storage, spend, downloadsAfterLimit, projects, testProjects, keys, members], description: "units, storage and spend are metered (spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes)); downloadsAfterLimit is the units of download an account keeps each month after it reaches its plan's limit (units on Free, spend on Pro), for files.content and files.downloadUrl with the project's key, never share links or public files: those stop at account.plan's limits.sharedUnits on Free (80% of the month's units) and at the spend limit on Pro; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). The same names are the keys of account.plan's limits and usage."}
+      used:      {type: integer, minimum: 0, description: "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents beyond the plan's price, units of download, or a count."}
       max:       {type: integer, minimum: 0, description: "The limit, in the same unit."}
-      periodEnd: {$ref: "#/types/Timestamp", description: "When a limit that renews by period (units, spend) starts again. Absent for the others."}
+      periodEnd: {$ref: "#/types/Timestamp", description: "When a limit that renews by period (units, spend, downloadsAfterLimit) starts again. Absent for the others."}
   RequestId: {type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$"}
   RequestRecord:
     description: A request as diagnostics.request tells it. Never its body, nor who made it.
@@ -398,7 +398,7 @@ errors:
   invalid_argument:       {status: 400, retry: false,  meaning: "An argument is missing, malformed or unknown. `param` names it.", fix: "Send the argument as its type describes. Nothing was stored."}
   bad_cursor:             {status: 400, retry: false,  meaning: "The cursor is not one this API issued.", fix: "Start the listing again without a cursor."}
   unauthenticated:        {status: 401, retry: false,  meaning: "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required.", fix: "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."}
-  plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.", fix: "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."}
+  plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, downloadsAfterLimit, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend, downloadsAfterLimit). Too many requests is rate_limited, not this. To a visitor of a share link or a public file it carries no details and no fix: the visitor learns nothing about the account.", fix: "On Free, move to Pro; on Pro, raise the spend limit (account_set_spend_limit), or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."}
   public_access_disabled: {status: 403, retry: false, meaning: "The file was asked to be public and the project does not allow public files.", fix: "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."}
   cross_site_request:     {status: 403, retry: false,  meaning: "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.", fix: "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."}
   config_allowed_origins: {status: null, retry: false, meaning: "An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL.", fix: "List origins only, such as https://www.example.com or http://localhost:3000."}
@@ -541,7 +541,7 @@ operations:
     input:
       path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
     output: {$ref: "#/types/FileObject"}
-    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired, upload_lost, storage_unsafe, storage_unavailable]
+    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired, upload_lost, plan_limit_reached, storage_unsafe, storage_unavailable]
     examples:
       - name: done
         request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}
@@ -639,7 +639,7 @@ operations:
       properties:
         url:       {type: string, format: uri}
         expiresAt: {$ref: "#/types/Timestamp"}
-    errors: [not_found]
+    errors: [not_found, plan_limit_reached]
     examples:
       - name: a download URL
         request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {}}
@@ -659,7 +659,7 @@ operations:
           disposition: {type: string, enum: [attachment, inline], default: attachment}
       headers: {Range: "optional, one byte range"}
     output: bytes
-    errors: [not_found, range_not_satisfiable]
+    errors: [not_found, range_not_satisfiable, plan_limit_reached]
     examples:
       - {name: redirect, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 302}}
 
@@ -736,7 +736,7 @@ operations:
       and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}):
       the name stays in the URL the handler serves, and the disposition comes from the stored name.
       Not audited per request: making a file public
-      and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a
+      and taking it back are. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message "This file is not available right now.": a visitor learns nothing about the account, its plan or its figures. Answers served by the handler carry nosniff and a sandbox policy; a
       redirect to a signed URL carries the content type and disposition in its signature.
     sdk: {server: null, client: null}
     http: {method: GET, path: "/p/{fileId}/{name}", success: [200, 206, 302], response: bytes, servedBy: [mountedHandler, publicDomain], managed: {path: "/p/{fileId}", omit: [name]}}
@@ -751,7 +751,7 @@ operations:
           name:   {type: string, minLength: 1, maxLength: 255}
       headers: {Range: "optional, one byte range"}
     output: bytes
-    errors: [not_found, range_not_satisfiable]
+    errors: [not_found, range_not_satisfiable, plan_limit_reached]
     examples:
       - {name: a logo, request: {path: {fileId: file_01jdz3v8k7t5a0q2f8x9z3e4dh, name: logo.png}}, response: {status: 200}}
 
@@ -839,6 +839,7 @@ operations:
       another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret
       in its path, because that is the link a person opens. A refused GET on a link that exists is
       in the trail as the audit rule says; the visitor's answer is the same not_found.
+      Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message "This file is not available right now.": a visitor learns nothing about the account, its plan or its figures.
     sdk: {server: fl.links.resolve, client: null}
     http: {method: GET, path: "/l/{secret}", success: [302, 200, 206], response: bytes, servedBy: [mountedHandler, linkDomain], managed: {path: "/l", headers: {secret: filelayer-link-secret}}}
     actor: none
@@ -848,7 +849,7 @@ operations:
       path: {required: [secret], properties: {secret: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}}
       headers: {Range: "optional, one byte range"}
     output: bytes
-    errors: [not_found, range_not_satisfiable]
+    errors: [not_found, range_not_satisfiable, plan_limit_reached]
     examples:
       - {name: redirect, request: {path: {secret: Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk}}, response: {status: 302}}
 
@@ -1182,12 +1183,13 @@ operations:
     output:
       type: object
       additionalProperties: false
-      required: [plan, periodStart, periodEnd, limits, projects]
+      required: [plan, periodStart, periodEnd, limits, usage, projects]
       properties:
-        plan:        {type: string, minLength: 1, maxLength: 50}
+        plan:        {type: string, minLength: 1, maxLength: 50, description: "free or pro."}
         periodStart: {$ref: "#/types/Timestamp"}
         periodEnd:   {$ref: "#/types/Timestamp"}
-        limits:      {type: object, additionalProperties: {type: [integer, "null"], minimum: 0}, description: "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."}
+        limits:      {type: object, additionalProperties: {type: [integer, "null"], minimum: 0}, description: "Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units."}
+        usage:       {type: object, additionalProperties: {type: integer, minimum: 0}, description: "The account's use this period, by the same names and in the same units: spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes), downloadsAfterLimit the units of download used after the plan's limit was reached."}
         projects:
           type: array
           items:
@@ -1199,7 +1201,31 @@ operations:
               usage: {type: object, additionalProperties: {type: integer, minimum: 0}, description: "Use this period, by the names of limits."}
     errors: []
     examples:
-      - {name: free, request: {}, response: {status: 200, body: {plan: free, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {projects: 2, apiCalls: 100000}, projects: []}}}
+      - {name: free, request: {}, response: {status: 200, body: {plan: free, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {projects: 2, units: 100000, downloadsAfterLimit: 10000, sharedUnits: 80000}, usage: {units: 0, downloadsAfterLimit: 0}, projects: []}}}
+      - {name: pro, request: {}, response: {status: 200, body: {plan: pro, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {units: null, storage: null, spend: 10000, downloadsAfterLimit: 200000, sharedUnits: null}, usage: {units: 2500000, storage: 21474836480, spend: 500, downloadsAfterLimit: 0}, projects: [{id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, usage: {units: 2500000, storage: 21474836480}}]}}}
+
+  account.setSpendLimit:
+    summary: Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing, deleting and emptying the trash go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: PUT, path: "/account/plan/spend-limit", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token, on the pro plan; on free the answer is invalid_argument with param cents, because the free plan has no spend: it stops at its limits"
+    audit: null
+    input:
+      body: {required: [cents], properties: {cents: {type: integer, minimum: 0, maximum: 100000000, description: "The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now."}}}
+    output:
+      type: object
+      additionalProperties: false
+      required: [spend, spent, periodEnd]
+      properties:
+        spend:     {type: integer, minimum: 0, description: "The limit now, in cents."}
+        spent:     {type: integer, minimum: 0, description: "What this period has cost beyond the plan's price, in cents, on the same base as spend."}
+        periodEnd: {$ref: "#/types/Timestamp"}
+    errors: []
+    examples:
+      - {name: set, request: {body: {cents: 20000}}, response: {status: 200, body: {spend: 20000, spent: 500, periodEnd: "2027-01-01T00:00:00Z"}}}
 
 # The parts of the SDK that are not operations: how it is set up and mounted. The TypeScript types
 # of these come from here too, so no entry point exists that this file does not describe.

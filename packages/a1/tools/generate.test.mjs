@@ -61,7 +61,7 @@ const MUTATIONS = [
   ['a setting default outside its enum', 'enum: [owner, members], default: owner', 'enum: [owner, members], default: everyone', /setting linkSharing: default does not validate/],
   ['an unknown field in an example request', 'body: {expiresIn: "7d", maxDownloads: 3}', 'body: {expiresIn: "7d", maxDownloads: 3, password: "x"}', /shares\.link\/three downloads within a week: request body/],
   ['an example status that is not a success status', "response: {status: 204}}\n\n  files.list", "response: {status: 200}}\n\n  files.list", /uploads\.abort\/abort: response status 200/],
-  ['an error no operation uses', 'errors: [not_found, range_not_satisfiable]\n    examples:\n      - {name: redirect, request: {path: {fileId', 'errors: [not_found]\n    examples:\n      - {name: redirect, request: {path: {fileId', null],
+  ['an error no operation uses', 'errors: [not_found, range_not_satisfiable, plan_limit_reached]\n    examples:\n      - {name: redirect, request: {path: {fileId', 'errors: [not_found, plan_limit_reached]\n    examples:\n      - {name: redirect, request: {path: {fileId', null],
   ['a public URL that is not a URL', 'publicUrl: "https://app.example/api/filelayer/p/', 'publicUrl: "app example/api/filelayer/p/', /files\.setAccess\/make a logo public: response body/],
   ['an access value that does not exist', 'body: {access: public}}', 'body: {access: everyone}}', /files\.setAccess\/make a logo public: request body/],
   ['a setting with a default of the wrong type', 'allowPublic:          {type: boolean, default: false', 'allowPublic:          {type: boolean, default: "no"', /setting allowPublic: default does not validate/],
@@ -84,7 +84,7 @@ for (const [name, from, to, expected] of MUTATIONS) {
   test(`caught: ${name}`, () => {
     assert.equal(text.split(from).length - 1, 1, `the mutation must apply exactly once: ${from.slice(0, 60)}`);
     let broken = text.replace(from, to);
-    if (name === 'an error no operation uses') broken = broken.replaceAll('errors: [not_found, range_not_satisfiable]', 'errors: [not_found]');
+    if (name === 'an error no operation uses') broken = broken.replaceAll('errors: [not_found, range_not_satisfiable, plan_limit_reached]', 'errors: [not_found, plan_limit_reached]');
     const problems = problemsOf(broken);
     assert.ok(problems.length > 0, 'no problem reported');
     if (expected) assert.ok(problems.some((p) => expected.test(p)), `expected ${expected}, got:\n${problems.join('\n')}`);
@@ -147,7 +147,7 @@ test('every build tool is in the MCP list and every error is in it with its fix'
   const mcp = JSON.parse(readFileSync(join(ROOT, 'mcp/build-tools.json'), 'utf8'));
   const account = accountTools(spec).map((t) => t.name).filter((n) => !(n in spec.buildTools));
   assert.deepEqual(mcp.tools.map((t) => t.name), [...Object.keys(spec.buildTools), ...account]);
-  assert.deepEqual(account, ['sessions', 'revoke_session', 'projects_create', 'projects_list', 'keys_list', 'keys_revoke', 'account_plan']);
+  assert.deepEqual(account, ['sessions', 'revoke_session', 'projects_create', 'projects_list', 'keys_list', 'keys_revoke', 'account_plan', 'account_set_spend_limit']);
   for (const [code, e] of Object.entries(spec.errors)) assert.equal(mcp.errors[code].fix, e.fix);
 });
 
@@ -173,7 +173,7 @@ test('the public file type is FileObject', () => {
 
 test('M4: the account operations are Managed only, never in the mounted handler, and ask for the account token', async () => {
   const { ROUTES } = await import('../src/generated/api.ts');
-  const account = ['auth.deviceStart', 'auth.deviceToken', 'auth.logout', 'auth.sessions', 'auth.revokeSession', 'projects.create', 'projects.list', 'keys.create', 'keys.list', 'keys.revoke', 'account.plan'];
+  const account = ['auth.deviceStart', 'auth.deviceToken', 'auth.logout', 'auth.sessions', 'auth.revokeSession', 'projects.create', 'projects.list', 'keys.create', 'keys.list', 'keys.revoke', 'account.plan', 'account.setSpendLimit'];
   for (const op of account) {
     assert.ok(op in ROUTES, op);
     assert.equal(ROUTES[op].handler, false, `${op}: not in the mounted handler`);
