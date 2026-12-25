@@ -17,6 +17,18 @@ import { S3Storage } from '../src/storage-s3.ts';
 import { exportData, csvCell } from '../src/build-tools/export.ts';
 import type { StorageAdapter } from '../src/storage.ts';
 import { createLocalS3 } from './support/local-s3.mjs';
+import { parse } from 'yaml';
+
+/** The answer a build tool returns has the shape its spec declares: every key declared, every required key present, and with exact, every declared key returned. */
+function assertDeclaredShape(tool: string, answer: object, { exact = false } = {}): void {
+  const spec = parse(readFileSync(join(import.meta.dirname, '..', 'spec', 'filelayer.yaml'), 'utf8')) as { buildTools: Record<string, { output: { required?: string[]; properties: Record<string, unknown> } }> };
+  const { required = [], properties } = spec.buildTools[tool]!.output;
+  const keys = Object.keys(answer);
+  assert.deepEqual(keys.filter((k) => !(k in properties)), [], `${tool} returns keys its output schema does not declare`);
+  assert.deepEqual(required.filter((k) => !keys.includes(k)), [], `${tool} leaves out keys its output schema requires`);
+  // export always answers every key, so a key it declares and never returns is a schema defect too.
+  if (exact) assert.deepEqual(Object.keys(properties).filter((k) => !keys.includes(k)), [], `${tool} declares keys it never returns`);
+}
 
 const APP = 'https://app.example';
 const BASE = `${APP}/api/filelayer`;
@@ -84,6 +96,7 @@ for (const kind of ['disk', 's3'] as const) {
       const cwd = temp();
       const res = await exportData({ out: 'exp' }, { database, storage, ...(prefix ? { prefix } : {}) }, { cwd, env: ENV, version: '1.0.0-test' });
       assert.equal(res.ok, true, JSON.stringify(res.errors));
+      assertDeclaredShape('export', res, { exact: true });
       assert.deepEqual(res.counts, { files: 4, links: 1, auditEvents: res.counts.auditEvents, objects: 4 });
       assert.ok(res.counts.auditEvents >= 6);
       const out = join(cwd, 'exp');

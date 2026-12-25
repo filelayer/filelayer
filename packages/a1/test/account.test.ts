@@ -11,6 +11,16 @@ import { accountCall, credentialsPath, ensureGitignored, login, readCredentials 
 import { render, run } from '../src/build-tools/cli.ts';
 import { FilelayerError } from '../src/errors.ts';
 import { isAccountToken, parseApiKey } from '../src/keys.ts';
+import { parse } from 'yaml';
+
+/** The answer a build tool returns has exactly the shape its spec declares: every key declared, every required key present. */
+function assertDeclaredShape(tool: string, answer: object): void {
+  const spec = parse(readFileSync(join(import.meta.dirname, '..', 'spec', 'filelayer.yaml'), 'utf8')) as { buildTools: Record<string, { output: { required?: string[]; properties: Record<string, unknown> } }> };
+  const { required = [], properties } = spec.buildTools[tool]!.output;
+  const keys = Object.keys(answer);
+  assert.deepEqual(keys.filter((k) => !(k in properties)), [], `${tool} returns keys its output schema does not declare`);
+  assert.deepEqual(required.filter((k) => !keys.includes(k)), [], `${tool} leaves out keys its output schema requires`);
+}
 
 let svc: AccountService;
 const dirs: string[] = [];
@@ -257,6 +267,7 @@ test('D095-4 diagnose: says what the error means and what in this setup causes i
   assert.equal(out.code, 'config_api_key');
   assert.ok(out.fix && out.meaning);
   assert.equal(out.requestId, 'req_123');
+  assertDeclaredShape('diagnose', out);
   assert.ok(out.findings.some((f) => f.id === 'key_is_account_token' && f.severity === 'error'));
   assert.ok(out.findings.some((f) => f.id === 'key_not_gitignored') === false, 'an account token is not reported as a key');
   assert.ok(!JSON.stringify(out).includes(token.slice(8)), 'no part of the token');
