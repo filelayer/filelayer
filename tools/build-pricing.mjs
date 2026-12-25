@@ -270,8 +270,10 @@ function scenarioSection(p, c, sc) {
   out.push('<div class="table-scroll">', '<table class="pr-scen-table">', '  <thead>',
     `    <tr><th scope="col">Scenario</th>${scen.ASSUMPTIONS.map((k) => `<th scope="col">${esc(w.assumptionNames[k])}</th>`).join('')}<th scope="col">Plan</th><th scope="col">Estimated month</th></tr>`,
     '  </thead>', '  <tbody>');
+  // A scenario without the label says what it is under, and when, and that this is not a production ceiling.
+  const underLoad = sc.evidence ? w.underLoad.replace('{date}', new Date(sc.evidence.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })) : '';
   rows.forEach((r, i) => {
-    const flags = [r.needsClosed ? w.proNotOpen : '', r.label ? w.loadLabel : ''].filter(Boolean);
+    const flags = [r.needsClosed ? w.proNotOpen : '', r.label ? w.loadLabel : underLoad].filter(Boolean);
     const data = { size: r.s.size, product: r.s.product, label: r.label, assumptions: Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, r.a[k]])) };
     out.push(`    <tr data-scenario="${esc(r.s.id)}" data-values="${esc(JSON.stringify(data))}"><th scope="row">${esc(r.s.size)}<span class="pr-scen-kind">${esc(r.s.product)}</span></th>${scen.ASSUMPTIONS.map((k) => `<td>${shown[k](r.a)}</td>`).join('')}<td>${esc(c.managed.plans[r.e.plan].name)}</td><td>${usd(p, Math.round(r.e.total * 100) / 100)}${flags.map((f) => `<span class="pr-scen-flag">${esc(f)}</span>`).join('')}</td></tr>`);
   });
@@ -279,7 +281,7 @@ function scenarioSection(p, c, sc) {
   out.push(`    <tr class="pr-scen-more"><td colspan="${scen.ASSUMPTIONS.length + 3}">${esc(w.sameFormula)}</td></tr>`);
   out.push('  </tbody>', '</table>', '</div>', `<p class="fine">${esc(w.baseline)}</p>`);
   // What the script reads is on the elements above: each row's data-values (no brand, no amount) and these words.
-  out[out.findIndex((x) => x === '<div id="scenario-pick" hidden>')] = `<div id="scenario-pick" hidden data-load-label="${esc(w.loadLabel)}" data-pro-not-open="${esc(w.proNotOpen)}" data-closed="${esc(Object.keys(p.plans).filter((id) => !c.managed.plans[id]?.open).join(' '))}">`;
+  out[out.findIndex((x) => x === '<div id="scenario-pick" hidden>')] = `<div id="scenario-pick" hidden data-load-label="${esc(w.loadLabel)}" data-under-load="${esc(underLoad)}" data-pro-not-open="${esc(w.proNotOpen)}" data-closed="${esc(Object.keys(p.plans).filter((id) => !c.managed.plans[id]?.open).join(' '))}">`;
   out.push('</section>', '');
   return out.join('\n');
 }

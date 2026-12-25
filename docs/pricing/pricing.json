@@ -66,6 +66,7 @@
     "note": "Illustrative product archetypes. Not actual customers or estimates of their infrastructure spend.",
     "estimates": "Estimates, not quotes: the month comes from these assumptions and the prices in /pricing.json.",
     "loadLabel": "not yet load-tested at this scale",
+    "underLoad": "under what a load test on staging sustained on {date}; not a production ceiling",
     "proNotOpen": "Needs Pro, which cannot be bought yet.",
     "noBackup": "None of these is a production setup: Filelayer does not keep a backup copy of your files.",
     "sameFormula": "Past the last one, the same formula keeps applying.",

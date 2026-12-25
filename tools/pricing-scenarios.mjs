@@ -16,6 +16,9 @@
  *     second and its storage are under what staging sustained without an
  *     error (docs/pricing/load-evidence.json), and a peak per second needs
  *     the scenario's own peakFactor: without one, the label stays;
+ *   - a scenario without the label says, in its row and its card, that it is
+ *     under what a load test on staging sustained, on which day, and that this
+ *     is not a production ceiling, so no reader takes it for one;
  *   - a brand reference ("X-style") lives only in scenario-references.json,
  *     which only the text shown on selecting a scenario reads, and appears
  *     nowhere else that is published;
@@ -131,6 +134,7 @@ export function scenarioProblems({ scenarios, baseline, references, published, w
   if (words?.note !== NOTE) out.push(`docs/pricing/pricing.json: scenarios.note is not "${NOTE}"`);
   if (words?.loadLabel !== LOAD_LABEL) out.push(`docs/pricing/pricing.json: scenarios.loadLabel is not "${LOAD_LABEL}"`);
   for (const k of ['estimates', 'proNotOpen', 'noBackup', 'sameFormula']) if (!words?.[k]) out.push(`docs/pricing/pricing.json: scenarios.${k} is missing`);
+  if (!/\{date\}/.test(words?.underLoad ?? '') || !/not a production ceiling/.test(words?.underLoad ?? '')) out.push('docs/pricing/pricing.json: scenarios.underLoad says when the staging load test ran ({date}) and that it is not a production ceiling');
   if (/enterprise|contact (us|sales)|talk to/i.test(JSON.stringify(words ?? {}))) out.push('docs/pricing/pricing.json: the scenarios offer no Enterprise plan and no sales contact');
   return out;
 }
@@ -187,7 +191,7 @@ export { sha };
 /** Every refusal, each on its own, on a synthetic scenario. Returns what went wrong. */
 export function selfTest() {
   const bad = [];
-  const words = { note: NOTE, loadLabel: LOAD_LABEL, estimates: 'Estimates, not quotes.', proNotOpen: 'Pro cannot be bought yet.', noBackup: 'No backup copy.', sameFormula: 'The same formula keeps applying.' };
+  const words = { note: NOTE, loadLabel: LOAD_LABEL, estimates: 'Estimates, not quotes.', proNotOpen: 'Pro cannot be bought yet.', noBackup: 'No backup copy.', sameFormula: 'The same formula keeps applying.', underLoad: 'under what staging sustained on {date}; not a production ceiling' };
   const make = () => {
     const baseline = { date: '2030-01-01', assumptions: { activeUsers: 50, uploadsPerMonth: 300, avgUploadBytes: 200000, downloadsPerMonth: 3000, metadataCallsPerMonth: 9000, storedGb: 1 }, why: Object.fromEntries(ASSUMPTIONS.map((k) => [k, 'Because a small team works that way.'])) };
     const s = { id: 'side', order: 1, placeholder: false, size: 'Side project, 50 active users', product: 'A to-do app with attachments', baseline, history: [] };
@@ -216,6 +220,8 @@ export function selfTest() {
     ['the archetype note changed', (x) => { x.words.note = 'Examples.'; }, /scenarios\.note/],
     ['the load label changed', (x) => { x.words.loadLabel = 'tested'; }, /scenarios\.loadLabel/],
     ['no line on the missing backup', (x) => { delete x.words.noBackup; }, /noBackup/],
+    ['an unlabelled scenario read as production', (x) => { x.words.underLoad = 'load-tested on {date}'; }, /underLoad/],
+    ['an unlabelled scenario with no date', (x) => { x.words.underLoad = 'under staging; not a production ceiling'; }, /underLoad/],
     ['an Enterprise offer', (x) => { x.words.sameFormula = 'Past it, talk to us about Enterprise.'; }, /no Enterprise/],
   ];
   for (const [what, change, why, main] of cases) {

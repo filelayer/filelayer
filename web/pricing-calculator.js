@@ -75,7 +75,7 @@ function scenarios(pricing, form, money, syncRanges, show) {
   const card = document.getElementById('scenario-card');
   if (!pick || !slider || !card) return;
   const rows = [...document.querySelectorAll('tr[data-scenario]')].map((tr) => ({ id: tr.dataset.scenario, ...JSON.parse(tr.dataset.values) }));
-  const words = { loadLabel: pick.dataset.loadLabel, proNotOpen: pick.dataset.proNotOpen, closed: (pick.dataset.closed ?? '').split(' ') };
+  const words = { loadLabel: pick.dataset.loadLabel, underLoad: pick.dataset.underLoad, proNotOpen: pick.dataset.proNotOpen, closed: (pick.dataset.closed ?? '').split(' ') };
   let refs = {};
   const plans = Object.keys(pricing.plans);
   const planOf = (u) => plans.find((id) => !estimate(pricing, id, u).refused) ?? plans[plans.length - 1];
@@ -90,6 +90,7 @@ function scenarios(pricing, form, money, syncRanges, show) {
     card.replaceChildren(el('h4', s.size), el('p', refs[s.id] ? `${s.product} (${refs[s.id]})` : s.product, 'kind'), el('p', `${money(e.total)} a month on ${name}`, 'month'));
     if (words.closed.includes(plan)) card.append(el('p', words.proNotOpen, 'flag'));
     if (s.label) card.append(el('p', words.loadLabel, 'flag'));
+    else if (words.underLoad) card.append(el('p', words.underLoad, 'flag'));
     form.elements.plan.value = plan;
     form.elements.uploads.value = String(a.uploadsPerMonth);
     form.elements.size.value = String(Number((a.avgUploadBytes / MIB).toFixed(2)));
