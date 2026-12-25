@@ -34,11 +34,8 @@ It tests the routes Filelayer adds to your app, not the ones you write yourself.
 
 ## Who builds and maintains Filelayer?
 
-Filelayer is maintained by [Jorge Urios](https://github.com/jorgeurios), an
-independent founder based in Madrid, Spain, working alongside nine specialized
-AI agents.
-
-An independent founder, supported by specialized AI agents.
+[Jorge Urios](https://github.com/jorgeurios), an independent founder, supported
+by specialized AI agents.
 
 Each agent has a defined responsibility across engineering, independent code
 auditing, verification of public claims and sources, website and distribution,
