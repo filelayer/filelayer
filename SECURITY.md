@@ -38,7 +38,7 @@ Report it privately, by either route:
   preferred route.
 
 Reports go directly to Jorge Urios, who maintains Filelayer.
-[`TRUST.md`](TRUST.md#who-maintains-this) says who he is.
+[`TRUST.md`](TRUST.md#who-builds-and-maintains-filelayer) says who he is.
 
 We do not currently run a bug bounty and have no budget for one. We will say so
 plainly rather than imply a reward that does not exist.
