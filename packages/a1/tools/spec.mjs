@@ -83,6 +83,18 @@ function collectRefs(value, out = []) {
 }
 
 /** Every problem found, as one line each. An empty list means the spec can be generated from. */
+/** [path, name] for each name a schema requires and does not declare in its own properties. */
+export function requiredNotDeclared(value, path = '', out = []) {
+  if (Array.isArray(value)) { value.forEach((v, i) => requiredNotDeclared(v, `${path}[${i}]`, out)); return out; }
+  if (!value || typeof value !== 'object') return out;
+  const { required, properties } = value;
+  if (Array.isArray(required) && properties && typeof properties === 'object' && !Array.isArray(properties)) {
+    for (const name of required) if (typeof name === 'string' && !(name in properties)) out.push([path || '/', name]);
+  }
+  for (const [k, v] of Object.entries(value)) requiredNotDeclared(v, path ? `${path}.${k}` : k, out);
+  return out;
+}
+
 export function checkSpec(spec) {
   const problems = [];
   const fail = (m) => problems.push(m);
@@ -98,6 +110,11 @@ export function checkSpec(spec) {
     const m = /^#\/types\/([A-Za-z]+)$/.exec(ref);
     if (!m || !(m[1] in types)) fail(`unresolved $ref ${ref}`);
   }
+  // A name in `required` that is not among the same schema's `properties`. JSON Schema accepts it, so
+  // no validator objects, and every generated file stays coherent with the spec: the D167 export block
+  // was inserted one line too early, inside diagnose.output, so `findings` became a property of
+  // export.output while diagnose still required it, and every gate passed. Fact check caught it.
+  for (const [path, name] of requiredNotDeclared(spec)) fail(`${path}: requires ${name}, which is not among its properties`);
   if (problems.length) return problems;
 
   const ajv = new Ajv2020({ strict: false, allErrors: true });

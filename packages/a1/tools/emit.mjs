@@ -312,7 +312,8 @@ export function emitExamples(spec, hash) {
 export function emitMcpTools(spec, hash) {
   const exportOf = Object.fromEntries(Object.entries(spec.sdk.build?.exports ?? {}).map(([fn, tool]) => [tool, fn]));
   const module = `${spec.info.package}/build`;
-  const tools = Object.entries(spec.buildTools).map(([name, t]) => ({
+  // mcp: false keeps a build tool to the CLI: one a person types, never an agent (D167 export).
+  const tools = Object.entries(spec.buildTools).filter(([, t]) => t.mcp !== false).map(([name, t]) => ({
     name,
     description: [t.summary, t.details].filter(Boolean).map((s) => String(s).trim()).join(' '),
     inputSchema: toJsonSchema(t.input),

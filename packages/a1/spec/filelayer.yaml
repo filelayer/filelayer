@@ -366,7 +366,7 @@ types:
       at:        {$ref: "#/types/Timestamp"}
       action:    {$ref: "#/types/AuditAction"}
       decision:  {type: string, enum: [allow, deny]}
-      reason:    {type: [string, "null"], description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace)."}
+      reason:    {type: [string, "null"], description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace)."}
       actor:     {oneOf: [{$ref: "#/types/AppId"}, {type: "null"}], description: "The app's user id. null for a link or public download, which no signed-in user makes."}
       workspace: {$ref: "#/types/AppId", description: "The reader's workspace: audit.list shows no other."}
       fileId:    {oneOf: [{$ref: "#/types/FileId"}, {type: "null"}], description: "null when the file is not this workspace's, or private is true."}
@@ -576,7 +576,7 @@ operations:
       - {name: abort, request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}, response: {status: 204}}
 
   files.list:
-    summary: The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
+    summary: The files of the actor's workspace that the actor may read, newest first. Filelayer's permission filter is part of the query, never applied afterwards. With fileAccess set, it is asked for every row of the page and a refused row is left out, so a page can be shorter than limit, or empty with a nextCursor; keep going until nextCursor is null.
     sdk: {server: fl.files.list, client: files.list}
     http: {method: GET, path: /files, success: 200, managed: {queryHeaders: {uploadedBy: filelayer-query-uploaded-by}}}
     actor: required
@@ -736,7 +736,9 @@ operations:
       and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}):
       the name stays in the URL the handler serves, and the disposition comes from the stored name.
       Not audited per request: making a file public
-      and taking it back are. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message "This file is not available right now.": a visitor learns nothing about the account, its plan or its figures. Answers served by the handler carry nosniff and a sandbox policy; a
+      and taking it back are. With fileAccess set (self-hosted), fileAccess is asked on every request
+      with actor null, a refusal is the same not_found and is not recorded either, and the bytes are
+      served private, no-store instead of public, max-age=300, so no shared cache outlives a refusal. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message "This file is not available right now.": a visitor learns nothing about the account, its plan or its figures. Answers served by the handler carry nosniff and a sandbox policy; a
       redirect to a signed URL carries the content type and disposition in its signature.
     sdk: {server: null, client: null}
     http: {method: GET, path: "/p/{fileId}/{name}", success: [200, 206, 302], response: bytes, servedBy: [mountedHandler, publicDomain], managed: {path: "/p/{fileId}", omit: [name]}}
@@ -1245,6 +1247,8 @@ sdk:
         mount:        {type: string, default: /api/filelayer, description: "Where the handler is mounted."}
         allowedOrigins: {type: array, items: {type: string, format: uri}, description: "Self-hosted. The origins whose pages may change things through the handler (a browser's request from any other is cross_site_request). The origin of publicUrl is always allowed; add the others the app is served from (www and without, a preview URL, localhost and 127.0.0.1). Each an https origin with no path, query or fragment; http only for localhost, 127.0.0.1 and [::1]. Also read from FILELAYER_ALLOWED_ORIGINS, comma-separated."}
         resolveActor: {description: "(request) => ActorContext | null, sync or async. The only place the app says who is asking."}
+        fileAccess:   {description: "Self-hosted. ({ actor, action, file }) => true | false | { allow: false, reason }, sync or async: the app's own rule per file, asked once Filelayer's rules allow, on every way to a file: the handler, the server calls, files.list (each row; a refused row is left out), share links and public files (actor null). action is read, download, share or manage. Only true allows; anything else, a throw or no answer within fileAccessTimeoutMs denies, with the same not_found as a file that does not exist, recorded with reason app_rule (app_rule:<reason>, at most 200 characters; no personal data), app_rule_error or app_rule_timeout, except a row left out of files.list and a refused public file, which are not recorded, as no listing row and no public read is. It takes access away, never gives it. With it, public files are served private, no-store. Refused with an API key: Managed does not run it."}
+        fileAccessTimeoutMs: {type: integer, minimum: 100, maximum: 10000, default: 2000, description: "Self-hosted. How long fileAccess may take before the access is denied."}
         settings:     {$ref: "#/settings"}
         signingSecret:
           description: >-
@@ -1514,6 +1518,36 @@ buildTools:
         requestId: {type: [string, "null"], description: "To quote to support if the findings do not settle it."}
         request:   {type: [object, "null"], description: "What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked."}
         findings:  {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning, ok]}, message: {type: string}, fix: {type: string}}}}
+  export:
+    summary: "Self-hosted: write to a folder, in standard formats, what an app needs to leave Filelayer: the record and the bytes of each file's current version (ready files, and those in the trash with --includeTrashed), its access, the share links without their secrets, and the audit trail, as JSONL (files also as CSV), with a manifest of the sha256 of each. Read only; deletes nothing."
+    details: >-
+      It connects as check does: the app's own pg at DATABASE_URL, and the bucket from S3_ENDPOINT,
+      S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (S3_REGION, S3_PREFIX), or a folder with
+      --disk. The database part is one read-only transaction at repeatable read, so the export is one
+      consistent picture and nothing can be written. Each file's bytes go to objects/<fileId>; its
+      name is only in files.jsonl and files.csv. No link secret or its hash, no audit key and no
+      signing secret is exported. Every file written is read back against the manifest. An object the
+      database names and the bucket no longer holds is an error in the answer, never skipped. Spreadsheet
+      formulas in files.csv are made inert. Not incremental: a cut-short export is run again into a new
+      folder. Managed is not covered. CLI only: it is not an MCP tool, and npx filelayer mcp refuses
+      it even when it is named.
+    mcp: false
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        out:            {type: string, default: filelayer-export, description: "The folder to write; it must not exist or be empty."}
+        disk:           {type: string, description: "The bucket is this folder (disk()), instead of the S3_* variables."}
+        includeTrashed: {type: boolean, default: false, description: "Also export files in the trash."}
+    output:
+      type: object
+      required: [ok, out, counts, errors, next]
+      properties:
+        ok:     {type: boolean}
+        out:    {type: string}
+        counts: {type: object, properties: {files: {type: integer}, links: {type: integer}, auditEvents: {type: integer}, objects: {type: integer}}}
+        errors: {type: array, items: {type: object, required: [fileId, error], properties: {fileId: {type: string}, error: {type: string}}}}
+        next:   {type: array, items: {type: string}, description: "What to delete to remove Filelayer, once every object is exported: the schema, the objects under w/ and filelayer-probe/ (under the prefix), and unfinished multipart uploads under those two."}
 
 guides:
   quickstart:

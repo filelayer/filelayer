@@ -112,8 +112,16 @@ test('with a delivery configuration, downloads, links and public files point at 
     // One path segment, the token: no name, and nothing of the file readable anywhere in the URL.
     const m = new RegExp(`^https://(${label}\\.filelayercontent\\.com)/([^/?#]+)$`).exec(url);
     assert.ok(m, url);
-    for (const leak of ['pic', 'one', '.png', 'acme', P, label.slice(0, 12), file.id, file.id.slice(5)]) assert.ok(!url.slice(url.indexOf('/', 8)).includes(leak), `${leak} in ${url}`);
-    for (const part of m[2]!.split('.')) assert.doesNotMatch(Buffer.from(part, 'base64url').toString('latin1'), /pic|acme|image\/png|"k"/, 'no part decodes to the claims');
+    // The token is random ciphertext, so a short word ("one", "pic") turns up in it by chance: the test
+    // failed that way once. It holds instead what cannot happen by chance: the path is base64url only
+    // (so the name "pic one.png" and "image/png" cannot be in it), and no value of 12 or more characters
+    // (the project, the file id, a whole claim) is in it, as text or decoded.
+    assert.match(m[2]!, /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/, 'the token is base64url parts only');
+    for (const leak of [P, label.slice(0, 12), file.id, file.id.slice(5)]) assert.ok(!m[2]!.includes(leak), `${leak} in ${url}`);
+    for (const part of m[2]!.split('.')) {
+      const decoded = Buffer.from(part, 'base64url').toString('latin1');
+      for (const claim of ['"n":"pic one.png"', `"p":"${P}"`, '"t":"image/png"', 'pic one.png', P, file.id]) assert.ok(!decoded.includes(claim), `a part decodes to ${claim}`);
+    }
     const claims = (await verify(m[1]!, m[2]!, SECRET))!;
     assert.ok(claims, 'the Worker opens it');
     assert.equal(m[2]!.split('.')[2], '7');

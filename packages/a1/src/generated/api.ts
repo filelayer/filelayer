@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 819a89a12ca43fad). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 d9cc431b1daa37b6). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -206,7 +206,7 @@ export type AuditEvent = {
   at: Timestamp;
   action: AuditAction;
   decision: "allow" | "deny";
-  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace). */
+  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace). */
   reason: string | null;
   /** The app's user id. null for a link or public download, which no signed-in user makes. */
   actor: AppId | null;
@@ -636,7 +636,7 @@ export type UploadsAbortOptions = {
 };
 export type UploadsAbortResult = void;
 
-/** The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards. */
+/** The files of the actor's workspace that the actor may read, newest first. Filelayer's permission filter is part of the query, never applied afterwards. With fileAccess set, it is asked for every row of the page and a refused row is left out, so a page can be shorter than limit, or empty with a nextCursor; keep going until nextCursor is null. */
 
 export type FilesListPath = Record<string, unknown>;
 export type FilesListOptions = {
@@ -1795,6 +1795,33 @@ export type DiagnoseResult = {
     message: string;
     fix: string;
   }>;
+};
+
+/** Self-hosted: write to a folder, in standard formats, what an app needs to leave Filelayer: the record and the bytes of each file's current version (ready files, and those in the trash with --includeTrashed), its access, the share links without their secrets, and the audit trail, as JSONL (files also as CSV), with a manifest of the sha256 of each. Read only; deletes nothing. */
+
+export type ExportInput = {
+  /** The folder to write; it must not exist or be empty. */
+  out?: string;
+  /** The bucket is this folder (disk()), instead of the S3_* variables. */
+  disk?: string;
+  /** Also export files in the trash. */
+  includeTrashed?: boolean;
+};
+export type ExportResult = {
+  ok: boolean;
+  out: string;
+  counts: {
+    files?: number;
+    links?: number;
+    auditEvents?: number;
+    objects?: number;
+  };
+  errors: Array<{
+    fileId: string;
+    error: string;
+  }>;
+  /** What to delete to remove Filelayer, once every object is exported: the schema, the objects under w/ and filelayer-probe/ (under the prefix), and unfinished multipart uploads under those two. */
+  next: Array<string>;
 };
 
 export const API_VERSION = "v1";

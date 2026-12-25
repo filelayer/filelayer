@@ -1,8 +1,8 @@
 // filelayer(options): the one entry point. Self-hosted with database and storage; Managed with apiKey.
 import { randomBytes } from 'node:crypto';
 import type { ActorContext, Settings } from './generated/api.ts';
-import { Core, type SigningSecret } from './core.ts';
-export { migrate, signingSecretFrom, type SigningSecret, type JobsResult } from './core.ts';
+import { Core, type SigningSecret, type FileAccess } from './core.ts';
+export { migrate, signingSecretFrom, type SigningSecret, type JobsResult, type FileAccess, type FileAccessQuery, type FileAccessAction } from './core.ts';
 import { FilelayerError } from './errors.ts';
 import { bodyKind, createFetchHandler, errorResponse, type ResolveActor } from './handler.ts';
 import { resolveSettings } from './settings.ts';
@@ -37,6 +37,16 @@ export interface FilelayerOptions {
   allowedOrigins?: string[];
   mount?: string;
   resolveActor: ResolveActor;
+  /**
+   * Self-hosted: your own rule per file, asked once Filelayer's rules allow, on every way to a file
+   * (the handler, server calls, listings, share links with actor null, public files with actor null).
+   * Only true allows; false, { allow: false, reason }, a throw or no answer within fileAccessTimeoutMs
+   * deny, as not_found, recorded with the reason (a row left out of a listing and a refused public file
+   * are not recorded, as no listing row and no public read is). It can take access away, never give it.
+   */
+  fileAccess?: FileAccess;
+  /** How long fileAccess may take, in milliseconds: 100 to 10000. Default 2000. */
+  fileAccessTimeoutMs?: number;
   settings?: Settings;
   /**
    * Signs the short-lived upload and download URLs of stores that cannot sign. Set it when more than
@@ -111,6 +121,8 @@ function makeCore(options: FilelayerOptions, mount: string): Core | ManagedCore 
   const apiKey = options.apiKey ?? (options.database || options.storage ? undefined : env('FILELAYER_API_KEY'));
   const selfHosted = Boolean(options.database && options.storage);
   if (apiKey && (options.database || options.storage)) throw new FilelayerError('config_no_backend');
+  // D167: a rule that is not run would leave files open; Managed does not run it, so it is refused.
+  if (apiKey && options.fileAccess !== undefined) throw new FilelayerError('invalid_argument', 'fileAccess runs self-hosted only: with an API key (Managed) it would not be asked. Remove it, or run self-hosted with database and storage.', { param: 'fileAccess' });
   if (!apiKey && !selfHosted) throw new FilelayerError('config_no_backend');
 
   // Set and empty (or only spaces and commas) is the same as not set: publicUrl's origin alone.
@@ -127,6 +139,8 @@ function makeCore(options: FilelayerOptions, mount: string): Core | ManagedCore 
   }) : new Core({
     database: options.database!,
     storage: options.storage!,
+    ...(options.fileAccess !== undefined ? { fileAccess: options.fileAccess } : {}),
+    ...(options.fileAccessTimeoutMs !== undefined ? { fileAccessTimeoutMs: options.fileAccessTimeoutMs } : {}),
     publicUrl,
     ...(allowedOrigins.length ? { allowedOrigins } : {}),
     mount,

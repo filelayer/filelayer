@@ -200,3 +200,23 @@ test('a message whose jsonrpc is not "2.0" gets -32600, and the server keeps ser
   assert.equal(byId[2]!.error!.code, -32600);
   assert.deepEqual(byId[3]!.result, {});
 });
+
+test('D167: export is CLI only. It is not in mcp/build-tools.json, the MCP server does not list or run it, and run() refuses it with via mcp', { timeout: 30_000 }, async () => {
+  // It writes the files and data of every user to disk, so it is not an MCP tool (00, F1); MCP is F2's decision.
+  const listed = (JSON.parse(readFileSync(join(import.meta.dirname, '..', 'mcp', 'build-tools.json'), 'utf8')) as { tools: Array<{ name: string }> }).tools.map((t) => t.name);
+  assert.ok(!listed.includes('export'), 'export is not an MCP tool');
+  const cwd = temp();
+  const client = await connect(cwd, temp());
+  try {
+    const { tools } = await client.listTools();
+    assert.ok(!tools.some((t) => t.name === 'export'));
+    await assert.rejects(client.callTool({ name: 'export', arguments: { out: 'exp' } }), /Unknown tool/);
+  } finally {
+    await client.close();
+  }
+  const r = await run('export', { out: 'exp' }, { cwd, via: 'mcp', env: { DATABASE_URL: 'postgres://u:p@h/d', S3_ENDPOINT: 'http://h', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' } });
+  assert.equal(r.ok, false);
+  assert.match(JSON.stringify(r.output), /only from the CLI/);
+  const { readdirSync } = await import('node:fs');
+  assert.ok(!readdirSync(cwd).includes('exp'), 'nothing written');
+});

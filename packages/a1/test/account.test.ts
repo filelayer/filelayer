@@ -11,6 +11,16 @@ import { accountCall, credentialsPath, ensureGitignored, login, readCredentials 
 import { render, run } from '../src/build-tools/cli.ts';
 import { FilelayerError } from '../src/errors.ts';
 import { isAccountToken, parseApiKey } from '../src/keys.ts';
+import { parse } from 'yaml';
+
+/** The answer a build tool returns has exactly the shape its spec declares: every key declared, every required key present. */
+function assertDeclaredShape(tool: string, answer: object): void {
+  const spec = parse(readFileSync(join(import.meta.dirname, '..', 'spec', 'filelayer.yaml'), 'utf8')) as { buildTools: Record<string, { output: { required?: string[]; properties: Record<string, unknown> } }> };
+  const { required = [], properties } = spec.buildTools[tool]!.output;
+  const keys = Object.keys(answer);
+  assert.deepEqual(keys.filter((k) => !(k in properties)), [], `${tool} returns keys its output schema does not declare`);
+  assert.deepEqual(required.filter((k) => !keys.includes(k)), [], `${tool} leaves out keys its output schema requires`);
+}
 
 let svc: AccountService;
 const dirs: string[] = [];
@@ -240,7 +250,9 @@ test('M4: account tools without a session fail before the network and say to sig
 test('M4: the CLI and the MCP list name the same tools; every account operation has its tool', async () => {
   const { TOOLS, ACCOUNT_TOOLS } = await import('../src/build-tools/cli.ts');
   const mcp = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'mcp', 'build-tools.json'), 'utf8')) as { tools: Array<{ name: string; inputSchema: unknown }> };
-  assert.deepEqual([...mcp.tools.map((t) => t.name)].sort(), [...TOOLS].sort());
+  // export is the one CLI-only tool (D167): MCP does not list it.
+  assert.ok(TOOLS.includes('export'));
+  assert.deepEqual([...mcp.tools.map((t) => t.name)].sort(), TOOLS.filter((t) => t !== 'export').sort());
   assert.deepEqual(Object.values(ACCOUNT_TOOLS).sort(), ['account.plan', 'account.setSpendLimit', 'auth.revokeSession', 'auth.sessions', 'keys.list', 'keys.revoke', 'projects.create', 'projects.list']);
   assert.ok(!JSON.stringify(mcp.tools).includes('$ref'), 'each tool schema stands alone');
 });
@@ -255,6 +267,7 @@ test('D095-4 diagnose: says what the error means and what in this setup causes i
   assert.equal(out.code, 'config_api_key');
   assert.ok(out.fix && out.meaning);
   assert.equal(out.requestId, 'req_123');
+  assertDeclaredShape('diagnose', out);
   assert.ok(out.findings.some((f) => f.id === 'key_is_account_token' && f.severity === 'error'));
   assert.ok(out.findings.some((f) => f.id === 'key_not_gitignored') === false, 'an account token is not reported as a key');
   assert.ok(!JSON.stringify(out).includes(token.slice(8)), 'no part of the token');

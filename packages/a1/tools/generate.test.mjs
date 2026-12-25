@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'yaml';
-import { checkSpec, installSpec, loadSpec, SPEC_PATH } from './spec.mjs';
+import { checkSpec, installSpec, loadSpec, requiredNotDeclared, SPEC_PATH } from './spec.mjs';
 import { compare, outputs, ROOT, run } from './generate.mjs';
 import { accountTools } from './emit.mjs';
 
@@ -146,9 +146,26 @@ test('every build tool is in the MCP list and every error is in it with its fix'
   const { spec } = loadSpec(text);
   const mcp = JSON.parse(readFileSync(join(ROOT, 'mcp/build-tools.json'), 'utf8'));
   const account = accountTools(spec).map((t) => t.name).filter((n) => !(n in spec.buildTools));
-  assert.deepEqual(mcp.tools.map((t) => t.name), [...Object.keys(spec.buildTools), ...account]);
+  // mcp: false keeps a build tool to the CLI; today that is export alone (D167).
+  assert.deepEqual(Object.entries(spec.buildTools).filter(([, t]) => t.mcp === false).map(([n]) => n), ['export']);
+  assert.deepEqual(mcp.tools.map((t) => t.name), [...Object.entries(spec.buildTools).filter(([, t]) => t.mcp !== false).map(([n]) => n), ...account]);
   assert.deepEqual(account, ['sessions', 'revoke_session', 'projects_create', 'projects_list', 'keys_list', 'keys_revoke', 'account_plan', 'account_set_spend_limit']);
   for (const [code, e] of Object.entries(spec.errors)) assert.equal(mcp.errors[code].fix, e.fix);
+});
+
+test('a schema that requires a name it does not declare is a spec problem, and none reaches the MCP list or the OpenAPI document', () => {
+  // The D167 export block once landed inside diagnose.output: diagnose required findings and no longer
+  // declared it, export.output declared it, and every generated file agreed with that spec.
+  const text = readFileSync(SPEC_PATH, 'utf8');
+  const findings = text.split('\n').find((l) => l.startsWith('        findings:  {type: array'));
+  assert.ok(findings, 'diagnose.output declares findings');
+  const broken = text.replace(findings + '\n', '').replace(/(\n  export:\n(?:.*\n)*?        next: .*\n)/, `$1${findings}\n`);
+  assert.notEqual(broken, text);
+  const problems = checkSpec(loadSpec(broken).spec);
+  assert.ok(problems.some((p) => /buildTools\.diagnose\.output: requires findings/.test(p)), problems.join('\n'));
+  assert.deepEqual(checkSpec(loadSpec(text).spec), []);
+  assert.deepEqual(requiredNotDeclared(JSON.parse(readFileSync(join(ROOT, 'mcp/build-tools.json'), 'utf8'))), []);
+  assert.deepEqual(requiredNotDeclared(parse(readFileSync(join(ROOT, 'openapi.yaml'), 'utf8'))), []);
 });
 
 test('the MCP list carries every example and the import of the three build functions', () => {

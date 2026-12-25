@@ -22,8 +22,22 @@ export async function migrate(database: Database): Promise<void> {
   await database.query('INSERT INTO filelayer.project (id) VALUES ($1) ON CONFLICT DO NOTHING', [SELF_HOSTED_PROJECT]);
 }
 
+/** D167: what fileAccess is asked. The file as the app knows it, never its storage key. */
+export type FileAccessAction = 'read' | 'download' | 'share' | 'manage';
+export interface FileAccessQuery {
+  actor: { user: string; workspace: string; role: Role | null } | null;
+  action: FileAccessAction;
+  file: { id: string; workspace: string; uploadedBy: string | null; access: 'private' | 'workspace' | 'public'; name: string; contentType: string; metadata: Record<string, unknown> };
+}
+/** true allows; anything else, a throw, or no answer in time denies. It can only take access away. */
+export type FileAccess = (query: FileAccessQuery) => boolean | { allow: false; reason: string } | Promise<boolean | { allow: false; reason: string }>;
+
 export interface CoreOptions {
   database: Database;
+  /** D167: the app's own rule per file, asked after Filelayer's rules allow. Self-hosted only. */
+  fileAccess?: FileAccess;
+  /** How long fileAccess may take, in ms: 100 to 10000, default 2000. Past it, the access is denied. */
+  fileAccessTimeoutMs?: number;
   /** The project this core serves. Self-hosted, the one fixed project; Managed, one core per project. */
   projectId?: string;
   /** Managed: the plan's audit window in days. The window in force is the shorter of it and auditRetention, never under 30. */
@@ -259,6 +273,8 @@ export class Core {
   readonly settings: ResolvedSettings;
   readonly #publicUrl: string;
   readonly #allowedOrigins: string[] | undefined;
+  readonly #fileAccess: FileAccess | null;
+  readonly #fileAccessTimeoutMs: number;
   readonly mount: string;
   readonly projectId: string;
   readonly region: string | null;
@@ -294,6 +310,11 @@ export class Core {
     this.settings = resolveSettings(options.settings);
     this.#publicUrl = (options.publicUrl ?? '').replace(/\/+$/, '');
     this.#allowedOrigins = options.allowedOrigins;
+    if (options.fileAccess !== undefined && typeof options.fileAccess !== 'function') throw new FilelayerError('invalid_argument', 'fileAccess is a function from { actor, action, file } to true, false or { allow: false, reason }.', { param: 'fileAccess' });
+    const t = options.fileAccessTimeoutMs ?? 2000;
+    if (!Number.isInteger(t) || t < 100 || t > 10000) throw new FilelayerError('invalid_argument', 'fileAccessTimeoutMs is a whole number of milliseconds from 100 to 10000.', { param: 'fileAccessTimeoutMs' });
+    this.#fileAccess = options.fileAccess ?? null;
+    this.#fileAccessTimeoutMs = t;
     this.mount = (options.mount ?? '/api/filelayer').replace(/\/+$/, '');
     this.projectId = this.#scoped?.projectId ?? options.projectId ?? SELF_HOSTED_PROJECT;
     if (options.region !== undefined && !REGION_ID.test(options.region)) throw new Error(`filelayer: region ${JSON.stringify(options.region)} is not a region id (lower-case letters, digits and hyphens)`);
@@ -542,8 +563,9 @@ export class Core {
   }
 
   /** Records a refusal and throws it. A refusal outside the asker's workspace is recorded in the asker's own. */
-  async #deny(p: Principal, action: string, error: FilelayerError, ids: { fileId?: string | null; grantId?: string | null; uploadId?: string | null } = {}): Promise<never> {
-    const reason = (error.details['reason'] as string | undefined) ?? error.code;
+  async #deny(p: Principal, action: string, error: FilelayerError, ids: { fileId?: string | null; grantId?: string | null; uploadId?: string | null } = {}, auditReason?: string): Promise<never> {
+    // auditReason: recorded, never sent (D167: the app's reason stays in the trail, the caller gets not_found).
+    const reason = auditReason ?? (error.details['reason'] as string | undefined) ?? error.code;
     const pending = requestContext.getStore()?.denials;
     if (pending) {
       // Managed: written once the request's transaction has ended (inRequest).
@@ -585,13 +607,51 @@ export class Core {
     return ROLE_RANK[p.role] >= ROLE_RANK.admin && this.settings.adminPrivateAccess === 'read';
   }
 
-  /** The file if the actor can see it in the given state; otherwise not_found, recorded. */
-  async #visible(p: Principal, action: string, fileParam: unknown, states: FileRow['state'][] = ['ready']): Promise<FileRow> {
+  /**
+   * The file if the actor can see it in the given state and the app's fileAccess allows; otherwise
+   * not_found, recorded. fileAccess is asked only once Filelayer's own rules allow, so whoever could not
+   * see the file learns nothing from it, not even from how long the answer takes.
+   */
+  async #visible(p: Principal, action: string, fileParam: unknown, use: FileAccessAction, states: FileRow['state'][] = ['ready']): Promise<FileRow> {
     const fileId = decodeId('file', fileParam, 'fileId');
     const f = await this.#file(fileId, p.workspaceId);
     if (!f) await this.#external(p, action, fileId);
     if (!f || !states.includes(f.state) || !this.#sees(p, f)) return this.#deny(p, action, this.#notFound(), { fileId: f ? fileId : null });
+    const refused = await this.#appRule({ user: p.user, workspace: p.workspace, role: p.role }, use, f);
+    if (refused) return this.#deny(p, action, this.#notFound(), { fileId }, refused);
     return f;
+  }
+
+  /** Whether the app's fileAccess has an opinion on file access at all (D167). */
+  get hasFileAccess(): boolean { return this.#fileAccess !== null; }
+
+  /**
+   * D167: asks the app's fileAccess. null when it allows (or there is none); otherwise the audit reason:
+   * app_rule (false or an answer that is not true), app_rule:<the app's reason, at most 200 characters>,
+   * app_rule_error (it threw) or app_rule_timeout. Only === true allows. An answer after the deadline is
+   * dropped, and the timer never keeps the process alive.
+   */
+  async #appRule(actor: FileAccessQuery['actor'], action: FileAccessAction, f: FileRow): Promise<AppRuleRefusal | null> {
+    const rule = this.#fileAccess;
+    if (!rule) return null;
+    const query: FileAccessQuery = {
+      actor, action,
+      file: { id: encodeId('file', f.id), workspace: f.workspace_ext, uploadedBy: f.owner_ext, access: f.access, name: f.name, contentType: f.content_type ?? 'application/octet-stream', metadata: { ...(f.metadata ?? {}) } },
+    };
+    const late = Symbol('late');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<typeof late>((resolve) => { timer = setTimeout(() => resolve(late), this.#fileAccessTimeoutMs); (timer as { unref?: () => void }).unref?.(); });
+    try {
+      const answer = await Promise.race([Promise.resolve().then(() => rule(query)), deadline]);
+      if (answer === late) return 'app_rule_timeout';
+      if (answer === true) return null;
+      const why = answer && typeof answer === 'object' && (answer as { allow?: unknown }).allow === false ? (answer as { reason?: unknown }).reason : undefined;
+      return typeof why === 'string' && why.trim() ? `app_rule:${why.trim().slice(0, 200)}` : 'app_rule';
+    } catch {
+      return 'app_rule_error';
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   #mayManage(p: Principal, f: FileRow): 'role_too_low' | 'not_owner' | null {
@@ -657,11 +717,17 @@ export class Core {
           ORDER BY f.id DESC LIMIT $8`,
         [p.workspaceId, state, p.actorId, adminRead, mayRestoreOthers, q.uploadedBy ?? null, after, limit + 1]);
       const ids = r.rows.slice(0, limit).map((x) => x.id);
-      const rows: FileObject[] = [];
+      const read: FileRow[] = [];
       for (const id of ids) {
         const f = await this.#file(id, p.workspaceId);
-        if (f) rows.push(this.#fileObject(f));
+        if (f) read.push(f);
       }
+      // D167: fileAccess is asked for every row at once, so a page waits one deadline at most, and a row
+      // it refuses is left out. The cursor is still the last row READ, so the next page neither repeats
+      // nor skips: a page may come back short, or empty with a nextCursor.
+      const actorOf = { user: p.user, workspace: p.workspace, role: p.role };
+      const refusals = await Promise.all(read.map((f) => this.#appRule(actorOf, 'read', f)));
+      const rows = read.filter((_, i) => refusals[i] === null).map((f) => this.#fileObject(f));
       await this.audit(p, ROUTES['files.list'].audit, 'allow');
       const last = ids.at(-1);
       return { files: rows, nextCursor: r.rows.length > limit && last ? Buffer.from(last).toString('base64url') : null };
@@ -670,7 +736,7 @@ export class Core {
     get: async (fileId: unknown, options: unknown): Promise<FileObject> => {
       const { actor } = splitActor(options, 'files.get');
       const p = await this.principal(actor);
-      const f = await this.#visible(p, ROUTES['files.get'].audit, fileId);
+      const f = await this.#visible(p, ROUTES['files.get'].audit, fileId, 'read');
       await this.audit(p, ROUTES['files.get'].audit, 'allow', { fileId: f.id });
       return this.#fileObject(f);
     },
@@ -679,7 +745,7 @@ export class Core {
       const { actor, ...body } = splitActor(options);
       checkPart('files.downloadUrl.body', body, 'body');
       const p = await this.principal(actor);
-      const f = await this.#visible(p, ROUTES['files.downloadUrl'].audit, fileId);
+      const f = await this.#visible(p, ROUTES['files.downloadUrl'].audit, fileId, 'download');
       await this.audit(p, ROUTES['files.downloadUrl'].audit, 'allow', { fileId: f.id });
       const exp = Date.now() + seconds(this.settings.downloadUrlLifetime) * 1000;
       const disposition = (body as { disposition?: string }).disposition ?? 'attachment';
@@ -703,7 +769,7 @@ export class Core {
       const { actor, ...query } = splitActor(options);
       checkPart('files.content.query', query, 'query');
       const p = await this.principal(actor);
-      const f = await this.#visible(p, ROUTES['files.content'].audit, fileId);
+      const f = await this.#visible(p, ROUTES['files.content'].audit, fileId, 'download');
       await this.audit(p, ROUTES['files.content'].audit, 'allow', { fileId: f.id });
       return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, (query as { disposition?: string }).disposition ?? 'attachment', range, 'private, no-store');
     },
@@ -712,7 +778,7 @@ export class Core {
       const { actor } = splitActor(options, 'files.delete');
       const p = await this.principal(actor);
       const action = ROUTES['files.delete'].audit;
-      const f = await this.#visible(p, action, fileId);
+      const f = await this.#visible(p, action, fileId, 'manage');
       const refusal = this.#mayManage(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
       if (f.retain_until && f.retain_until.getTime() > Date.now()) {
@@ -731,7 +797,7 @@ export class Core {
       const { actor } = splitActor(options, 'files.restore');
       const p = await this.principal(actor);
       const action = ROUTES['files.restore'].audit;
-      const f = await this.#visible(p, action, fileId, ['trashed']);
+      const f = await this.#visible(p, action, fileId, 'manage', ['trashed']);
       // Past purgeAfter by the database's clock, the one the trash listing reads (N320).
       if (f.purge_after && (await this.db.query<{ due: boolean }>('SELECT $1::timestamptz <= now() AS due', [f.purge_after])).rows[0]!.due) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
       const refusal = this.#mayManage(p, f);
@@ -755,7 +821,7 @@ export class Core {
       checkPart('files.setAccess.body', body, 'body');
       const p = await this.principal(actor);
       const action = ROUTES['files.setAccess'].audit;
-      const f = await this.#visible(p, action, fileId);
+      const f = await this.#visible(p, action, fileId, 'manage');
       const refusal = this.#mayManage(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
       const access = (body as { access: Access }).access;
@@ -1138,7 +1204,7 @@ export class Core {
       checkPart('shares.link.body', body, 'body');
       const p = await this.principal(actor);
       const action = ROUTES['shares.link'].audit;
-      const f = await this.#visible(p, action, fileId);
+      const f = await this.#visible(p, action, fileId, 'share');
       const refusal = this.#mayShare(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
       const b = body as { expiresIn?: number | string; maxDownloads?: number | null };
@@ -1171,7 +1237,7 @@ export class Core {
       const { actor } = splitActor(options, 'shares.list');
       const p = await this.principal(actor);
       const action = ROUTES['shares.list'].audit;
-      const f = await this.#visible(p, action, fileId);
+      const f = await this.#visible(p, action, fileId, 'share');
       const refusal = this.#mayShare(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
       const r = await this.db.query<{ id: string }>(`SELECT id FROM filelayer."grant" WHERE file_id = $1 AND subject_type = 'link' ORDER BY id DESC`, [f.id]);
@@ -1227,6 +1293,12 @@ export class Core {
       if (!row) throw this.#notFound();
       const why = linkRefusal(row);
       if (why) return this.#linkDenied(row, why, method);
+      // D167: the app's rule, with no actor, BEFORE a download is taken: a refused link spends nothing.
+      if (this.#fileAccess) {
+        const linked = await this.#file(row.file_id, row.workspace_id);
+        const refused = linked ? await this.#appRule(null, 'download', linked) : 'file_purged';
+        if (refused) return this.#linkDenied(row, refused, method);
+      }
       if (method === 'GET') {
         const taken = await this.db.query(
           `UPDATE filelayer."grant" SET download_count = download_count + 1
@@ -1256,7 +1328,7 @@ export class Core {
    * does not: link previews send it. Managed writes it after the request's transaction, with the
    * other refusals.
    */
-  async #linkDenied(row: LinkRow, reason: LinkRefusal, method: 'GET' | 'HEAD'): Promise<never> {
+  async #linkDenied(row: LinkRow, reason: LinkRefusal | AppRuleRefusal, method: 'GET' | 'HEAD'): Promise<never> {
     if (method === 'GET') {
       const pending = requestContext.getStore()?.denials;
       if (pending) pending.push({ actor: null, action: ROUTES['links.content'].audit, reason, fileId: row.file_id, grantId: row.id, uploadId: null, at: new Date(), link: { workspaceId: row.workspace_id } });
@@ -1297,7 +1369,13 @@ export class Core {
             AND EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = f.id AND g.subject_type = 'anonymous' AND g.revoked_at IS NULL)`, [fileId, this.projectId]);
       if (!r.rows[0]) throw this.#notFound();
       const f = (await this.#file(fileId, r.rows[0].workspace_id))!;
-      return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, 'inline', range, 'public, max-age=300', method === 'HEAD');
+      if (!this.#fileAccess) return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, 'inline', range, 'public, max-age=300', method === 'HEAD');
+      // D167: with fileAccess, a public file is asked about on every request, with no actor, and served
+      // private, no-store: a rule that refuses later must not be outrun by a shared cache.
+      const refused = await this.#appRule(null, 'read', f);
+      // Not recorded, as no public read is (public.content: audit null): anyone can send it, endlessly.
+      if (refused) throw this.#notFound();
+      return this.#deliver(f.storage_key!, Number(f.size_bytes), f.content_type!, f.name, 'inline', range, 'private, no-store', method === 'HEAD');
     },
   };
 
@@ -1933,6 +2011,8 @@ interface RequestContext {
 
 /** N313: why a link that exists was refused, as its file's workspace sees it in audit.list. */
 export type LinkRefusal = 'link_revoked' | 'file_trashed' | 'file_purged' | 'link_expired' | 'link_used_up';
+/** D167: why the app's fileAccess refused, as the trail records it. */
+export type AppRuleRefusal = 'app_rule' | 'app_rule_error' | 'app_rule_timeout' | `app_rule:${string}`;
 /** How far back a refused link looks for its own row of the last hour. */
 const LINK_DENIAL_WINDOW = 500;
 interface LinkRow { id: string; workspace_id: string; file_id: string; revoked: boolean; revoke_reason: string | null; expired: boolean; used_up: boolean; file_state: string }

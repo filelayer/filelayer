@@ -10,12 +10,13 @@ import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
 import { accountTool, createKeyInto, credentialsPath, login, logout, provisionManaged, readCredentials, requireRegion, type AccountOptions } from './account.ts';
 import { diagnose, lookupRequest } from './diagnose.ts';
+import { exportData, ExportFailure, sourcesFromEnvironment, type ExportInput } from './export.ts';
 import { FilelayerError } from '../errors.ts';
 import { DRY_RUN, DRY_RUN_CLI, DRY_RUN_KEYED, DRY_RUN_KEYED_CLI, DRY_RUN_MANAGED, DRY_RUN_MANAGED_CLI } from './init.ts';
 import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
 import { EXAMPLES } from '../generated/examples.ts';
 
-const BUILD = ['init', 'check', 'prove_isolation', 'explain_error', 'example', 'login', 'logout', 'keys_create', 'diagnose'] as const;
+const BUILD = ['init', 'check', 'prove_isolation', 'explain_error', 'example', 'login', 'logout', 'keys_create', 'diagnose', 'export'] as const;
 
 /** projects.create is projects_create, auth.revokeSession is revoke_session (the generator's toolName). */
 export function toolName(op: string): string {
@@ -35,6 +36,11 @@ export const COMMANDS: readonly string[] = [...TOOLS, 'mcp'];
 /** A Filelayer project key or account token anywhere in a text. */
 const FILELAYER_SECRET = /fl_(?:acct|live|test)_[0-9A-Za-z]/;
 
+/** This package's version, for the export manifest; null when it cannot be read, never a made-up one. */
+function packageVersion(): string | null {
+  try { const v = (JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version?: unknown }).version; return typeof v === 'string' ? v : null; } catch { return null; }
+}
+
 /** The field a bare word fills: npx filelayer keys revoke key_... */
 const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', account_set_spend_limit: 'cents', diagnose: 'code' };
 
@@ -43,6 +49,7 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
   init              write the setup files for this app (Next.js or Express); --apply to write them.
                     Managed: --managed --apply --region eu (or us) also creates the project and its key
   check             review the setup and probe the running app (--baseUrl http://localhost:3000)
+  export            self-hosted: each ready file's current version, its access, links (no secrets) and the audit trail, with sha256 (--out dir, --disk dir, --includeTrashed)
   prove_isolation   two sessions in two workspaces: B must not reach A's file (--baseUrl; the
                     sessions from --a-file and --b-file, or FILELAYER_A_HEADERS and
                     FILELAYER_B_HEADERS, so cookies stay out of the shell's history; each as
@@ -212,6 +219,22 @@ export async function run(tool: string | undefined, input: Record<string, unknow
         const out = await logout({ ...options, env });
         return { output: { ...out, credentials: credentialsPath(env) }, ok: true };
       } catch (e) { return failed(e); }
+    }
+    case 'export': {
+      // CLI only (D167, F1): it writes the files and data of every user to disk, so it is not an MCP
+      // tool, and npx filelayer mcp refuses it even when it is named.
+      if (options.via === 'mcp') return { output: { error: { code: 'invalid_argument', message: 'export is not served through MCP: it writes the files and data of every user to disk. It runs only from the CLI.', fix: 'Run npx filelayer export in a terminal.' } }, ok: false };
+      const env = (options.env ?? process.env) as Record<string, string | undefined>;
+      const cwd = options.cwd ?? process.cwd();
+      const sources = sourcesFromEnvironment(input as ExportInput, { cwd, env });
+      if ('error' in sources) return { output: { error: { code: 'invalid_argument', message: sources.error, fix: sources.fix } }, ok: false };
+      try {
+        const out = await exportData(input as ExportInput, sources, { cwd, env, version: packageVersion() });
+        return { output: out, ok: out.ok };
+      } catch (e) {
+        if (e instanceof ExportFailure) return { output: { error: { code: e.code, message: e.message, fix: e.fix } }, ok: false };
+        return failed(e);
+      }
     }
     case 'check': {
       const out = await check(input as Parameters<typeof check>[0], { cwd: process.cwd(), env: process.env as Record<string, string> });
