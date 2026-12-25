@@ -335,3 +335,20 @@ test('client: a 429 that never clears is retried a bounded number of times, each
   assert.equal(sends.length, 1);
   assert.ok(Date.now() - started < 2000, 'not held for a wait past the budget');
 });
+
+test('fl.handlers.fetch: a body a middleware read first is said to the app with the fix, never answered as internal', async () => {
+  const fl = filelayer({ database: db, storage, publicUrl: 'http://app.test', signingSecret: 'client-test-signing-secret', resolveActor: () => ({ user: 'u', workspace: `read-first-${n++}`, role: 'owner' }) });
+  const at = `http://app.test${fl.options.mount}`;
+  // A Hono or Next middleware that read the JSON of the upload's create before the handler.
+  const create = new Request(`${at}/uploads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'a.txt', size: 1, contentType: 'text/plain' }) });
+  await create.json();
+  await assert.rejects(fl.handlers.fetch(create), /fl\.handlers\.fetch: something read this request's body before the handler\. Mount the Filelayer route before any middleware that reads the body/);
+  // A body locked by a reader that has not finished: the same.
+  const locked = new Request(`${at}/uploads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  locked.body!.getReader();
+  await assert.rejects(fl.handlers.fetch(locked), /read this request's body before the handler/);
+  // Untouched, the same request is answered as usual, and a GET has no body to check.
+  const fresh = await fl.handlers.fetch(new Request(`${at}/uploads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'a.txt', size: 1, contentType: 'text/plain' }) }));
+  assert.equal(fresh.status, 201, await fresh.clone().text());
+  assert.equal((await fl.handlers.fetch(new Request(`${at}/files`))).status, 200);
+});
