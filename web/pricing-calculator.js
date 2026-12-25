@@ -96,6 +96,9 @@ function scenarios(pricing, form, money, syncRanges, show) {
     form.elements.downloads.value = String(a.downloadsPerMonth);
     form.elements.metadata.value = String(a.metadataCallsPerMonth);
     form.elements.storage.value = String(a.storedGb);
+    // On Pro the limit is required. A scenario shows its month uncapped, so it loads a limit that covers its extra:
+    // the calculator then gives the same month as the card, and says what limit that month needs.
+    form.elements.limit.value = String(pricing.plans[plan].overage ? Math.ceil(e.extra) : 0);
     syncRanges();
     show();
   };

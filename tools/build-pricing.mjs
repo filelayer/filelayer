@@ -248,7 +248,8 @@ export function render(p, c, proofs, pages = compareSources(), sc = scen.readSce
  */
 function scenarioSection(p, c, sc) {
   const w = c.scenarios;
-  const size = (b) => (b >= 1000 * 1000 ? `${num(+(b / 1000 / 1000).toFixed(1))} MB` : `${num(+(b / 1000).toFixed(1))} KB`);
+  // In MiB, as the calculator asks for the typical upload, so a scenario's figure is the one it loads there.
+  const size = (b) => (b >= MIB ? `${num(+(b / MIB).toFixed(1))} MiB` : `${num(+(b / 1024).toFixed(1))} KiB`);
   const shown = { ...Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, (a) => num(a[k])])), avgUploadBytes: (a) => size(a.avgUploadBytes), storedGb: (a) => `${num(a.storedGb)} GB` };
   const rows = sc.scenarios.map(({ s }) => {
     const a = scen.current(s);

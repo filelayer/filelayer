@@ -1,27 +1,34 @@
 {
   "id": "side-project",
   "order": 1,
-  "placeholder": true,
-  "size": "PLACEHOLDER, 0 active users",
-  "product": "PLACEHOLDER",
+  "placeholder": false,
+  "size": "Side project, 50 active users",
+  "product": "a side project",
   "baseline": {
     "date": "2026-12-20",
     "assumptions": {
-      "activeUsers": 0,
-      "uploadsPerMonth": 0,
-      "avgUploadBytes": 0,
-      "downloadsPerMonth": 0,
-      "metadataCallsPerMonth": 0,
-      "storedGb": 0
+      "activeUsers": 50,
+      "uploadsPerMonth": 300,
+      "avgUploadBytes": 1048576,
+      "downloadsPerMonth": 1800,
+      "metadataCallsPerMonth": 10000,
+      "storedGb": 4
     },
     "why": {
-      "activeUsers": "PLACEHOLDER: written by 05 before any price is computed",
-      "uploadsPerMonth": "PLACEHOLDER: written by 05 before any price is computed",
-      "avgUploadBytes": "PLACEHOLDER: written by 05 before any price is computed",
-      "downloadsPerMonth": "PLACEHOLDER: written by 05 before any price is computed",
-      "metadataCallsPerMonth": "PLACEHOLDER: written by 05 before any price is computed",
-      "storedGb": "PLACEHOLDER: written by 05 before any price is computed"
+      "activeUsers": "The size of the example.",
+      "uploadsPerMonth": "6 uploads per active user a month.",
+      "avgUploadBytes": "A typical file of 1 MiB.",
+      "downloadsPerMonth": "Each file is downloaded 6 times.",
+      "metadataCallsPerMonth": "200 listings and lookups per active user a month.",
+      "storedGb": "12 months of uploads kept."
     }
   },
-  "history": []
+  "history": [
+    {
+      "date": "2026-12-20",
+      "field": "peakFactor",
+      "to": 20,
+      "reason": "The busiest second carries 20 times the average second of the month, because use concentrates in working hours and in bursts."
+    }
+  ]
 }

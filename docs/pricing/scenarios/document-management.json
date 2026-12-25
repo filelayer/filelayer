@@ -1,27 +1,40 @@
 {
   "id": "document-management",
   "order": 5,
-  "placeholder": true,
-  "size": "PLACEHOLDER, 0 active users",
-  "product": "PLACEHOLDER",
+  "placeholder": false,
+  "size": "Document management, 20,000 active users",
+  "product": "a document manager",
   "baseline": {
     "date": "2026-12-20",
     "assumptions": {
-      "activeUsers": 0,
-      "uploadsPerMonth": 0,
-      "avgUploadBytes": 0,
-      "downloadsPerMonth": 0,
-      "metadataCallsPerMonth": 0,
-      "storedGb": 0
+      "activeUsers": 20000,
+      "uploadsPerMonth": 400000,
+      "avgUploadBytes": 4194304,
+      "downloadsPerMonth": 1200000,
+      "metadataCallsPerMonth": 6000000,
+      "storedGb": 38400
     },
     "why": {
-      "activeUsers": "PLACEHOLDER: written by 05 before any price is computed",
-      "uploadsPerMonth": "PLACEHOLDER: written by 05 before any price is computed",
-      "avgUploadBytes": "PLACEHOLDER: written by 05 before any price is computed",
-      "downloadsPerMonth": "PLACEHOLDER: written by 05 before any price is computed",
-      "metadataCallsPerMonth": "PLACEHOLDER: written by 05 before any price is computed",
-      "storedGb": "PLACEHOLDER: written by 05 before any price is computed"
+      "activeUsers": "The size of the example.",
+      "uploadsPerMonth": "20 uploads per active user a month.",
+      "avgUploadBytes": "A typical file of 4 MiB.",
+      "downloadsPerMonth": "Each file is downloaded 3 times.",
+      "metadataCallsPerMonth": "300 listings and lookups per active user a month.",
+      "storedGb": "24 months of uploads kept."
     }
   },
-  "history": []
+  "history": [
+    {
+      "date": "2026-12-20",
+      "field": "storedGb",
+      "to": 40265,
+      "reason": "Computed from the same bytes as the file size: uploads x file size x months kept, in decimal GB. The first version mixed decimal MB with MiB."
+    },
+    {
+      "date": "2026-12-20",
+      "field": "peakFactor",
+      "to": 20,
+      "reason": "The busiest second carries 20 times the average second of the month, because use concentrates in working hours and in bursts."
+    }
+  ]
 }
