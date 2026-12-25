@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 94638b24f0202d2d). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 d9cc431b1daa37b6). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1789,6 +1789,12 @@ export type DiagnoseResult = {
   requestId?: string | null;
   /** What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked. */
   request?: Record<string, unknown> | null;
+  findings: Array<{
+    id: string;
+    severity: "error" | "warning" | "ok";
+    message: string;
+    fix: string;
+  }>;
 };
 
 /** Self-hosted: write to a folder, in standard formats, what an app needs to leave Filelayer: the record and the bytes of each file's current version (ready files, and those in the trash with --includeTrashed), its access, the share links without their secrets, and the audit trail, as JSONL (files also as CSV), with a manifest of the sha256 of each. Read only; deletes nothing. */
@@ -1816,12 +1822,6 @@ export type ExportResult = {
   }>;
   /** What to delete to remove Filelayer, once every object is exported: the schema, the objects under w/ and filelayer-probe/ (under the prefix), and unfinished multipart uploads under those two. */
   next: Array<string>;
-  findings?: Array<{
-    id: string;
-    severity: "error" | "warning" | "ok";
-    message: string;
-    fix: string;
-  }>;
 };
 
 export const API_VERSION = "v1";

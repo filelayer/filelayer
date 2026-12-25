@@ -1517,6 +1517,7 @@ buildTools:
         fix:       {type: [string, "null"]}
         requestId: {type: [string, "null"], description: "To quote to support if the findings do not settle it."}
         request:   {type: [object, "null"], description: "What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked."}
+        findings:  {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning, ok]}, message: {type: string}, fix: {type: string}}}}
   export:
     summary: "Self-hosted: write to a folder, in standard formats, what an app needs to leave Filelayer: the record and the bytes of each file's current version (ready files, and those in the trash with --includeTrashed), its access, the share links without their secrets, and the audit trail, as JSONL (files also as CSV), with a manifest of the sha256 of each. Read only; deletes nothing."
     details: >-
@@ -1547,7 +1548,6 @@ buildTools:
         counts: {type: object, properties: {files: {type: integer}, links: {type: integer}, auditEvents: {type: integer}, objects: {type: integer}}}
         errors: {type: array, items: {type: object, required: [fileId, error], properties: {fileId: {type: string}, error: {type: string}}}}
         next:   {type: array, items: {type: string}, description: "What to delete to remove Filelayer, once every object is exported: the schema, the objects under w/ and filelayer-probe/ (under the prefix), and unfinished multipart uploads under those two."}
-        findings:  {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning, ok]}, message: {type: string}, fix: {type: string}}}}
 
 guides:
   quickstart:
