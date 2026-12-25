@@ -38,6 +38,21 @@ Why a signed URL cannot do this, and what can:
 [How do I make a file link that expires, and that I can take back?](https://filelayer.dev/guides/expiring-and-revocable-file-links).
 What is tested, and how to check it yourself: [`TRUST.md`](https://github.com/filelayer/filelayer/blob/main/TRUST.md).
 
+## Using Clerk or Better Auth?
+
+```sh
+npm install filelayer@next pg
+npx filelayer init --apply
+```
+
+- **Clerk:** `init` sees it and writes the setup that takes the user, the
+  active organization as the workspace, and the role in it from Clerk's
+  session (`org:admin` is admin, `org:member` is member), plus the route that
+  mounts the handler.
+- **Better Auth:** `init` does not detect it yet. It writes the same files with
+  a `getSession` for you to replace: return the user, the workspace they are
+  working in and their role, from Better Auth's session and your records.
+
 ## Architecture and trust
 
 - **No runtime dependencies.** You install `pg` for your own Postgres.
