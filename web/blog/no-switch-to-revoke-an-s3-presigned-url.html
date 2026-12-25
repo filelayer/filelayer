@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: blog/no-switch-to-revoke-an-s3-presigned-url.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>There is no switch to revoke one S3 presigned URL. Here is the SQL that gives you one</title>
+<meta name="description" content="A customer shares a contract with a client by link, then realises it went to the wrong address. They ask you to kill the link. If that link is an S3 presigned URL, you can't, at least…">
+
+<link rel="canonical" href="https://filelayer.dev/blog/no-switch-to-revoke-an-s3-presigned-url">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/blog/no-switch-to-revoke-an-s3-presigned-url">
+<meta property="og:title" content="There is no switch to revoke one S3 presigned URL. Here is the SQL that gives you one">
+<meta property="og:description" content="A customer shares a contract with a client by link, then realises it went to the wrong address. They ask you to kill the link. If that link is an S3 presigned URL, you can't, at least…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="There is no switch to revoke one S3 presigned URL. Here is the SQL that gives you one">
+<meta name="twitter:description" content="A customer shares a contract with a client by link, then realises it went to the wrong address. They ask you to kill the link. If that link is an S3 presigned URL, you can't, at least…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "There is no switch to revoke one S3 presigned URL. Here is the SQL that gives you one",
+  "description": "A customer shares a contract with a client by link, then realises it went to the wrong address. They ask you to kill the link. If that link is an S3 presigned URL, you can't, at least…",
+  "url": "https://filelayer.dev/blog/no-switch-to-revoke-an-s3-presigned-url",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "@filelayer/core",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "0.38.2"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Jorge Urios",
+    "url": "https://github.com/jorgeurios"
+  },
+  "datePublished": "2026-12-26"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.2, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
+<article class="guide">
+<h1>There is no switch to revoke one S3 presigned URL. Here is the SQL that gives you one</h1>
+<p class="byline">By Jorge Urios · <time datetime="2026-12-26">26 December 2026</time></p>
+<p>A customer shares a contract with a client by link, then realises it went to the wrong address. They ask you to kill the link. If that link is an S3 presigned URL, you can't, at least not that one link on its own.</p>
+<p>A presigned URL is a signature over a request, made with your credentials. S3 checks the signature and the expiry inside it. It never calls your app, so it has no way of knowing the link was forwarded to the wrong person. The AWS documentation calls presigned URLs &quot;bearer tokens that grant access to those who possess them,&quot; and says they can be used multiple times until they expire.</p>
+<p>Most ways to end one early hit more than one link. Deleting the object removes the file for everyone. A deny in the bucket policy applies to every request it matches. Deactivating the credential that signed it works, because AWS says a presigned URL expires when that credential is revoked, deleted or deactivated, but it also kills every other URL that credential signed. The s3:signatureAge condition expires links by age across the whole bucket, which still isn't per link.</p>
+<p>The one way that does reach a single link is to give each link its own credential. Sign every URL with its own short lived STS session, and revoke that session when you want that link dead. It works. It costs you a session per share, a table that maps links to sessions, and a quota you will hit sooner or later.</p>
+<p>Logs don't close the gap either. CloudTrail data events and S3 server access logs do record requests made with a presigned URL, but in the words of the same AWS page, the logs identify the signer, not who later uses the URL.</p>
+<p>Expiry has its own surprises. Under SigV4 the ceiling is seven days, and only when you sign with a long term IAM user key. Sign from a Lambda, an instance profile or any STS role and the URL dies when that session does, whatever expiry you asked for.</p>
+<p>None of that makes presigned URLs bad. For a link that lives a minute and is used once, they are the right tool, and the bytes never touch your server. The problem starts when a link is meant for a person and might need to be taken back.</p>
+<p>The fix is to stop treating the URL as the permission. Make the link a row in your database. The URL carries a random secret that finds the row, and everything that decides lives in the row.</p>
+<pre><code class="lang-sql">CREATE TABLE share_link (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    file_id        uuid NOT NULL REFERENCES file(id),
+    secret_hash    bytea NOT NULL UNIQUE,
+    expires_at     timestamptz,
+    max_downloads  integer,
+    download_count integer NOT NULL DEFAULT 0,
+    revoked_at     timestamptz,
+    created_by     uuid NOT NULL REFERENCES app_user(id),
+    created_at     timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT downloads_within_cap
+        CHECK (max_downloads IS NULL OR download_count &lt;= max_downloads)
+);</code></pre>
+<p>Creating a link is an insert. Revoking it is setting revoked_at, and it takes effect on the next request because the next request reads the row. Store a hash of the secret, not the secret, so a leaked database isn't a leaked set of live links. A SHA-256 is enough, since this is 32 random bytes and not a password. Put the secret in the path rather than the query string, which tends to end up in logs and Referer headers. And keep expiry and revocation as two things. Expiry is a promise made when the link was created. Revocation is a decision made later, and a design with only expiry can't express &quot;I sent that to the wrong address.&quot;</p>
+<p>The part people get wrong is the download itself. The obvious version reads the row, checks it in code, then increments the counter in a second query. Between the read and the write there's a gap, and two requests that land in it both read the same count and both decide they're allowed.</p>
+<p>We ran that against a real PostgreSQL with two connections and a cap of one download. Without the CHECK constraint, both requests were served and the counter ended at 2. With the constraint, one was served and the other failed with SQLSTATE 23514. So the constraint is worth having, because it turns a silent overshoot into a loud error, but an error page for the second visitor isn't the answer either.</p>
+<p>The answer is to make the check and the spend one statement.</p>
+<pre><code class="lang-sql">UPDATE share_link
+   SET download_count = download_count + 1
+ WHERE secret_hash = $1
+   AND revoked_at IS NULL
+   AND (expires_at IS NULL OR expires_at &gt; now())
+   AND (max_downloads IS NULL OR download_count &lt; max_downloads)
+RETURNING id, file_id, download_count;</code></pre>
+<p>No row back means no download. It doesn't say why, which is fine for the response and bad for your logs, so record the reason separately.</p>
+<p>It works because of how PostgreSQL handles a second UPDATE on a locked row under the default READ COMMITTED level. The second statement waits, and when the lock is released it checks its WHERE again against the row as the first one left it. The cap is tested against the value already written, not one read earlier. With that statement we ran 2 requests against a cap of 1, 10 against 3, 20 against 1 and 50 against 7, and every time exactly the cap was served. Under REPEATABLE READ the same statement doesn't wait and recheck; the loser aborts with SQLSTATE 40001 and your code has to retry it.</p>
+<p>The route that serves the link then does one more thing than people expect. Answer 404 for a link that never existed, was revoked, expired or ran out, all the same. A 403 confirms the link exists. Serve the file as an attachment with nosniff, so an uploaded HTML or SVG file can't run on your domain, and with no-store, so a cached copy doesn't outlive the revocation. If you'd rather not stream the bytes through your server, sign a presigned URL that lives a few seconds and redirect to it. Then a revoked link still works for anyone already holding an unexpired redirect, so keep that window to seconds and know it's there.</p>
+<p>Two edges are worth deciding on purpose. A download is counted when the response starts, so a client that drops at 90 percent has spent one. And a video player that seeks sends range requests, so decide whether a download means a request or a file.</p>
+<p>Every figure above comes from a proof script next to our guide on this topic. It starts a real PostgreSQL as an ordinary process from the repository's development dependencies, so you need the repository but no Postgres installed, and it takes about twenty seconds. We ran it again on 26 December 2026 before publishing this, and every number reproduced.</p>
+<p>If you'd rather not maintain this by hand, Filelayer packages it, under Apache-2.0 and with no runtime dependencies. It is alpha, and what it doesn't do yet is listed here: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md</a></p>
+<p>Sources, read on 26 December 2026:</p>
+<ul><li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html</a></li>
+<li><a href="https://repost.aws/questions/QUIdRjOEc2TaiZ7om8s9IMKg/how-to-invalidate-a-s3-pre-signed-url" rel="noopener">https://repost.aws/questions/QUIdRjOEc2TaiZ7om8s9IMKg/how-to-invalidate-a-s3-pre-signed-url</a></li>
+<li><a href="/guides/expiring-and-revocable-file-links">https://github.com/filelayer/filelayer/blob/main/docs/guides/expiring-and-revocable-file-links.md</a></li>
+<li><a href="https://github.com/filelayer/filelayer/blob/main/docs/guides/expiring-and-revocable-file-links.proof.mjs" rel="noopener">https://github.com/filelayer/filelayer/blob/main/docs/guides/expiring-and-revocable-file-links.proof.mjs</a></li>
+<li><a href="https://github.com/filelayer/filelayer" rel="noopener">https://github.com/filelayer/filelayer</a></li></ul>
+<aside class="author-note">
+<p>Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log).</p>
+</aside>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/blog/no-switch-to-revoke-an-s3-presigned-url.md" rel="noopener"><code>blog/no-switch-to-revoke-an-s3-presigned-url.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/blog/">All articles</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">What is tested</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.5 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
