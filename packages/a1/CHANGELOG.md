@@ -4,6 +4,63 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
+## 1.0.0-alpha.6 (unreleased)
+
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release lets a self-hosted app add its own rule for each file, adds `npx filelayer export` to copy an app's files and records out of Filelayer, and describes Managed's Pro plan: the spend limit, the account's usage, and what stops at a plan limit.
+
+- Your own rule per file, self-hosted: the `fileAccess` option,
+  `({ actor, action, file }) => true | false | { allow: false, reason }`, sync
+  or async, with `fileAccessTimeoutMs` (100 to 10000, default 2000). It is
+  asked after Filelayer's own rules allow, on every way to a file: the
+  handler, the server calls, each row of `files.list`, share links and public
+  files (with `actor` null). Only `true` allows. Anything else, a throw or no
+  answer in time denies, with the same `not_found` as a file that does not
+  exist, so it can take access away and never give it. A refusal is recorded
+  in the audit trail as `app_rule`, `app_rule:<reason>`, `app_rule_error` or
+  `app_rule_timeout`; the caller never sees the reason. A row left out of
+  `files.list` and a refused public file are not recorded. With the option
+  set, public files are served `private, no-store`. With an API key
+  (Managed), `filelayer()` refuses the option. Nothing changes if you do not
+  set it. `LIMITATIONS.md` says what it does not cover.
+
+- `npx filelayer export --out <dir>`, self-hosted: writes to a folder each
+  ready file's current version (`--includeTrashed` adds those in the trash):
+  its record as `files.jsonl` and `files.csv`, its access, the share links
+  without their secrets and the audit trail as JSONL, the bytes of each file
+  at `objects/<fileId>`, and `manifest.json` with the sha256 of every file
+  written, each read back. The database part is one read-only transaction at
+  repeatable read. It deletes nothing; once every object is exported, its
+  answer names what to delete to remove Filelayer. It is CLI only: it is not
+  an MCP tool, and `npx filelayer mcp` refuses it. It does not run on
+  Managed. `LIMITATIONS.md` has a section on what it does not do.
+
+- `account.plan` names its `limits` as `PlanLimitDetails.limit` does, in
+  the same units: `units`, `storage` (bytes), `spend` (cents),
+  `downloadsAfterLimit`, `projects`, `testProjects`, `keys` and `members`,
+  plus one more key, `sharedUnits`: the month's units at which share links
+  and public files stop (null on Pro). Code that read the names of the
+  earlier example (`apiCalls`, `storageBytes`) reads `units` and `storage`. A new required
+  field, `usage`, gives the account's use this period by the same names.
+  `spend` is what a period costs beyond the plan's price; the price and taxes
+  never count.
+
+- `account.setSpendLimit` (`PUT /account/plan/spend-limit`, with the account
+  token; MCP tool `account_set_spend_limit`) sets the most a period may cost
+  beyond the plan's price, in whole cents. On the free plan it answers
+  `invalid_argument` with `param` `cents`. Managed's Pro plan cannot be
+  bought yet.
+
+- `plan_limit_reached` is now declared on `files.content`,
+  `files.downloadUrl`, share links, public files and `uploads.complete`, and
+  `PlanLimitDetails.limit` gains `downloadsAfterLimit`. Share links and public
+  files stop first: on Free at `sharedUnits` (80% of the month's units), on
+  Pro at the spend limit, or at the included units when the spend limit is 0. To the visitor of a link or a public file the 402
+  carries no details and no fix, so nobody holding a link learns the
+  account's figures.
+
+- The CLI and MCP error output carries `param`, as the API answers it. It
+  was dropped, so an `invalid_argument` did not say which argument.
+
 ## 1.0.0-alpha.5 (24 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release corrects what the package says about the audit trail in Managed.
