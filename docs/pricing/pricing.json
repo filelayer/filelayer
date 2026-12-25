@@ -58,7 +58,7 @@
     "metadataText": "A metadata call",
     "uploadText": "An upload, for each started block",
     "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted. Refused requests to share links and public files are not counted either.",
-    "visitorsText": "Share links and public files stop opening when your account has used {visitors} of the month's units, so that visitors cannot use up the units your own app needs. On Free, that is {visitorsFree}. They open again on the first day of the next month, at 00:00 UTC."
+    "visitorsText": "On Free, share links and public files stop opening when your account has used {visitors} of the month's units, which is {visitorsFree}, so that visitors cannot use up the units your own app needs. They open again on the first day of the next month, at 00:00 UTC. On Pro, they stop opening at your spending limit, and with a limit of 0, when the month's included units are used. They open again when what the month has cost beyond the plan's price is below your limit again: when a new month starts, at 00:00 UTC, or when you raise the limit."
   },
   "calculator": {
     "intro": "An estimate of one month, from the figures you enter and the prices in /pricing.json. It is not a bill.",

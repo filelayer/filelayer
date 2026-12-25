@@ -200,7 +200,7 @@ export function render(p, c, proofs, pages = compareSources()) {
     '  <p><label>Downloads a month <input name="downloads" type="number" min="0" step="1" value="0"></label></p>',
     '  <p><label>Metadata calls a month <input name="metadata" type="number" min="0" step="1" value="0"></label></p>',
     '  <p><label>Storage, GB <input name="storage" type="number" min="0" step="any" value="0"></label></p>',
-    `  <p><label>Spending limit a month, ${esc(p.currency)} (Pro; empty for none) <input name="limit" type="number" min="0" step="any"></label></p>`,
+    `  <p><label>Spending limit a month, ${esc(p.currency)} (Pro; required, and 0 means never more than the plan's price) <input name="limit" type="number" min="0" step="any" value="0" required></label></p>`,
     '</form>', '<p id="calculator-result" aria-live="polite"></p>', '</section>', '');
   const faq = c.faq.filter((f) => !f.proof || proven(proofs, f.proof));
   h.push('<h2 id="questions">Questions</h2>', '<div class="pr-faq">');
@@ -382,6 +382,14 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   const allowed = allowedFigures(p);
   const harmless = new Set([0, 1, 2, 1000, 1024]);
   const code = calcSource.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/'[^'\n]*'|"[^"\n]*"|`[^`\n]*`/g, '""');
+  // On Pro the spending limit is required, and 0 is a limit (never more than
+  // the plan's price). A calculator that offers "none" estimates a month the
+  // service will not run, so the field must be required and have a value, and
+  // the browser code must not read an empty field as no limit.
+  if (!/<input name="limit"[^>]*\bvalue="\d+"[^>]*\brequired\b/.test(html) || /empty for none/i.test(html))
+    out.push(`${OUT}: the calculator's spending limit is optional; on Pro it is required, and 0 is a limit`);
+  if (/limit\.value\s*===\s*""\s*\?\s*NaN/.test(code))
+    out.push(`${CALC}: reads an empty spending limit as no limit; on Pro the limit is required`);
   for (const m of code.matchAll(/(?<![\w.])\d[\d_]*(?:\.\d+)?(?![\w.])/g)) {
     const n = Number(m[0].replace(/_/g, ''));
     if (allowed.has(n) && !harmless.has(n)) out.push(`${CALC} writes ${m[0]}, a number from ${PRICING}; read it from the file`);
@@ -578,6 +586,8 @@ function selfTest() {
     ['the Free plan closed while the words say it is open', (b) => { delete b.copy.managed.plans.free.open; }, 'its words say the Free plan is open'],
     ['the Free plan open while the words do not say so', (b) => { b.copy = JSON.parse(JSON.stringify(b.copy).replace(/Free plan( of Filelayer Managed)? is open/g, 'Free plan$1 is planned').replace('a Free plan, open now,', 'a Free plan')); b.copy.managed.plans.free.open ??= { badge: 'Open', label: 'Create an account', href: '/guides/add-file-uploads' }; }, 'its words say the Free plan is not open'],
     ['an open plan with nowhere to go', (b) => { b.copy.managed.plans.free.open = { badge: 'Open', label: 'Create an account' }; }, 'is open without'],
+    ['a calculator that offers no spending limit', (b) => { b.html = b.html.replace(' value="0" required>', '>'); }, 'spending limit is optional'],
+    ['a calculator that reads an empty limit as none', (b) => { b.calcSource = b.calcSource.replace("const limit = ", "const limit = form.elements.limit.value === '' ? NaN : "); }, 'reads an empty spending limit'],
     ['a {name} nobody fills', (b) => { b.copy.units.visitorsText += ' {nobody}'; }, 'is not a figure the page can fill'],
     ['llms.txt with a price', (b) => { b.llms += '\nTeam is $99 a month.\n'; }, 'gives an amount of money'],
     ['llms.txt with no pricing line', (b) => { b.llms = b.llms.replace(/^Pricing: .*$/m, ''); }, '0 lines that start with'],
