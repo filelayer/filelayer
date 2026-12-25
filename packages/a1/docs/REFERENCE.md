@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 819a89a12ca43fad). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 94638b24f0202d2d). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -306,7 +306,7 @@ Example, abort:
 
 ### `files.list`
 
-The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
+The files of the actor's workspace that the actor may read, newest first. Filelayer's permission filter is part of the query, never applied afterwards. With fileAccess set, it is asked for every row of the page and a refused row is left out, so a page can be shorter than limit, or empty with a nextCursor; keep going until nextCursor is null.
 
 - HTTP: `GET /files`
 - Server: `fl.files.list`
@@ -599,7 +599,7 @@ Example, make a logo public:
 
 The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).
 
-Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}): the name stays in the URL the handler serves, and the disposition comes from the stored name. Not audited per request: making a file public and taking it back are. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message "This file is not available right now.": a visitor learns nothing about the account, its plan or its figures. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.
+Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}): the name stays in the URL the handler serves, and the disposition comes from the stored name. Not audited per request: making a file public and taking it back are. With fileAccess set (self-hosted), fileAccess is asked on every request with actor null, a refusal is the same not_found and is not recorded either, and the bytes are served private, no-store instead of public, max-age=300, so no shared cache outlives a refusal. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message "This file is not available right now.": a visitor learns nothing about the account, its plan or its figures. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.
 
 - HTTP: `GET /p/{fileId}/{name}`
 - Who: anyone, while the file is public

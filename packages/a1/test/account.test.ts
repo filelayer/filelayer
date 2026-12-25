@@ -240,7 +240,9 @@ test('M4: account tools without a session fail before the network and say to sig
 test('M4: the CLI and the MCP list name the same tools; every account operation has its tool', async () => {
   const { TOOLS, ACCOUNT_TOOLS } = await import('../src/build-tools/cli.ts');
   const mcp = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'mcp', 'build-tools.json'), 'utf8')) as { tools: Array<{ name: string; inputSchema: unknown }> };
-  assert.deepEqual([...mcp.tools.map((t) => t.name)].sort(), [...TOOLS].sort());
+  // export is the one CLI-only tool (D167): MCP does not list it.
+  assert.ok(TOOLS.includes('export'));
+  assert.deepEqual([...mcp.tools.map((t) => t.name)].sort(), TOOLS.filter((t) => t !== 'export').sort());
   assert.deepEqual(Object.values(ACCOUNT_TOOLS).sort(), ['account.plan', 'account.setSpendLimit', 'auth.revokeSession', 'auth.sessions', 'keys.list', 'keys.revoke', 'projects.create', 'projects.list']);
   assert.ok(!JSON.stringify(mcp.tools).includes('$ref'), 'each tool schema stands alone');
 });

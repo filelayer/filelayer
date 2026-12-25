@@ -24,7 +24,7 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - `uploads.signParts` (`POST /uploads/{uploadId}/parts`): Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again. Server: `await fl.uploads.signParts("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor, partNumbers: [3] })`
 - `uploads.complete` (`POST /uploads/{uploadId}/complete`): Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable. Server: `await fl.uploads.complete("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
 - `uploads.abort` (`DELETE /uploads/{uploadId}`): Give up an upload. The parts already sent are removed and the file never appears; its name and who made it are not kept (if the store refuses to delete the parts, jobs.run removes them later). Server: `await fl.uploads.abort("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
-- `files.list` (`GET /files`): The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards. Server: `await fl.files.list({ actor, limit: 2 })`
+- `files.list` (`GET /files`): The files of the actor's workspace that the actor may read, newest first. Filelayer's permission filter is part of the query, never applied afterwards. With fileAccess set, it is asked for every row of the page and a refused row is left out, so a page can be shorter than limit, or empty with a nextCursor; keep going until nextCursor is null. Server: `await fl.files.list({ actor, limit: 2 })`
 - `files.get` (`GET /files/{fileId}`): One file's metadata. Server: `await fl.files.get("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.downloadUrl` (`POST /files/{fileId}/download-url`): A short-lived URL that downloads the file. For server code that hands a link to a signed-in user. Server: `await fl.files.downloadUrl("file_01jdz3v8k5r3y8n0d6v7x1c2bf", { actor })`
 - `files.content` (`GET /files/{fileId}/content`): The file's bytes, for a browser that is signed in to the app. Answers a redirect to a signed URL, or the bytes themselves when delivery is proxy. Range requests work in both.
@@ -58,4 +58,4 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 819a89a12ca43fad). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 94638b24f0202d2d). Do not edit: change the spec and run npm run generate. -->
