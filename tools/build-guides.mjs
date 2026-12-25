@@ -1703,8 +1703,10 @@ for (const f of climbFiles) {
   built.push({
     src, out: `climb/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isClimbPage: true, climbSlug: slug,
     isDispatch: fields.camp !== undefined, date: fields.date, summary: fields.summary, title, lede, ids,
-    // A search result shows the first paragraph, or the article's summary when that paragraph is a correction.
-    text: page({ url, source: src, title, lede: /^Correction,/.test(lede) && fields.summary ? fields.summary : lede, body: html, climb: { kind: 'page', date: fields.date } }),
+    // A search result shows the article's summary when it has one: it is written to say what the piece is in one
+    // sentence, where the first paragraph opens the story and is cut at 185 characters. Without a summary, the
+    // first paragraph. (Until 25 December 2026 the summary was used only when the first paragraph was a correction.)
+    text: page({ url, source: src, title, lede: fields.summary ?? lede, body: html, climb: { kind: 'page', date: fields.date } }),
   });
 }
 
