@@ -271,11 +271,12 @@ function scenarioSection(p, c, sc) {
     `    <tr><th scope="col">Scenario</th>${scen.ASSUMPTIONS.map((k) => `<th scope="col">${esc(w.assumptionNames[k])}</th>`).join('')}<th scope="col">Plan</th><th scope="col">Estimated month</th></tr>`,
     '  </thead>', '  <tbody>');
   rows.forEach((r, i) => {
-    if (i === rows.length - 1) out.push(`    <tr class="pr-scen-more"><td colspan="${scen.ASSUMPTIONS.length + 3}">${esc(w.sameFormula)}</td></tr>`);
     const flags = [r.needsClosed ? w.proNotOpen : '', r.label ? w.loadLabel : ''].filter(Boolean);
     const data = { size: r.s.size, product: r.s.product, label: r.label, assumptions: Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, r.a[k]])) };
     out.push(`    <tr data-scenario="${esc(r.s.id)}" data-values="${esc(JSON.stringify(data))}"><th scope="row">${esc(r.s.size)}<span class="pr-scen-kind">${esc(r.s.product)}</span></th>${scen.ASSUMPTIONS.map((k) => `<td>${shown[k](r.a)}</td>`).join('')}<td>${esc(c.managed.plans[r.e.plan].name)}</td><td>${usd(p, Math.round(r.e.total * 100) / 100)}${flags.map((f) => `<span class="pr-scen-flag">${esc(f)}</span>`).join('')}</td></tr>`);
   });
+  // After the last row, where "Past the last one" reads true.
+  out.push(`    <tr class="pr-scen-more"><td colspan="${scen.ASSUMPTIONS.length + 3}">${esc(w.sameFormula)}</td></tr>`);
   out.push('  </tbody>', '</table>', '</div>', `<p class="fine">${esc(w.baseline)}</p>`);
   // What the script reads is on the elements above: each row's data-values (no brand, no amount) and these words.
   out[out.findIndex((x) => x === '<div id="scenario-pick" hidden>')] = `<div id="scenario-pick" hidden data-load-label="${esc(w.loadLabel)}" data-pro-not-open="${esc(w.proNotOpen)}" data-closed="${esc(Object.keys(p.plans).filter((id) => !c.managed.plans[id]?.open).join(' '))}">`;
