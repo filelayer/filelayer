@@ -363,6 +363,12 @@ test('init writes the project\'s own import alias and the file its Auth.js auth(
   assert.match(none.files.find((f) => f.path === 'lib/filelayer.ts')!.diff!, /\+import \{ auth \} from "\.\.\/auth";/);
   assert.match(none.files.find((f) => f.path === 'lib/filelayer.ts')!.diff!, /\+import \{ currentWorkspace \} from "\.\/workspaces";/);
   assert.match(none.files.find((f) => f.path === 'app/api/filelayer/[...path]/route.ts')!.diff!, /\+import \{ fl \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/filelayer";/);
+  // No tsconfig at all, or one that cannot be read: relative imports too, never an alias nothing defines.
+  for (const files of [{}, { 'tsconfig.json': '{ "compilerOptions": ' }]) {
+    const out = init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg, ...files }) });
+    assert.match(out.files.find((f) => f.path === 'app/api/filelayer/[...path]/route.ts')!.diff!, /\+import \{ fl \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/filelayer";/, JSON.stringify(files));
+    assert.doesNotMatch(out.files.find((f) => f.path === 'lib/filelayer.ts')!.diff!, /"@\//);
+  }
   // No file exports auth: said so, with the places looked at.
   assert.ok(none.next.some((l) => /found no file that exports auth \(auth\.ts, .*server\/auth\/index\.ts/.test(l)), none.next.join('\n'));
   // A destructured rename is not an export of auth.

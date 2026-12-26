@@ -248,12 +248,12 @@ function readTsconfig(cwd: string): { baseUrl?: string | undefined; paths?: Reco
 
 /**
  * The prefix the project imports its root by: "@/" in create-next-app, "~/" in create-t3-app. The
- * root is src/ when the app is there. '' when the project has a tsconfig but no alias for that root
- * (relative imports then); "@/" when there is no tsconfig to read, as the docs show.
+ * root is src/ when the app is there. '' (relative imports, which resolve with no alias at all) when
+ * there is no such alias: no tsconfig or jsconfig, one that cannot be read, or none for that root.
  */
 function projectAlias(cwd: string, srcDir: string): string {
   const config = readTsconfig(cwd);
-  if (!config) return '@/';
+  if (!config) return '';
   const base = config.baseUrl ?? '.';
   const root = (p: string) => posix.normalize(posix.join(base, p.replace(/\*$/, ''))).replace(/^\.\/?/, '').replace(/\/?$/, '/').replace(/^\/$/, '');
   const prefixes = Object.entries(config.paths ?? {})
