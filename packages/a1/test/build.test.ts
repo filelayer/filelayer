@@ -339,6 +339,42 @@ test('init writes nothing without apply, and the Next.js and Clerk files with it
   assert.deepEqual(init({ mode: 'managed', apply: true }, { cwd: dir }).files, []);
 });
 
+test('init writes the project\'s own import alias and the file its Auth.js auth() is in (create-t3-app)', () => {
+  // create-t3-app: "~/*" for ./src/*, a commented tsconfig, auth() exported from src/server/auth/index.ts.
+  const t3Tsconfig = '{\n  "compilerOptions": {\n    /* Bundled projects */\n    "moduleResolution": "Bundler",\n    // Path Aliases\n    "baseUrl": ".",\n    "paths": {\n      "~/*": ["./src/*"],\n    },\n  },\n}\n';
+  const t3Auth = 'import NextAuth from "next-auth";\nimport { cache } from "react";\nimport { authConfig } from "./config";\n\nconst { auth: uncachedAuth, handlers, signIn, signOut } = NextAuth(authConfig);\n\nconst auth = cache(uncachedAuth);\n\nexport { auth, handlers, signIn, signOut };\n';
+  const pkg = JSON.stringify({ dependencies: { next: '15.0.0', 'next-auth': '5.0.0-beta.25' } });
+  const t3 = project({ 'package.json': pkg, 'tsconfig.json': t3Tsconfig, 'src/app/page.tsx': '', 'src/server/auth/index.ts': t3Auth });
+  const out = init({ mode: 'selfHosted', apply: true }, { cwd: t3 });
+  const setup = readFileSync(join(t3, 'src/lib/filelayer.ts'), 'utf8');
+  assert.match(setup, /import \{ auth \} from "~\/server\/auth";\nimport \{ currentWorkspace \} from "~\/lib\/workspaces";/);
+  assert.doesNotMatch(setup, /"@\//);
+  for (const route of ['src/app/api/filelayer/[...path]/route.ts', 'src/app/api/cron/filelayer-jobs/route.ts']) {
+    assert.match(readFileSync(join(t3, route), 'utf8'), /from "~\/lib\/filelayer"/, route);
+  }
+  assert.ok(!out.next.some((l) => /found no file that exports auth/.test(l)));
+
+  // create-next-app: "@/*" for ./*, auth.ts at the root. What the docs show, unchanged.
+  const plain = init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg, 'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }', 'auth.ts': 'export const { handlers, signIn, signOut, auth } = NextAuth({ providers: [] });\n' }) });
+  assert.equal(plain.files.find((f) => f.path === 'lib/filelayer.ts')!.diff!.split('\n').map((l) => l.slice(1)).join('\n'), EXAMPLES['setupManaged']!['next']!['authjs']!.find((f) => f.path === 'lib/filelayer.ts')!.code);
+
+  // A tsconfig with no alias for the app's root: relative imports, which resolve with no paths at all.
+  const none = init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg, 'tsconfig.json': '{ "compilerOptions": { "paths": { "#ui/*": ["./components/*"] } } }' }) });
+  assert.match(none.files.find((f) => f.path === 'lib/filelayer.ts')!.diff!, /\+import \{ auth \} from "\.\.\/auth";/);
+  assert.match(none.files.find((f) => f.path === 'lib/filelayer.ts')!.diff!, /\+import \{ currentWorkspace \} from "\.\/workspaces";/);
+  assert.match(none.files.find((f) => f.path === 'app/api/filelayer/[...path]/route.ts')!.diff!, /\+import \{ fl \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/filelayer";/);
+  // No tsconfig at all, or one that cannot be read: relative imports too, never an alias nothing defines.
+  for (const files of [{}, { 'tsconfig.json': '{ "compilerOptions": ' }]) {
+    const out = init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg, ...files }) });
+    assert.match(out.files.find((f) => f.path === 'app/api/filelayer/[...path]/route.ts')!.diff!, /\+import \{ fl \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/filelayer";/, JSON.stringify(files));
+    assert.doesNotMatch(out.files.find((f) => f.path === 'lib/filelayer.ts')!.diff!, /"@\//);
+  }
+  // No file exports auth: said so, with the places looked at.
+  assert.ok(none.next.some((l) => /found no file that exports auth \(auth\.ts, .*server\/auth\/index\.ts/.test(l)), none.next.join('\n'));
+  // A destructured rename is not an export of auth.
+  assert.equal(init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg, 'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }', 'auth.ts': 'export const { auth: base } = NextAuth({});\n' }) }).next.some((l) => /found no file that exports auth/.test(l)), true);
+});
+
 test('check calls the cron route with no secret and expects the route\'s own 401 (N21)', async () => {
   const cronFile = { 'app/api/cron/filelayer-jobs/route.ts': '// the route', 'lib/filelayer.ts': goodSetup };
   const at = (respond: () => Response) => serve(goodApp, {}, undefined, (r) => (r.url.startsWith('/api/cron/filelayer-jobs') ? respond() : null));
@@ -424,7 +460,8 @@ test('the setup example is the self-hosted setup init writes, and the docs show 
   for (const framework of ['next', 'express'] as const) {
     for (const auth of ['clerk', 'authjs', 'custom'] as const) {
       const deps = { [framework]: '15.0.0', ...(auth === 'clerk' ? { [framework === 'next' ? '@clerk/nextjs' : '@clerk/express']: '6.0.0' } : auth === 'authjs' ? { [framework === 'next' ? 'next-auth' : '@auth/express']: '5.0.0' } : {}) };
-      const out = init({ mode: 'selfHosted', framework, auth }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: deps }), 'tsconfig.json': '{}' }) });
+      // A create-next-app tsconfig ("@/*" for the root): the docs' imports as they are.
+      const out = init({ mode: 'selfHosted', framework, auth }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: deps }), 'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }', 'auth.ts': 'export const { auth } = NextAuth({});\n' }) });
       const example = EXAMPLES['setup']![framework]![auth]!.find((f) => f.path.endsWith('filelayer.ts'))!;
       const written = out.files.find((f) => f.path.endsWith('filelayer.ts'))!;
       assert.equal(written.diff!.split('\n').map((l) => l.slice(1)).join('\n'), example.code, `${framework}/${auth}`);

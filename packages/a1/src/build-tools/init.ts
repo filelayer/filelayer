@@ -1,6 +1,7 @@
 // init: detect the framework and the auth library and write (only with apply) the setup file and
 // the route that mounts the handler. The files come from the spec's guide examples, so what init
-// writes is what the docs show.
+// writes is what the docs show, with the imports in the project's own form (its tsconfig alias,
+// where its Auth.js auth() is).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, posix, relative } from 'node:path';
@@ -64,11 +65,20 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   const entry = framework === 'express' ? findExpressEntry(cwd) : null;
   const typescript = framework !== 'express' || Boolean(deps['typescript']) || existsSync(join(cwd, 'tsconfig.json')) || Boolean(entry && /\.[cm]?ts$/.test(entry));
   const ext = framework === 'express' ? importExtension(cwd, typescript) : '';
+  // Next.js: the examples import "@/...". The project's own alias for its root (tsconfig paths,
+  // "~/" in create-t3-app), and the file its Auth.js auth() is exported from (src/server/auth in
+  // T3), so what init writes typechecks there too.
+  const alias = framework === 'next' ? projectAlias(cwd, srcDir) : null;
+  const authModule = framework === 'next' && auth === 'authjs' ? findAuthModule(cwd, srcDir) : null;
+  if (framework === 'next' && auth === 'authjs' && !authModule) {
+    next.push(`init found no file that exports auth (${AUTH_CANDIDATES.map((c) => srcDir + c).join(', ')}). In the setup file, import auth from the file that calls NextAuth().`);
+  }
   for (const file of [...example, ...deploy]) {
     if (file.path.startsWith('(')) continue;
     // scripts/ stays at the project's root, where package.json's scripts run it from.
     let path = file.path.startsWith('scripts/') ? file.path : srcDir + file.path;
     let content = file.code;
+    if (framework === 'next') content = withProjectImports(content, path, srcDir, alias ?? '@/', authModule);
     if (framework === 'express') {
       content = withExtension(content, ext);
       if (!typescript && /\.m?ts$/.test(path)) {
@@ -219,6 +229,62 @@ function importExtension(cwd: string, typescript: boolean): '' | '.js' | '.ts' {
   if (option('allowImportingTsExtensions')?.[1] === 'true' || option('rewriteRelativeImportExtensions')?.[1] === 'true') return '.ts';
   const resolution = (option('moduleResolution')?.[2] ?? option('module')?.[2] ?? '').toLowerCase();
   return resolution === 'nodenext' || resolution === 'node16' ? '.js' : '';
+}
+
+/** tsconfig.json or jsconfig.json with comments and trailing commas removed, or null. */
+function readTsconfig(cwd: string): { baseUrl?: string | undefined; paths?: Record<string, string[]> | undefined } | null {
+  for (const name of ['tsconfig.json', 'jsconfig.json']) {
+    let raw: string;
+    try { raw = readFileSync(join(cwd, name), 'utf8'); } catch { continue; }
+    // Comments out, strings kept whole ("./src/*" holds a /*).
+    const text = raw.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, s: string | undefined) => s ?? '').replace(/,(\s*[}\]])/g, '$1');
+    try {
+      const options = (JSON.parse(text) as { compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> } }).compilerOptions ?? {};
+      return { baseUrl: options.baseUrl, paths: options.paths };
+    } catch { return null; }
+  }
+  return null;
+}
+
+/**
+ * The prefix the project imports its root by: "@/" in create-next-app, "~/" in create-t3-app. The
+ * root is src/ when the app is there. '' (relative imports, which resolve with no alias at all) when
+ * there is no such alias: no tsconfig or jsconfig, one that cannot be read, or none for that root.
+ */
+function projectAlias(cwd: string, srcDir: string): string {
+  const config = readTsconfig(cwd);
+  if (!config) return '';
+  const base = config.baseUrl ?? '.';
+  const root = (p: string) => posix.normalize(posix.join(base, p.replace(/\*$/, ''))).replace(/^\.\/?/, '').replace(/\/?$/, '/').replace(/^\/$/, '');
+  const prefixes = Object.entries(config.paths ?? {})
+    .filter(([key, targets]) => key.endsWith('/*') && targets.some((t) => t.endsWith('*') && root(t) === srcDir))
+    .map(([key]) => key.slice(0, -1));
+  return prefixes.includes('@/') ? '@/' : (prefixes[0] ?? '');
+}
+
+/** Where an Auth.js app exports auth(), relative to the app's root, most usual first. */
+const AUTH_CANDIDATES = ['auth.ts', 'auth/index.ts', 'server/auth.ts', 'server/auth/index.ts', 'lib/auth.ts'];
+
+/** The module (no extension, no /index) that exports auth, or null. */
+function findAuthModule(cwd: string, srcDir: string): string | null {
+  const exportsAuth = /export\s+(?:const|let|var|(?:async\s+)?function)\s+auth\b|export\s+const\s*\{[^}]*\bauth\b(?!\s*:)[^}]*\}|export\s*\{[^}]*\bauth\b(?!\s+as\b)[^}]*\}/;
+  for (const candidate of AUTH_CANDIDATES) {
+    for (const file of [candidate, candidate.replace(/\.ts$/, '.js')]) {
+      const at = join(cwd, srcDir, file);
+      if (existsSync(at) && exportsAuth.test(readFileSync(at, 'utf8'))) return file.replace(/\.[jt]s$/, '').replace(/\/index$/, '');
+    }
+  }
+  return null;
+}
+
+/** The examples' "@/..." imports in the project's own form: its alias, or a path relative to the file. */
+function withProjectImports(code: string, filePath: string, srcDir: string, alias: string, authModule: string | null): string {
+  return code.replace(/(from\s+["'])@\/([^"']+)(["'])/g, (_m, a: string, target: string, b: string) => {
+    const module = target === 'auth' && authModule ? authModule : target;
+    if (alias) return `${a}${alias}${module}${b}`;
+    const rel = posix.relative(posix.dirname(filePath), srcDir + module);
+    return `${a}${rel.startsWith('.') ? rel : `./${rel}`}${b}`;
+  });
 }
 
 /** Relative imports with no extension get the one the project needs. */
