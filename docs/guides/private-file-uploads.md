@@ -277,7 +277,7 @@ That block is executed by `npm run check:docs` on every commit. If the sniffing
 or the headers changed, this page would fail the build rather than quietly become
 untrue.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
 
 ---
 

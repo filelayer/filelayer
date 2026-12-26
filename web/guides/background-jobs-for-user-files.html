@@ -248,7 +248,7 @@ const trimmed = await fl.runMaintenance({
 });
 assert.deepEqual(trimmed.skipped, []);</code></pre>
 <p>Each job still writes its own <code>job_run</code> row, so the staleness query above keeps working whichever way you invoke them. A failing job does not stop the others — otherwise one broken job masks three healthy ones — and the call then throws with the whole summary on the error, so a cron entry judged by its exit status reports the failure rather than swallowing it.</p>
-<p>It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>.</p>
+<p><code>@filelayer/core</code> is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>. For <code>filelayer</code>, the current package: <a href="https://filelayer.dev/stability" rel="noopener">Stability</a>.</p>
 <hr>
 <h2 id="related">Related</h2>
 <ul><li><a href="/guides/deleting-files-and-orphaned-objects">How do I delete a file without leaving orphaned objects in S3?</a> — the second job, in full, including why it is the most dangerous one here.</li>

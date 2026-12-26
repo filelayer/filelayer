@@ -182,7 +182,7 @@ const file = await fl.files.get(id, { as: 'alice' });
 assert.equal(file.headers['x-content-type-options'], 'nosniff');
 assert.match(file.headers['content-disposition']!, /^attachment/);</code></pre>
 <p>That block is executed by <code>npm run check:docs</code> on every commit. If the sniffing or the headers changed, this page would fail the build rather than quietly become untrue.</p>
-<p>It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>.</p>
+<p><code>@filelayer/core</code> is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>. For <code>filelayer</code>, the current package: <a href="https://filelayer.dev/stability" rel="noopener">Stability</a>.</p>
 <hr>
 <h2 id="related">Related</h2>
 <ul><li><a href="/guides/expiring-and-revocable-file-links">How do I make a file link that expires, and that I can take back?</a> — the download half: why a presigned URL cannot be taken back, and the one query that is easy to write wrong.</li>
