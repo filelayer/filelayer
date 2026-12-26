@@ -208,8 +208,8 @@ is not, stop.
 
 ## If you would rather not build it
 
-[Filelayer](https://github.com/filelayer/filelayer) ships this job as
-`collectStorageOrphans()`. It is storage-driven, it defaults to `dryRun: true`,
+[`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
+Filelayer package, ships this job as `collectStorageOrphans()`. It is storage-driven, it defaults to `dryRun: true`,
 it has a grace period floored at 60 seconds, and its adapters raise rather than
 return an empty listing for a store they could not read — the last one because
 they did not, once, and a review caught it.
@@ -237,6 +237,16 @@ assert.equal(typeof planned.truncated, 'boolean');
 ```
 
 That block is executed by `npm run check:docs` on every commit.
+
+Its successor, `filelayer` 1.0, in alpha, does this inside one scheduled call,
+`fl.jobs.run()`. It removes the bytes of trashed files once their purge date has
+passed, closes uploads that expired unfinished and removes what they had
+received, and aborts uploads left open in the store with no record behind them
+once they are older than `orphanAgeSeconds` (48 hours by default: the longest an
+upload can stay open, 24 hours, plus a day). The orphan step lists only the
+deployment's own prefix. With `migrations: "deploy"` you call it on a schedule,
+and `npx filelayer init` writes the route for it:
+[Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
 It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
 
