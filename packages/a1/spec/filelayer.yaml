@@ -1292,7 +1292,7 @@ sdk:
       additionalProperties: false
       required: [endpoint, bucket, region, accessKeyId, secretAccessKey]
       properties:
-        endpoint:        {type: string, description: "The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com."}
+        endpoint:        {type: string, description: "The service's endpoint: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. Never the bucket: the bucket goes in bucket. A path only where the service is served under one, such as Supabase Storage's https://<project>.supabase.co/storage/v1/s3, and then with pathStyle true (the default)."}
         bucket:          {type: string}
         region:          {type: string, description: "auto for R2; the bucket's region elsewhere."}
         accessKeyId:     {type: string}
@@ -1305,7 +1305,7 @@ sdk:
       import { s3 } from "{{package}}";
 
       const storage = s3({
-        endpoint: process.env.S3_ENDPOINT!,          // no path
+        endpoint: process.env.S3_ENDPOINT!,
         bucket: process.env.S3_BUCKET!,
         region: process.env.S3_REGION ?? "auto",     // "auto" for R2
         accessKeyId: process.env.S3_ACCESS_KEY_ID!,

@@ -9,7 +9,8 @@ import { FilelayerError } from './errors.ts';
 import { s3CallTimeoutMs, addS3Used, S3_COMPLETE_TIMEOUT_MS } from './storage-timeout.ts';
 
 export interface S3Options {
-  /** e.g. https://<account>.r2.cloudflarestorage.com, or https://s3.eu-central-1.amazonaws.com. No path. */
+  /** e.g. https://<account>.r2.cloudflarestorage.com, or https://s3.eu-central-1.amazonaws.com. A path only for a service
+   *  served under one (Supabase Storage: https://<project>.supabase.co/storage/v1/s3), and then pathStyle stays true. */
   endpoint: string;
   bucket: string;
   /** "auto" for R2. */
@@ -71,7 +72,7 @@ export class S3Storage implements SigningStorage {
   readonly provider: string;
   readonly signs = true as const;
   readonly #given: S3Options;
-  #checked: (Required<Pick<S3Options, 'endpoint' | 'bucket' | 'region' | 'accessKeyId' | 'secretAccessKey' | 'pathStyle' | 'prefix'>> & { sessionToken: string | undefined }) | null = null;
+  #checked: (Required<Pick<S3Options, 'endpoint' | 'bucket' | 'region' | 'accessKeyId' | 'secretAccessKey' | 'pathStyle' | 'prefix'>> & { sessionToken: string | undefined; basePath: string }) | null = null;
 
   // The settings are checked on first use, not here: a framework that loads the module while it
   // builds (next build) has no bucket settings then, and must not fail for it. The first use fails
@@ -91,8 +92,23 @@ export class S3Storage implements SigningStorage {
     }
     let base: URL;
     try { base = new URL(options.endpoint); } catch { throw new TypeError('s3(): the endpoint is not a URL.'); }
-    if (base.pathname !== '/' && base.pathname !== '') throw new TypeError(`s3(): the endpoint must not carry a path (got ${base.pathname}).`);
-    this.#checked = { endpoint: options.endpoint, bucket: options.bucket, region: options.region, accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey, pathStyle: options.pathStyle ?? true, prefix: options.prefix ?? '', sessionToken: options.sessionToken };
+    // A path is the service's base path (Supabase Storage: /storage/v1/s3), kept in front of every object's path
+    // and signed with it. Only path-style: a virtual-hosted endpoint with a path is not a thing any store serves.
+    const pathStyle = options.pathStyle ?? true;
+    const basePath = base.pathname.replace(/\/+$/, '');
+    if (basePath && !pathStyle) throw new TypeError(`s3(): an endpoint with a path (${base.pathname}) needs pathStyle: true.`);
+    if (base.search || base.hash) throw new TypeError('s3(): the endpoint must not carry a query or a fragment.');
+    // N365: the commonest mistake is the bucket's own URL as the endpoint (R2's dashboard shows
+    // https://<account>.r2.cloudflarestorage.com/<bucket>). Taken as a base path it would address
+    // /<bucket>/<bucket>/key and fail far away with a 403 or 404 that names neither. R2 and AWS serve no base
+    // path at all, and a path that ends in the bucket's name is that mistake on any host.
+    if (basePath) {
+      const last = decodeURIComponent(basePath.split('/').pop() ?? '');
+      if (last === options.bucket || /(^|\.)r2\.cloudflarestorage\.com$|(^|\.)amazonaws\.com$/.test(base.hostname)) {
+        throw new TypeError(`s3(): the endpoint carries a path (${base.pathname}) that looks like the bucket. Put the bucket name in bucket and the endpoint without it, such as ${base.origin}.`);
+      }
+    }
+    this.#checked = { endpoint: options.endpoint, basePath, bucket: options.bucket, region: options.region, accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey, pathStyle, prefix: options.prefix ?? '', sessionToken: options.sessionToken };
     return this.#checked;
   }
 
@@ -182,7 +198,8 @@ export class S3Storage implements SigningStorage {
     try {
       uploadId = await this.createMultipart(dst, 'application/octet-stream');
       const from = this.#objectUrl(src);
-      const source = this.#o.pathStyle ? from.canonicalUri : `/${rfc3986(this.#o.bucket)}${from.canonicalUri}`;
+      // The copy source names /bucket/key, never the endpoint's base path.
+      const source = this.#o.pathStyle ? from.canonicalUri.slice(this.#o.basePath.length) : `/${rfc3986(this.#o.bucket)}${from.canonicalUri}`;
       const send = async (header: boolean) => {
         const part = this.signPart(dst, uploadId!, 1, sent.length, 60);
         const answer = await fetch(part.url, { method: 'PUT', headers: header ? { 'x-amz-copy-source': source, 'x-amz-copy-source-range': `bytes=0-${canary.length - 1}` } : {}, body: sent });
@@ -337,7 +354,7 @@ export class S3Storage implements SigningStorage {
     const base = new URL(this.#o.endpoint);
     const segments = key === '' ? [] : (this.#o.prefix + key).split('/').map(rfc3986);
     const host = this.#o.pathStyle ? base.host : `${this.#o.bucket}.${base.host}`;
-    const path = '/' + (this.#o.pathStyle ? [rfc3986(this.#o.bucket), ...segments] : segments).join('/') + (key === '' && this.#o.pathStyle ? '/' : '');
+    const path = this.#o.basePath + '/' + (this.#o.pathStyle ? [rfc3986(this.#o.bucket), ...segments] : segments).join('/') + (key === '' && this.#o.pathStyle ? '/' : '');
     return { url: new URL(`${base.protocol}//${host}${path}`), canonicalUri: path };
   }
 

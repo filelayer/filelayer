@@ -33,4 +33,6 @@ export function createLocalS3(opts: {
   secretAccessKey: string;
   bucket?: string;
   now?: () => number;
+  /** Served under this path (e.g. /storage/v1/s3); endpoint() includes it. */
+  basePath?: string;
 }): LocalS3;

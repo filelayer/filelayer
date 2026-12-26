@@ -131,7 +131,7 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
     }
     if (unset.length === 0) {
       if (!URL.canParse(env['S3_ENDPOINT']!) || !/^https?:$/.test(new URL(env['S3_ENDPOINT']!).protocol)) {
-        findings.push({ id: 's3_endpoint_invalid', severity: 'error', message: 'S3_ENDPOINT is not an http(s) URL.', fix: 'Set S3_ENDPOINT to the bucket service\'s endpoint, such as https://<account>.r2.cloudflarestorage.com, with no path.' });
+        findings.push({ id: 's3_endpoint_invalid', severity: 'error', message: 'S3_ENDPOINT is not an http(s) URL.', fix: 'Set S3_ENDPOINT to the bucket service\'s endpoint, such as https://<account>.r2.cloudflarestorage.com, without the bucket (with a path only for a service served under one, such as Supabase Storage\'s /storage/v1/s3).' });
       } else {
         findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
         if (!findings.some((f) => f.id === 'bucket_unreachable')) findings.push(...(await bucketAccess(env)));
