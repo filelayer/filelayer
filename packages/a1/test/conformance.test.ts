@@ -223,10 +223,15 @@ function conforms(op: OperationName, method: string, status: number, json: any):
   }
   assert.ok(json && json.error, `${op}: error ${status} without the error body`);
   const e = json.error;
-  assert.deepEqual(Object.keys(e).filter((k) => !['param', 'details'].includes(k)).sort(), ['code', 'fix', 'message', 'requestId']);
   const allowed: string[] = [...r.errors, ...GLOBAL_ERRORS];
   assert.ok(allowed.includes(e.code), `${op}: answered ${e.code}, which it does not list`);
   assert.equal(status, ERRORS[e.code as keyof typeof ERRORS].status, `${op}: ${e.code} with status ${status}`);
+  // To a visitor with no session (spec errorBody.rule), no details and no fix, whatever the code.
+  if (op === 'links.content' || op === 'public.content') {
+    assert.deepEqual(Object.keys(e).filter((k) => k !== 'param').sort(), ['code', 'message', 'requestId'], `${op}: a visitor's error`);
+    return;
+  }
+  assert.deepEqual(Object.keys(e).filter((k) => !['param', 'details'].includes(k)).sort(), ['code', 'fix', 'message', 'requestId']);
   assert.equal(e.fix, ERRORS[e.code as keyof typeof ERRORS].fix);
 }
 

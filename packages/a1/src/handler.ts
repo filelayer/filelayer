@@ -80,7 +80,7 @@ export function createFetchHandler(core: HandlerCore, resolveActor: ResolveActor
         // wrapped here, so a long sweep keeps only the per-call ceiling.
         response = withId(await withS3Budget(() => core.inRequest(() => route(core, resolve, request), requestId)), requestId);
       } catch (e) {
-        response = errorResponse(e, requestId);
+        response = errorResponse(e, requestId, isVisitorRequest(core.mount, request));
       }
       // A refusal says nothing of the work behind it: its number of queries would tell a file that
       // exists from one that does not (N337), or a refused link, which is recorded, from a secret
@@ -90,6 +90,22 @@ export function createFetchHandler(core: HandlerCore, resolveActor: ResolveActor
       return response;
     });
   };
+}
+
+/**
+ * A request any visitor may send, with no session: a share link, a public file, or a byte URL the
+ * handler serves for a store that cannot sign its own. Its errors say nothing meant for the app's
+ * developer (spec errorBody.rule).
+ */
+export function isVisitorRequest(mount: string, request: Request): boolean {
+  const path = new URL(request.url).pathname;
+  if (!path.startsWith(`${mount}/`)) return false;
+  const rest = path.slice(mount.length);
+  const method = request.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  if (/^\/_get\/[^/]+$/.test(rest)) return true;
+  const op = matchRoute('GET', rest)?.op;
+  return op === 'links.content' || op === 'public.content';
 }
 
 function isLinkRequest(core: HandlerCore, request: Request): boolean {
@@ -261,7 +277,9 @@ function withId(response: Response, requestId: string): Response {
   return response;
 }
 
-export function errorResponse(e: unknown, requestId: string): Response {
+const VISITOR_UNAVAILABLE = 'This file is not available right now.';
+
+export function errorResponse(e: unknown, requestId: string, visitor = false): Response {
   const error = e instanceof FilelayerError ? e : new FilelayerError('internal');
   if (!(e instanceof FilelayerError)) console.error(`[filelayer] ${requestId}`, e);
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-request-id': requestId };
@@ -270,5 +288,17 @@ export function errorResponse(e: unknown, requestId: string): Response {
   // right time rather than guessing. This handler does not wait itself; the client is the one layer
   // that retries (N256).
   if (error.retryAfter !== undefined) headers['retry-after'] = error.retryAfter;
-  return new Response(JSON.stringify(error.toJSON(requestId)), { status: error.status ?? 500, headers });
+  // A visitor (a share link, a public file) gets no details and no fix, whatever the code: both are
+  // written for the app's developer, and a 402 of Managed's would tell an account's plan and figures
+  // to anyone holding a link. FilelayerError always fills fix from the catalog, so it is taken out
+  // here, where the body is written, and not where each error is raised.
+  const body = error.toJSON(requestId);
+  if (visitor) {
+    delete body.error['details'];
+    delete body.error['fix'];
+    // The spec's words for it (links.content, public.content). The catalog's meaning, which the SDK
+    // falls back to when the service sends no body, names the plan and its limits.
+    if (error.code === 'plan_limit_reached') body.error['message'] = VISITOR_UNAVAILABLE;
+  }
+  return new Response(JSON.stringify(body), { status: error.status ?? 500, headers });
 }

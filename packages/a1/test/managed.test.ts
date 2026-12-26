@@ -142,6 +142,11 @@ test('a malformed key, a plain-http API or no backend at all: importing works, e
       assert.equal(answer.status, 500);
       assert.equal(body.error.code, code);
       assert.ok(body.error.fix.length > 10, 'the fix travels with it');
+      // To a visitor of a link, the same failure says no more than its code: the fix is for the developer.
+      const visit = await fl.handlers.next.GET(new Request(`${APP}/api/filelayer/l/${'A'.repeat(43)}`));
+      const seen = await visit.json() as { error: Record<string, unknown> };
+      assert.equal(seen.error['code'], code);
+      assert.equal('fix' in seen.error, false, `${code}: no fix to a visitor`);
     }
   } finally {
     if (saved !== undefined) process.env['FILELAYER_API_KEY'] = saved;
@@ -564,6 +569,46 @@ test('a HEAD on a dead link is the API\'s 404, not a 500: an error with no body 
   assert.equal(res.status, 404);
   // A status that names no single code stays internal.
   await assert.rejects(fakeApi(() => new Response(null, { status: 409 })).core.links.resolve(secret, 'HEAD', null), (e: unknown) => e instanceof FilelayerError && e.code === 'internal');
+});
+
+test('a visitor of a link, a public file or a byte URL gets no details and no fix, whatever the code; a member still gets both (staging-e2e 26 Dec)', async () => {
+  // Managed answers a visitor 402 with neither; FilelayerError filled fix from the catalog again, and the
+  // handler sent "On Free, move to Pro; on Pro, raise the spend limit..." to anyone holding a link.
+  const secret = 'A'.repeat(43);
+  const fid = 'file_' + '0'.repeat(26);
+  const answers: Array<[string, () => Response]> = [
+    ['plan_limit_reached', () => new Response(JSON.stringify({ error: { code: 'plan_limit_reached', message: 'This file is not available right now.' } }), { status: 402, headers: { 'content-type': 'application/json' } })],
+    // Were the service ever to send them, they would not pass either.
+    ['plan_limit_reached', () => new Response(JSON.stringify({ error: { code: 'plan_limit_reached', message: 'x', details: { limit: 'spend', used: 5000, max: 5000 }, fix: 'raise it' } }), { status: 402, headers: { 'content-type': 'application/json' } })],
+    ['storage_unavailable', () => new Response(JSON.stringify({ error: { code: 'storage_unavailable', message: 'The storage did not answer.' } }), { status: 503, headers: { 'content-type': 'application/json' } })],
+    // No body at all: the SDK falls back to the catalog's meaning, which names the plan.
+    ['plan_limit_reached', () => new Response(null, { status: 402 })],
+    ['not_found', () => new Response(null, { status: 404 })],
+  ];
+  for (const [code, answer] of answers) {
+    const handler = createFetchHandler(fakeApi(answer).core as never, () => ({ user: 'ana', workspace: 'acme', role: 'member' }));
+    for (const [method, path] of [['GET', `/l/${secret}`], ['HEAD', `/l/${secret}`], ['GET', `/p/${fid}/a.txt`], ['HEAD', `/p/${fid}/a.txt`], ['GET', '/_get/sometoken'], ['HEAD', '/_get/sometoken']] as const) {
+      const res = await handler(new Request(`${APP}/api/filelayer${path}`, { method }));
+      const text = await res.text();
+      if (method === 'HEAD' && text === '') continue;
+      const body = JSON.parse(text) as { error: Record<string, unknown> };
+      const expected = path.startsWith('/_get/') ? 'not_found' : code;
+      assert.equal(body.error['code'], expected, `${code} ${path}`);
+      assert.equal('fix' in body.error, false, `${code} ${path}: no fix`);
+      assert.equal('details' in body.error, false, `${code} ${path}: no details`);
+      assert.match(String(body.error['requestId']), /^req_/);
+      if (code === 'plan_limit_reached' && !path.startsWith('/_get/')) {
+        assert.equal(body.error['message'], 'This file is not available right now.', path);
+        const { code: _code, ...rest } = body.error;
+        assert.doesNotMatch(JSON.stringify(rest), /plan|limit|period|Pro|spend|5000/i, path);
+      }
+    }
+    // The same answer to a signed-in member, on an API route, keeps the fix: it is meant for them.
+    const member = await handler(new Request(`${APP}/api/filelayer/files/${fid}`));
+    const mb = await member.json() as { error: Record<string, unknown> };
+    assert.equal(mb.error['code'], code);
+    assert.equal(typeof mb.error['fix'], 'string', `${code}: a member keeps the fix`);
+  }
 });
 
 test('every path parameter is checked before it is put in a URL; ".." never reaches the API (M2-2)', async () => {
