@@ -225,8 +225,8 @@ gigabytes, it is not.
 
 Be clear about what this does and does not cover.
 
-[Filelayer](https://github.com/filelayer/filelayer) does direct
-browser-to-storage upload as of `0.10.0`, using exactly the signed-length PUT
+[`@filelayer/core`](https://github.com/filelayer/filelayer), the package this
+page is about, does direct browser-to-storage upload as of `0.10.0`, using exactly the signed-length PUT
 described above. `createUpload()` authorizes the caller, reserves a `pending`
 file row, and returns a presigned PUT with `content-length` and `content-type`
 in the signed headers; `completeUpload()` asks the store what actually arrived
@@ -234,15 +234,17 @@ and promotes the row. A reservation whose bytes never turn up is unreadable
 rather than broken, because a `pending` file refuses `read` — and a job you
 schedule reclaims it.
 
-**What it still does not do:** presigned POST, for the R2 reason above; resumable
+**What `@filelayer/core` still does not do:** presigned POST, for the R2 reason above; resumable
 or multipart direct upload, so one PUT is one object; and anything at all on the
 filesystem adapter, which cannot sign. It is off until you pass a verbatim
 acknowledgement string and a size ceiling, because handing the data path to the
-object store is a property you give up rather than a setting you tune. If you
-want `starts-with` policy conditions or a resumable upload, use the SDK
-directly — that is still the right tool and we are still not it.
+object store is a property you give up rather than a setting you tune. With it, if
+you want `starts-with` policy conditions or a resumable upload, use the SDK
+directly. Its successor, `filelayer` 1.0, in alpha, uploads large files in
+parts and can resume an upload after a page reload:
+[Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
-The rest of what Filelayer does is everything after
+The rest of what `@filelayer/core` does is everything after
 the bytes land: ownership, org and role access, share links that expire and can
 be revoked, lifecycle, and an audit trail that records refusals as well as reads.
 It sniffs the content type from the magic bytes when you do not supply one, and
@@ -275,7 +277,7 @@ That block is executed by `npm run check:docs` on every commit. If the sniffing
 or the headers changed, this page would fail the build rather than quietly become
 untrue.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
 
 ---
 

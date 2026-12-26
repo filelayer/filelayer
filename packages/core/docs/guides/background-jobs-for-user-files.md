@@ -286,7 +286,8 @@ which is the defect this whole section is about.
 
 ## If you would rather not build it
 
-[Filelayer](https://filelayer.dev) is this shape, packaged: the three collectors
+[`@filelayer/core`](https://filelayer.dev), the previous Filelayer package, is
+this shape, packaged: the three collectors
 and the sealer each record a `job_run` row whether they succeed or fail, with
 the effective mode rather than the argument, and `jobStatus()` answers the
 three-way question above — taking the threshold from you and inventing no
@@ -318,6 +319,13 @@ assert.equal(after.stale, false);
 ```
 
 That block is executed by `npm run check:docs` on every commit.
+
+Its successor, `filelayer` 1.0, in alpha, folds this work into one scheduled
+call, `fl.jobs.run()`, and has no `job_run` table or `jobStatus()`. What it
+returns instead is counts and `oldestPendingAt`: when the oldest overdue work
+still waiting fell due, or null. A value that keeps getting older is a schedule
+that stopped, or a delete the store keeps refusing.
+[Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
 ### One schedule entry instead of four
 
@@ -355,7 +363,7 @@ otherwise one broken job masks three healthy ones — and the call then throws
 with the whole summary on the error, so a cron entry judged by its exit status
 reports the failure rather than swallowing it.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
 
 ---
 
