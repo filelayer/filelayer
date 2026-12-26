@@ -4,7 +4,7 @@ import type { ActorContext, Settings } from './generated/api.ts';
 import { Core, type SigningSecret, type FileAccess } from './core.ts';
 export { migrate, signingSecretFrom, type SigningSecret, type JobsResult, type FileAccess, type FileAccessQuery, type FileAccessAction } from './core.ts';
 import { FilelayerError } from './errors.ts';
-import { bodyKind, createFetchHandler, errorResponse, type ResolveActor } from './handler.ts';
+import { bodyKind, createFetchHandler, errorResponse, isVisitorRequest, type ResolveActor } from './handler.ts';
 import { resolveSettings } from './settings.ts';
 import { expressAdapter } from './handler-express.ts';
 import { ManagedCore } from './managed.ts';
@@ -82,7 +82,7 @@ export function filelayer(options: FilelayerOptions) {
     core = unavailable(e, mount, options.settings ?? {});
   }
   const handle: (request: Request, asker?: unknown) => Promise<Response> = failure
-    ? async () => errorResponse(new FilelayerError(failure!.code, failure!.message), `req_${randomBytes(12).toString('base64url')}`)
+    ? async (request) => errorResponse(new FilelayerError(failure!.code, failure!.message), `req_${randomBytes(12).toString('base64url')}`, isVisitorRequest(mount, request))
     : createFetchHandler(core, options.resolveActor);
   const fetch: Method = (request) => handle(request);
   const next: Record<'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD', Method> = { GET: fetch, POST: fetch, PUT: fetch, DELETE: fetch, HEAD: fetch };
