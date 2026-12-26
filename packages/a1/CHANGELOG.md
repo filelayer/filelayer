@@ -44,6 +44,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   `spend` is what a period costs beyond the plan's price; the price and taxes
   never count.
 
+- A download with `Range` and `If-Range` gets the whole file (200), as RFC
+  9110 says when the validator does not match: Filelayer sends no `ETag` nor
+  `Last-Modified` when it serves the bytes itself, so none can. It answered
+  206 with the range, which a client resuming a file that changed could join
+  to the wrong bytes. A download that redirects to a signed URL is not changed
+  by this.
+
 - `account.setSpendLimit` (`PUT /account/plan/spend-limit`, with the account
   token; MCP tool `account_set_spend_limit`) sets the most a period may cost
   beyond the plan's price, in whole cents. On the free plan it answers
