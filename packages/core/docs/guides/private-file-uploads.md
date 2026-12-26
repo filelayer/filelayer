@@ -244,7 +244,7 @@ directly. Its successor, `filelayer` 1.0, in alpha, uploads large files in
 parts and can resume an upload after a page reload:
 [Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
-The rest of what Filelayer does is everything after
+The rest of what `@filelayer/core` does is everything after
 the bytes land: ownership, org and role access, share links that expire and can
 be revoked, lifecycle, and an audit trail that records refusals as well as reads.
 It sniffs the content type from the magic bytes when you do not supply one, and
