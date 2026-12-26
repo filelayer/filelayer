@@ -95,7 +95,11 @@ async function route(core: HandlerCore, resolveActor: ResolveActor, request: Req
   if (!url.pathname.startsWith(`${core.mount}/`)) throw new FilelayerError('not_found');
   const path = url.pathname.slice(core.mount.length);
   const method = request.method.toUpperCase();
-  const range = request.headers.get('range');
+  // RFC 9110 13.1.5: with If-Range, Range applies only when the validator matches. Filelayer sends
+  // no ETag nor Last-Modified when it serves the bytes itself, so none can match: the whole file
+  // (200). A redirect to a signed URL is not changed by this: the browser sends Range and If-Range
+  // to that URL, and what it answers is up to whoever serves it.
+  const range = request.headers.has('if-range') ? null : request.headers.get('range');
 
   for (const h of ASSERTION_HEADERS) {
     if (request.headers.has(h)) {

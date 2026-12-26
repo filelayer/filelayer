@@ -679,6 +679,20 @@ test('delivery: ranges, and an inline image', async () => {
   assert.deepEqual(part.bytes, bytesOf(1000).subarray(10, 20));
   const tail = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, headers: { range: 'bytes=-5' } });
   assert.deepEqual(tail.bytes, bytesOf(1000).subarray(995));
+  if (!S3) {
+    // If-Range with a validator that cannot match (Filelayer sends none): the whole file, 200, also
+    // by link. With S3 the redirect goes to the store, which answers If-Range itself.
+    for (const ifRange of ['"nope"', 'Thu, 01 Jan 1970 00:00:00 GMT']) {
+      const whole = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, headers: { range: 'bytes=10-19', 'if-range': ifRange } });
+      assert.equal(whole.status, 200, ifRange);
+      assert.equal(whole.headers.get('content-range'), null);
+      assert.deepEqual(whole.bytes, bytesOf(1000));
+    }
+    const link = await call(fl, 'shares.link', { as: t.ana, path: { fileId: f.id }, body: {} });
+    const viaLink = await fl.handlers.fetch(new Request(link.json.url, { headers: { range: 'bytes=0-4', 'if-range': '"nope"' } }));
+    assert.equal(viaLink.status, 200);
+    assert.equal((await viaLink.arrayBuffer()).byteLength, 1000);
+  }
   const bad = await call(fl, 'files.content', { as: t.ana, path: { fileId: f.id }, headers: { range: 'bytes=5000-' } });
   assert.equal(bad.status, 416);
   if (!S3) assert.equal(bad.headers.get('content-range'), 'bytes */1000');
