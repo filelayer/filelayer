@@ -66,7 +66,7 @@ Two edges are worth deciding on purpose. A download is counted when the response
 
 Every figure above comes from a proof script next to our guide on this topic. It starts a real PostgreSQL as an ordinary process from the repository's development dependencies, so you need the repository but no Postgres installed, and it takes about twenty seconds. We ran it again on 26 December 2026 before publishing this, and every number reproduced.
 
-If you'd rather not maintain this by hand, Filelayer packages it, under Apache-2.0 and with no runtime dependencies. It is alpha, and what it doesn't do yet is listed here: [https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md)
+If you'd rather not maintain this by hand, Filelayer packages it, under Apache-2.0 and with no runtime dependencies. It is alpha, and what it doesn't do yet is listed here: [https://github.com/filelayer/filelayer/blob/main/packages/a1/LIMITATIONS.md](https://github.com/filelayer/filelayer/blob/main/packages/a1/LIMITATIONS.md)
 
 Sources, read on 26 December 2026:
 
