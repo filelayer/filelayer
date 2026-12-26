@@ -131,11 +131,11 @@ Measured, same object:
 
 | Range header | status | why |
 |---|---|---|
-| `bytes=9-4` | **200** | invalid (last-pos before first-pos), which a server may ignore or reject; Filelayer ignores it |
-| `bytes=-0` | **200** | valid but unsatisfiable, because a suffix needs a non-zero length, so `416` would be correct too; ignoring `Range` is also allowed, and Filelayer does |
-| `bytes=abc` | **200** | invalid, which a server may ignore or reject; Filelayer ignores it |
+| `bytes=9-4` | **200** | invalid (last-pos before first-pos), which a server may ignore or reject; `@filelayer/core` ignores it, `filelayer` 1.0 rejects it with `416` |
+| `bytes=-0` | **200** | valid but unsatisfiable, because a suffix needs a non-zero length, so `416` would be correct too; ignoring `Range` is also allowed, and `@filelayer/core` does; `filelayer` 1.0 answers `416` |
+| `bytes=abc` | **200** | invalid, which a server may ignore or reject; both Filelayer packages ignore it |
 | `items=0-4` | **200** | a unit that is not `bytes`, which an origin server must ignore |
-| `bytes=0-4,10-14` | **200** | valid: two ranges; Filelayer ignores them rather than answer one, see below |
+| `bytes=0-4,10-14` | **200** | valid: two ranges; both Filelayer packages ignore them rather than answer one, see below |
 | `bytes=99-120` | **416** | valid and unsatisfiable: it starts past the end of a 26-byte object; sent with `Content-Range: bytes */26` |
 
 Only the last one is a `416` here, and note what it carries: `bytes */26` tells the
@@ -182,7 +182,8 @@ and proxying the second. The decision belongs to the file, not to the codebase.
 
 ## With Filelayer
 
-Proxying is the default, and the redirect path requires passing a verbatim
+In [`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
+Filelayer package, proxying is the default, and the redirect path requires passing a verbatim
 acknowledgement string, because the revocation window above is a property a
 developer should have to type out before shipping.
 
@@ -213,8 +214,20 @@ await fl.files.stat(id, { as: 'auditor' }); // throws 404
 The `Range` handling is in the shipped routes: `deliveryHandler(fl)` is a
 complete `node:http` listener that produces every row of both tables above.
 What it does not do is multiple ranges in one request and `If-Range`; both are
-in [LIMITATIONS](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md)
-with the reasoning.
+in its [LIMITATIONS](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md)
+with the reasoning. `@filelayer/core` now receives security fixes only.
+
+Its successor, `filelayer` 1.0, in alpha, makes the other choice by default:
+`delivery: "redirect"` sends a download to a signed storage URL, which keeps
+working for `downloadUrlLifetime` (60 seconds by default) even if the file is
+trashed, made private or its link revoked after the URL was issued. That is the
+revocation window above, kept short. `delivery: "proxy"` streams the bytes
+through the handler instead, and stores that cannot sign always proxy. Through
+the handler, measured on `filelayer` 1.0.0-alpha.5 with the 26-byte object
+above: every row of the first table is the same, and in the second, `bytes=9-4`
+and `bytes=-0` answer `416` with `Content-Range: bytes */26`. It also answers
+one range per request, and sends no `ETag` and does not read `If-Range`.
+[Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
 ---
 

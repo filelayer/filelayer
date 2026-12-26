@@ -363,7 +363,8 @@ pinned head is what closes the operator. Say both.
 
 ## If you would rather not build it
 
-[Filelayer](https://filelayer.dev) is this shape, packaged: every authorization
+[`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
+Filelayer package, is this shape, packaged: every authorization
 decision is appended to a per-tenant hash chain in the same transaction as the
 decision itself, denials included, with the single-statement append, the
 TRUNCATE trigger, checkpoints and seals in the schema rather than in application
@@ -398,7 +399,16 @@ assert.equal(typeof chain.lastHash, 'string');
 
 That block is executed by `npm run check:docs` on every commit.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+
+Its successor, `filelayer` 1.0, in alpha, does not do this. It writes an event
+for each call that reaches an access decision, allowed or refused, with two
+exceptions for shared links: a refused GET on a link that exists writes a deny
+about once per link and reason an hour, and a HEAD writes nothing. Its own
+[LIMITATIONS](https://github.com/filelayer/filelayer/blob/main/packages/a1/LIMITATIONS.md)
+says: "The audit trail has no seal. There is no hash chain or signature over the
+events." In Managed, the app's database role can add events and never change
+them.
 
 ---
 

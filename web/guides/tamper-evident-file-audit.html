@@ -253,7 +253,7 @@ CREATE INDEX audit_checkpoint_hash_idx ON audit_checkpoint (through_hash);</code
 <li><strong>The chain is not the retention policy.</strong> Legal hold, erasure requests and &quot;keep for seven years&quot; are decisions the chain has no opinion about. All it does is make the deletions you choose to make attestable.</li></ul>
 <hr>
 <h2 id="if-you-would-rather-not-build-it">If you would rather not build it</h2>
-<p><a href="https://filelayer.dev" rel="noopener">Filelayer</a> is this shape, packaged: every authorization decision is appended to a per-tenant hash chain in the same transaction as the decision itself, denials included, with the single-statement append, the TRUNCATE trigger, checkpoints and seals in the schema rather than in application code.</p>
+<p><a href="https://github.com/filelayer/filelayer" rel="noopener"><code>@filelayer/core</code></a>, the previous Filelayer package, is this shape, packaged: every authorization decision is appended to a per-tenant hash chain in the same transaction as the decision itself, denials included, with the single-statement append, the TRUNCATE trigger, checkpoints and seals in the schema rather than in application code.</p>
 <pre><code class="lang-ts">await fl.orgs.create('acme', { owner: 'alice' });
 const { id } = await fl.files.put(new TextEncoder().encode('REPORT'), {
   org: 'acme', owner: 'alice', name: 'report.pdf',
@@ -273,7 +273,8 @@ assert.equal(chain.attestedGaps, 0);
 // only place the comparison detects a truncation.
 assert.equal(typeof chain.lastHash, 'string');</code></pre>
 <p>That block is executed by <code>npm run check:docs</code> on every commit.</p>
-<p>It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>.</p>
+<p><code>@filelayer/core</code> is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>. For <code>filelayer</code>, the current package: <a href="https://filelayer.dev/stability" rel="noopener">Stability</a>.</p>
+<p>Its successor, <code>filelayer</code> 1.0, in alpha, does not do this. It writes an event for each call that reaches an access decision, allowed or refused, with two exceptions for shared links: a refused GET on a link that exists writes a deny about once per link and reason an hour, and a HEAD writes nothing. Its own <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/LIMITATIONS.md" rel="noopener">LIMITATIONS</a> says: &quot;The audit trail has no seal. There is no hash chain or signature over the events.&quot; In Managed, the app's database role can add events and never change them.</p>
 <hr>
 <h2 id="related">Related</h2>
 <ul><li><a href="/guides/revoking-delegated-access">How do I revoke a share after the recipient has shared it onwards?</a> — the other half of &quot;who can reach this file&quot;, and the lock-ordering rule above comes from it.</li>

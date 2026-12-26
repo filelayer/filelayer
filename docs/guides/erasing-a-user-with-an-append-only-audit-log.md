@@ -304,7 +304,8 @@ decision a library makes for you.
 
 ## If you would rather not build it
 
-[Filelayer](https://filelayer.dev) ships this shape.
+[`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
+Filelayer package, ships this shape.
 
 <!-- doccheck-setup
 import { Filelayer } from '@filelayer/core';
@@ -324,7 +325,7 @@ const db = (fl as unknown as { db: { query(sql: string, params?: unknown[]): Pro
 -->
 
 **Keep the person's `actor` row; do not delete it.** Before `0.38.0`, deleting it
-left every grant and link that person had issued with no issuer, which Filelayer
+left every grant and link that person had issued with no issuer, which it
 reads as a grant your server issued: they kept working, and the ones a soft
 delete had stopped worked again. **This page used to tell you to delete the
 rows. If you did, upgrading does not close that access:** run the query in
@@ -341,7 +342,7 @@ const org = (await fl.ids.orgId('acme'))!;
 const erika = await fl.ids.ensureActor('erika');
 
 // Their access, and everything they shared, stops. Then the row keeps no
-// identifier. db is the database you gave Filelayer.
+// identifier. db is the database you gave @filelayer/core.
 await fl.softDeleteActor(erika);
 await db.query(`UPDATE actor SET external_id = 'erased:' || id WHERE id = $1`, [erika]);
 await assert.rejects(fl.shares.redeem(link.secret)); // the link they made is dead
@@ -377,13 +378,21 @@ including the ones they had already left.
 `eraseActorFromAuditChain()` erases nothing else: files, grants, memberships and
 your own tables are yours, and grants follow the sequence above. Events recorded by
 other people can still carry their internal id, for example the one that added
-them as a member; with the identifier gone from the row, Filelayer no longer
+them as a member; with the identifier gone from the row, @filelayer/core no longer
 ties that id to a person. If your own tables store it, remove it there too.
 And it is not itself audited, deliberately — the event recording it
 would name the person you were asked to remove, which is why the `note` is
 required and a blank one is refused.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+
+Its successor, `filelayer` 1.0, in alpha, has no chained log, and no call that
+removes a person. It does remove people from files it purges: when `fl.jobs.run()`
+purges a file, or closes an upload that expired unfinished, the name becomes
+"purged", the metadata is emptied, and the owner, who trashed it, who made each
+version and who made or holds each share are removed. The file's id stays, and
+the audit trail keeps its events, which hold ids only. The person's actor row is
+not deleted by this.
 
 ---
 

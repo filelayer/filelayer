@@ -297,10 +297,10 @@ The moment somebody asks "can you kill that link?", you need a row.
 
 ## If you would rather not build it
 
-[Filelayer](https://github.com/filelayer/filelayer) is this, packaged: grants as
-rows, revocation on the next request, caps that hold under concurrency, the
-header set above, and an audit trail that records the refusals as well as the
-reads. It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
+[`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
+Filelayer package, is this, packaged: grants as rows, revocation on the next
+request, caps that hold under concurrency, the header set above, and an audit
+trail that records the refusals as well as the reads. It is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
 
 <!-- doccheck-setup
 import { Filelayer } from '@filelayer/core';
@@ -331,11 +331,21 @@ That block is executed by `npm run check:docs` on every commit, which is why it
 is the shape it is: if revocation stopped taking effect on the next request, this
 page would fail the build rather than quietly become untrue.
 
-Filelayer's own version of that statement is a `plpgsql` function rather than the
-single `UPDATE` above, because a download there also has to spend the budget of
+`@filelayer/core`'s own version of that statement is a `plpgsql` function rather
+than the single `UPDATE` above, because a download there also has to spend the budget of
 every ancestor grant. The property is the same and it is asserted on every
 commit by `test/contention.test.ts`, against a real PostgreSQL with two backends,
 including the control that shows the naive version overshooting.
+
+Its successor, `filelayer` 1.0, in alpha, keeps the same model under other
+names: `fl.shares.link(fileId, { expiresIn, maxDownloads })` makes the link,
+`fl.shares.revoke(shareId)` takes it back from the very next request, and a
+download through the link counts against `maxDownloads`, which its `grant`
+table holds with a `CHECK` that the count never passes the cap. A refused
+download on a link that exists is in the audit trail as well as the reads, about
+once per link and reason an hour. From the
+browser, the same calls are `share`, `shares` and `unshare`:
+[Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
 ---
 
