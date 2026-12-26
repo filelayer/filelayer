@@ -443,8 +443,8 @@ That block is executed by `npm run check:docs` on every commit.
 
 Its successor, `filelayer` 1.0, in alpha, does not do this: it has no chains of
 grants and no revocation that cascades down them. A share there is a link to a
-file, which `fl.shares.revoke` takes back on the next request; sharing with
-specific people comes in a later version.
+file, which `fl.shares.revoke` takes back on the next request. Sharing with
+specific people is not in this version.
 [Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
 ---

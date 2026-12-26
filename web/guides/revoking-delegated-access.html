@@ -289,7 +289,7 @@ await assert.rejects(
 );</code></pre>
 <p>That block is executed by <code>npm run check:docs</code> on every commit.</p>
 <p><code>@filelayer/core</code> is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>. For <code>filelayer</code>, the current package: <a href="https://filelayer.dev/stability" rel="noopener">Stability</a>.</p>
-<p>Its successor, <code>filelayer</code> 1.0, in alpha, does not do this: it has no chains of grants and no revocation that cascades down them. A share there is a link to a file, which <code>fl.shares.revoke</code> takes back on the next request; sharing with specific people comes in a later version. <a href="https://filelayer.dev/guides/add-file-uploads" rel="noopener">Add file uploads</a>.</p>
+<p>Its successor, <code>filelayer</code> 1.0, in alpha, does not do this: it has no chains of grants and no revocation that cascades down them. A share there is a link to a file, which <code>fl.shares.revoke</code> takes back on the next request. Sharing with specific people is not in this version. <a href="https://filelayer.dev/guides/add-file-uploads" rel="noopener">Add file uploads</a>.</p>
 <hr>
 <h2 id="related">Related</h2>
 <ul><li><a href="/guides/expiring-and-revocable-file-links">How do I make a file link that expires, and that I can take back?</a> — why a presigned URL cannot be taken back, and the one query that is hard.</li>

@@ -401,8 +401,10 @@ That block is executed by `npm run check:docs` on every commit.
 
 `@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
 
-Its successor, `filelayer` 1.0, in alpha, does not do this. It records every
-access decision, refusals included, but its own
+Its successor, `filelayer` 1.0, in alpha, does not do this. It writes an event
+for each call that reaches an access decision, allowed or refused, with two
+exceptions for shared links: a refused GET on a link that exists writes a deny
+about once per link and reason an hour, and a HEAD writes nothing. Its own
 [LIMITATIONS](https://github.com/filelayer/filelayer/blob/main/packages/a1/LIMITATIONS.md)
 says: "The audit trail has no seal. There is no hash chain or signature over the
 events." In Managed, the app's database role can add events and never change
