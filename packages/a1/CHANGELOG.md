@@ -60,6 +60,18 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   to the wrong bytes. A download that redirects to a signed URL is not changed
   by this.
 
+- A visitor of a share link, a public file or a byte URL the mounted handler
+  serves gets an error with no `details` and no `fix`, whatever its code;
+  both are written for the app's developer. A 402 `plan_limit_reached` says
+  only "This file is not available right now." In front of Managed, the
+  handler sent the catalog's `fix` for that 402 ("On Free, move to Pro ..."),
+  which could tell anyone holding a link that the account had reached a limit
+  of its plan. Signed-in requests keep `fix` and `details` as before. This affects 1.0.0-alpha.5 and earlier with
+  the handler mounted in front of Managed: since 24 December 2026, when a Free
+  account's share links and public files stop at 80% of its units, a visitor
+  of such a link could see that advice. Managed sends a visitor no `details`,
+  so no figures of the account were shown. Upgrade to this version.
+
 - `account.setSpendLimit` (`PUT /account/plan/spend-limit`, with the account
   token; MCP tool `account_set_spend_limit`) sets the most a period may cost
   beyond the plan's price, in whole cents. On the free plan it answers
