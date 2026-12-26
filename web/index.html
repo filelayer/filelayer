@@ -41,7 +41,9 @@
     - The object bucket must be private. Filelayer cannot make it private.
     - Share links in filelayer 1.0 expire, and can carry a download cap. No
       password: do not add one back.
-    - filelayer 1.0 ships MCP tool definitions, not an MCP server.
+    - filelayer 1.0's MCP server (npx filelayer mcp) serves the CLI's tools
+      (init, check, prove_isolation...), not file operations: never say an
+      agent can upload, share or read files through it.
     - Of Filelayer Managed only the Free plan is open. Nothing on this page may
       say or imply that Pro can be bought today.
     - No figures of lines of code.
