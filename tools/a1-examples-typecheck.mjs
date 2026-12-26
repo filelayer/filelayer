@@ -27,6 +27,29 @@
  * data-init="capture:path"> quotes a file init wrote, and every line of it must
  * stand in that file, in order and together. A <pre> that is neither is refused.
  *
+ * The repository's README.md is held too (26 Dec 2026), because it is the first
+ * page a visitor reads and its code had been checked only where it used the
+ * previous package. A fenced block preceded by <!-- filelayer: file="path" -->
+ * is a whole file and is compiled, like a data-file. A block preceded by
+ * <!-- filelayer: run --> is a program, and it is RUN: installed next to
+ * filelayer@VERSION and @electric-sql/pglite from npm, its output must be,
+ * line by line, the numbers its console.log lines end with (`// 200`). Any
+ * other block that imports filelayer is refused, so code from this package
+ * cannot sit on the README with nothing checking it.
+ *
+ * The README also says the package has no runtime dependencies and no install
+ * scripts. That sentence is read here against the package.json npm installed:
+ * no `dependencies` or `optionalDependencies` (npm installs both), and no
+ * preinstall, install, postinstall or prepare script. Both phrases are REQUIRED
+ * in the README, word for word: the first version checked them only when it
+ * found them, so a rewording ("zero runtime dependencies") switched the check
+ * off and the gate stayed clean (review, 26 Dec 2026). Reword the sentence and
+ * this gate fails until it is taught the new words. And since the README says
+ * "No runtime dependencies" twice, requiring the phrase once was not enough
+ * either: every mention of runtime dependencies or install scripts has to be
+ * the word "no" followed by those words, so rewording one of them fails too.
+ * (The provenance in the same sentence is the registry's, and is not read here.)
+ *
  * --self-test breaks an example on purpose (a call the package does not have,
  * an option of the wrong type, an import that does not exist) and checks that
  * each one fails.
@@ -100,6 +123,62 @@ export function homeCode(html, capture = (name) => JSON.parse(readFileSync(join(
     } else problems.push(`web/index.html has a <pre> with neither data-file nor data-init: ${flat(code).slice(0, 60)}`);
   }
   return { sets, problems };
+}
+
+/** The README's filelayer code: files to compile, programs to run, and what is wrong with the rest. */
+export function readmeCode(md) {
+  const sets = [];
+  const runs = [];
+  const problems = [];
+  for (const m of md.matchAll(/((?:<!--[\s\S]*?-->\s*)*)```(\w*)\n([\s\S]*?)```/g)) {
+    const [, notes, lang, code] = m;
+    const file = /<!--\s*filelayer:\s*file="([^"]+)"\s*-->/.exec(notes)?.[1];
+    const run = /<!--\s*filelayer:\s*run\s*-->/.test(notes);
+    if (file) sets.push({ name: `readme.${file}`, files: [{ path: file, code }] });
+    else if (run) {
+      const expect = [...code.matchAll(/^\s*console\.log\(.*\);\s*\/\/\s*(\S+)\s*$/gm)].map((x) => x[1]);
+      if (!expect.length) problems.push('README.md has a <!-- filelayer: run --> block whose console.log lines say no expected output');
+      else runs.push({ code, expect });
+    } else if (/["']filelayer(\/[\w-]+)?["']/.test(code) && /\b(import|require)\b/.test(code) && lang !== 'sh') {
+      problems.push(`README.md has a ${lang || 'plain'} block that imports filelayer with neither <!-- filelayer: file --> nor <!-- filelayer: run -->: ${code.trim().split('\n')[0].slice(0, 60)}`);
+    }
+  }
+  return { sets, runs, problems };
+}
+
+/** What is wrong with the README's "no runtime dependencies ... no install scripts" against a package.json. */
+export function packageClaims(md, pkg) {
+  const problems = [];
+  const sayDeps = /no runtime dependencies/i.test(md), sayHooks = /no install\s+scripts/i.test(md);
+  if (!sayDeps) problems.push('README.md no longer says "no runtime dependencies"; this gate reads that phrase, so a rewording has to be taught to it');
+  if (!sayHooks) problems.push('README.md no longer says "no install scripts"; this gate reads that phrase, so a rewording has to be taught to it');
+  for (const m of md.matchAll(/([\w-]+)\s+(runtime\s+dependenc\w*|install\s+scripts?)/gi)) {
+    if (m[1].toLowerCase() !== 'no') problems.push(`README.md says "${m[0].replace(/\s+/g, ' ')}"; this gate checks only "no runtime dependencies" and "no install scripts", so a rewording has to be taught to it`);
+  }
+  const deps = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.optionalDependencies ?? {})];
+  if (sayDeps && deps.length) problems.push(`README.md says no runtime dependencies, and ${pkg.name}@${pkg.version} declares ${deps.join(', ')}`);
+  const hooks = ['preinstall', 'install', 'postinstall', 'prepare'].filter((k) => pkg.scripts?.[k]);
+  if (sayHooks && hooks.length) problems.push(`README.md says no install scripts, and ${pkg.name}@${pkg.version} has ${hooks.join(', ')}`);
+  return problems;
+}
+
+/** Runs each README program in root, where filelayer and PGlite are installed; returns what went wrong. */
+function runAll(root, runs) {
+  const failures = [];
+  runs.forEach((r, i) => {
+    const file = join(root, `readme-run-${i}.mjs`);
+    writeFileSync(file, r.code);
+    let out = '';
+    try {
+      out = execFileSync(process.execPath, [file], { cwd: root, stdio: 'pipe', timeout: 120000 }).toString();
+    } catch (e) {
+      failures.push({ name: `README run block ${i + 1}`, out: `${e.stdout ?? ''}${e.stderr ?? ''}`.trim().split('\n').slice(0, 8).join('\n') || String(e.message) });
+      return;
+    }
+    const got = out.trim().split('\n').map((l) => l.trim());
+    if (got.join('\n') !== r.expect.join('\n')) failures.push({ name: `README run block ${i + 1}`, out: `printed ${JSON.stringify(got)}, the block says ${JSON.stringify(r.expect)}` });
+  });
+  return failures;
 }
 
 const importsOf = (code) => [...code.matchAll(/(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,]+\s+from\s+)?["']([^"']+)["']/g)].map((m) => m[1]);
@@ -208,12 +287,16 @@ function check(root, sets) {
 const root = mkdtempSync(join(tmpdir(), 'fl-a1-tsc-'));
 try {
   writeFileSync(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
-  execFileSync('npm', ['install', '--silent', '--no-audit', '--no-fund', `${PKG}@${VERSION}`, 'typescript@5.9', '@types/node@22', '@types/react@19'], { cwd: root, stdio: 'pipe' });
+  execFileSync('npm', ['install', '--silent', '--no-audit', '--no-fund', `${PKG}@${VERSION}`, '@electric-sql/pglite', 'typescript@5.9', '@types/node@22', '@types/react@19'], { cwd: root, stdio: 'pipe' });
   const installed = JSON.parse(readFileSync(join(root, 'node_modules', PKG, 'package.json'), 'utf8')).version;
   if (installed !== VERSION) throw new Error(`npm installed ${PKG}@${installed}, not ${VERSION}`);
   const homeHtml = readFileSync(join(ROOT, 'web/index.html'), 'utf8');
   const home = homeCode(homeHtml);
-  const sets = [...exampleSets(A1.spec), ...initSets(), ...home.sets];
+  const readmeMd = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  const readme = readmeCode(readmeMd);
+  const installedPkg = JSON.parse(readFileSync(join(root, 'node_modules', PKG, 'package.json'), 'utf8'));
+  readme.problems.push(...packageClaims(readmeMd, installedPkg));
+  const sets = [...exampleSets(A1.spec), ...initSets(), ...home.sets, ...readme.sets];
 
   if (process.argv.includes('--self-test')) {
     const base = sets.find((s) => s.files.some((f) => f.code.includes(`from "${PKG}"`)));
@@ -245,18 +328,37 @@ try {
     if (quote && !homeCode(quote.replace('return null;', 'return {};')).problems.length) { bad++; console.error('  self-test FAILED: a changed quote of init was accepted'); }
     if (!homeCode('<pre><code>await fl.x();</code></pre>').problems.length) { bad++; console.error('  self-test FAILED: a home page <pre> that names no source was accepted'); }
     if (filed && !check(root, homeCode(filed.replace('files.unshare', 'files.cutLink')).sets).length) { bad++; console.error('  self-test FAILED: a home page file with a call the client does not have compiled'); }
+    // The README: its file compiles and its program prints what it says, and a broken one of each fails.
+    const rfile = readme.sets[0];
+    const rrun = readme.runs[0];
+    if (!rfile) { bad++; console.error('  self-test FAILED: README.md has no <!-- filelayer: file --> block, so the README compile control did not run'); }
+    if (!rrun) { bad++; console.error('  self-test FAILED: README.md has no <!-- filelayer: run --> block, so the README run control did not run'); }
+    if (readme.problems.length) { bad++; console.error(`  self-test FAILED: the README is refused as published: ${readme.problems[0]}`); }
+    if (rfile && !check(root, [{ ...rfile, files: rfile.files.map((f) => ({ ...f, code: f.code.replace('files.unshare', 'files.cutLink') })) }]).length) { bad++; console.error('  self-test FAILED: a README file with a call the client does not have compiled'); }
+    if (rrun && runAll(root, [rrun]).length) { bad++; console.error('  self-test FAILED: the README program does not print what it says, as published'); }
+    if (rrun && !runAll(root, [{ ...rrun, code: rrun.code.replace(/^await fl\.shares\.revoke\(.*$/m, '') }]).length) { bad++; console.error('  self-test FAILED: the README program without its revoke still passed'); }
+    const both = 'no runtime dependencies and no install\nscripts';
+    const clean = { name: PKG, version: VERSION };
+    if (packageClaims(both, clean).length) { bad++; console.error(`  self-test FAILED: a clean package is refused: ${packageClaims(both, clean)[0]}`); }
+    if (!packageClaims(both, { ...clean, dependencies: { leftpad: '1' } }).length) { bad++; console.error('  self-test FAILED: a dependency was accepted under "no runtime dependencies"'); }
+    if (!packageClaims(both, { ...clean, optionalDependencies: { leftpad: '1' } }).length) { bad++; console.error('  self-test FAILED: an optional dependency was accepted under "no runtime dependencies"'); }
+    if (!packageClaims(both, { ...clean, scripts: { postinstall: 'node x.js' } }).length) { bad++; console.error('  self-test FAILED: a postinstall was accepted under "no install scripts"'); }
+    if (!packageClaims('zero runtime dependencies and no install scripts', clean).length) { bad++; console.error('  self-test FAILED: a README without "no runtime dependencies" was accepted'); }
+    if (!packageClaims(`${both}. No runtime dependencies, zero runtime dependencies.`, clean).length) { bad++; console.error('  self-test FAILED: a second mention reworded ("zero runtime dependencies") was accepted'); }
+    if (!packageClaims('no runtime dependencies', clean).length) { bad++; console.error('  self-test FAILED: a README without "no install scripts" was accepted'); }
+    if (!readmeCode('```ts\nimport { createClient } from "filelayer/client";\n```\n').problems.length) { bad++; console.error('  self-test FAILED: a README block importing filelayer with no marker was accepted'); }
     if (bad) process.exit(1);
-    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused.`);
+    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused; in the README, a call that does not exist, a program without its revoke and an unmarked block are refused, and the README's package sentence is refused with a dependency, an optional dependency or a postinstall, or when either of its two phrases is missing or any mention of them is reworded.`);
     process.exit(0);
   }
 
-  const failures = [...home.problems.map((p) => ({ name: 'home page', out: p })), ...check(root, sets)];
+  const failures = [...home.problems.map((p) => ({ name: 'home page', out: p })), ...readme.problems.map((p) => ({ name: 'README', out: p })), ...check(root, sets), ...runAll(root, readme.runs)];
   if (failures.length) {
-    console.error(`a1-examples-typecheck: FAILED, ${failures.length} of ${sets.length} example set(s) do not compile against ${PKG}@${VERSION} from npm\n`);
+    console.error(`a1-examples-typecheck: FAILED, ${failures.length} problem(s) against ${PKG}@${VERSION} from npm: an example that does not compile, a README program whose output differs, or a block or sentence refused (${sets.length} example set(s) checked)\n`);
     for (const f of failures) console.error(`  - ${f.name}\n${f.out.replace(/^/gm, '      ')}`);
     process.exit(1);
   }
-  console.log(`a1-examples-typecheck: clean. ${sets.length} distinct example set(s) from the specification and from init's captures compile, strictly, against ${PKG}@${VERSION} installed from npm.`);
+  console.log(`a1-examples-typecheck: clean. ${sets.length} distinct example set(s) from the specification and from init's captures compile, strictly, against ${PKG}@${VERSION} installed from npm, and the README's ${readme.runs.length} program(s) print what they say.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

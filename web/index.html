@@ -41,7 +41,9 @@
     - The object bucket must be private. Filelayer cannot make it private.
     - Share links in filelayer 1.0 expire, and can carry a download cap. No
       password: do not add one back.
-    - filelayer 1.0 ships MCP tool definitions, not an MCP server.
+    - filelayer 1.0's MCP server (npx filelayer mcp) serves the CLI's tools
+      (init, check, prove_isolation...), not file operations: never say an
+      agent can upload, share or read files through it.
     - Of Filelayer Managed only the Free plan is open. Nothing on this page may
       say or imply that Pro can be bought today.
     - No figures of lines of code.
@@ -213,6 +215,14 @@ export async function takeItBack(shareId: string) {
     </div>
   </div>
   <p class="hd-more">The whole setup, step by step: <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p>
+  <div class="hd-agents">
+    <span class="lbl">Ready for coding agents:</span>
+    <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/llms.txt">llms.txt</a>
+    <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a>
+    <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a>
+    <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a>
+    <span class="lbl">All generated from the same specification as the SDK types.</span>
+  </div>
 </section>
 
 <!-- ======================= THE MODEL ===================================== -->
@@ -264,14 +274,6 @@ export async function takeItBack(shareId: string) {
         <p>The same API on your Postgres and the S3 or R2 bucket you already own. You add a dependency, not a vendor.</p>
         <a href="/guides/add-file-uploads#self-hosted">Run it yourself</a>
       </div>
-    </div>
-    <div class="hd-agents">
-      <span class="lbl">Ready for coding agents:</span>
-      <a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/llms.txt">llms.txt</a>
-      <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a>
-      <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a>
-      <a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a>
-      <span class="lbl">All generated from the same specification as the SDK types.</span>
     </div>
   </div>
 </section>

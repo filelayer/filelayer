@@ -1,4 +1,4 @@
-# Filelayer
+# Filelayer: file uploads, permissions and sharing for SaaS apps
 
 [![CI](https://github.com/filelayer/filelayer/actions/workflows/ci.yml/badge.svg)](https://github.com/filelayer/filelayer/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/filelayer/next.svg)](https://www.npmjs.com/package/filelayer)
@@ -9,13 +9,73 @@
      ships packages/a1/README.md, each its own file (tools/package-copies.mjs
      says why they stopped being one). -->
 
-Filelayer is a TypeScript library that stores the files your app's users
-upload, in your own bucket or in Filelayer Managed, and decides who may open
-each one. Private user files per workspace: direct uploads, listing,
-downloads, share links, public assets and trash, with the access check and the
-audit record built in. Self-hosted, it runs in your app, on your Postgres and
-an S3-compatible bucket (tested on Cloudflare R2); Filelayer Managed runs
-the database and the storage for you. → **[filelayer.dev](https://filelayer.dev)**
+Your users upload files that belong to a workspace, and send some of them by
+link. Filelayer is a TypeScript library that decides who may open each file,
+and lets you take a link back: the next request gets 404. Self-hosted on your
+own Postgres and S3-compatible bucket, or on Filelayer Managed, with the same
+API. → **[filelayer.dev](https://filelayer.dev)**
+
+<!-- filelayer: file="components/share.ts" -->
+<!-- doccheck: skip reason="the filelayer package, not @filelayer/core: compiled against npm by check:a1-examples" -->
+```ts
+import { createClient } from "filelayer/client";
+
+const files = createClient();
+
+export async function sendContract(file: File) {
+  const contract = await files.upload(file);
+  return files.share(contract.id, { expiresIn: "7d", maxDownloads: 3 });
+}
+
+export async function takeItBack(shareId: string) {
+  await files.unshare(shareId); // the next request gets 404
+}
+```
+
+![A share link to q3.pdf answers 200; Alice revokes it; the next request to the same link answers 404 not_found](docs/revoke-a-link.svg)
+
+The package has no runtime dependencies (`pg` is yours) and no install
+scripts, and every 1.0.0 version is published from CI with signed provenance
+to the commit it was built from.
+
+Why a signed URL cannot do this, and what can:
+[How do I make a file link that expires, and that I can take back?](https://filelayer.dev/guides/expiring-and-revocable-file-links).
+What is tested, and how to check it yourself: [`TRUST.md`](https://github.com/filelayer/filelayer/blob/main/TRUST.md).
+
+## Using Clerk or Better Auth?
+
+```sh
+npm install filelayer@next pg
+npx filelayer init --apply
+```
+
+- **Clerk:** `init` sees it and writes the setup that takes the user, the
+  active organization as the workspace, and the role in it from Clerk's
+  session (`org:admin` is admin, `org:member` is member), plus the route that
+  mounts the handler.
+- **Better Auth:** `init` does not detect it yet. It writes the same files with
+  a `getSession` for you to replace: return the user, the workspace they are
+  working in and their role, from Better Auth's session and your records.
+
+## Architecture and trust
+
+- **No runtime dependencies.** You install `pg` for your own Postgres.
+- **The access check runs in your app.** Your app says who is asking (user,
+  workspace, role) from its own session; Filelayer decides for each file. A
+  file the user may not see answers 404 `not_found`, the same as a file that
+  does not exist.
+- **Allowed and refused, both recorded.** Each call by a signed-in user that
+  reaches an access decision writes one audit event, and so does a download
+  through a share link.
+- **You can test your own app.** `npx filelayer prove_isolation` uses the
+  sessions of two real users in two workspaces and tries to reach one's file
+  as the other.
+- **Run against real storage once a day.** `s3()` is tested against a real
+  Cloudflare R2 bucket, and
+  [every run is public](https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson),
+  failures included.
+- **Signed provenance on npm**, Apache-2.0 with a patent grant, and
+  [public security advisories](https://github.com/filelayer/filelayer/security/advisories).
 
 ![Your app tells Filelayer who is asking and which file; Filelayer checks access, records the call and returns a short-lived signed URL by default, or a not-found; with Managed or s3(), the browser talks to storage directly](docs/how-a-request-flows.svg)
 
@@ -39,11 +99,28 @@ go through your app's handler.
 
 </details>
 
-The package is [`filelayer`](https://www.npmjs.com/package/filelayer), a
-pre-release of 1.0. Its alphas are published under the `next` dist-tag, and
-`latest` points to an alpha as well, so `npm install filelayer` without
-`@next` installs one too. Until 1.0.0, any alpha may change the API, the
-schema or a format.
+## For coding agents
+
+- **Agent Skill**, for Claude Code: once the package is installed, copy its
+  skill into the project.
+
+  ```sh
+  mkdir -p .claude/skills && cp -R node_modules/filelayer/skills/filelayer .claude/skills/
+  ```
+
+- **MCP server** with the command line's tools (`init`, `check`,
+  `prove_isolation`, `explain_error`, `example`, `diagnose` and the Managed
+  account tools), for Claude Code:
+
+  ```sh
+  claude mcp add filelayer -- npx -y filelayer mcp
+  ```
+
+- [`llms.txt`](https://github.com/filelayer/filelayer/blob/main/packages/a1/llms.txt),
+  also in the package as `node_modules/filelayer/llms.txt`; the
+  [MCP tool definitions](https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json)
+  and the [OpenAPI 3.1](https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml)
+  description. All generated from the same specification as the SDK types.
 
 ## Start
 
@@ -68,6 +145,55 @@ npx filelayer init --managed --apply --region eu
 Choose `eu` or `us`: it is where the project's files are stored, and there is
 no default. [filelayer.dev/pricing](https://filelayer.dev/pricing) says what
 the plan includes.
+
+The package is [`filelayer`](https://www.npmjs.com/package/filelayer), a
+pre-release of 1.0. Its alphas are published under the `next` dist-tag, and
+`latest` points to an alpha as well, so `npm install filelayer` without
+`@next` installs one too. Until 1.0.0, any alpha may change the API, the
+schema or a format.
+
+## Try it locally, without a database
+
+Postgres in process (PGlite) and storage in memory, so nothing to set up: an
+upload, a share link that answers 200, and the same link after it is revoked.
+
+```sh
+npm init -y && npm install filelayer@next @electric-sql/pglite
+```
+
+<!-- filelayer: run -->
+```js
+import { PGlite } from "@electric-sql/pglite";
+import { filelayer, memory, migrate } from "filelayer";
+
+const database = new PGlite();                       // Postgres in this process
+await migrate(database);
+const alice = { user: "alice", workspace: "acme", role: "member" };
+const fl = filelayer({
+  database,
+  storage: memory(),
+  publicUrl: "http://localhost:3000",
+  migrations: "deploy",
+  signingSecret: "a-local-secret-at-least-32-characters",
+  resolveActor: async () => alice,
+});
+const app = fl.handlers.fetch;                       // the routes your app mounts
+
+const bytes = new TextEncoder().encode("Q3 plan");
+const upload = await fl.uploads.create({ actor: alice, name: "q3.txt", size: bytes.length, contentType: "text/plain" });
+await app(new Request(upload.put.url, { method: "PUT", headers: upload.put.headers, body: bytes }));
+const file = await fl.uploads.complete(upload.id, { actor: alice });
+
+const link = await fl.shares.link(file.id, { actor: alice, expiresIn: "7d" });
+const open = async () => (await app(new Request(link.url))).status;
+
+console.log(await open());                           // 200
+await fl.shares.revoke(link.id, { actor: alice });
+console.log(await open());                           // 404
+```
+
+Save it as `try.mjs` and run `node try.mjs`. In an app, `resolveActor` reads
+your session instead, and `npx filelayer init --apply` writes that for you.
 
 ## Read these first
 
