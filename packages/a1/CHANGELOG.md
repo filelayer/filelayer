@@ -58,6 +58,12 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   carries no details and no fix, so nobody holding a link learns the
   account's figures.
 
+- `fl.handlers.fetch` refuses a request whose body something read first (a
+  Hono or Next middleware calling `request.json()`), with the fix, as the
+  Express adapter already did: the error goes to the app's error handler and
+  log. It answered 500 `internal`, which says nothing about the request is
+  wrong.
+
 - The CLI and MCP error output carries `param`, as the API answers it. It
   was dropped, so an `invalid_argument` did not say which argument.
 

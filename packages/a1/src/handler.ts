@@ -21,6 +21,8 @@ import { timing, serverTiming } from './timing.ts';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the framework's own request type
 export type ResolveActor = (request: any) => ActorContext | null | undefined | Promise<ActorContext | null | undefined>;
 
+const BODY_READ_FIRST = 'fl.handlers.fetch: something read this request\'s body before the handler. Mount the Filelayer route before any middleware that reads the body (request.json(), request.text(), arrayBuffer(), formData()), or leave the handler\'s path out of it.';
+
 const ASSERTION_HEADERS = ['filelayer-user', 'filelayer-workspace', 'filelayer-role'];
 
 interface Route {
@@ -58,6 +60,11 @@ function warnNow(core: object, origin: string, now = Date.now()): boolean {
 /** The handler. `asker`, when given, is what resolveActor receives instead of the Request (Express's req). */
 export function createFetchHandler(core: HandlerCore, resolveActor: ResolveActor): (request: Request, asker?: unknown) => Promise<Response> {
   return async (request, asker) => {
+    // A body something read before the handler (a Hono or Next middleware calling request.json() or
+    // arrayBuffer()) is gone. Said to the app, as the Express adapter says it (its error goes to the
+    // framework's error handler and log), not answered as internal, which tells the caller nothing
+    // about the request is wrong.
+    if (request.bodyUsed || request.body?.locked) throw new Error(BODY_READ_FIRST);
     const resolve: ResolveActor = asker === undefined ? resolveActor : () => resolveActor(asker);
     const requestId = `req_${randomBytes(12).toString('base64url')}`;
     const t = { started: performance.now(), queries: 0, dbMs: 0 };
