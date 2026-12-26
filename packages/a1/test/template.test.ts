@@ -15,6 +15,8 @@ const read = (path: string) => readFileSync(join(template, path), 'utf8');
 test('template: its Filelayer files are what init writes for Next.js with Clerk, self-hosted', () => {
   const dir = mkdtempSync(join(tmpdir(), 'fl-template-'));
   writeFileSync(join(dir, 'package.json'), read('package.json'));
+  // Its tsconfig too: init writes imports in the project's own alias ("@/*" here), relative without one.
+  writeFileSync(join(dir, 'tsconfig.json'), read('tsconfig.json'));
   const out = init({ mode: 'selfHosted', apply: true }, { cwd: dir });
   assert.deepEqual(out.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.mts', 'app/api/cron/filelayer-jobs/route.ts', '.env.example']);
   for (const f of out.files.filter((x) => x.path !== '.env.example')) assert.equal(read(f.path), readFileSync(join(dir, f.path), 'utf8'), `${f.path} differs from init's output: run init again and copy it`);
