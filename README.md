@@ -34,6 +34,10 @@ export async function takeItBack(shareId: string) {
 
 ![A share link to q3.pdf answers 200; Alice revokes it; the next request to the same link answers 404 not_found](docs/revoke-a-link.svg)
 
+The package has no runtime dependencies (`pg` is yours) and no install
+scripts, and every version is published from CI with signed provenance to
+the commit it was built from.
+
 Why a signed URL cannot do this, and what can:
 [How do I make a file link that expires, and that I can take back?](https://filelayer.dev/guides/expiring-and-revocable-file-links).
 What is tested, and how to check it yourself: [`TRUST.md`](https://github.com/filelayer/filelayer/blob/main/TRUST.md).

@@ -37,6 +37,11 @@
  * other block that imports filelayer is refused, so code from this package
  * cannot sit on the README with nothing checking it.
  *
+ * The README also says the package has no runtime dependencies and no install
+ * scripts. That sentence is read here against the package.json npm installed:
+ * no `dependencies`, and no preinstall, install, postinstall or prepare script.
+ * (The provenance in the same sentence is the registry's, and is not read here.)
+ *
  * --self-test breaks an example on purpose (a call the package does not have,
  * an option of the wrong type, an import that does not exist) and checks that
  * each one fails.
@@ -131,6 +136,15 @@ export function readmeCode(md) {
     }
   }
   return { sets, runs, problems };
+}
+
+/** What is wrong with the README's "no runtime dependencies ... no install scripts" against a package.json. */
+export function packageClaims(md, pkg) {
+  const problems = [];
+  if (/no runtime dependencies/i.test(md) && Object.keys(pkg.dependencies ?? {}).length) problems.push(`README.md says no runtime dependencies, and ${pkg.name}@${pkg.version} declares ${Object.keys(pkg.dependencies).join(', ')}`);
+  const hooks = ['preinstall', 'install', 'postinstall', 'prepare'].filter((k) => pkg.scripts?.[k]);
+  if (/no install\s+scripts/i.test(md) && hooks.length) problems.push(`README.md says no install scripts, and ${pkg.name}@${pkg.version} has ${hooks.join(', ')}`);
+  return problems;
 }
 
 /** Runs each README program in root, where filelayer and PGlite are installed; returns what went wrong. */
@@ -265,6 +279,8 @@ try {
   const home = homeCode(homeHtml);
   const readmeMd = readFileSync(join(ROOT, 'README.md'), 'utf8');
   const readme = readmeCode(readmeMd);
+  const installedPkg = JSON.parse(readFileSync(join(root, 'node_modules', PKG, 'package.json'), 'utf8'));
+  readme.problems.push(...packageClaims(readmeMd, installedPkg));
   const sets = [...exampleSets(A1.spec), ...initSets(), ...home.sets, ...readme.sets];
 
   if (process.argv.includes('--self-test')) {
@@ -306,9 +322,11 @@ try {
     if (rfile && !check(root, [{ ...rfile, files: rfile.files.map((f) => ({ ...f, code: f.code.replace('files.unshare', 'files.cutLink') })) }]).length) { bad++; console.error('  self-test FAILED: a README file with a call the client does not have compiled'); }
     if (rrun && runAll(root, [rrun]).length) { bad++; console.error('  self-test FAILED: the README program does not print what it says, as published'); }
     if (rrun && !runAll(root, [{ ...rrun, code: rrun.code.replace(/^await fl\.shares\.revoke\(.*$/m, '') }]).length) { bad++; console.error('  self-test FAILED: the README program without its revoke still passed'); }
+    if (!packageClaims('no runtime dependencies', { name: PKG, version: VERSION, dependencies: { leftpad: '1' } }).length) { bad++; console.error('  self-test FAILED: a dependency was accepted under "no runtime dependencies"'); }
+    if (!packageClaims('no install\nscripts', { name: PKG, version: VERSION, scripts: { postinstall: 'node x.js' } }).length) { bad++; console.error('  self-test FAILED: a postinstall was accepted under "no install scripts"'); }
     if (!readmeCode('```ts\nimport { createClient } from "filelayer/client";\n```\n').problems.length) { bad++; console.error('  self-test FAILED: a README block importing filelayer with no marker was accepted'); }
     if (bad) process.exit(1);
-    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused; in the README, a call that does not exist, a program without its revoke and an unmarked block are refused.`);
+    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused; in the README, a call that does not exist, a program without its revoke and an unmarked block are refused, and a dependency or a postinstall under the README's package sentence is refused.`);
     process.exit(0);
   }
 
