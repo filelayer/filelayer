@@ -35,8 +35,8 @@ export async function takeItBack(shareId: string) {
 ![A share link to q3.pdf answers 200; Alice revokes it; the next request to the same link answers 404 not_found](docs/revoke-a-link.svg)
 
 The package has no runtime dependencies (`pg` is yours) and no install
-scripts, and every version is published from CI with signed provenance to
-the commit it was built from.
+scripts, and every 1.0.0 version is published from CI with signed provenance
+to the commit it was built from.
 
 Why a signed URL cannot do this, and what can:
 [How do I make a file link that expires, and that I can take back?](https://filelayer.dev/guides/expiring-and-revocable-file-links).
@@ -61,8 +61,9 @@ npx filelayer init --apply
 
 - **No runtime dependencies.** You install `pg` for your own Postgres.
 - **The access check runs in your app.** Your app says who is asking (user,
-  workspace, role) from its own session; Filelayer decides for each file, and
-  answers a refusal as it answers a file that does not exist.
+  workspace, role) from its own session; Filelayer decides for each file. A
+  file the user may not see answers 404 `not_found`, the same as a file that
+  does not exist.
 - **Allowed and refused, both recorded.** Each call by a signed-in user that
   reaches an access decision writes one audit event, and so does a download
   through a share link.
