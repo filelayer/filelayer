@@ -39,7 +39,15 @@
  *
  * The README also says the package has no runtime dependencies and no install
  * scripts. That sentence is read here against the package.json npm installed:
- * no `dependencies`, and no preinstall, install, postinstall or prepare script.
+ * no `dependencies` or `optionalDependencies` (npm installs both), and no
+ * preinstall, install, postinstall or prepare script. Both phrases are REQUIRED
+ * in the README, word for word: the first version checked them only when it
+ * found them, so a rewording ("zero runtime dependencies") switched the check
+ * off and the gate stayed clean (review, 26 Dec 2026). Reword the sentence and
+ * this gate fails until it is taught the new words. And since the README says
+ * "No runtime dependencies" twice, requiring the phrase once was not enough
+ * either: every mention of runtime dependencies or install scripts has to be
+ * the word "no" followed by those words, so rewording one of them fails too.
  * (The provenance in the same sentence is the registry's, and is not read here.)
  *
  * --self-test breaks an example on purpose (a call the package does not have,
@@ -141,9 +149,16 @@ export function readmeCode(md) {
 /** What is wrong with the README's "no runtime dependencies ... no install scripts" against a package.json. */
 export function packageClaims(md, pkg) {
   const problems = [];
-  if (/no runtime dependencies/i.test(md) && Object.keys(pkg.dependencies ?? {}).length) problems.push(`README.md says no runtime dependencies, and ${pkg.name}@${pkg.version} declares ${Object.keys(pkg.dependencies).join(', ')}`);
+  const sayDeps = /no runtime dependencies/i.test(md), sayHooks = /no install\s+scripts/i.test(md);
+  if (!sayDeps) problems.push('README.md no longer says "no runtime dependencies"; this gate reads that phrase, so a rewording has to be taught to it');
+  if (!sayHooks) problems.push('README.md no longer says "no install scripts"; this gate reads that phrase, so a rewording has to be taught to it');
+  for (const m of md.matchAll(/([\w-]+)\s+(runtime\s+dependenc\w*|install\s+scripts?)/gi)) {
+    if (m[1].toLowerCase() !== 'no') problems.push(`README.md says "${m[0].replace(/\s+/g, ' ')}"; this gate checks only "no runtime dependencies" and "no install scripts", so a rewording has to be taught to it`);
+  }
+  const deps = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.optionalDependencies ?? {})];
+  if (sayDeps && deps.length) problems.push(`README.md says no runtime dependencies, and ${pkg.name}@${pkg.version} declares ${deps.join(', ')}`);
   const hooks = ['preinstall', 'install', 'postinstall', 'prepare'].filter((k) => pkg.scripts?.[k]);
-  if (/no install\s+scripts/i.test(md) && hooks.length) problems.push(`README.md says no install scripts, and ${pkg.name}@${pkg.version} has ${hooks.join(', ')}`);
+  if (sayHooks && hooks.length) problems.push(`README.md says no install scripts, and ${pkg.name}@${pkg.version} has ${hooks.join(', ')}`);
   return problems;
 }
 
@@ -322,17 +337,24 @@ try {
     if (rfile && !check(root, [{ ...rfile, files: rfile.files.map((f) => ({ ...f, code: f.code.replace('files.unshare', 'files.cutLink') })) }]).length) { bad++; console.error('  self-test FAILED: a README file with a call the client does not have compiled'); }
     if (rrun && runAll(root, [rrun]).length) { bad++; console.error('  self-test FAILED: the README program does not print what it says, as published'); }
     if (rrun && !runAll(root, [{ ...rrun, code: rrun.code.replace(/^await fl\.shares\.revoke\(.*$/m, '') }]).length) { bad++; console.error('  self-test FAILED: the README program without its revoke still passed'); }
-    if (!packageClaims('no runtime dependencies', { name: PKG, version: VERSION, dependencies: { leftpad: '1' } }).length) { bad++; console.error('  self-test FAILED: a dependency was accepted under "no runtime dependencies"'); }
-    if (!packageClaims('no install\nscripts', { name: PKG, version: VERSION, scripts: { postinstall: 'node x.js' } }).length) { bad++; console.error('  self-test FAILED: a postinstall was accepted under "no install scripts"'); }
+    const both = 'no runtime dependencies and no install\nscripts';
+    const clean = { name: PKG, version: VERSION };
+    if (packageClaims(both, clean).length) { bad++; console.error(`  self-test FAILED: a clean package is refused: ${packageClaims(both, clean)[0]}`); }
+    if (!packageClaims(both, { ...clean, dependencies: { leftpad: '1' } }).length) { bad++; console.error('  self-test FAILED: a dependency was accepted under "no runtime dependencies"'); }
+    if (!packageClaims(both, { ...clean, optionalDependencies: { leftpad: '1' } }).length) { bad++; console.error('  self-test FAILED: an optional dependency was accepted under "no runtime dependencies"'); }
+    if (!packageClaims(both, { ...clean, scripts: { postinstall: 'node x.js' } }).length) { bad++; console.error('  self-test FAILED: a postinstall was accepted under "no install scripts"'); }
+    if (!packageClaims('zero runtime dependencies and no install scripts', clean).length) { bad++; console.error('  self-test FAILED: a README without "no runtime dependencies" was accepted'); }
+    if (!packageClaims(`${both}. No runtime dependencies, zero runtime dependencies.`, clean).length) { bad++; console.error('  self-test FAILED: a second mention reworded ("zero runtime dependencies") was accepted'); }
+    if (!packageClaims('no runtime dependencies', clean).length) { bad++; console.error('  self-test FAILED: a README without "no install scripts" was accepted'); }
     if (!readmeCode('```ts\nimport { createClient } from "filelayer/client";\n```\n').problems.length) { bad++; console.error('  self-test FAILED: a README block importing filelayer with no marker was accepted'); }
     if (bad) process.exit(1);
-    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused; in the README, a call that does not exist, a program without its revoke and an unmarked block are refused, and a dependency or a postinstall under the README's package sentence is refused.`);
+    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused; in the README, a call that does not exist, a program without its revoke and an unmarked block are refused, and the README's package sentence is refused with a dependency, an optional dependency or a postinstall, or when either of its two phrases is missing or any mention of them is reworded.`);
     process.exit(0);
   }
 
   const failures = [...home.problems.map((p) => ({ name: 'home page', out: p })), ...readme.problems.map((p) => ({ name: 'README', out: p })), ...check(root, sets), ...runAll(root, readme.runs)];
   if (failures.length) {
-    console.error(`a1-examples-typecheck: FAILED, ${failures.length} of ${sets.length} example set(s) do not compile against ${PKG}@${VERSION} from npm\n`);
+    console.error(`a1-examples-typecheck: FAILED, ${failures.length} problem(s) against ${PKG}@${VERSION} from npm: an example that does not compile, a README program whose output differs, or a block or sentence refused (${sets.length} example set(s) checked)\n`);
     for (const f of failures) console.error(`  - ${f.name}\n${f.out.replace(/^/gm, '      ')}`);
     process.exit(1);
   }
