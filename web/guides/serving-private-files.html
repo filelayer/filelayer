@@ -135,11 +135,11 @@ bob, bytes=5-9   -&gt; 404 (nothing served)</code></pre>
 <p>Measured, same object:</p>
 <div class="table-scroll"><table>
 <thead><tr><th>Range header</th><th>status</th><th>why</th></tr></thead>
-<tbody><tr><td><code>bytes=9-4</code></td><td><strong>200</strong></td><td>invalid (last-pos before first-pos), which a server may ignore or reject; Filelayer ignores it</td></tr>
-<tr><td><code>bytes=-0</code></td><td><strong>200</strong></td><td>valid but unsatisfiable, because a suffix needs a non-zero length, so <code>416</code> would be correct too; ignoring <code>Range</code> is also allowed, and Filelayer does</td></tr>
-<tr><td><code>bytes=abc</code></td><td><strong>200</strong></td><td>invalid, which a server may ignore or reject; Filelayer ignores it</td></tr>
+<tbody><tr><td><code>bytes=9-4</code></td><td><strong>200</strong></td><td>invalid (last-pos before first-pos), which a server may ignore or reject; <code>@filelayer/core</code> ignores it, <code>filelayer</code> 1.0 rejects it with <code>416</code></td></tr>
+<tr><td><code>bytes=-0</code></td><td><strong>200</strong></td><td>valid but unsatisfiable, because a suffix needs a non-zero length, so <code>416</code> would be correct too; ignoring <code>Range</code> is also allowed, and <code>@filelayer/core</code> does; <code>filelayer</code> 1.0 answers <code>416</code></td></tr>
+<tr><td><code>bytes=abc</code></td><td><strong>200</strong></td><td>invalid, which a server may ignore or reject; both Filelayer packages ignore it</td></tr>
 <tr><td><code>items=0-4</code></td><td><strong>200</strong></td><td>a unit that is not <code>bytes</code>, which an origin server must ignore</td></tr>
-<tr><td><code>bytes=0-4,10-14</code></td><td><strong>200</strong></td><td>valid: two ranges; Filelayer ignores them rather than answer one, see below</td></tr>
+<tr><td><code>bytes=0-4,10-14</code></td><td><strong>200</strong></td><td>valid: two ranges; both Filelayer packages ignore them rather than answer one, see below</td></tr>
 <tr><td><code>bytes=99-120</code></td><td><strong>416</strong></td><td>valid and unsatisfiable: it starts past the end of a 26-byte object; sent with <code>Content-Range: bytes */26</code></td></tr></tbody>
 </table></div>
 <p>Only the last one is a <code>416</code> here, and note what it carries: <code>bytes */26</code> tells the client the actual size, which is the information it needs to ask a better question. A <code>416</code> without it is a dead end.</p>
@@ -155,7 +155,7 @@ bob, bytes=5-9   -&gt; 404 (nothing served)</code></pre>
 <p>And a third answer worth naming, because it is often the real one: <strong>both, per file.</strong> A public marketing asset and a customer's signed contract do not need the same guarantee, and nothing stops one application from redirecting the first and proxying the second. The decision belongs to the file, not to the codebase.</p>
 <hr>
 <h2 id="with-filelayer">With Filelayer</h2>
-<p>Proxying is the default, and the redirect path requires passing a verbatim acknowledgement string, because the revocation window above is a property a developer should have to type out before shipping.</p>
+<p>In <a href="https://github.com/filelayer/filelayer" rel="noopener"><code>@filelayer/core</code></a>, the previous Filelayer package, proxying is the default, and the redirect path requires passing a verbatim acknowledgement string, because the revocation window above is a property a developer should have to type out before shipping.</p>
 <pre><code class="lang-ts">await fl.orgs.create('acme', { owner: 'ceo' });
 const { id } = await fl.files.put(new TextEncoder().encode('CONTRACT'), {
   org: 'acme', owner: 'ceo', name: 'contract.pdf',
@@ -171,7 +171,8 @@ await fl.shares.unshare(id, { as: 'ceo', user: 'auditor' });
 // The next read is refused, and refused as `not_found`: whoever lost access is
 // no longer entitled to know the file exists.
 await fl.files.stat(id, { as: 'auditor' }); // throws 404</code></pre>
-<p>The <code>Range</code> handling is in the shipped routes: <code>deliveryHandler(fl)</code> is a complete <code>node:http</code> listener that produces every row of both tables above. What it does not do is multiple ranges in one request and <code>If-Range</code>; both are in <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">LIMITATIONS</a> with the reasoning.</p>
+<p>The <code>Range</code> handling is in the shipped routes: <code>deliveryHandler(fl)</code> is a complete <code>node:http</code> listener that produces every row of both tables above. What it does not do is multiple ranges in one request and <code>If-Range</code>; both are in its <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">LIMITATIONS</a> with the reasoning. <code>@filelayer/core</code> now receives security fixes only.</p>
+<p>Its successor, <code>filelayer</code> 1.0, in alpha, makes the other choice by default: <code>delivery: &quot;redirect&quot;</code> sends a download to a signed storage URL, which keeps working for <code>downloadUrlLifetime</code> (60 seconds by default) even if the file is trashed, made private or its link revoked after the URL was issued. That is the revocation window above, kept short. <code>delivery: &quot;proxy&quot;</code> streams the bytes through the handler instead, and stores that cannot sign always proxy. Through the handler, measured on <code>filelayer</code> 1.0.0-alpha.5 with the 26-byte object above: every row of the first table is the same, and in the second, <code>bytes=9-4</code> and <code>bytes=-0</code> answer <code>416</code> with <code>Content-Range: bytes */26</code>. It also answers one range per request, and sends no <code>ETag</code> and does not read <code>If-Range</code>. <a href="https://filelayer.dev/guides/add-file-uploads" rel="noopener">Add file uploads</a>.</p>
 <hr>
 <h2 id="something-wrong-or-something-missing">Something wrong, or something missing?</h2>
 <p>If anything here does not reproduce, that is a real finding and we want it: <a href="https://github.com/filelayer/filelayer/issues" rel="noopener">open an issue</a>. Re-run the proof before believing any of this.</p>

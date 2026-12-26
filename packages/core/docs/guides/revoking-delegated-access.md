@@ -392,14 +392,15 @@ If no, stop here.
 
 ## If you would rather not build it
 
-[Filelayer](https://filelayer.dev) is this shape, packaged. `parent_grant_id`,
+[`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
+Filelayer package, is this shape, packaged. `parent_grant_id`,
 the recursive liveness function, the attenuation trigger with its `UPDATE OF`
 list, chain-wide budget consumption and the two bounds are in its schema rather
 than in application code, so they bind a migration and a psql session as well
 as the library, unless triggers are kept from firing: a superuser, or a role
 granted SET on [`session_replication_role`](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-SESSION-REPLICATION-ROLE), can do that for its own session, and the table's owner can
 disable the trigger with [`ALTER TABLE`](https://www.postgresql.org/docs/current/sql-altertable.html), for every session until it is enabled again.
-In Filelayer's documented install, which applies `schema.sql` with the
+In its documented install, which applies `schema.sql` with the
 application's own `DATABASE_URL`, the application's role is that owner.
 
 <!-- doccheck-setup
@@ -438,7 +439,13 @@ await assert.rejects(
 
 That block is executed by `npm run check:docs` on every commit.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+
+Its successor, `filelayer` 1.0, in alpha, does not do this: it has no chains of
+grants and no revocation that cascades down them. A share there is a link to a
+file, which `fl.shares.revoke` takes back on the next request; sharing with
+specific people comes in a later version.
+[Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
 ---
 

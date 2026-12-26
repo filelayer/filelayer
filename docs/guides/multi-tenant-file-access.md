@@ -157,8 +157,8 @@ columns on the access paths, every time.
 
 ## If you would rather not build it
 
-[Filelayer](https://github.com/filelayer/filelayer) is this shape, packaged:
-files with orgs and roles, grants as rows, and the cross-tenant constraint above
+[`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
+Filelayer package, is this shape, packaged: files with orgs and roles, grants as rows, and the cross-tenant constraint above
 in the schema rather than in the application. Its `file_grant` table carries
 exactly the composite key this guide recommends:
 
@@ -166,12 +166,12 @@ exactly the composite key this guide recommends:
 FOREIGN KEY (file_id, org_id) REFERENCES file (id, org_id) ON DELETE CASCADE
 ```
 
-Worth being precise about what that is and is not: **Filelayer is authorization
-middleware, not row-level security.** It decides for calls made through it. A
+Worth being precise about what that is and is not: **`@filelayer/core` is
+authorization middleware, not row-level security.** It decides for calls made through it. A
 client that queries your Postgres directly bypasses it. The composite keys and
 triggers still hold for any client that connects as an ordinary role (the
-table's owner can still disable a trigger, and in Filelayer's documented install
-the application's role is the owner), but no authorization runs
+table's owner can still disable a trigger, and in its documented install the
+application's role is the owner), but no authorization runs
 and no audit event is written. The two compose; neither replaces the other. If
 you want RLS as well, add it; nothing here conflicts.
 
@@ -198,7 +198,19 @@ await assert.rejects(
 
 That block is executed by `npm run check:docs` on every commit.
 
-It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+
+Its successor, `filelayer` 1.0, in alpha, has workspaces instead of orgs, and
+the workspace comes from your app's session on every request, never from the
+caller. The composite key is there in another form: its `grant` table, like its
+file versions and upload sessions, references the file by
+`(workspace_id, file_id)`, so a grant cannot point at a file in another
+workspace. That key has no `ON DELETE CASCADE`, and there are no triggers on
+files or grants. It is authorization in the library too: a client that queries
+the tables directly bypasses it. The schema also turns on Postgres row security
+per project; the role that owns the tables, which is the app's role in a
+self-hosted install, is not subject to it.
+[Private files per workspace](https://filelayer.dev/guides/private-files-per-workspace).
 
 ---
 
