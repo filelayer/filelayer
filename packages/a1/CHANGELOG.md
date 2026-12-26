@@ -34,6 +34,15 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   an MCP tool, and `npx filelayer mcp` refuses it. It does not run on
   Managed. `LIMITATIONS.md` has a section on what it does not do.
 
+- `s3()` accepts an endpoint with the service's base path, such as Supabase
+  Storage's `https://<project>.supabase.co/storage/v1/s3`: the path goes in
+  front of every object's and is signed with it. Until now any path was
+  refused. Only with path-style addressing (the default). A path that ends in
+  the bucket's name, or any path on a Cloudflare R2 or AWS host, is still
+  refused, with the endpoint to use instead: that is the bucket's URL pasted as
+  the endpoint. Supabase Storage has been tried only against a local
+  `supabase start` (LIMITATIONS.md).
+
 - `account.plan` names its `limits` as `PlanLimitDetails.limit` does, in
   the same units: `units`, `storage` (bytes), `spend` (cents),
   `downloadsAfterLimit`, `projects`, `testProjects`, `keys` and `members`,

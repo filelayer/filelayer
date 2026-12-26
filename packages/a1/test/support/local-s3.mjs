@@ -80,7 +80,9 @@ function parseAmzDate(amzDate) {
   );
 }
 
-export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-bucket', now = Date.now } = {}) {
+// basePath: served under a path, as Supabase Storage is under /storage/v1/s3. The signature is checked over
+// the path as received, base included; buckets and keys are read after it.
+export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-bucket', now = Date.now, basePath = '' } = {}) {
   /** @type {Map<string, {body: Buffer, contentType: string, lastModified: Date}>} */
   const objects = new Map();
   /** @type {Map<string, {key: string, contentType: string, parts: Map<number,{body:Buffer,etag:string}>}>} */
@@ -197,8 +199,9 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
   }
 
   function handle(req, res, rawPath, rawQuery, body) {
-    // Path-style: /<bucket>/<key...>
-    const decodedPath = decodeURIComponent(rawPath);
+    // Path-style: /<bucket>/<key...>, after the base path if there is one.
+    if (basePath && !rawPath.startsWith(`${basePath}/`)) return xml(res, 404, 'NoSuchBucket', 'outside the base path');
+    const decodedPath = decodeURIComponent(rawPath.slice(basePath.length));
     const segs = decodedPath.replace(/^\//, '').split('/');
     const reqBucket = segs.shift();
     const key = segs.join('/');
@@ -459,7 +462,7 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
     listen: (port = 0) =>
       new Promise((r) => server.listen(port, '127.0.0.1', () => r(server.address().port))),
     close: () => new Promise((r) => server.close(r)),
-    endpoint: () => `http://127.0.0.1:${server.address().port}`,
+    endpoint: () => `http://127.0.0.1:${server.address().port}${basePath}`,
     bucket,
     deactivateAccessKey: (id) => { credentials.get(id).active = false; },
     activateAccessKey: (id) => { credentials.get(id).active = true; },
