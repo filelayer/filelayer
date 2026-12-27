@@ -87,7 +87,8 @@ const extractors = [
   },
   {
     name: 'footer filelayer version',
-    re: /<p class="fine">\s*filelayer ([\w.-]+)/,
+    // A whole version, x.y.z with any prerelease: a fragment such as "1.0" or "0" is never read as one.
+    re: /<p class="fine">\s*filelayer (\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\s/,
     want: (c) => c.version,
   },
   {
@@ -96,7 +97,7 @@ const extractors = [
     // this read the first fine paragraph naming @filelayer/core, and the home gained one before the version line
     // ("Start with filelayer. @filelayer/core 0.38 is the previous library", 576eaae): it read "0" out of
     // "0.38 is", and the daily CI failed from 22 December on a page that was right.
-    re: /<p class="fine">\s*filelayer [\w.-]+[^<]*?@filelayer\/core ([\w.-]+)\./,
+    re: /<p class="fine">\s*filelayer \d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?\s[^<]*?@filelayer\/core (\d+\.\d+\.\d+)\./,
     want: (c) => c.core,
   },
 ];
@@ -170,6 +171,15 @@ if (process.argv.includes('--self-test')) {
     bad++;
   } else {
     console.log('PASS  paragraph before the version line: the version line alone is read');
+  }
+  // A version line with fragments ("1.0", "0.38") states no version: both footer extractors report it missing.
+  const fragment = check(`<script type="application/ld+json">{ "softwareVersion": "${want.version}" }</script><p class="fine">filelayer 1.0 · @filelayer/core 0.38. Apache-2.0.</p>`, want);
+  if (fragment.length !== 2 || !fragment.every((p) => /footer/.test(p) && /not found/.test(p))) {
+    console.log(`FAIL  fragments of versions: ${fragment.length} footer extractors reported not found`);
+    for (const p of fragment) console.log(`        ${p}`);
+    bad++;
+  } else {
+    console.log('PASS  fragments of versions: read as no version');
   }
   // The current page against a repository that says other versions: every
   // extractor must read its value from the repository, not hold one (N124a).
