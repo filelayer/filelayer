@@ -46,8 +46,9 @@
  *                  file sets it with `node -p` from that field of
  *                  packages/core/package.json. No network, no registry, no install.
  *
- *   3. VERBATIM.   The files a first user actually reads -- the README, the
- *                  quickstart, and the error message in `src/db.ts` -- each
+ *   3. VERBATIM.   The files a first user actually reads -- @filelayer/core's
+ *                  README (packages/core/README.md), the quickstart, and the
+ *                  error message in `src/db.ts` -- each
  *                  contain the canonical command, character for character. If
  *                  they cannot agree with each other they cannot be trusted to
  *                  agree with the manifest.
