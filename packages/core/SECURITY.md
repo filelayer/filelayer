@@ -8,7 +8,16 @@ rather hear about one from you than from a customer.
 
 Read this before you decide how much to trust us.
 
-- Filelayer is **pre-1.0 (`0.38.2`)**: the API and the schema can still change.
+This policy covers both Filelayer packages.
+
+- `filelayer` 1.0 is in alpha: until 1.0.0, any alpha release may change an
+  operation, a setting, an error code or a format. New projects start here.
+- `@filelayer/core` is **pre-1.0 (`0.38.2`)**: the previous library, with a
+  different API. It gets security fixes only, and new projects should not
+  start on it.
+
+For `@filelayer/core`:
+
 - The authorization core is covered by a property suite and an adversarial
   suite, both of which run in CI on every change.
 - The S3/R2 storage adapter **runs against live Cloudflare R2 and live AWS S3 in
@@ -18,7 +27,9 @@ Read this before you decide how much to trust us.
   configuration per provider.
 
 The complete, current list of things we know are missing or weak is
-[`LIMITATIONS.md`](LIMITATIONS.md). It is maintained as part of the release and
+[`LIMITATIONS.md`](LIMITATIONS.md) for `@filelayer/core`, and
+[packages/a1/LIMITATIONS.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/LIMITATIONS.md)
+for `filelayer`. It is maintained as part of the release and
 is deliberately not duplicated here: a second copy would be a second thing to
 forget to update. If you are assessing risk, read that list
 first: several items there are design trade-offs we made deliberately and would
@@ -107,9 +118,12 @@ We will:
 - keep your report private until an advisory is published;
 - publish a GitHub Security Advisory for every confirmed vulnerability. A quietly patched auth bug is how a
   project teaches people not to trust its changelog;
-- record the finding in
-  [`packages/core/CHANGELOG.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md), which already
-  contains the security defects we found in ourselves;
+- record the finding in the changelog of the package it affects:
+  [`packages/core/CHANGELOG.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md)
+  for `@filelayer/core`, which already contains the security defects we found
+  in ourselves, and
+  [packages/a1/CHANGELOG.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md)
+  for `filelayer`;
 - credit you by whatever name and link you ask for, or not at all if you prefer.
 
 We ask that you give us the 90-day window before disclosing publicly, and that
@@ -119,16 +133,21 @@ failure on our side, and we will say so in the advisory.
 
 ## Supported versions
 
-Pre-1.0, only the latest minor release receives fixes, today `0.38.x`. Every
-earlier version is unsupported, and there is no long-term support branch and no
-backporting. See [Versioning](README.md#versioning) in the README.
+Two release lines receive fixes today. Every other version is unsupported, and
+there is no long-term support branch and no backporting.
 
-| Version | Supported |
-|---|---|
-| `0.38.x` | Yes |
-| `0.37.x` and earlier | No |
+| Package | Version | Supported | |
+|---|---|---|---|
+| `filelayer` | the latest `1.0.0-alpha` release | Yes | fixes ship in a new alpha release |
+| `filelayer` | earlier `1.0.0-alpha` releases | No | |
+| `@filelayer/core` | `0.38.x` | Yes | security fixes only |
+| `@filelayer/core` | `0.37.x` and earlier | No | |
 
-Earlier versions with known defects, so you know to upgrade rather than patch:
+How each package is versioned:
+[`@filelayer/core`](https://github.com/filelayer/filelayer/blob/main/packages/core/README.md#versioning),
+[`filelayer`](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/README.md#stability).
+
+Earlier versions of `@filelayer/core` with known defects, so you know to upgrade rather than patch:
 
 - In `0.10.0` through `0.38.1`, with `directUpload` on and a self-hosted S3-compatible server that has the flaw known as PickBucket: a user who can upload could get a copy of any object your storage key can read. Uploads that go through your server with `upload()` are not affected. `0.38.2` refuses direct uploads on such a server; the server itself still needs the fix. See [GHSA-42rm-gr8p-fwh8](https://github.com/filelayer/filelayer/security/advisories/GHSA-42rm-gr8p-fwh8).
 - Every version before `0.38.1`: two users whose ids differed only in malformed text (an unpaired UTF-16 surrogate) were treated as one, and one could read, share and delete the other's private files. Ids from an auth provider, UUIDs and ordinary names are not affected. Fixed in `0.38.1`. See [GHSA-2wf3-8wxr-f63j](https://github.com/filelayer/filelayer/security/advisories/GHSA-2wf3-8wxr-f63j).
