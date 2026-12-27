@@ -58,6 +58,10 @@ in the same commit.
   first bytes.** When an upload completes, a file whose bytes are a known type
   other than the one declared is refused, by default. 1.0.0-alpha.8,
   25 January 2027.
+- <a id="revoke-links-of-user"></a>**One server call revokes every link a
+  person made in a workspace**, for when someone leaves an organization, with
+  an audit entry for each link and without opening other members' private
+  files to admins. 1.0.0-alpha.8, 25 January 2027.
 
 ## Filelayer Managed
 
