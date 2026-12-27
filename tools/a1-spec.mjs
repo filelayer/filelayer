@@ -205,6 +205,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const problems = problemsOf(read(YAML_PATH), read(JSON_PATH));
   const a1Spec = hashOf(read(A1_SPEC)).slice(0, 16);
   if (a1Spec !== PIN) problems.push(`${A1_SPEC} has sha256 ${a1Spec}; filelayer@${VERSION} was built from ${PIN}. Copy ${YAML_PATH} over it and run npm run --prefix packages/a1 generate.`);
+  // packages/a1/package.json on main said "@filelayer/a1-dev, not published" until 27 Dec 2026, long after
+  // filelayer was published from a1-core. It names the package and the version this folder mirrors now, and stays
+  // private so nothing is published from main; this holds it to VERSION so it moves with each pin.
+  const a1Pkg = JSON.parse(read('packages/a1/package.json'));
+  if (a1Pkg.name !== 'filelayer' || a1Pkg.version !== VERSION || a1Pkg.private !== true) problems.push(`packages/a1/package.json says ${a1Pkg.name}@${a1Pkg.version}${a1Pkg.private === true ? '' : ', not private'}; this folder mirrors filelayer@${VERSION} and must stay private.`);
   for (const v of VENDORED) {
     const got = hashOf(readFileSync(join(ROOT, v.file)));
     if (got !== v.sha256) problems.push(`${v.file} has sha256 ${got.slice(0, 16)}; the one filelayer@${VERSION} ships is ${v.sha256.slice(0, 16)}. It is served verbatim, so it is not edited here.`);

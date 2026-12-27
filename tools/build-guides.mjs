@@ -75,7 +75,7 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 
 // WHAT FILELAYER DOES NOT DO HAS ONE SOURCE: the LIMITATIONS.md the package ships. The package is
 // found, not named: the one directory under packages/ that holds filelayer's specification,
-// spec/filelayer.yaml (on main its package.json is named @filelayer/a1-dev so it cannot be
+// spec/filelayer.yaml (on main its package.json is private, so nothing is
 // published from here; it is mirrored from the tag and compared with npm by check:a1-spec). /trust and /stability carry the list where
 // their markdown has the marker line, from its first "## " section on, one heading level down.
 // Until alpha.4 each page kept its own list, and the two said different things.
