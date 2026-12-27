@@ -55,9 +55,10 @@ in the same commit.
   the bucket's versioning and lifecycle, the answer is "not verified", never a
   pass. 1.0.0-alpha.7, 9 January 2027.
 - <a id="content-type-check"></a>**An upload's type is checked against its
-  first bytes.** When an upload completes, a file whose first bytes show a
-  different kind of file than the one declared is refused, by default.
-  1.0.0-alpha.8, 25 January 2027.
+  first bytes.** When an upload completes and its declared type is one
+  Filelayer can recognise by its first bytes, such as PNG, JPEG, PDF or ZIP, a
+  file whose first bytes show a different kind of file is refused, by default.
+  Other declared types are not checked. 1.0.0-alpha.8, 25 January 2027.
 - <a id="revoke-links-of-user"></a>**One server call revokes every link a
   person made in a workspace**, for when someone leaves an organization, with
   an audit entry for each link and without opening other members' private
