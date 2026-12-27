@@ -9,6 +9,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { FilelayerError } from '../errors.ts';
 import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
 import { isAccountToken } from '../keys.ts';
+import { appApiUrl } from './diagnose.ts';
 
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 export const DEFAULT_API_URL = 'https://api.filelayer.dev';
@@ -341,14 +342,18 @@ function envFileOf(file: string | undefined): string {
  * keys_create: the file listed in .gitignore first, then the key created and written to it. The key
  * goes from the API's answer to the file and is not returned.
  */
-export async function createKeyInto(input: { cwd: string; projectId: string; name?: string; envFile?: string }, options: AccountOptions): Promise<{ id: string; projectId: string; environment: 'live' | 'test'; visible: string; written: string }> {
+export async function createKeyInto(input: { cwd: string; projectId: string; name?: string; envFile?: string }, options: AccountOptions): Promise<{ id: string; projectId: string; environment: 'live' | 'test'; visible: string; written: string; api: string; warning?: string }> {
   const c = session(options);
   const file = envFileOf(input.envFile);
   assertPlainFiles(input.cwd, file);
   ensureIgnoredOrStop(input.cwd, file);
   const k = await accountCall<{ id: string; projectId: string; environment: 'live' | 'test'; key: string; visible: string }>('keys.create', { path: { projectId: input.projectId }, body: input.name ? { name: input.name } : {} }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
   writeEnvKey(input.cwd, k.key, file);
-  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file };
+  // Which API the key is for, and a warning when the app's SDK will call another one.
+  const app = appApiUrl(input.cwd, options.env ?? process.env);
+  const api = c.apiUrl.replace(/\/+$/, '');
+  const warning = api !== app.api ? `This key is for ${api}, the API of the session of filelayer login, but the app's SDK calls ${app.api} (${app.from})${app.shell ? `; this shell sets FILELAYER_API_URL to ${app.shell}, which only an app started from this shell gets` : ''}, and ${app.api} will refuse it as unauthenticated. Sign in to ${app.api} and create the key again, or set FILELAYER_API_URL in the app's .env.` : undefined;
+  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file, api, ...(warning ? { warning } : {}) };
 }
 
 /**

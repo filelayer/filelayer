@@ -40,6 +40,27 @@ function keyOf(cwd: string, env: Record<string, string | undefined>): { key: str
   return null;
 }
 
+/**
+ * The API the app's SDK will call, as the app sees it: FILELAYER_API_URL from the app's .env files in
+ * the order Next.js gives them (.env.development.local, .env.local, .env.development, .env), else the
+ * default. This shell's environment is not the app's: an app started from another shell, or deployed,
+ * does not have it, and that was the case on 27 Dec 2026 (a shell set to staging, a session for
+ * staging, an app calling the default and a 401 on its first call). When this shell sets another
+ * value it is returned as shell, so the message can name both.
+ */
+const APP_ENV_ORDER = ['.env.development.local', '.env.local', '.env.development', '.env'];
+export function appApiUrl(cwd: string, env: Record<string, string | undefined>): { api: string; from: string; shell?: string } {
+  const shellValue = env['FILELAYER_API_URL'] ? env['FILELAYER_API_URL'].replace(/\/+$/, '') : undefined;
+  let found: { api: string; from: string } = { api: DEFAULT_API_URL, from: 'the default, as no .env file of the app sets FILELAYER_API_URL' };
+  for (const f of APP_ENV_ORDER) {
+    const p = join(cwd, f);
+    if (!existsSync(p)) continue;
+    const m = /^\s*(?:export\s+)?FILELAYER_API_URL\s*=\s*["']?([^"'\s#]*)/m.exec(readFileSync(p, 'utf8'));
+    if (m && m[1]) { found = { api: m[1].replace(/\/+$/, ''), from: f }; break; }
+  }
+  return shellValue && shellValue !== found.api ? { ...found, shell: shellValue } : found;
+}
+
 /** git's answer inside a repository (M4-B), the lines of .gitignore outside one. */
 function gitignored(cwd: string, file: string): boolean {
   return gitIgnores(cwd, file) ?? listedInGitignore(cwd, file);
@@ -92,6 +113,16 @@ export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env
     const u = URL.canParse(api) ? new URL(api) : null;
     if (!u || u.search || u.hash || !(u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL.includes(u.hostname)))) {
       add({ id: 'api_url', severity: 'error', message: 'FILELAYER_API_URL is not an https URL (plain http is for this machine only).', fix: `Remove it to use ${DEFAULT_API_URL}, or give an https URL.` });
+    }
+  }
+
+  // The session of login against the API the app's SDK calls: keys made with a session for one API
+  // are refused by the other.
+  const signedIn = readCredentials(env);
+  if (signedIn) {
+    const app = appApiUrl(cwd, env);
+    if (signedIn.apiUrl.replace(/\/+$/, '') !== app.api) {
+      add({ id: 'session_api', severity: 'warning', message: `The session of filelayer login is for ${signedIn.apiUrl}, but the app's SDK calls ${app.api} (${app.from})${app.shell ? `; this shell sets FILELAYER_API_URL to ${app.shell}, which an app started elsewhere does not have` : ''}. Projects and keys made with this session exist only at ${signedIn.apiUrl}, and ${app.api} refuses those keys as unauthenticated.`, fix: `Sign in to the API the app calls: npx filelayer logout, then npx filelayer login with FILELAYER_API_URL unset (or set to ${app.api}), and create the key again.` });
     }
   }
 

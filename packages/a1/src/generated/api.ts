@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 652896bb14e40386). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 6b327adae6ce8ad9). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1741,6 +1741,8 @@ export type LoginResult = {
   expiresAt?: string;
   /** The file the session is in. */
   credentials?: string;
+  /** The API the session is for. The account commands use a session only with that API. */
+  api?: string;
   /** MCP only: the person has not approved yet. */
   status?: "waiting";
   page?: string;
@@ -1773,6 +1775,10 @@ export type KeysCreateToolResult = {
   written: string;
   /** CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment). */
   project?: Record<string, unknown>;
+  /** The API the key is for: the one of the session of login. */
+  api: string;
+  /** Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order Next.js reads them, else the default), which will refuse this key. A value set only in this shell is named in it. */
+  warning?: string;
 };
 
 /** Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request. */

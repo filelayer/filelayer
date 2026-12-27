@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
-import { accountTool, createKeyInto, projectIdOrOnly, credentialsPath, login, logout, provisionManaged, readCredentials, requireRegion, type AccountOptions } from './account.ts';
+import { accountTool, apiUrlOf, createKeyInto, projectIdOrOnly, credentialsPath, login, logout, provisionManaged, readCredentials, requireRegion, type AccountOptions } from './account.ts';
 import { diagnose, lookupRequest } from './diagnose.ts';
 import { exportData, ExportFailure, sourcesFromEnvironment, type ExportInput } from './export.ts';
 import { FilelayerError } from '../errors.ts';
@@ -217,7 +217,7 @@ export async function run(tool: string | undefined, input: Record<string, unknow
     case 'login': {
       try {
         const out = await login({ ...options, env, notify: options.notify ?? notifyOnStderr, ...(typeof input['client'] === 'string' ? { client: input['client'] } : {}) });
-        return { output: { signedIn: out.account.email, expiresAt: out.expiresAt, credentials: out.credentials }, ok: true };
+        return { output: { signedIn: out.account.email, expiresAt: out.expiresAt, credentials: out.credentials, api: apiUrlOf({ ...options, env }) }, ok: true };
       } catch (e) { return failed(e); }
     }
     case 'logout': {
