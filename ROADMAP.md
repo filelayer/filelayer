@@ -46,7 +46,10 @@ in the same commit.
   anyone can list**, by listing it without credentials. 1.0.0-alpha.7,
   9 January 2027.
 - <a id="check-bucket-cors-wildcard"></a>**`filelayer check` warns about bucket
-  CORS that allows any origin.** 1.0.0-alpha.7, 9 January 2027.
+  CORS that lets any website read the bucket**: a rule for any origin that
+  allows GET or HEAD, or credentials. A rule for any origin that allows only
+  signed uploads (PUT) is reported for information, not as a problem.
+  1.0.0-alpha.7, 9 January 2027.
 - <a id="check-public-access-block"></a>**`filelayer check` reads the bucket's
   public access block on AWS.** If the app's key may not read it, the answer is
   "not verified", never a pass. 1.0.0-alpha.7, 9 January 2027.
