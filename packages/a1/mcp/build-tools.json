@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 ead9458b80ceb9c5). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 6d5301be820a9c71). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -483,7 +483,7 @@
     },
     {
       "name": "keys_create",
-      "description": "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file. Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there.",
+      "description": "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file. Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there. From the CLI the project id may be left out when the account has exactly one project, which is then used; with none or several, the call is refused with invalid_argument on projectId before anything is created, and keys list does the same. Through MCP the id is always given.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

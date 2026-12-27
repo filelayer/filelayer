@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
-import { accountTool, createKeyInto, credentialsPath, login, logout, provisionManaged, readCredentials, requireRegion, type AccountOptions } from './account.ts';
+import { accountTool, createKeyInto, projectIdOrOnly, credentialsPath, login, logout, provisionManaged, readCredentials, requireRegion, type AccountOptions } from './account.ts';
 import { diagnose, lookupRequest } from './diagnose.ts';
 import { exportData, ExportFailure, sourcesFromEnvironment, type ExportInput } from './export.ts';
 import { FilelayerError } from '../errors.ts';
@@ -63,9 +63,10 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
   projects create   Managed: a project (--name and --region eu or us; a test project unless
                     --environment live)
   projects list     Managed: the account's projects
-  keys create       Managed: a key for a project, written to .env (FILELAYER_API_KEY), never shown
-  keys list         Managed: a project's keys, without the keys
-  keys revoke       Managed: revoke a key (refused from its next request)
+  keys create <projectId>  Managed: a key for a project, written to .env (FILELAYER_API_KEY), never
+                    shown. Without the id: the account's only project, if it has one
+  keys list <projectId>    Managed: a project's keys, without the keys (the same default)
+  keys revoke <keyId>      Managed: revoke a key (refused from its next request)
   account plan      Managed: the plan, its limits and this period's use
   account set_spend_limit  Managed, Pro: the most a period may cost, in cents
   sessions          Managed: where this account is signed in; revoke session ses_... ends one
@@ -173,12 +174,16 @@ export async function run(tool: string | undefined, input: Record<string, unknow
     return { output: { error: { code: 'invalid_argument', message: `Name a tool: ${TOOLS.join(', ')}.`, fix: 'Run npx filelayer init to start.' } }, ok: false };
   }
   if (Object.hasOwn(ACCOUNT_TOOLS, tool)) {
-    try { return { output: await accountTool(ACCOUNT_TOOLS[tool]!, input, { ...options, env }), ok: true }; } catch (e) { return failed(e); }
+    try {
+      if (tool === 'keys_list') input = { ...input, projectId: await projectIdOrOnly(input['projectId'], 'keys list', { ...options, env }) };
+      return { output: await accountTool(ACCOUNT_TOOLS[tool]!, input, { ...options, env }), ok: true };
+    } catch (e) { return failed(e); }
   }
   switch (tool as Tool) {
     case 'keys_create': {
       try {
-        const out = await createKeyInto({ cwd, projectId: String(input['projectId'] ?? ''), ...(typeof input['name'] === 'string' ? { name: input['name'] } : {}), ...(typeof input['envFile'] === 'string' ? { envFile: input['envFile'] } : {}) }, { ...options, env });
+        const projectId = await projectIdOrOnly(input['projectId'], 'keys create', { ...options, env });
+        const out = await createKeyInto({ cwd, projectId, ...(typeof input['name'] === 'string' ? { name: input['name'] } : {}), ...(typeof input['envFile'] === 'string' ? { envFile: input['envFile'] } : {}) }, { ...options, env });
         return { output: out, ok: true };
       } catch (e) { return failed(e); }
     }

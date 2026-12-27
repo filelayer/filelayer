@@ -1476,6 +1476,9 @@ buildTools:
     details: >-
       Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one.
       To set the key in a host's environment, read it from .env there.
+      From the CLI the project id may be left out when the account has exactly one project, which is
+      then used; with none or several, the call is refused with invalid_argument on projectId before
+      anything is created, and keys list does the same. Through MCP the id is always given.
     input:
       type: object
       additionalProperties: false

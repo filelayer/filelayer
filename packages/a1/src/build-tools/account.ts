@@ -351,6 +351,23 @@ export async function createKeyInto(input: { cwd: string; projectId: string; nam
   return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file };
 }
 
+/**
+ * keys create and keys list from the CLI with no project id (CEO, 27 Dec 2026): the account's only
+ * project when it has exactly one; otherwise invalid_argument naming the argument and how to find it,
+ * before anything is created. Without this, keys.create went out with an empty path and the answer
+ * spoke of project keys and account tokens, which is not what was wrong.
+ */
+export async function projectIdOrOnly(given: unknown, command: 'keys create' | 'keys list', options: AccountOptions): Promise<string> {
+  if (typeof given === 'string' && given !== '') return given;
+  const c = session(options);
+  const { projects } = await accountCall<{ projects: Array<{ id: string }> }>('projects.list', { path: {}, body: {} }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
+  if (projects.length === 1) return projects[0]!.id;
+  const hint = projects.length === 0
+    ? 'This account has no project yet: create one with npx filelayer projects create <name> --region eu (or us), and use the id it answers.'
+    : `This account has ${projects.length} projects: npx filelayer projects list shows their ids.`;
+  throw new FilelayerError('invalid_argument', `${command} needs the project's id: npx filelayer ${command} <projectId>. ${hint}`, { param: 'projectId', details: { projects: projects.length } });
+}
+
 /** N330: a Managed project's files are stored in the region its customer chose, so there is no default. */
 export const REGION_REQUIRED = 'A Managed project needs a region, where its files are stored: add --region eu or --region us. Nothing was created. An agent asks the person which one; it does not choose.';
 export function requireRegion(region: unknown): void {
@@ -370,6 +387,7 @@ export async function accountTool(op: OperationName, input: Record<string, unkno
     if (names.includes(k)) path[k] = String(v);
     else body[k] = v;
   }
+  if (op === 'keys.revoke' && !path['keyId']) throw new FilelayerError('invalid_argument', "keys revoke needs the key's id: npx filelayer keys revoke <keyId>. npx filelayer keys list <projectId> shows the ids of a project's keys.", { param: 'keyId' });
   for (const n of names) if (!path[n]) throw new FilelayerError('invalid_argument', `${n} is required.`, { param: n });
   const out = await accountCall(op, { path, body }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
   // N65 (06): a listed key never carries the key, whatever the service answers.
