@@ -93,8 +93,16 @@ export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
 // must match the package text exactly once, so the build fails the day a release fixes or
 // rewords it, and the entry is then deleted. Until 23 December 2026 the list said the app's
 // role could never remove audit events; Managed then let it remove expired ones.
-// filelayer 1.0.0-alpha.5 says so itself, so the list has no correction now.
-export const LIMITS_CORRECTIONS = [];
+// filelayer 1.0.0-alpha.5 says so itself, so that correction is gone.
+// 27 December 2026: alpha.5 says every download is sent with nosniff. Not with
+// delivery "redirect", where the bucket serves the bytes; the next release
+// says so, in the words below.
+export const LIMITS_CORRECTIONS = [
+  {
+    was: 'Downloads are sent with\n  `X-Content-Type-Options: nosniff`.',
+    now: 'Downloads served by the handler\n  (delivery `"proxy"`, disk storage and the `r2()` binding) are sent with\n  `X-Content-Type-Options: nosniff` and a sandbox policy, and so are downloads\n  from Managed\'s content domain. Self-hosted with `delivery: "redirect"`, the\n  default when the storage signs, the bucket serves the bytes at a signed URL,\n  and S3 cannot be asked to add that header: the signature fixes the content\n  type and the disposition, not nosniff. Use `delivery: "proxy"` if you need\n  it, or add the header at a CDN in front of the bucket.',
+  },
+];
 export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8'), corrections = LIMITS_CORRECTIONS) {
   for (const { was, now } of corrections) {
     const n = text.split(was).length - 1;
