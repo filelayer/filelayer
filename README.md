@@ -16,7 +16,7 @@ own Postgres and S3-compatible bucket, or on Filelayer Managed, with the same
 API. → **[filelayer.dev](https://filelayer.dev)**
 
 The source of the `filelayer` package is on the
-[`a1-core`](https://github.com/filelayer/filelayer/tree/a1-core/packages/a1)
+[`a1-core`](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/README.md)
 branch until it merges into `main`. `main` holds `@filelayer/core` 0.38, the
 previous library, and the specification of the published `filelayer`.
 
