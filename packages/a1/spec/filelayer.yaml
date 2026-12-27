@@ -1476,6 +1476,9 @@ buildTools:
     details: >-
       Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one.
       To set the key in a host's environment, read it from .env there.
+      From the CLI the project id may be left out when the account has exactly one project, which is
+      then used and named in the answer; with none or several, the call is refused with invalid_argument on projectId before
+      anything is created, and keys list does the same. Through MCP the id is always given.
     input:
       type: object
       additionalProperties: false
@@ -1493,6 +1496,7 @@ buildTools:
         environment: {type: string, enum: [live, test]}
         visible:     {type: string, description: "The first 8 random characters, to tell it apart in keys_list."}
         written:     {type: string, description: "The file the key is in, as FILELAYER_API_KEY."}
+        project:     {type: object, description: "CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment)."}
   diagnose:
     summary: "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request."
     details: >-

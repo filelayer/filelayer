@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ead9458b80ceb9c5). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 652896bb14e40386). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1771,6 +1771,8 @@ export type KeysCreateToolResult = {
   visible: string;
   /** The file the key is in, as FILELAYER_API_KEY. */
   written: string;
+  /** CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment). */
+  project?: Record<string, unknown>;
 };
 
 /** Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request. */

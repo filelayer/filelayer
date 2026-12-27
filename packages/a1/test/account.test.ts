@@ -732,3 +732,51 @@ test('N373: spend is what a period costs beyond the plan\'s price. The pro examp
   const set = spec.operations['account.setSpendLimit']!.examples![0]!.response.body as { spent: number };
   assert.equal(set.spent, pro.usage.spend, 'setSpendLimit\'s spent is on the same base');
 });
+
+test('keys create and keys list without a project id: the only project if there is one; otherwise invalid_argument naming the argument, and nothing created; keys create names the project it used', async () => {
+  const home = temp();
+  const cwd = temp();
+  const env = { HOME: home };
+  const opts = { cwd, apiUrl: svc.url, env, sleep: shortWait, notify: approver('kc@example.com') };
+  assert.equal((await run('login', {}, opts)).ok, true);
+  // No project yet: says how to make one, and writes no .env.
+  const none = await run('keys_create', {}, opts);
+  assert.equal(none.ok, false);
+  const e0 = (none.output as { error: { code: string; param: string; message: string } }).error;
+  assert.equal(e0.code, 'invalid_argument');
+  assert.equal(e0.param, 'projectId');
+  assert.match(e0.message, /keys create <projectId>/);
+  assert.match(e0.message, /projects create/);
+  assert.equal(existsSync(join(cwd, '.env')), false);
+  // One project: used.
+  const one = (await run('projects_create', { name: 'one', region: 'eu' }, opts)).output as { id: string };
+  const made = await run('keys_create', {}, opts);
+  assert.equal(made.ok, true, JSON.stringify(made.output));
+  assert.equal((made.output as { projectId: string }).projectId, one.id);
+  assert.deepEqual((made.output as { project: unknown }).project, { id: one.id, name: 'one', region: 'eu', environment: 'test' });
+  const listed = await run('keys_list', {}, opts);
+  assert.equal(listed.ok, true, JSON.stringify(listed.output));
+  assert.equal((listed.output as { keys: unknown[] }).keys.length, 1);
+  // Two projects: refused, pointing at projects list; no second key.
+  await run('projects_create', { name: 'two', region: 'eu' }, opts);
+  for (const [tool, command] of [['keys_create', 'keys create'], ['keys_list', 'keys list']] as const) {
+    const out = await run(tool, {}, opts);
+    assert.equal(out.ok, false);
+    const e = (out.output as { error: { code: string; param: string; message: string } }).error;
+    assert.equal(e.code, 'invalid_argument');
+    assert.equal(e.param, 'projectId');
+    assert.ok(e.message.includes(`${command} <projectId>`), e.message);
+    assert.match(e.message, /projects list/);
+  }
+  const named = (await run('keys_list', { projectId: one.id }, opts)).output as { keys: unknown[] };
+  assert.equal(named.keys.length, 1);
+  const namedCreate = (await run('keys_create', { projectId: one.id, envFile: '.env.second' }, opts)).output as { project?: unknown };
+  assert.equal(namedCreate.project, undefined);
+  // keys revoke without an id names it too.
+  const rv = await run('keys_revoke', {}, opts);
+  assert.equal(rv.ok, false);
+  const er = (rv.output as { error: { code: string; param: string; message: string } }).error;
+  assert.equal(er.code, 'invalid_argument');
+  assert.equal(er.param, 'keyId');
+  assert.match(er.message, /keys revoke <keyId>/);
+});
