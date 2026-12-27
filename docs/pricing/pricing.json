@@ -532,7 +532,7 @@
   "faq": [
     {
       "q": "What happens if I go over what my plan includes?",
-      "a": "On Free, nothing is charged. Share links and public files stop at {visitors} of the month's units. Past the included units, requests are refused until the next month. You can still list and delete files, and download them with your API key up to a further {allowance}. Past the included storage, new uploads are refused until files leave the trash for good and make room. Pro is not open yet; on Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
+      "a": "On Free, nothing is charged. Share links and public files stop at {visitors} of the month's units. Past the included units, requests are refused until the next month. You can still list and delete files, and download them with your API key up to a further {allowance}. Past the included storage, new uploads are refused until files leave the trash for good and make room. A file in the trash counts until its trash period ends: 30 days, unless your app sets another, and never less than 1 day. Pro is not open yet; on Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
     },
     {
       "q": "How am I billed?",
