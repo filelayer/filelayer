@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "paths": { "@/components/ui/button": ["./types/button.d.ts"] }
+  },
+  "include": ["**/*.tsx", "types/*.d.ts"],
+  "exclude": ["node_modules"]
+}

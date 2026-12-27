@@ -100,7 +100,7 @@ if (files.length === 0) {
 // the shadcn registry's component (registry/*.tsx, code a user's project runs
 // once `npx shadcn add` copies it in) was neither scanned nor declared, and so
 // were 42 other .ts files: the benchmark baselines, packages/core/dev and the
-// generated sources of packages/a1. It now covers .md, .ts, .tsx, .mts and .jsx.
+// generated sources of packages/a1. It now covers .md, .ts, .tsx, .mts, .cts and .jsx.
 // Not yet .mjs, .js or .json: those stay covered only where `include` names
 // them, which is the hole this paragraph exists to admit.
 // -----------------------------------------------------------------------------
@@ -109,7 +109,7 @@ const notScannedRes = notScanned.map((e) => ({ ...e, re: globToRegExp(e.glob) })
 
 let tracked;
 try {
-  tracked = execFileSync('git', ['ls-files', '*.md', '*.ts', '*.tsx', '*.mts', '*.jsx'], { cwd: ROOT, encoding: 'utf8' })
+  tracked = execFileSync('git', ['ls-files', '*.md', '*.ts', '*.tsx', '*.mts', '*.cts', '*.jsx'], { cwd: ROOT, encoding: 'utf8' })
     .split('\n')
     .filter(Boolean);
 } catch {

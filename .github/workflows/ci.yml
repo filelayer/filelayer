@@ -422,6 +422,7 @@ jobs:
         run: |
           npm run check:web
           npm run check:live-self-test
+          npm run check:ui-registry
           npm run check:web-samples
 
       # The guide pages under web/guides/ are GENERATED from docs/guides/*.md.

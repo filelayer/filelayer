@@ -95,8 +95,10 @@
     "packages/a1/tools/*.mjs",
     "packages/a1/src/generated/*.ts",
     "registry/**/*.tsx",
-    "registry/*.json",
-    "web/r/*.json"
+    "registry/registry.json",
+    "registry/package.json",
+    "web/r/*.json",
+    "registry/types/*.ts"
   ],
   "includeNote": [
     "`include` is the surface a stranger reads: everything in the npm tarball,",
