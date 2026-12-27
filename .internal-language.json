@@ -92,7 +92,11 @@
     "packages/a1/spec/*.yaml",
     "packages/a1/llms*.txt",
     "packages/a1/skills/**/*.md",
-    "packages/a1/tools/*.mjs"
+    "packages/a1/tools/*.mjs",
+    "packages/a1/src/generated/*.ts",
+    "registry/**/*.tsx",
+    "registry/*.json",
+    "web/r/*.json"
   ],
   "includeNote": [
     "`include` is the surface a stranger reads: everything in the npm tarball,",
@@ -173,6 +177,14 @@
     {
       "glob": "legal/managed/**/*.md",
       "reason": "The Filelayer Managed legal texts as the lawyer approved them, pinned by sha256 in tools/managed-legal.mjs and changed only by its declared rules, and their published versions. Their words are the lawyer's, in English and Spanish ('auditoría' is the Spanish for audit), and are not ours to rephrase for this register."
+    },
+    {
+      "glob": "benchmark/**/*.ts",
+      "reason": "The comparison apps the measurement reports are built from, kept as they were measured. The word this gate forbids is the name of the directory and of the exercise, as for benchmark/**/*.md."
+    },
+    {
+      "glob": "packages/core/dev/*.ts",
+      "reason": "Measurement and diagnosis scripts for us, outside the npm package's files list: nobody who installs Filelayer receives them. They name the measurement they belong to, which this gate forbids in shipped text."
     }
   ]
 }

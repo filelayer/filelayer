@@ -95,13 +95,21 @@ if (files.length === 0) {
 // `AGENTS.md` shipped unscanned. Every git-tracked .md must therefore match
 // either `include` or `notScanned`, and a document that matches neither fails
 // the build until somebody decides which it is and writes the reason down.
+//
+// TypeScript too, since 27 December 2026. The assertion looked at .md alone, so
+// the shadcn registry's component (registry/*.tsx, code a user's project runs
+// once `npx shadcn add` copies it in) was neither scanned nor declared, and so
+// were 42 other .ts files: the benchmark baselines, packages/core/dev and the
+// generated sources of packages/a1. It now covers .md, .ts, .tsx, .mts and .jsx.
+// Not yet .mjs, .js or .json: those stay covered only where `include` names
+// them, which is the hole this paragraph exists to admit.
 // -----------------------------------------------------------------------------
 const notScanned = config.notScanned ?? [];
 const notScannedRes = notScanned.map((e) => ({ ...e, re: globToRegExp(e.glob) }));
 
 let tracked;
 try {
-  tracked = execFileSync('git', ['ls-files', '*.md'], { cwd: ROOT, encoding: 'utf8' })
+  tracked = execFileSync('git', ['ls-files', '*.md', '*.ts', '*.tsx', '*.mts', '*.jsx'], { cwd: ROOT, encoding: 'utf8' })
     .split('\n')
     .filter(Boolean);
 } catch {
@@ -120,7 +128,7 @@ const uncovered = tracked.filter(
 
 if (uncovered.length > 0) {
   console.error(
-    `check-internal-language: ${uncovered.length} tracked document(s) are neither\n` +
+    `check-internal-language: ${uncovered.length} tracked file(s) are neither\n` +
       'scanned nor declared out of scope:\n',
   );
   for (const rel of uncovered) console.error(`  ${rel}`);
