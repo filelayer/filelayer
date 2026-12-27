@@ -20,6 +20,10 @@ What it does not do, as the package's `LIMITATIONS.md` lists it:
 
 <!-- the list in the package LIMITATIONS.md -->
 
+## Where Filelayer Managed keeps your files
+
+Files are stored in Cloudflare R2, in the project's region. Filelayer serves them from its own content address, not from the storage: your app gets short-lived signed URLs to upload, and downloads go through that address with a signed token. Your app never holds the storage keys. One project's address never serves another project's files. Every response from that address, downloads and errors alike, is sent with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and `Cache-Control: private, no-store`. R2 keeps no earlier versions of a file. A trashed file stays in the trash for the period your app sets, 30 days by default, and can be restored until then; it is then purged. Filelayer does not keep a backup copy of your files. Once a file leaves the trash, neither you nor Filelayer can recover it.
+
 ## Check it yourself
 
 Add Filelayer to an app, sign in as two users in two workspaces, and run:
