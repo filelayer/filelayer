@@ -112,8 +112,12 @@ const CORE_PKG = 'packages/core/package.json';
 // inside the declared range.
 const POLICY = [{ pkg: '@electric-sql/pglite', rangeFrom: 'devDependencies', bareOk: true }];
 
-/** The files that must contain the canonical command exactly. */
-const VERBATIM_IN = ['README.md', 'packages/core/README.md', 'docs/QUICKSTART.md', 'packages/core/src/db.ts'];
+/** The files that must contain the canonical command exactly. Not the root README since
+ *  27 December 2026: it is filelayer's, and it no longer tells anyone to install
+ *  @filelayer/core or PGlite for it. Requiring the command there kept an install of the
+ *  previous library on the page a newcomer reads first. A PGlite command the root README
+ *  does carry is still checked against the declared range like any other. */
+const VERBATIM_IN = ['packages/core/README.md', 'docs/QUICKSTART.md', 'packages/core/src/db.ts'];
 
 /** Where the canonical command is read from: @filelayer/core's README, the first thing a stranger
  *  installing it opens (on npm). Not the root README since the two split, 24 December 2026. */
