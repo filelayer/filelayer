@@ -67,7 +67,7 @@ Filelayer follows an explicit engineering and release process.
 GitHub requires:
 
 - Every change to `main` must arrive through a pull request.
-- CI must pass before changes can be merged; it runs every check of `npm run verify` except a local release stamp (59 checks).
+- CI must pass before changes can be merged; it runs every check of `npm run verify` except a local release stamp (60 checks).
 - Every npm release waits for approval from the maintainer's account.
 
 Our process adds:
