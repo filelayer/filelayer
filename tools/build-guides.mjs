@@ -1207,6 +1207,16 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
+  // Where an EU project's data is stored and where it is not, from the
+  // data processing agreement (clauses 6 and 10, Annex III).
+  {
+    src: 'docs/managed/data-in-the-eu.md',
+    out: 'managed/data-in-the-eu.html',
+    url: `${SITE}/managed/data-in-the-eu`,
+    slug: null,
+    isGuide: false,
+    isIndex: false,
+  },
   // THE FILELAYER MANAGED LEGAL PAGES, written by tools/managed-legal.mjs from
   // the reviewed texts (legal/managed/manifest.json lists them). None until
   // their fills are approved.
