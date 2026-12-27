@@ -92,7 +92,11 @@ const extractors = [
   },
   {
     name: 'footer @filelayer/core version',
-    re: /<p class="fine">[^<]*@filelayer\/core ([\w.-]+)\./,
+    // Only from the version line, the paragraph that starts with "filelayer <version>". Until 27 December 2026
+    // this read the first fine paragraph naming @filelayer/core, and the home gained one before the version line
+    // ("Start with filelayer. @filelayer/core 0.38 is the previous library", 576eaae): it read "0" out of
+    // "0.38 is", and the daily CI failed from 22 December on a page that was right.
+    re: /<p class="fine">\s*filelayer [\w.-]+[^<]*?@filelayer\/core ([\w.-]+)\./,
     want: (c) => c.core,
   },
 ];
@@ -153,6 +157,19 @@ if (process.argv.includes('--self-test')) {
     bad++;
   } else {
     console.log('PASS  web/index.html as it stands: clean');
+  }
+  // A fine paragraph that names @filelayer/core before the version line (the home since 576eaae) is not the
+  // version line: with the version line right, nothing fires; with it one release behind, the core extractor does.
+  const decoy = '<p class="fine">Start with filelayer. @filelayer/core 0.38 is the previous library.</p>';
+  const line = (v, c) => `<script type="application/ld+json">{ "softwareVersion": "${want.version}" }</script>${decoy}<p class="fine">filelayer ${v} · @filelayer/core ${c}. Apache-2.0.</p>`;
+  const decoyRight = check(line(want.version, want.core), want);
+  const decoyStale = check(line(want.version, '0.36.0'), want);
+  if (decoyRight.length !== 0 || decoyStale.length !== 1 || !/core/.test(decoyStale[0] ?? '')) {
+    console.log(`FAIL  paragraph before the version line: ${decoyRight.length} fired on the right line, ${decoyStale.length} on the stale one`);
+    for (const p of [...decoyRight, ...decoyStale]) console.log(`        ${p}`);
+    bad++;
+  } else {
+    console.log('PASS  paragraph before the version line: the version line alone is read');
   }
   // The current page against a repository that says other versions: every
   // extractor must read its value from the repository, not hold one (N124a).
@@ -322,8 +339,8 @@ if (problems.length) {
 console.log(
   // The page count is in here because it was not, and this gate fetched one
   // URL while printing a sentence that read like it had checked the site.
-  `check-live-site: clean. ${url} serves version ${want.version}, ` +
-    `${want.tests} tests across ${want.suites} suites, on all ${extractors.length} ` +
-    `surfaces that state them, and ${livePages} further page(s) serve their own ` +
+  // No test counts since the trust table left the home (17 Dec 2026): this printed "undefined tests" until 27 Dec.
+  `check-live-site: clean. ${url} serves filelayer ${want.version} and @filelayer/core ${want.core} ` +
+    `on all ${extractors.length} surfaces that state them, and ${livePages} further page(s) serve their own ` +
     'title and the same version strings as our copies.',
 );
