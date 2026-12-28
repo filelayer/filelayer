@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 98e4c0d8667a8ca5). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 62cc279989a7f717). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -266,13 +266,13 @@ export type Settings = {
   linkLifetimeDefault?: Duration;
   /** Longest lifetime a link may ask for. A link never lives forever. */
   linkLifetimeMax?: Duration;
-  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. */
+  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long. */
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
   /** How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. */
   auditRetention?: string | null;
-  /** Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). */
+  /** Self-hosted downloads redirect to a signed storage URL, or stream through the handler, which then checks a link, the file's access and the trash on every request, a Range included (stores that cannot sign always proxy). Managed serves downloads from its content domain whatever this says. */
   delivery?: "redirect" | "proxy";
 };
 

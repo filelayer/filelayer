@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 98e4c0d8667a8ca5). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 62cc279989a7f717). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -747,7 +747,7 @@ paths:
     post:
       operationId: files.downloadUrl
       summary: A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.
-      description: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued.
+      description: The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued. With delivery proxy it is a URL of the handler, and the bytes go through it.
       tags:
         - files
       parameters:
@@ -1500,7 +1500,7 @@ paths:
     get:
       operationId: links.content
       summary: What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.
-      description: "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked. Managed's API takes the secret in the filelayer-link-secret header, never in the path (GET /l), so it is not in any log of request paths; without the header, or with one of another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret in its path, because that is the link a person opens. A refused GET on a link that exists is in the trail as the audit rule says; the visitor's answer is the same not_found. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message \"This file is not available right now.\": a visitor learns nothing about the account, its plan or its figures."
+      description: "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked. With delivery proxy there is no redirect: the handler streams the bytes, and a revoked link stops on the next request. Managed's API takes the secret in the filelayer-link-secret header, never in the path (GET /l), so it is not in any log of request paths; without the header, or with one of another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret in its path, because that is the link a person opens. A refused GET on a link that exists is in the trail as the audit rule says; the visitor's answer is the same not_found. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message \"This file is not available right now.\": a visitor learns nothing about the account, its plan or its figures."
       tags:
         - links
       parameters:

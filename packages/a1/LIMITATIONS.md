@@ -45,7 +45,13 @@ and what to do. `migrate()` updates the schema in place.
   used up before the person opens it. HEAD does not count.
 - A signed download URL keeps working for `downloadUrlLifetime` (60 seconds by
   default) after it was issued, even if the file is trashed or the link is
-  revoked in that time.
+  revoked in that time. Self-hosted with `delivery: "proxy"`, links,
+  `files.content` and public files are streamed by the handler and checked on
+  every request, so a revoked link stops on the next one, a Range included;
+  the bytes then go through your app, and every GET of a link counts as a
+  download, each Range request of a video player too. A `files.downloadUrl`
+  URL still keeps its lifetime. Managed's content domain does not check
+  revocations: its URLs live `downloadUrlLifetime`, at most 5 minutes.
 - Removing someone from a workspace does not revoke the links they made. Those
   keep opening until they expire, reach their download limit or are revoked.
 
