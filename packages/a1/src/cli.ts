@@ -17,9 +17,9 @@ if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h' || argv[0] ===
   const help = tool ? toolHelp(tool) : null;
   process.stdout.write(help ?? USAGE);
 } else {
-  const { tool, input } = parseArgs(argv);
+  const { tool, input, stray } = parseArgs(argv);
   const json = input['json'] === true;
-  const refused = tool ? unknownFlag(tool, input) : null;
+  const refused = tool ? unknownFlag(tool, input, stray) : null;
   delete input['json'];
   if (refused) {
     process.stdout.write(render(tool, refused.output, json));

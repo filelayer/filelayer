@@ -120,16 +120,19 @@ export function render(tool: string | undefined, output: unknown, json: boolean)
 }
 
 /** --name value pairs; a flag with no value is true; a value that starts with { or [ is JSON. */
-export function parseArgs(argv: string[]): { tool: string | undefined; input: Record<string, unknown> } {
+export function parseArgs(argv: string[]): { tool: string | undefined; input: Record<string, unknown>; stray: string[] } {
   // Two words name one tool: projects create is projects_create.
   const joined = argv.length > 1 ? `${argv[0]}_${argv[1]}` : '';
   const [tool, ...rest] = TOOLS.includes(joined) ? [joined, ...argv.slice(2)] : argv;
   const input: Record<string, unknown> = {};
+  // A word that is neither a flag, a flag's value nor the tool's one positional field.
+  const stray: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
     if (!arg.startsWith('--')) {
       const field = tool && Object.hasOwn(POSITIONAL, tool) ? POSITIONAL[tool] : undefined;
       if (field && input[field] === undefined) input[field] = arg;
+      else stray.push(arg);
       continue;
     }
     const [name, inline] = arg.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
@@ -143,17 +146,53 @@ export function parseArgs(argv: string[]): { tool: string | undefined; input: Re
     }
     input[name] = raw === undefined ? true : raw === 'true' ? true : raw === 'false' ? false : /^[[{]/.test(raw) ? JSON.parse(raw) : raw;
   }
-  return { tool, input };
+  return { tool, input, stray };
+}
+
+interface Flag { name: string; about: string }
+
+/** The CLI's own flags: what each does, for --help. */
+const CLI_FLAGS: Record<string, string> = {
+  json: 'print the whole answer as JSON',
+  'a-file': "a file with session A's request headers, as JSON or \"Name: value\" lines",
+  'b-file': "a file with session B's request headers, as JSON or \"Name: value\" lines",
+};
+
+/**
+ * export is CLI only (D167), so it is not in mcp/build-tools.json, and it writes every user's data to disk: a
+ * mistyped --outt wrote it to ./filelayer-export, a mistyped --dsk read the S3_* bucket instead (06, 08). Its
+ * flags are listed here, from ExportInput.
+ */
+const EXPORT_TOOL = {
+  description: "Self-hosted: writes each ready file's current version, its access, its share links (without secrets) and the audit trail to a new folder, with the sha256 of every file. Read only.",
+  flags: [
+    { name: 'out', about: 'the folder to write; it must not exist yet, or be empty (default ./filelayer-export)' },
+    { name: 'disk', about: 'the bucket is a folder (disk()) at this path, instead of the S3_* variables' },
+    { name: 'includeTrashed', about: 'also export the files in the trash' },
+  ],
+};
+
+/** What a flag does: its description, or else the values it takes and its default. */
+function aboutOf(schema: Record<string, unknown>): string {
+  const values = Array.isArray(schema['enum']) ? `one of ${(schema['enum'] as unknown[]).join(', ')}` : null;
+  if (typeof schema['description'] === 'string') return values ? `${values}. ${schema['description']}` : schema['description'];
+  const parts: string[] = [];
+  if (values) parts.push(values);
+  else if (typeof schema['type'] === 'string') parts.push(schema['type'] === 'boolean' ? 'on or off' : schema['type'] === 'object' ? 'JSON' : `a ${schema['type']}`);
+  if (schema['default'] !== undefined) parts.push(`default ${String(schema['default'])}`);
+  return parts.join(', ');
 }
 
 /** The flags each tool takes, from mcp/build-tools.json (generated from the spec), plus the CLI's own. */
-function flagsOf(tool: string): { description: string; flags: string[] } | null {
-  const file = JSON.parse(readFileSync(new URL('../../mcp/build-tools.json', import.meta.url), 'utf8')) as { tools: Array<{ name: string; description: string; inputSchema: { properties?: Record<string, unknown> } }> };
+function flagsOf(tool: string): { description: string; flags: Flag[] } | null {
+  const own = (names: string[]): Flag[] => names.map((n) => ({ name: n, about: CLI_FLAGS[n]! }));
+  if (tool === 'export') return { description: EXPORT_TOOL.description, flags: [...EXPORT_TOOL.flags, ...own(['json'])] };
+  const file = JSON.parse(readFileSync(new URL('../../mcp/build-tools.json', import.meta.url), 'utf8')) as { tools: Array<{ name: string; description: string; inputSchema: { properties?: Record<string, Record<string, unknown>> } }> };
   const t = file.tools.find((x) => x.name === tool);
   if (!t) return null;
   // prove_isolation reads its sessions from --a-file and --b-file on the command line (never --a or --b).
-  const own = tool === 'prove_isolation' ? ['a-file', 'b-file'] : [];
-  return { description: t.description, flags: [...Object.keys(t.inputSchema.properties ?? {}).filter((f) => !(tool === 'prove_isolation' && (f === 'a' || f === 'b'))), ...own, 'json'] };
+  const fromSchema = Object.entries(t.inputSchema.properties ?? {}).filter(([f]) => !(tool === 'prove_isolation' && (f === 'a' || f === 'b'))).map(([name, schema]) => ({ name, about: aboutOf(schema) }));
+  return { description: t.description, flags: [...fromSchema, ...own(tool === 'prove_isolation' ? ['a-file', 'b-file', 'json'] : ['json'])] };
 }
 
 /** How the tool is typed: keys create and the account tools as two words, the others as their name. */
@@ -177,24 +216,31 @@ function near(a: string, b: string): boolean {
  * take is refused here, before anything runs or goes out, naming the flag and the ones it takes.
  * null when every flag is one the tool takes, or the tool has no schema (export is CLI only).
  */
-export function unknownFlag(tool: string, input: Record<string, unknown>): { output: unknown; ok: false } | null {
+export function unknownFlag(tool: string, input: Record<string, unknown>, stray: string[] = []): { output: unknown; ok: false } | null {
   const known = flagsOf(tool);
   if (!known) return null;
-  const bad = Object.keys(input).find((f) => !known.flags.includes(f) && !f.endsWith('-in-argv'));
-  if (bad === undefined) return null;
-  const guess = known.flags.find((f) => near(bad, f));
+  const names = known.flags.map((f) => f.name);
   const command = commandOf(tool);
-  return {
-    output: { error: { code: 'invalid_argument', message: `${command} takes no --${bad}.${guess ? ` Did you mean --${guess}?` : ''} Nothing was run.`, param: bad, fix: `${command} takes ${known.flags.map((f) => `--${f}`).join(', ')}. npx filelayer ${command} --help shows what each does.` } },
-    ok: false,
-  };
+  const fix = `${command} takes ${names.map((f) => `--${f}`).join(', ')}. npx filelayer ${command} --help lists them with what each takes.`;
+  const bad = Object.keys(input).find((f) => !names.includes(f) && !f.endsWith('-in-argv'));
+  if (bad !== undefined) {
+    const guess = names.find((f) => near(bad, f));
+    return { output: { error: { code: 'invalid_argument', message: `${command} takes no --${bad}.${guess ? ` Did you mean --${guess}?` : ''} Nothing was run.`, param: bad, fix } }, ok: false };
+  }
+  // A word the tool does not take: check http://localhost:3000 ran without its baseUrl (06, N1).
+  if (stray.length) {
+    return { output: { error: { code: 'invalid_argument', message: `${command} takes no word ${JSON.stringify(stray[0])} on its own: name its flag, such as --${names[0] ?? 'json'} value. Nothing was run.`, fix } }, ok: false };
+  }
+  return null;
 }
 
 /** What npx filelayer <tool> --help prints: the tool's description and its flags. Nothing runs. */
 export function toolHelp(tool: string): string | null {
   const known = flagsOf(tool);
   if (!known) return null;
-  return `npx filelayer ${commandOf(tool)}${POSITIONAL[tool] ? ` [${POSITIONAL[tool]}]` : ''}\n${known.description}\nFlags: ${known.flags.map((f) => `--${f}`).join(' ')}\n`;
+  const width = Math.max(...known.flags.map((f) => f.name.length)) + 4;
+  const lines = known.flags.map((f) => `  ${`--${f.name}`.padEnd(width)}${f.about}`);
+  return `npx filelayer ${commandOf(tool)}${POSITIONAL[tool] ? ` [${POSITIONAL[tool]}]` : ''}\n${known.description}\nFlags:\n${lines.join('\n')}\n`;
 }
 
 /** What the CLI does with a FilelayerError: its code, message and fix, as JSON. Never a token. */

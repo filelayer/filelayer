@@ -144,10 +144,14 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   id and answer the API's `unauthenticated` (`project_key_required`), which
   named neither the flag nor the fix. It now answers `invalid_argument` with
   `param` set to the flag, the flag it most likely meant (`--projectId`) and
-  the ones the tool takes, and exits 1. `npx filelayer <tool> --help` (or
-  `-h`) prints that tool's description and flags and runs nothing; before, it
-  ran the tool. A script that passed a flag the tool ignored now fails: drop
-  the flag.
+  the ones the tool takes, and exits 1. Every tool is covered, `export`
+  included: `export --outt dir` used to write to `./filelayer-export`. A word
+  a tool does not take on its own is refused the same way:
+  `npx filelayer check http://localhost:3000` used to run without its
+  `--baseUrl`. `npx filelayer <tool> --help` (or `-h`) prints that tool's
+  description and each flag with its description, or the values it takes and
+  its default, and runs nothing; before, it ran the tool. A script that passed
+  a flag or a word the tool ignored now fails: drop it.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 
