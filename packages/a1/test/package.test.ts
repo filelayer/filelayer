@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 
@@ -23,6 +23,8 @@ before(() => {
   mkdirSync(pkg);
   execFileSync(process.execPath, [join(root, 'tools', 'build.mjs'), '--out', join(pkg, 'dist')], { stdio: 'pipe' });
   writeFileSync(join(pkg, 'package.json'), JSON.stringify(manifest));
+  // The tarball ships mcp/ (package.json files): the CLI reads each tool's flags from mcp/build-tools.json.
+  cpSync(join(root, 'mcp'), join(pkg, 'mcp'), { recursive: true });
   symlinkSync(join(root, 'node_modules'), join(pkg, 'node_modules'), 'dir');
   const linked = join(app, 'node_modules', manifest.name);
   mkdirSync(dirname(linked), { recursive: true });
