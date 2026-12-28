@@ -56,7 +56,7 @@ and what to do. `migrate()` updates the schema in place.
   URL still keeps its lifetime. Managed's content domain does not check
   revocations: its URLs live `downloadUrlLifetime`, at most 5 minutes.
 - Making a file private does not revoke its links: a link is a grant of its
-  own, and keeps opening until it is revoked, expires or the file is trashed.
+  own.
 - Removing someone from a workspace does not revoke the links they made. Those
   keep opening until they expire, reach their download limit or are revoked.
 

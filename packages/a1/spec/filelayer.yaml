@@ -694,7 +694,7 @@ operations:
       - {name: restore, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
 
   files.setAccess:
-    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Its links keep working until revoked.
+    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Making a file private does not revoke its links.
     sdk: {server: fl.files.setAccess, client: files.setAccess}
     http: {method: PUT, path: "/files/{fileId}/access", success: 200}
     actor: required

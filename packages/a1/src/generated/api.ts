@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 52585198441f08eb). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 26bbd84a658ae73e). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -715,7 +715,7 @@ export type FilesRestoreOptions = {
 };
 export type FilesRestoreResult = FileObject;
 
-/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Its links keep working until revoked. */
+/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Making a file private does not revoke its links. */
 
 export type FilesSetAccessPath = {
   fileId: FileId;
