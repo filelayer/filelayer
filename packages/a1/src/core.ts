@@ -991,7 +991,12 @@ export class Core {
           for (let n = 1; n <= u.part_count!; n++) await this.storage.delete(`${key}.part-${n}`);
         }
       }
-      const head = await this.storage.head(key);
+      // A single PUT may have placed its own object since #upload read the key: head the one the version
+      // names now. A PUT that replaces it between this head and the claim below still leaves the version
+      // on bytes of the declared size; if it lands before this read is used, the answer is
+      // upload_incomplete, and a retry of complete finds the new object.
+      const now = u.part_count ? key : ((await this.db.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version WHERE id = $1', [u.version_id])).rows[0]?.storage_key ?? key);
+      const head = await this.storage.head(now);
       if (!head) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: [1] } }), { uploadId: u.id, fileId: u.file_id });
       if (head.size !== declared) {
         return this.#deny(p, action, new FilelayerError('upload_size_mismatch', undefined, { details: { declared, received: head.size } }), { uploadId: u.id, fileId: u.file_id });
@@ -1016,6 +1021,8 @@ export class Core {
           // the assembled object just before it lost, so delete the bytes it wrote, in either store
           // order, rather than leave an orphan for the collector. Then fail as a late complete does.
           await this.storage.delete(u.storage_key);
+          const placed = (await this.db.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version WHERE id = $1', [u.version_id])).rows[0]?.storage_key;
+          if (placed && placed !== u.storage_key) await this.storage.delete(placed);
           if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
           this.#mustBeOpen({ ...u, state: now });
         }
@@ -1043,9 +1050,12 @@ export class Core {
                 f AS (UPDATE filelayer.file SET state = 'purged', updated_at = now(), ${FORGET_FILE} WHERE id IN (SELECT file_id FROM c) AND state = 'uploading' RETURNING id),
                 ${forgetPeople('f', false)}
            SELECT id FROM c`, [u.id]);
-        return r.rows.length > 0;
+        if (!r.rows.length) return null;
+        // The key is read again after the claim, in a statement of its own: a PUT that placed its object
+        // while this call was on its way has committed by now, and none can place one after (06, H1).
+        return (await tx.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version WHERE id = $1', [u.version_id])).rows[0]!.storage_key;
       });
-      if (!claimed) {
+      if (claimed === null) {
         // A complete crossed this abort and closed the session first. The bytes below are a
         // finished file's, so they must not be deleted, and this call did not abort anything:
         // answer as a late abort would (upload_closed), without the 'allow' audit (N219).
@@ -1053,7 +1063,7 @@ export class Core {
         return;
       }
       if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
-      await this.storage.delete(u.storage_key);
+      await this.storage.delete(claimed);
       if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
       // The bytes are gone: the purge step has nothing left to remove for this version.
       await this.db.query(`UPDATE filelayer.file_version v SET state = 'purged' FROM filelayer.file f WHERE v.id = $1 AND f.id = v.file_id AND f.state = 'purged'`, [u.version_id]);
@@ -1808,6 +1818,12 @@ export class Core {
                  SELECT $2, c.workspace_id, NULL, 'upload.expire', 'allow', c.file_id, c.id, clock_timestamp() FROM closed c)
            SELECT c.id, c.version_id, c.store_upload_id, c.part_count, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`,
           [n, this.projectId]))).rows;
+        // The keys again, in a statement after the claim: one a PUT placed while the claim was on its way
+        // is seen here, and no PUT places one once the session is closed (06, H1).
+        if (ups.length) {
+          const keys = new Map((await tx(() => this.db.query<{ id: string; storage_key: string }>('SELECT id, storage_key FROM filelayer.file_version WHERE id = ANY($1::uuid[])', [ups.map((x) => x.version_id)]))).rows.map((x) => [x.id, x.storage_key]));
+          for (const x of ups) x.storage_key = keys.get(x.version_id) ?? x.storage_key;
+        }
         for (const u of ups) {
           try {
             if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);

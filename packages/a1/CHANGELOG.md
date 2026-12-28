@@ -166,8 +166,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   and answered 200. It needed the upload's URL. Now the PUT writes to a key
   of its own and its bytes reach the file only if the upload is still open,
   checked with the upload locked against `uploads.complete`; a PUT that ends
-  after complete answers `upload_closed` and leaves the file as it was. `s3()`
-  was not affected.
+  after complete answers `upload_closed` and leaves the file as it was, and a
+  PUT that replaces an earlier one removes the earlier object. `uploads.abort`,
+  a `complete` that loses to an abort, and the expiry step of `jobs.run` read
+  the file's key after closing the upload, so a PUT that crosses them leaves
+  nothing behind. A PUT stopped between writing and recording its object
+  leaves it in the store; LIMITATIONS says how to recognise one. `s3()` was
+  not affected.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 
