@@ -67,6 +67,15 @@ in the same commit.
   person made in a workspace**, for when someone leaves an organization, with
   an audit entry for each link and without opening other members' private
   files to admins. 1.0.0-alpha.8, 25 January 2027.
+- <a id="private-revokes-links"></a>**Making a file private says which of its
+  links are still open, and can revoke them.** Today a link is a grant of its
+  own and keeps opening when its file is made private. `files.setAccess` will
+  answer the file's open links and take a `revokeLinks` option.
+  1.0.0-alpha.8, 25 January 2027.
+- <a id="download-url-10s"></a>**A signed download URL lives 10 seconds by
+  default**, down from 60, so a URL handed out just before a link is revoked or
+  a file is trashed stops sooner. `downloadUrlLifetime` still sets it.
+  1.0.0-alpha.8, 25 January 2027.
 
 ## Filelayer Managed
 
