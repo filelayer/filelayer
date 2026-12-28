@@ -393,13 +393,15 @@ export class S3Storage implements SigningStorage {
     const start = Date.now();
     // Never follow a redirect: the signature covers this request, not wherever a 3xx points.
     try {
-      return await fetch(cqs ? `${url.origin}${canonicalUri}?${cqs}` : `${url.origin}${canonicalUri}`, {
+      const res = await fetch(cqs ? `${url.origin}${canonicalUri}?${cqs}` : `${url.origin}${canonicalUri}`, {
         method,
         headers: wire,
         redirect: 'error',
         ...(signal ? { signal } : {}),
         ...(body && method !== 'GET' && method !== 'HEAD' ? { body: body as unknown as BodyInit } : {}),
       });
+      if (timeoutMs !== undefined) BODY_DEADLINES.set(res, start + timeoutMs);
+      return res;
     } catch (e) {
       // Only our own time limit turns into storage_unavailable: the store did not answer in time, so
       // repeating is safe. Every other failure -- a redirect (a wrong region), a transport error --
@@ -470,9 +472,23 @@ function isStoreTimeout(e: unknown): boolean {
  */
 async function readText(res: Response, opts: { noDeadline?: boolean } = {}): Promise<string> {
   const start = Date.now();
+  const deadline = BODY_DEADLINES.get(res);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await res.text();
+    if (deadline === undefined) return await res.text();
+    // The read has a limit of its own, not only the signal's: on Node 22, AbortSignal.timeout stops
+    // firing when the signal is garbage-collected after fetch resolves, and a stalled body then hung
+    // until the socket gave up, about 300 s (reproduced with a forced GC, 5 runs of 5; 0 on Node 26).
+    // The timer holds itself; at the deadline the body is cancelled and the call is storage_unavailable.
+    const cut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        res.body?.cancel().catch(() => {});
+        reject(new FilelayerError('storage_unavailable', 'Storage did not answer within the time limit.'));
+      }, Math.max(0, deadline - Date.now()));
+    });
+    return await Promise.race([res.text(), cut]);
   } catch (e) {
+    if (e instanceof FilelayerError) throw e;
     if (isStoreTimeout(e)) throw new FilelayerError('storage_unavailable', 'Storage did not answer within the time limit.');
     throw e;
   } finally {
@@ -481,9 +497,13 @@ async function readText(res: Response, opts: { noDeadline?: boolean } = {}): Pro
     // would otherwise escape the budget and hold the request, and in Managed its database connection,
     // open (N293). No double count: #fetch's span ends at the headers, this one begins at the body. A
     // byte transfer's error body is off the budget, like the transfer itself.
+    if (timer !== undefined) clearTimeout(timer);
     if (!opts.noDeadline) addS3Used(Date.now() - start);
   }
 }
+
+/** When each control call's response must be read by: #fetch's start plus its limit. A byte transfer has none. */
+const BODY_DEADLINES = new WeakMap<Response, number>();
 
 async function s3Error(op: string, res: Response, opts: { noDeadline?: boolean } = {}): Promise<Error> {
   // A stall reading even an error body is the time limit; let readText map it to storage_unavailable.
