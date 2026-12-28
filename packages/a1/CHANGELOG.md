@@ -163,9 +163,11 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
 - Calls made at the same time with the same `Idempotency-Key` to
   `uploads.create` or `shares.link` could fail with Postgres's unique
   violation (`23505`) instead of answering as a retry: three at once gave one
-  success and two errors. Each now answers with the upload or the link the
-  first one made, or `idempotency_key_reused` when its request differs, and
-  on S3 or R2 the calls that lose abort the store uploads they began.
+  success and two errors. Each now answers as a retry does: with the upload
+  the first one made, or with its link but without the link's `url`, which
+  only the first answer carries; or `idempotency_key_reused` when its request
+  differs. On S3 or R2 the calls that lose abort the store uploads they
+  began.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 
