@@ -75,8 +75,29 @@ and what to do. `migrate()` updates the schema in place.
 
 - Uploads are not scanned for malware.
 - The content type is the one the uploader declares. `allowedContentTypes`
-  checks that declaration, not the bytes. Downloads are sent with
-  `X-Content-Type-Options: nosniff`.
+  checks that declaration, not the bytes. Downloads served by the handler
+  (delivery `"proxy"`, disk storage and the `r2()` binding) are sent with
+  `X-Content-Type-Options: nosniff` and a sandbox policy, and so are downloads
+  from Managed's content domain. Self-hosted with `delivery: "redirect"`, the
+  default when the storage signs, the bucket serves the bytes at a signed URL,
+  and S3 cannot be asked to add that header: the signature fixes the content
+  type and the disposition, not nosniff. Use `delivery: "proxy"` if you need
+  it, or add the header at a CDN in front of the bucket.
+- The mounted handler sends no CORS headers, so a page on another origin
+  cannot read what it answers. A CORS layer the app puts in front of the
+  handler can undo this: one that echoes any origin with credentials lets
+  every site read every answer. Filelayer does not detect it.
+- Without CORS headers a page on another origin cannot read an answer, but it
+  can still make the browser ask for a file's content URL: in an image, which
+  loads without the user doing anything, or in a link the user follows.
+  Whether the user's cookies go with it depends on the app's session cookie.
+  With `SameSite=None` they go with both: the other site can show the user
+  their own image and tell whether it loaded, so whether the file exists and
+  the user may see it. With `SameSite=Lax` they go only with
+  a link the user follows, which opens the file as that user, as any link to
+  the app does. With `SameSite=Strict` they go with neither. In no case can
+  the other site read the bytes. Set the attribute explicitly: not every
+  browser treats a cookie that does not say as `Lax`.
 - Filelayer keeps no backup copy of the files, self-hosted or in Managed. Keep
   your own copy of any file you cannot afford to lose.
 - Self-hosted, purges, expiries and orphan cleanup happen only when `jobs.run`
