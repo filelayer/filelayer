@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 26bbd84a658ae73e). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 b7d1e0adfc3153c1). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -376,8 +376,8 @@ export const ERRORS = {
   "forbidden": {
     "status": 403,
     "retry": false,
-    "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.",
-    "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."
+    "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. Managed: trial_account when an account that has not said who accepts its terms, and for which company, asks for a live project or a live key.",
+    "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. For trial_account: run npx filelayer login and fill in who accepts and for which company on the sign-in page, or use a test project, which needs neither."
   },
   "not_found": {
     "status": 404,
@@ -1510,6 +1510,7 @@ export const ROUTES = {
     "credential": "accountToken",
     "audit": null,
     "errors": [
+      "forbidden",
       "plan_limit_reached"
     ],
     "idempotent": false,
@@ -1545,6 +1546,7 @@ export const ROUTES = {
     "audit": null,
     "errors": [
       "not_found",
+      "forbidden",
       "plan_limit_reached"
     ],
     "idempotent": false,

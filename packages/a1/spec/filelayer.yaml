@@ -100,7 +100,7 @@ conventions:
       may make a file public or take it back. Never a default: defaultAccess cannot be public.
   refusals:
     notFound: "404 not_found when the file, upload or share does not exist or is not visible to the actor. The two cases answer the same."
-    forbidden: "403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner."
+    forbidden: "403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner; trial_account when a Managed trial account asks projects.create or keys.create for a live project or key."
     unauthenticated: "401 unauthenticated when there is no valid API key (managed) or resolveActor returned nothing (mounted handler)."
   errorBody:
     shape: {error: {code: string, message: string, param: "string, when one argument is at fault", details: object, fix: string, docs: url, requestId: string}}
@@ -402,7 +402,7 @@ errors:
   public_access_disabled: {status: 403, retry: false, meaning: "The file was asked to be public and the project does not allow public files.", fix: "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."}
   cross_site_request:     {status: 403, retry: false,  meaning: "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. The mounted handler sends no CORS headers: no Access-Control-Allow-Origin or Access-Control-Allow-Credentials on any answer, OPTIONS included, so a page on another origin cannot read what it answers, with or without credentials. Reads are not refused by origin; a change from a page on another origin is refused with cross_site_request.", fix: "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."}
   config_allowed_origins: {status: null, retry: false, meaning: "An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL.", fix: "List origins only, such as https://www.example.com or http://localhost:3000."}
-  forbidden:              {status: 403, retry: false,  meaning: "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.", fix: "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."}
+  forbidden:              {status: 403, retry: false,  meaning: "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. Managed: trial_account when an account that has not said who accepts its terms, and for which company, asks for a live project or a live key.", fix: "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. For trial_account: run npx filelayer login and fill in who accepts and for which company on the sign-in page, or use a test project, which needs neither."}
   not_found:              {status: 404, retry: false,  meaning: "It does not exist, or this actor may not see it. The two are not told apart.", fix: "Check the id and the actor's workspace. A file of another workspace always answers this."}
   idempotency_key_reused: {status: 409, retry: false,  meaning: "This Idempotency-Key was already used with different input.", fix: "Use a new key for a new request."}
   upload_incomplete:      {status: 409, retry: true, meaning: "The storage does not hold every byte yet. `details.missingParts` lists the part numbers.", fix: "Send the missing parts (uploads.signParts), then complete again."}
@@ -1098,7 +1098,7 @@ operations:
           region:      {$ref: "#/types/Region", description: "Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person."}
           environment: {$ref: "#/types/Environment", default: test}
     output: {$ref: "#/types/Project"}
-    errors: [plan_limit_reached]
+    errors: [forbidden, plan_limit_reached]
     examples:
       - {name: test project, request: {body: {name: "acme app", region: eu}}, response: {status: 201, body: {id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, name: "acme app", region: eu, environment: test, createdAt: "2026-12-14T09:00:00Z"}}}
 
@@ -1135,7 +1135,7 @@ operations:
       path: {required: [projectId], properties: {projectId: {$ref: "#/types/ProjectId"}}}
       body: {properties: {name: {type: string, minLength: 1, maxLength: 100}}}
     output: {$ref: "#/types/NewApiKey"}
-    errors: [not_found, plan_limit_reached]
+    errors: [not_found, forbidden, plan_limit_reached]
     examples:
       - {name: create, request: {path: {projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {name: "laptop"}}, response: {status: 201, body: {id: key_01jdz3v8k5r3y8n0d6v7x1c2bf, projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, name: "laptop", environment: test, key: "fl_test_00000000000000000000000000000000000000", visible: "00000000", createdAt: "2026-12-14T09:00:00Z", lastUsedAt: null, revokedAt: null}}}
 
