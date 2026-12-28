@@ -146,6 +146,57 @@ export function parseArgs(argv: string[]): { tool: string | undefined; input: Re
   return { tool, input };
 }
 
+/** The flags each tool takes, from mcp/build-tools.json (generated from the spec), plus the CLI's own. */
+function flagsOf(tool: string): { description: string; flags: string[] } | null {
+  const file = JSON.parse(readFileSync(new URL('../../mcp/build-tools.json', import.meta.url), 'utf8')) as { tools: Array<{ name: string; description: string; inputSchema: { properties?: Record<string, unknown> } }> };
+  const t = file.tools.find((x) => x.name === tool);
+  if (!t) return null;
+  // prove_isolation reads its sessions from --a-file and --b-file on the command line (never --a or --b).
+  const own = tool === 'prove_isolation' ? ['a-file', 'b-file'] : [];
+  return { description: t.description, flags: [...Object.keys(t.inputSchema.properties ?? {}).filter((f) => !(tool === 'prove_isolation' && (f === 'a' || f === 'b'))), ...own, 'json'] };
+}
+
+/** How the tool is typed: keys create and the account tools as two words, the others as their name. */
+function commandOf(tool: string): string {
+  return tool === 'keys_create' || Object.hasOwn(ACCOUNT_TOOLS, tool) ? tool.replace('_', ' ') : tool;
+}
+
+function near(a: string, b: string): boolean {
+  const x = a.toLowerCase(), y = b.toLowerCase();
+  if (x.startsWith(y) || y.startsWith(x)) return true;
+  // Edit distance of at most 2, for a slip such as --projectid or --envfle.
+  const d = Array.from({ length: x.length + 1 }, (_, i) => [i, ...Array<number>(y.length).fill(0)]);
+  for (let j = 1; j <= y.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
+  return d[x.length]![y.length]! <= 2;
+}
+
+/**
+ * 28 Dec 2026 (06): keys create --project prj_... sent no project id, and the answer was the API's
+ * unauthenticated / project_key_required, which says nothing about the flag. A flag the tool does not
+ * take is refused here, before anything runs or goes out, naming the flag and the ones it takes.
+ * null when every flag is one the tool takes, or the tool has no schema (export is CLI only).
+ */
+export function unknownFlag(tool: string, input: Record<string, unknown>): { output: unknown; ok: false } | null {
+  const known = flagsOf(tool);
+  if (!known) return null;
+  const bad = Object.keys(input).find((f) => !known.flags.includes(f) && !f.endsWith('-in-argv'));
+  if (bad === undefined) return null;
+  const guess = known.flags.find((f) => near(bad, f));
+  const command = commandOf(tool);
+  return {
+    output: { error: { code: 'invalid_argument', message: `${command} takes no --${bad}.${guess ? ` Did you mean --${guess}?` : ''} Nothing was run.`, param: bad, fix: `${command} takes ${known.flags.map((f) => `--${f}`).join(', ')}. npx filelayer ${command} --help shows what each does.` } },
+    ok: false,
+  };
+}
+
+/** What npx filelayer <tool> --help prints: the tool's description and its flags. Nothing runs. */
+export function toolHelp(tool: string): string | null {
+  const known = flagsOf(tool);
+  if (!known) return null;
+  return `npx filelayer ${commandOf(tool)}${POSITIONAL[tool] ? ` [${POSITIONAL[tool]}]` : ''}\n${known.description}\nFlags: ${known.flags.map((f) => `--${f}`).join(' ')}\n`;
+}
+
 /** What the CLI does with a FilelayerError: its code, message and fix, as JSON. Never a token. */
 function failed(e: unknown): { output: unknown; ok: false } {
   if (!(e instanceof FilelayerError)) throw e;

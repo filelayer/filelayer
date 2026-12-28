@@ -139,6 +139,16 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   is made private or trashed. `files.downloadUrl` answers a URL of the
   handler. Nothing changes with the default, `redirect`.
 
+- The CLI refuses a flag its tool does not take, before anything runs or is
+  sent: `npx filelayer keys create --project prj_...` used to send no project
+  id and answer the API's `unauthenticated` (`project_key_required`), which
+  named neither the flag nor the fix. It now answers `invalid_argument` with
+  `param` set to the flag, the flag it most likely meant (`--projectId`) and
+  the ones the tool takes, and exits 1. `npx filelayer <tool> --help` (or
+  `-h`) prints that tool's description and flags and runs nothing; before, it
+  ran the tool. A script that passed a flag the tool ignored now fails: drop
+  the flag.
+
 ## 1.0.0-alpha.5 (24 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release corrects what the package says about the audit trail in Managed.
