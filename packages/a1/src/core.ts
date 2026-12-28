@@ -873,13 +873,16 @@ export class Core {
       if (!typeAllowed(contentType.split(';')[0]!, this.settings.allowedContentTypes)) return this.#deny(p, action, new FilelayerError('unsupported_media_type', undefined, { details: { allowed: this.settings.allowedContentTypes } }));
 
       const requestHash = hash(JSON.stringify(b));
-      if (meta.idempotencyKey) {
+      const priorUpload = async (): Promise<Upload | null> => {
         const prior = await this.db.query<{ id: string; request_hash: string }>(
           'SELECT id, request_hash FROM filelayer.upload_session WHERE workspace_id = $1 AND actor_id = $2 AND idempotency_key = $3', [p.workspaceId, p.actorId, meta.idempotencyKey]);
-        if (prior.rows[0]) {
-          if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
-          return this.#uploadView(prior.rows[0].id, p, true);
-        }
+        if (!prior.rows[0]) return null;
+        if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
+        return this.#uploadView(prior.rows[0].id, p, true);
+      };
+      if (meta.idempotencyKey) {
+        const prior = await priorUpload();
+        if (prior) return prior;
       }
 
       await this.#refuseCopyingStore();
@@ -918,6 +921,12 @@ export class Core {
           // A fresh budget of its own: this undoes the request's own half-made store upload, and it must run even
           // when the request's store budget is already spent, or the store upload is left orphaned (N278).
           if (!written) await withS3CleanupBudget(() => signing.abortMultipart(key, storeUploadId!)).catch(() => {});
+        }
+        // Another call with the same Idempotency-Key wrote its upload between our look and our insert:
+        // answer as a retry would, with that upload or idempotency_key_reused, never the raw 23505.
+        if (meta.idempotencyKey && uniqueViolation(e, 'upload_idempotency')) {
+          const prior = await priorUpload();
+          if (prior) return prior;
         }
         throw e;
       }
@@ -1214,22 +1223,34 @@ export class Core {
         throw new FilelayerError('invalid_argument', `expiresIn is longer than linkLifetimeMax (${this.settings.linkLifetimeMax}).`, { param: 'body.expiresIn' });
       }
       const requestHash = hash(JSON.stringify({ f: f.id, b }));
-      if (meta.idempotencyKey) {
+      const priorLink = async (): Promise<Share | null> => {
         const prior = await this.db.query<{ id: string; request_hash: string }>(
           `SELECT id, request_hash FROM filelayer."grant" WHERE workspace_id = $1 AND created_by = $2 AND idempotency_key = $3`, [p.workspaceId, p.actorId, meta.idempotencyKey]);
-        if (prior.rows[0]) {
-          if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
-          return this.#share(prior.rows[0].id, null);
-        }
+        if (!prior.rows[0]) return null;
+        if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
+        return this.#share(prior.rows[0].id, null);
+      };
+      if (meta.idempotencyKey) {
+        const prior = await priorLink();
+        if (prior) return prior;
       }
       // The link's address is needed before the grant is written: without it, nothing is written.
       const base = `${this.publicUrl}${this.mount}`;
       const secret = randomBytes(32).toString('base64url');
       const id = uuidv7();
-      await this.db.query(
-        `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
-         VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
-        [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+      try {
+        await this.db.query(
+          `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
+           VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
+          [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+      } catch (e) {
+        // The same race as uploads.create: another call with this key wrote its link first.
+        if (meta.idempotencyKey && uniqueViolation(e, 'grant_idempotency')) {
+          const prior = await priorLink();
+          if (prior) return prior;
+        }
+        throw e;
+      }
       await this.audit(p, action, 'allow', { fileId: f.id, grantId: id });
       return this.#share(id, `${base}/l/${secret}`);
     },
@@ -2159,4 +2180,7 @@ function concatParts(storage: StorageAdapter, key: string, count: number): Reada
 }
 
 const hash = (s: string): string => createHash('sha256').update(s).digest('hex');
+/** A Postgres unique violation (23505) on this index: pg and PGlite both name it in constraint. */
+const uniqueViolation = (e: unknown, index: string): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === '23505' && (e as { constraint?: unknown }).constraint === index;
 const iso = (d: Date): string => new Date(d).toISOString();
