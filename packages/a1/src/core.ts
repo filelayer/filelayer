@@ -753,7 +753,8 @@ export class Core {
         const c = this.#contentUrl(f.storage_key!, f.content_type!, f.name, disposition);
         return { url: c.url, expiresAt: new Date(c.exp).toISOString() };
       }
-      if (signs(this.storage)) {
+      // delivery proxy, or a store that cannot sign: the handler serves the bytes at a token URL of its own.
+      if (signs(this.storage) && this.settings.delivery !== 'proxy') {
         const url = this.storage.signGet(f.storage_key!, seconds(this.settings.downloadUrlLifetime), {
           contentType: f.content_type!,
           disposition: `${servesInline(f.content_type!) && disposition === 'inline' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
@@ -1910,7 +1911,9 @@ export class Core {
     if (this.#delivery && !headOnly) {
       return { status: 302, headers: { location: this.#contentUrl(key, contentType, name, disposition).url, 'cache-control': 'private, no-store' }, body: null };
     }
-    if (signs(this.storage) && !headOnly) {
+    // With delivery proxy the handler streams the bytes itself, so a revoke, the trash or a file made
+    // private stops the next request, a Range included; a redirect's signed URL cannot be taken back.
+    if (signs(this.storage) && this.settings.delivery !== 'proxy' && !headOnly) {
       // The browser follows the redirect to a short-lived signed URL, and sends its Range there.
       // A HEAD is answered here: a URL signed for GET does not take a HEAD.
       const location = this.storage.signGet(key, seconds(this.settings.downloadUrlLifetime), { contentType, disposition: contentDisposition });
