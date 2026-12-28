@@ -813,10 +813,17 @@ test('keys create says which API the key is for, and warns when the app\'s SDK c
   // The app's .env names the session's API, but this shell names another: an app started from this
   // shell keeps the shell's value, so the warning and the finding come back, naming the shell's value.
   const elsewhere = { HOME: home, FILELAYER_API_URL: 'https://staging.example' };
-  const fromShell = (await run('keys_create', { projectId: p.id, envFile: '.env.three' }, { ...opts, env: elsewhere })).output as { warning?: string };
-  assert.match(String(fromShell.warning), /an app started from this shell calls https:\/\/staging\.example/);
   const shellFinding = (await run('diagnose', {}, { ...opts, env: elsewhere })).output as { findings: Array<{ id: string; message: string }> };
-  assert.match(String(shellFinding.findings.find((f) => f.id === 'session_api')?.message), /this shell sets FILELAYER_API_URL to https:\/\/staging\.example/);
+  assert.match(String(shellFinding.findings.find((f) => f.id === 'session_api')?.message), /which the app's \.env\.local names, but this shell sets FILELAYER_API_URL to https:\/\/staging\.example/);
+  // A session for the default API, no .env file that sets FILELAYER_API_URL, and this shell set to
+  // another API: diagnose reads the session whatever its API, so the finding names the default.
+  const credentials = credentialsPath(env);
+  writeFileSync(credentials, JSON.stringify({ ...JSON.parse(readFileSync(credentials, 'utf8')), apiUrl: 'https://api.filelayer.dev' }));
+  const bare = temp();
+  const noFile = (await run('diagnose', {}, { ...opts, cwd: bare, env: elsewhere })).output as { findings: Array<{ id: string; message: string }> };
+  const m = String(noFile.findings.find((f) => f.id === 'session_api')?.message);
+  assert.match(m, /is for https:\/\/api\.filelayer\.dev, which the app's SDK calls when no \.env file of the app sets FILELAYER_API_URL, but this shell sets FILELAYER_API_URL to https:\/\/staging\.example/);
+  assert.doesNotMatch(m, /the app's the default/);
 });
 
 test('an API URL is shown without its user name and password', () => {

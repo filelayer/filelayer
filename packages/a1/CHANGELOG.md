@@ -111,10 +111,10 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   `https://api.filelayer.dev`), which would refuse the key as
   `unauthenticated`. The `.env.production` files that `next start` reads are
   not looked at. A value set only in this shell is named in the warning,
-  since an app started elsewhere does not have it. When the app's `.env`
-  files name the key's API but this shell sets another, the warning is given
-  too, because an app started from this shell keeps the shell's value.
-  `diagnose` reports both cases as `session_api`. A user name and password in
+  since an app started elsewhere does not have it. `diagnose` reports the
+  same mismatch as `session_api`, and also the session's API matching the
+  app's `.env` files, or the default when none sets it, while this shell sets
+  another: an app started from this shell keeps the shell's value. A user name and password in
   the API's URL are left out of what is printed. A session for one API used to make keys that the app's SDK,
   calling another, refused on its first request with nothing saying why.
 - `npx filelayer init` on Next.js writes imports in the project's own form:

@@ -128,7 +128,8 @@ export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env
     } else if (app.shell && app.shell !== session) {
       // The app's .env files name the session's API, but an app started from this shell keeps the
       // shell's value: Next.js does not replace what is already in the environment.
-      add({ id: 'session_api', severity: 'warning', message: `The session of filelayer login is for ${mine}, which the app's ${app.from} names, but this shell sets FILELAYER_API_URL to ${shell}, and an app started from this shell calls ${shell}, because Next.js keeps a value already in the environment. ${shell} refuses keys made with this session as unauthenticated.`, fix: `Start the app from a shell without FILELAYER_API_URL, or set it to ${mine}.` });
+      const named = APP_ENV_ORDER.includes(app.from) ? `which the app's ${app.from} names` : 'which the app\'s SDK calls when no .env file of the app sets FILELAYER_API_URL';
+      add({ id: 'session_api', severity: 'warning', message: `The session of filelayer login is for ${mine}, ${named}, but this shell sets FILELAYER_API_URL to ${shell}, and an app started from this shell calls ${shell}, because Next.js keeps a value already in the environment. ${shell} refuses keys made with this session as unauthenticated.`, fix: `Start the app from a shell without FILELAYER_API_URL, or set it to ${mine}.` });
     }
   }
 

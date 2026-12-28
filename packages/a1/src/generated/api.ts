@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 eb3aa6154711c9b3). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 98e4c0d8667a8ca5). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1777,7 +1777,7 @@ export type KeysCreateToolResult = {
   project?: Record<string, unknown>;
   /** The API the key is for: the one of the session of login. */
   api: string;
-  /** Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it. Also when the app's .env files name this key's API but this shell sets another, which an app started from this shell calls. */
+  /** Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it. */
   warning?: string;
 };
 
