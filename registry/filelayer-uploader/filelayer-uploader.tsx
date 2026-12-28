@@ -4,7 +4,7 @@
 // decides who is uploading and into which workspace (resolveActor); nothing in
 // this component names a user or a workspace.
 import * as React from "react";
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 import { Button } from "@/components/ui/button";
 
 type Uploaded = { id: string; name: string };
