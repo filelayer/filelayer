@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startAccountService, type AccountService } from './support/account-service.ts';
-import { accountCall, credentialsPath, ensureGitignored, login, readCredentials } from '../src/build-tools/account.ts';
+import { accountCall, credentialsPath, ensureGitignored, login, readCredentials, shownUrl } from '../src/build-tools/account.ts';
 import { render, run } from '../src/build-tools/cli.ts';
 import { FilelayerError } from '../src/errors.ts';
 import { isAccountToken, parseApiKey } from '../src/keys.ts';
@@ -810,4 +810,16 @@ test('keys create says which API the key is for, and warns when the app\'s SDK c
   assert.equal(same.warning, undefined);
   const clean = (await run('diagnose', {}, opts)).output as { findings: Array<{ id: string }> };
   assert.equal(clean.findings.some((f) => f.id === 'session_api'), false);
+  // The app's .env names the session's API, but this shell names another: an app started from this
+  // shell keeps the shell's value, so the warning and the finding come back, naming the shell's value.
+  const elsewhere = { HOME: home, FILELAYER_API_URL: 'https://staging.example' };
+  const fromShell = (await run('keys_create', { projectId: p.id, envFile: '.env.three' }, { ...opts, env: elsewhere })).output as { warning?: string };
+  assert.match(String(fromShell.warning), /an app started from this shell calls https:\/\/staging\.example/);
+  const shellFinding = (await run('diagnose', {}, { ...opts, env: elsewhere })).output as { findings: Array<{ id: string; message: string }> };
+  assert.match(String(shellFinding.findings.find((f) => f.id === 'session_api')?.message), /this shell sets FILELAYER_API_URL to https:\/\/staging\.example/);
+});
+
+test('an API URL is shown without its user name and password', () => {
+  assert.equal(shownUrl('https://user:secret@api.example.com/'), 'https://api.example.com');
+  assert.equal(shownUrl('https://api.filelayer.dev'), 'https://api.filelayer.dev');
 });

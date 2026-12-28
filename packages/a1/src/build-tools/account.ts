@@ -47,6 +47,15 @@ export function apiUrlOf(options: AccountOptions): string {
   return api;
 }
 
+/** An API URL as it is shown: without a user name or password, which a URL can carry and output should not. */
+export function shownUrl(url: string): string {
+  if (!URL.canParse(url)) return url;
+  const u = new URL(url);
+  if (!u.username && !u.password) return url;
+  u.username = ''; u.password = '';
+  return u.toString().replace(/\/+$/, '');
+}
+
 /** The saved session, or null when there is none, it is for another API, or it has expired. */
 export function readCredentials(env: Record<string, string | undefined> = process.env, apiUrl?: string): Credentials | null {
   const path = credentialsPath(env);
@@ -352,8 +361,15 @@ export async function createKeyInto(input: { cwd: string; projectId: string; nam
   // Which API the key is for, and a warning when the app's SDK will call another one.
   const app = appApiUrl(input.cwd, options.env ?? process.env);
   const api = c.apiUrl.replace(/\/+$/, '');
-  const warning = api !== app.api ? `This key is for ${api}, the API of the session of filelayer login, but the app's SDK calls ${app.api} (${app.from})${app.shell ? `; this shell sets FILELAYER_API_URL to ${app.shell}, which only an app started from this shell gets` : ''}, and ${app.api} will refuse it as unauthenticated. Sign in to ${app.api} and create the key again, or set FILELAYER_API_URL in the app's .env.` : undefined;
-  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file, api, ...(warning ? { warning } : {}) };
+  const [key, sdk, shell] = [shownUrl(api), shownUrl(app.api), app.shell ? shownUrl(app.shell) : undefined];
+  const warning = api !== app.api
+    ? `This key is for ${key}, the API of the session of filelayer login, but the app's SDK calls ${sdk} (${app.from})${shell ? `; this shell sets FILELAYER_API_URL to ${shell}, which only an app started from this shell gets` : ''}, and ${sdk} will refuse it as unauthenticated. Sign in to ${sdk} and create the key again, or set FILELAYER_API_URL in the app's .env.`
+    // The app's .env files name the key's API, but this shell names another, and an app started from
+    // this shell keeps the shell's value: Next.js does not replace what is already in the environment.
+    : app.shell && app.shell !== api
+      ? `This key is for ${key}, which the app's ${app.from} names, but this shell sets FILELAYER_API_URL to ${shell}, and an app started from this shell calls ${shell} instead, because Next.js keeps a value already in the environment. ${shell} will refuse this key as unauthenticated. Start the app from a shell without FILELAYER_API_URL, or set it to ${key}.`
+      : undefined;
+  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file, api: key, ...(warning ? { warning } : {}) };
 }
 
 /**

@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 faff0510cca1c4cb). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 eb3aa6154711c9b3). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -553,7 +553,7 @@
           },
           "warning": {
             "type": "string",
-            "description": "Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order Next.js reads them, else the default), which will refuse this key. A value set only in this shell is named in it."
+            "description": "Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it. Also when the app's .env files name this key's API but this shell sets another, which an app started from this shell calls."
           }
         }
       }

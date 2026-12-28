@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ERRORS, type ErrorCode } from '../generated/api.ts';
 import { apiKeyFormat, isAccountToken, parseApiKey } from '../keys.ts';
-import { accountCallWithKey, apiUrlOf, credentialsPath, DEFAULT_API_URL, gitIgnores, listedInGitignore, modeOf, readCredentials } from './account.ts';
+import { accountCallWithKey, apiUrlOf, credentialsPath, DEFAULT_API_URL, gitIgnores, listedInGitignore, modeOf, readCredentials, shownUrl } from './account.ts';
 import { FilelayerError } from '../errors.ts';
 
 export interface DiagnoseInput {
@@ -42,7 +42,7 @@ function keyOf(cwd: string, env: Record<string, string | undefined>): { key: str
 
 /**
  * The API the app's SDK will call, as the app sees it: FILELAYER_API_URL from the app's .env files in
- * the order Next.js gives them (.env.development.local, .env.local, .env.development, .env), else the
+ * the order next dev reads them (.env.development.local, .env.local, .env.development, .env), else the
  * default. This shell's environment is not the app's: an app started from another shell, or deployed,
  * does not have it, and that was the case on 27 Dec 2026 (a shell set to staging, a session for
  * staging, an app calling the default and a 401 on its first call). When this shell sets another
@@ -121,8 +121,14 @@ export function diagnose(input: DiagnoseInput = {}, options: { cwd?: string; env
   const signedIn = readCredentials(env);
   if (signedIn) {
     const app = appApiUrl(cwd, env);
-    if (signedIn.apiUrl.replace(/\/+$/, '') !== app.api) {
-      add({ id: 'session_api', severity: 'warning', message: `The session of filelayer login is for ${signedIn.apiUrl}, but the app's SDK calls ${app.api} (${app.from})${app.shell ? `; this shell sets FILELAYER_API_URL to ${app.shell}, which an app started elsewhere does not have` : ''}. Projects and keys made with this session exist only at ${signedIn.apiUrl}, and ${app.api} refuses those keys as unauthenticated.`, fix: `Sign in to the API the app calls: npx filelayer logout, then npx filelayer login with FILELAYER_API_URL unset (or set to ${app.api}), and create the key again.` });
+    const session = signedIn.apiUrl.replace(/\/+$/, '');
+    const [mine, sdk, shell] = [shownUrl(session), shownUrl(app.api), app.shell ? shownUrl(app.shell) : undefined];
+    if (session !== app.api) {
+      add({ id: 'session_api', severity: 'warning', message: `The session of filelayer login is for ${mine}, but the app's SDK calls ${sdk} (${app.from})${shell ? `; this shell sets FILELAYER_API_URL to ${shell}, which an app started elsewhere does not have` : ''}. Projects and keys made with this session exist only at ${mine}, and ${sdk} refuses those keys as unauthenticated.`, fix: `Sign in to the API the app calls: npx filelayer logout, then npx filelayer login with FILELAYER_API_URL unset (or set to ${sdk}), and create the key again.` });
+    } else if (app.shell && app.shell !== session) {
+      // The app's .env files name the session's API, but an app started from this shell keeps the
+      // shell's value: Next.js does not replace what is already in the environment.
+      add({ id: 'session_api', severity: 'warning', message: `The session of filelayer login is for ${mine}, which the app's ${app.from} names, but this shell sets FILELAYER_API_URL to ${shell}, and an app started from this shell calls ${shell}, because Next.js keeps a value already in the environment. ${shell} refuses keys made with this session as unauthenticated.`, fix: `Start the app from a shell without FILELAYER_API_URL, or set it to ${mine}.` });
     }
   }
 
