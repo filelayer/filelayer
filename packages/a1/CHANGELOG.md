@@ -139,6 +139,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   is made private or trashed. `files.downloadUrl` answers a URL of the
   handler. Nothing changes with the default, `redirect`.
 
+- `forbidden` now documents `details.reason` `trial_account`, which Managed
+  answers when an account that has not said who accepts its terms asks
+  `projects.create` or `keys.create` for a live project or key, and its fix
+  says what to do: run `npx filelayer login` and fill them in, or use a test
+  project. Before, the CLI showed the fix for a role that is too low, which
+  does not apply. Both operations now list `forbidden` among their errors.
+
 ## 1.0.0-alpha.5 (24 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release corrects what the package says about the audit trail in Managed.
