@@ -130,10 +130,14 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   redirected to a signed storage URL whatever the app declared, so the
   advice to use it for `X-Content-Type-Options: nosniff` did nothing. Now
   links, `files.content` and public files are streamed by the handler and
-  checked on every request: a revoked link, a trashed file or a file made
-  private stops on the next request, a Range included, instead of a signed
-  URL working for `downloadUrlLifetime`. `files.downloadUrl` answers a URL of
-  the handler. Nothing changes with the default, `redirect`.
+  checked on every request. A revoked link or a trashed file stops on the
+  next request, a Range included, and so does `files.content` for someone the
+  file is no longer open to, instead of a signed URL working for
+  `downloadUrlLifetime`. A public file is still sent with
+  `public, max-age=300` when `fileAccess` is not set, so a browser or a cache
+  in front of the app can keep serving its copy for up to 5 minutes after it
+  is made private or trashed. `files.downloadUrl` answers a URL of the
+  handler. Nothing changes with the default, `redirect`.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 

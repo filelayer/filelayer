@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 62cc279989a7f717). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 52585198441f08eb). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -550,7 +550,7 @@ Example, restore:
 
 ### `files.setAccess`
 
-Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Its links keep working until revoked.
 
 - HTTP: `PUT /files/{fileId}/access`
 - Server: `fl.files.setAccess`
@@ -1253,10 +1253,10 @@ Example, set:
 | `multipartThresholdBytes` | `16777216` | Uploads larger than this are resumable multipart uploads. Default 16 MiB. |
 | `linkLifetimeDefault` | `"7d"` | Lifetime of a link when the call does not say. |
 | `linkLifetimeMax` | `"30d"` | Longest lifetime a link may ask for. A link never lives forever. |
-| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long. |
+| `downloadUrlLifetime` | `"60s"` | Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes. |
 | `trashRetention` | `"30d"` | How long a trashed file is kept before its bytes are removed. It can be restored until then. |
 | `auditRetention` | `null` | How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. |
-| `delivery` | `"redirect"` | Self-hosted downloads redirect to a signed storage URL, or stream through the handler, which then checks a link, the file's access and the trash on every request, a Range included (stores that cannot sign always proxy). Managed serves downloads from its content domain whatever this says. |
+| `delivery` | `"redirect"` | Self-hosted downloads redirect to a signed storage URL, or stream through the handler, which then checks a link, the file's access and the trash on every request, a Range included; a public file is still sent public, max-age=300 without fileAccess (stores that cannot sign always proxy). Managed serves downloads from its content domain whatever this says. |
 
 ## Errors
 

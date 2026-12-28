@@ -15,6 +15,7 @@ const opened: Array<LocalS3 | PGlite> = [];
 after(async () => { for (const o of opened) await o.close(); });
 
 const actor: ActorContext = { user: 'ana', workspace: 'org_1', role: 'member' };
+const ben: ActorContext = { user: 'ben', workspace: 'org_1', role: 'member' };
 
 async function setup(settings: Settings) {
   const s3 = createLocalS3({ accessKeyId: 'AKPROXY', secretAccessKey: 'proxy-secret', bucket: 'files' });
@@ -22,10 +23,10 @@ async function setup(settings: Settings) {
   const db = new PGlite();
   opened.push(s3, db);
   const storage = new S3Storage({ endpoint: s3.endpoint(), bucket: 'files', region: 'auto', accessKeyId: 'AKPROXY', secretAccessKey: 'proxy-secret' });
-  const fl = filelayer({ database: db, storage, publicUrl: APP, signingSecret: 'proxy-signing-secret-32-characters', resolveActor: () => actor, settings });
+  const fl = filelayer({ database: db, storage, publicUrl: APP, signingSecret: 'proxy-signing-secret-32-characters', resolveActor: (r) => (r.headers.get('x-user') === 'ben' ? ben : actor), settings });
   await fl.ready();
   const body = new TextEncoder().encode('hello, proxy');
-  const u = await fl.uploads.create({ actor, name: 'a.txt', size: body.length, contentType: 'text/plain' }) as any;
+  const u = await fl.uploads.create({ actor, name: 'a.txt', size: body.length, contentType: 'text/plain', access: 'workspace' }) as any;
   const sent = await fetch(u.put.url, { method: 'PUT', headers: u.put.headers, body });
   assert.equal(sent.status, 200, await sent.text());
   const file = await fl.uploads.complete(u.id, { actor }) as any;
@@ -70,4 +71,35 @@ test('proxy: files.content streams, and files.downloadUrl is a handler URL, not 
   const got = await get(d.url);
   assert.equal(got.status, 200);
   assert.equal(await got.text(), 'hello, proxy');
+});
+
+test('proxy: a trashed file stops its link and files.content on the next request, before the store', async () => {
+  const { s3, fl, file, get } = await setup({ delivery: 'proxy' });
+  const link = await fl.shares.link(file.id, { actor }) as any;
+  const content = `${APP}${fl.options.mount}/files/${file.id}/content`;
+  assert.equal((await get(link.url)).status, 200);
+  assert.equal((await get(content)).status, 200);
+  await fl.files.delete(file.id, { actor });
+  const before = s3.requestLog.length;
+  assert.equal((await get(link.url, { range: 'bytes=0-4' })).status, 404);
+  assert.equal((await get(content, { range: 'bytes=0-4' })).status, 404);
+  assert.equal(s3.requestLog.length, before, 'neither reaches the store');
+});
+
+test('proxy: a file made private stops files.content for another member on the next request, before the store', async () => {
+  const { s3, fl, file, get } = await setup({ delivery: 'proxy' });
+  const content = `${APP}${fl.options.mount}/files/${file.id}/content`;
+  assert.equal((await get(content, { 'x-user': 'ben' })).status, 200);
+  await fl.files.setAccess(file.id, { actor, access: 'private' });
+  const before = s3.requestLog.length;
+  assert.equal((await get(content, { 'x-user': 'ben', range: 'bytes=0-4' })).status, 404);
+  assert.equal(s3.requestLog.length, before, 'it does not reach the store');
+  assert.equal((await get(content)).status, 200, 'its owner still reads it');
+});
+
+test('a link is a grant of its own: making the file private does not stop it (LIMITATIONS says so)', async () => {
+  const { fl, file, get } = await setup({ delivery: 'proxy' });
+  const link = await fl.shares.link(file.id, { actor }) as any;
+  await fl.files.setAccess(file.id, { actor, access: 'private' });
+  assert.equal((await get(link.url)).status, 200);
 });

@@ -146,10 +146,10 @@ settings:
     multipartThresholdBytes: {type: integer, minimum: 5242880, default: 16777216, what: "Uploads larger than this are resumable multipart uploads. Default 16 MiB."}
     linkLifetimeDefault:  {$ref: "#/types/Duration", default: "7d", what: "Lifetime of a link when the call does not say."}
     linkLifetimeMax:      {$ref: "#/types/Duration", default: "30d", what: "Longest lifetime a link may ask for. A link never lives forever."}
-    downloadUrlLifetime:  {$ref: "#/types/Duration", default: "60s", what: "Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long."}
+    downloadUrlLifetime:  {$ref: "#/types/Duration", default: "60s", what: "Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes."}
     trashRetention:       {$ref: "#/types/Duration", default: "30d", what: "How long a trashed file is kept before its bytes are removed. It can be restored until then."}
     auditRetention:       {oneOf: [{type: string, pattern: "^([3-9][0-9]|[1-9][0-9]{2,5})d$"}, {type: "null"}], default: null, what: "How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier."}
-    delivery:             {type: string, enum: [redirect, proxy], default: redirect, what: "Self-hosted downloads redirect to a signed storage URL, or stream through the handler, which then checks a link, the file's access and the trash on every request, a Range included (stores that cannot sign always proxy). Managed serves downloads from its content domain whatever this says."}
+    delivery:             {type: string, enum: [redirect, proxy], default: redirect, what: "Self-hosted downloads redirect to a signed storage URL, or stream through the handler, which then checks a link, the file's access and the trash on every request, a Range included; a public file is still sent public, max-age=300 without fileAccess (stores that cannot sign always proxy). Managed serves downloads from its content domain whatever this says."}
 
 types:
   FileId:   {type: string, pattern: "^file_[0-9a-hjkmnp-tv-z]{26}$"}
@@ -694,7 +694,7 @@ operations:
       - {name: restore, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
 
   files.setAccess:
-    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Its links keep working until revoked.
     sdk: {server: fl.files.setAccess, client: files.setAccess}
     http: {method: PUT, path: "/files/{fileId}/access", success: 200}
     actor: required

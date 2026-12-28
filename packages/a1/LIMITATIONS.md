@@ -47,11 +47,16 @@ and what to do. `migrate()` updates the schema in place.
   default) after it was issued, even if the file is trashed or the link is
   revoked in that time. Self-hosted with `delivery: "proxy"`, links,
   `files.content` and public files are streamed by the handler and checked on
-  every request, so a revoked link stops on the next one, a Range included;
-  the bytes then go through your app, and every GET of a link counts as a
+  every request, so a revoked link stops on the next one, a Range included.
+  A public file is the exception: without `fileAccess` it is sent with
+  `public, max-age=300`, and a browser or a cache in front of the app can
+  serve its copy for up to 5 minutes after it is made private or trashed.
+  With proxy the bytes go through your app, and every GET of a link counts as a
   download, each Range request of a video player too. A `files.downloadUrl`
   URL still keeps its lifetime. Managed's content domain does not check
   revocations: its URLs live `downloadUrlLifetime`, at most 5 minutes.
+- Making a file private does not revoke its links: a link is a grant of its
+  own, and keeps opening until it is revoked, expires or the file is trashed.
 - Removing someone from a workspace does not revoke the links they made. Those
   keep opening until they expire, reach their download limit or are revoked.
 

@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 62cc279989a7f717). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 52585198441f08eb). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -1042,7 +1042,7 @@ paths:
   /files/{fileId}/access:
     put:
       operationId: files.setAccess
-      summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+      summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Its links keep working until revoked.
       tags:
         - files
       parameters:
