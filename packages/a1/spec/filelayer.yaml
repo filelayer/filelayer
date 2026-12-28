@@ -1471,7 +1471,7 @@ buildTools:
       filelayer mcp) the first call answers status waiting with the page and the code to show the
       person, and the wait goes on in the server; call login again once they have approved.
     input: {type: object, additionalProperties: false, properties: {client: {type: string, minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9 ._()+/-]+$", description: "What to show on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -. Default: filelayer-cli and the platform."}}}
-    output: {type: object, properties: {signedIn: {type: string, description: "The account's email."}, expiresAt: {type: string, format: date-time}, credentials: {type: string, description: "The file the session is in."}, status: {type: string, enum: [waiting], description: "MCP only: the person has not approved yet."}, page: {type: string}, userCode: {type: string}}}
+    output: {type: object, properties: {signedIn: {type: string, description: "The account's email."}, expiresAt: {type: string, format: date-time}, credentials: {type: string, description: "The file the session is in."}, api: {type: string, description: "The API the session is for. The account commands use a session only with that API."}, status: {type: string, enum: [waiting], description: "MCP only: the person has not approved yet."}, page: {type: string}, userCode: {type: string}}}
   logout:
     summary: "Managed: end the session of login, here and at the API."
     input: {type: object, additionalProperties: false, properties: {}}
@@ -1494,7 +1494,7 @@ buildTools:
         envFile:   {type: string, default: .env, description: "Where to write it, relative to the app's folder. It is listed in .gitignore first."}
     output:
       type: object
-      required: [id, projectId, environment, visible, written]
+      required: [id, projectId, environment, visible, written, api]
       properties:
         id:          {type: string}
         projectId:   {type: string}
@@ -1502,6 +1502,8 @@ buildTools:
         visible:     {type: string, description: "The first 8 random characters, to tell it apart in keys_list."}
         written:     {type: string, description: "The file the key is in, as FILELAYER_API_KEY."}
         project:     {type: object, description: "CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment)."}
+        api:         {type: string, description: "The API the key is for: the one of the session of login."}
+        warning:     {type: string, description: "Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it."}
   diagnose:
     summary: "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request."
     details: >-

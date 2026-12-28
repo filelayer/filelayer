@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startAccountService, type AccountService } from './support/account-service.ts';
-import { accountCall, credentialsPath, ensureGitignored, login, readCredentials } from '../src/build-tools/account.ts';
+import { accountCall, credentialsPath, ensureGitignored, login, readCredentials, shownUrl } from '../src/build-tools/account.ts';
 import { render, run } from '../src/build-tools/cli.ts';
 import { FilelayerError } from '../src/errors.ts';
 import { isAccountToken, parseApiKey } from '../src/keys.ts';
@@ -52,7 +52,7 @@ test('M4 login: the device flow ends with the session in a 600 file inside a 700
   assert.equal(saved.account.email, 'ana@example.com');
   const printed = render('login', out.output, false) + render('login', out.output, true);
   assert.ok(!printed.includes(saved.accountToken) && !printed.includes('fl_acct_'), 'never printed');
-  assert.deepEqual(Object.keys(out.output as object).sort(), ['credentials', 'expiresAt', 'signedIn']);
+  assert.deepEqual(Object.keys(out.output as object).sort(), ['api', 'credentials', 'expiresAt', 'signedIn']);
 });
 
 test('M4 login: authorization_pending waits the interval; slow_down makes it slower, by what the API says', async () => {
@@ -779,4 +779,54 @@ test('keys create and keys list without a project id: the only project if there 
   assert.equal(er.code, 'invalid_argument');
   assert.equal(er.param, 'keyId');
   assert.match(er.message, /keys revoke <keyId>/);
+});
+
+test('keys create says which API the key is for, and warns when the app\'s SDK calls another; diagnose says so too', async () => {
+  const home = temp();
+  const cwd = temp();
+  const env = { HOME: home };
+  const opts = { cwd, apiUrl: svc.url, env, sleep: shortWait, notify: approver('api@example.com') };
+  const signed = await run('login', {}, opts);
+  assert.equal((signed.output as { api: string }).api, svc.url);
+  const p = (await run('projects_create', { name: 'p', region: 'eu' }, opts)).output as { id: string };
+  // The app sets no FILELAYER_API_URL: its SDK calls the default, not the session's API.
+  const other = (await run('keys_create', { projectId: p.id }, opts)).output as { api: string; warning?: string };
+  assert.equal(other.api, svc.url);
+  assert.match(String(other.warning), /refuse it as unauthenticated/);
+  assert.ok(String(other.warning).includes('https://api.filelayer.dev'));
+  const finding = (await run('diagnose', {}, opts)).output as { findings: Array<{ id: string; severity: string }> };
+  assert.equal(finding.findings.find((f) => f.id === 'session_api')?.severity, 'warning');
+  // The case of 27 Dec 2026: this shell sets the session's API, the app's .env files do not. The app
+  // calls the default, so the warning stands, and it names the shell's value.
+  const shellEnv = { HOME: home, FILELAYER_API_URL: svc.url };
+  const shell = (await run('keys_create', { projectId: p.id, envFile: '.env.shell' }, { ...opts, env: shellEnv })).output as { warning?: string };
+  assert.match(String(shell.warning), /this shell sets FILELAYER_API_URL/);
+  assert.ok(String(shell.warning).includes('https://api.filelayer.dev'));
+  // Next's order: .env.local wins over .env.
+  writeFileSync(join(cwd, '.env'), 'FILELAYER_API_URL=https://api.filelayer.dev\n');
+  // The app's .env names the session's API: no warning, no finding.
+  writeFileSync(join(cwd, '.env.local'), `FILELAYER_API_URL=${svc.url}\n`);
+  const same = (await run('keys_create', { projectId: p.id, envFile: '.env.two' }, opts)).output as { api: string; warning?: string };
+  assert.equal(same.warning, undefined);
+  const clean = (await run('diagnose', {}, opts)).output as { findings: Array<{ id: string }> };
+  assert.equal(clean.findings.some((f) => f.id === 'session_api'), false);
+  // The app's .env names the session's API, but this shell names another: an app started from this
+  // shell keeps the shell's value, so the warning and the finding come back, naming the shell's value.
+  const elsewhere = { HOME: home, FILELAYER_API_URL: 'https://staging.example' };
+  const shellFinding = (await run('diagnose', {}, { ...opts, env: elsewhere })).output as { findings: Array<{ id: string; message: string }> };
+  assert.match(String(shellFinding.findings.find((f) => f.id === 'session_api')?.message), /which the app's \.env\.local names, but this shell sets FILELAYER_API_URL to https:\/\/staging\.example/);
+  // A session for the default API, no .env file that sets FILELAYER_API_URL, and this shell set to
+  // another API: diagnose reads the session whatever its API, so the finding names the default.
+  const credentials = credentialsPath(env);
+  writeFileSync(credentials, JSON.stringify({ ...JSON.parse(readFileSync(credentials, 'utf8')), apiUrl: 'https://api.filelayer.dev' }));
+  const bare = temp();
+  const noFile = (await run('diagnose', {}, { ...opts, cwd: bare, env: elsewhere })).output as { findings: Array<{ id: string; message: string }> };
+  const m = String(noFile.findings.find((f) => f.id === 'session_api')?.message);
+  assert.match(m, /is for https:\/\/api\.filelayer\.dev, which the app's SDK calls when no \.env file of the app sets FILELAYER_API_URL, but this shell sets FILELAYER_API_URL to https:\/\/staging\.example/);
+  assert.doesNotMatch(m, /the app's the default/);
+});
+
+test('an API URL is shown without its user name and password', () => {
+  assert.equal(shownUrl('https://user:secret@api.example.com/'), 'https://api.example.com');
+  assert.equal(shownUrl('https://api.filelayer.dev'), 'https://api.filelayer.dev');
 });

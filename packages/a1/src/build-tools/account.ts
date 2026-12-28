@@ -9,6 +9,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { FilelayerError } from '../errors.ts';
 import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
 import { isAccountToken } from '../keys.ts';
+import { appApiUrl } from './diagnose.ts';
 
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 export const DEFAULT_API_URL = 'https://api.filelayer.dev';
@@ -44,6 +45,15 @@ export function apiUrlOf(options: AccountOptions): string {
   const u = URL.canParse(api) ? new URL(api) : null;
   if (!u || u.search || u.hash || !(u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL.includes(u.hostname)))) throw new FilelayerError('config_api_url');
   return api;
+}
+
+/** An API URL as it is shown: without a user name or password, which a URL can carry and output should not. */
+export function shownUrl(url: string): string {
+  if (!URL.canParse(url)) return url;
+  const u = new URL(url);
+  if (!u.username && !u.password) return url;
+  u.username = ''; u.password = '';
+  return u.toString().replace(/\/+$/, '');
 }
 
 /** The saved session, or null when there is none, it is for another API, or it has expired. */
@@ -341,14 +351,21 @@ function envFileOf(file: string | undefined): string {
  * keys_create: the file listed in .gitignore first, then the key created and written to it. The key
  * goes from the API's answer to the file and is not returned.
  */
-export async function createKeyInto(input: { cwd: string; projectId: string; name?: string; envFile?: string }, options: AccountOptions): Promise<{ id: string; projectId: string; environment: 'live' | 'test'; visible: string; written: string }> {
+export async function createKeyInto(input: { cwd: string; projectId: string; name?: string; envFile?: string }, options: AccountOptions): Promise<{ id: string; projectId: string; environment: 'live' | 'test'; visible: string; written: string; api: string; warning?: string }> {
   const c = session(options);
   const file = envFileOf(input.envFile);
   assertPlainFiles(input.cwd, file);
   ensureIgnoredOrStop(input.cwd, file);
   const k = await accountCall<{ id: string; projectId: string; environment: 'live' | 'test'; key: string; visible: string }>('keys.create', { path: { projectId: input.projectId }, body: input.name ? { name: input.name } : {} }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
   writeEnvKey(input.cwd, k.key, file);
-  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file };
+  // Which API the key is for, and a warning when the app's SDK will call another one.
+  const app = appApiUrl(input.cwd, options.env ?? process.env);
+  const api = c.apiUrl.replace(/\/+$/, '');
+  const [key, sdk, shell] = [shownUrl(api), shownUrl(app.api), app.shell ? shownUrl(app.shell) : undefined];
+  const warning = api !== app.api
+    ? `This key is for ${key}, the API of the session of filelayer login, but the app's SDK calls ${sdk} (${app.from})${shell ? `; this shell sets FILELAYER_API_URL to ${shell}, which only an app started from this shell gets` : ''}, and ${sdk} will refuse it as unauthenticated. Sign in to ${sdk} and create the key again, or set FILELAYER_API_URL in the app's .env.`
+    : undefined;
+  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file, api: key, ...(warning ? { warning } : {}) };
 }
 
 /**

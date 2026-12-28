@@ -103,6 +103,20 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   created. Until now `keys create` sent the request with an empty id, and the
   error spoke of project keys and account tokens. `keys revoke` without an id
   names `keyId` the same way. Through MCP the id is still always given.
+- The account commands say which API they talk to. `login` answers `api`,
+  the API its session is for, and every account command prints `API: ...` on
+  stderr. `keys create` answers the `api` the key is for and a `warning` when
+  the app's SDK will call another API (`FILELAYER_API_URL` from the app's
+  `.env` files in the order `next dev` reads them, else
+  `https://api.filelayer.dev`), which would refuse the key as
+  `unauthenticated`. The `.env.production` files that `next start` reads are
+  not looked at. A value set only in this shell is named in the warning,
+  since an app started elsewhere does not have it. `diagnose` reports the
+  same mismatch as `session_api`, and also the session's API matching the
+  app's `.env` files, or the default when none sets it, while this shell sets
+  another: an app started from this shell keeps the shell's value. A user name and password in
+  the API's URL are left out of what is printed. A session for one API used to make keys that the app's SDK,
+  calling another, refused on its first request with nothing saying why.
 - `npx filelayer init` on Next.js writes imports in the project's own form:
   the alias its tsconfig gives the app's root (`~/` in create-t3-app), or a
   relative path when there is no such alias or no tsconfig it can read, and
