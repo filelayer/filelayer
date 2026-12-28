@@ -160,6 +160,15 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   its default, and runs nothing; before, it ran the tool. A script that passed
   a flag or a word the tool ignored now fails: drop it.
 
+- With a store that cannot sign (`memory()`, `disk()`, `r2()`), an upload PUT
+  that started while the upload was open and ended after `uploads.complete`
+  replaced the completed file's bytes with its own, if it had the same size,
+  and answered 200. It needed the upload's URL. Now the PUT writes to a key
+  of its own and its bytes reach the file only if the upload is still open,
+  checked with the upload locked against `uploads.complete`; a PUT that ends
+  after complete answers `upload_closed` and leaves the file as it was. `s3()`
+  was not affected.
+
 ## 1.0.0-alpha.5 (24 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release corrects what the package says about the audit trail in Managed.

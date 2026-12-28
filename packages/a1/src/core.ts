@@ -1174,19 +1174,55 @@ export class Core {
     if (t.key && !t.key.includes('.part-') && contentType !== null && contentType.split(';')[0]!.trim().toLowerCase() !== String(t.t).split(';')[0]!.toLowerCase()) {
       throw new FilelayerError('unsupported_media_type', 'The content type is not the one the upload declared.');
     }
+    // A part of a multipart upload is assembled by uploads.complete into the file's key, so a part that
+    // lands late changes no completed bytes: it is written where it was, as before.
+    if (t.key!.includes('.part-')) {
+      let w: number;
+      try {
+        w = await this.storage.write(t.key!, body, String(t.t), t.n!);
+      } catch (e) {
+        if (e instanceof TooLarge) throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n } });
+        throw e;
+      }
+      if (w !== t.n) {
+        // Best-effort, with a fresh budget of its own, so a spent budget neither leaves the wrong-size object nor
+        // hides the real error (upload_size_mismatch) behind a storage_unavailable (N278).
+        await withS3CleanupBudget(() => this.storage.delete(t.key!)).catch(() => {});
+        throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: w } });
+      }
+      return;
+    }
+    // The file's bytes: each PUT writes a key of its own, and the version is pointed at it in one
+    // statement, only while the upload is open, with the session row locked against uploads.complete.
+    // So once complete has answered no PUT changes the completed bytes: a slow PUT that started while
+    // the upload was open and ended after complete overwrote them, same size, with a 200 (external
+    // review, 29 Dec 2026). No store call runs inside a transaction (09): the statement is the switch.
+    const own = `${t.key!}.recv-${randomBytes(12).toString('hex')}`;
     let written: number;
     try {
-      written = await this.storage.write(t.key!, body, String(t.t), t.n!);
+      written = await this.storage.write(own, body, String(t.t), t.n!);
     } catch (e) {
+      await withS3CleanupBudget(() => this.storage.delete(own)).catch(() => {});
       if (e instanceof TooLarge) throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n } });
       throw e;
     }
     if (written !== t.n) {
-      // Best-effort, with a fresh budget of its own, so a spent budget neither leaves the wrong-size object nor
-      // hides the real error (upload_size_mismatch) behind a storage_unavailable (N278).
-      await withS3CleanupBudget(() => this.storage.delete(t.key!)).catch(() => {});
+      await withS3CleanupBudget(() => this.storage.delete(own)).catch(() => {});
       throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: written } });
     }
+    const placed = await this.db.query<{ old_key: string | null }>(
+      `WITH s AS (SELECT version_id FROM filelayer.upload_session WHERE id = $1 AND project_id = $2 AND state = 'open' AND expires_at > now() FOR UPDATE),
+            old AS (SELECT v.storage_key FROM filelayer.file_version v JOIN s ON v.id = s.version_id),
+            upd AS (UPDATE filelayer.file_version v SET storage_key = $3 FROM s WHERE v.id = s.version_id RETURNING v.id)
+       SELECT (SELECT storage_key FROM old) AS old_key FROM upd`,
+      [t.u, this.projectId, own]);
+    if (!placed.rows.length) {
+      await withS3CleanupBudget(() => this.storage.delete(own)).catch(() => {});
+      throw new FilelayerError('upload_closed');
+    }
+    // The object an earlier PUT of this upload placed, now replaced. The token's own key never holds bytes.
+    const old = placed.rows[0]!.old_key;
+    if (old && old !== t.key && old !== own) await withS3CleanupBudget(() => this.storage.delete(old)).catch(() => {});
   }
 
   /** The handler's GET target behind files.downloadUrl. */
