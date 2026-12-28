@@ -95,6 +95,14 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
 - The CLI and MCP error output carries `param`, as the API answers it. It
   was dropped, so an `invalid_argument` did not say which argument.
 
+- `npx filelayer keys create` and `keys list` without a project id use the
+  account's only project when it has exactly one, and `keys create` names it
+  in its answer (`project`: id, name, region, environment). With none or
+  several they answer `invalid_argument` on `projectId`, saying to run
+  `keys create <projectId>` and how to find the id, before anything is
+  created. Until now `keys create` sent the request with an empty id, and the
+  error spoke of project keys and account tokens. `keys revoke` without an id
+  names `keyId` the same way. Through MCP the id is still always given.
 - `npx filelayer init` on Next.js writes imports in the project's own form:
   the alias its tsconfig gives the app's root (`~/` in create-t3-app), or a
   relative path when there is no such alias or no tsconfig it can read, and
