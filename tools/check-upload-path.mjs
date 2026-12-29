@@ -32,9 +32,12 @@
  *     store with presignPut (packages/core/src/storage.ts). This check is about
  *     filelayer and does not check core's sentences.
  *   - CHANGELOG files: what was true of a past version.
+ *   - packages/a1/ on main only, where it holds no source: the published
+ *     package as at its tag (tools/a1-spec.mjs). It is checked where it holds
+ *     the source, and its corrected text reaches main with the next release.
  *   - this file, whose patterns and self-test name the claim on purpose.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -42,7 +45,12 @@ import { execFileSync } from 'node:child_process';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const TEXT = /\.(md|txt|ya?ml|json|html|ts|tsx|mts|mjs|js|d\.ts)$/;
+// On main, packages/a1 holds no source: it is the published package's specification and what it
+// generates, as at its tag (tools/a1-spec.mjs), so it changes only when a release is moved in. There it
+// is a pinned copy like docs/a1-guides/vendor/. Where it holds the source (src/core.ts), it is checked.
+const A1_PINNED = !existsSync(join(ROOT, 'packages/a1/src/core.ts'));
 const LEFT_OUT = [
+  ...(A1_PINNED ? [[/^packages\/a1\//, 'published filelayer, pinned by tools/a1-spec.mjs; corrected by the next release moved in']] : []),
   [/^docs\/a1-guides\/(spec|vendor)\//, 'pinned copy of filelayer@1.0.0-alpha.1 (tools/a1-spec.mjs)'],
   [/^packages\/core\//, '@filelayer/core, another package'],
   [/^(docs\/DIRECT-UPLOAD\.md|skills\/filelayer-integration\/|claude-plugin\/skills\/filelayer-integration\/|examples\/nextjs\/)/, 'copy of an @filelayer/core document, skill or example'],
@@ -121,7 +129,7 @@ function selfTest() {
   }
   // The leave-out list really leaves out, and only what it names.
   const left = (rel) => LEFT_OUT.some(([re]) => re.test(rel));
-  for (const [rel, want] of [['docs/a1-guides/spec/filelayer.yaml', true], ['packages/core/README.md', true], ['packages/a1/README.md', false], ['registry/registry.json', false], ['packages/a1/CHANGELOG.md', true]]) {
+  for (const [rel, want] of [['docs/a1-guides/spec/filelayer.yaml', true], ['packages/core/README.md', true], ['packages/a1/README.md', A1_PINNED], ['registry/registry.json', false], ['packages/a1/CHANGELOG.md', true]]) {
     if (left(rel) !== want) { bad++; console.error(`self-test: ${rel} left out: ${left(rel)}, want ${want}`); }
   }
   if (bad) { console.error(`check-upload-path self-test: ${bad} case(s) wrong`); process.exit(1); }
