@@ -1,4 +1,4 @@
-# Guides
+# How to manage user files in a SaaS application
 
 Answers to questions people actually ask about user files in a SaaS application.
 
