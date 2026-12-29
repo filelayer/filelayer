@@ -176,6 +176,19 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   again under the row lock `files.setAccess` takes. Before, it could leave an
   open link on the private file; on a real Postgres 17 that happened in five
   rounds out of five without the lock.
+- With a store that cannot sign (`memory()`, `disk()`, `r2()`), an upload PUT
+  that started while the upload was open and ended after `uploads.complete`
+  replaced the completed file's bytes with its own, if it had the same size,
+  and answered 200. It needed the upload's URL. Now the PUT writes to a key
+  of its own and its bytes reach the file only if the upload is still open,
+  checked with the upload locked against `uploads.complete`; a PUT that ends
+  after complete answers `upload_closed` and leaves the file as it was, and a
+  PUT that replaces an earlier one removes the earlier object. `uploads.abort`,
+  a `complete` that loses to an abort, and the expiry step of `jobs.run` read
+  the file's key after closing the upload, so a PUT that crosses them leaves
+  nothing behind. A PUT stopped between writing and recording its object
+  leaves it in the store; LIMITATIONS says how to recognise one. `s3()` was
+  not affected.
 - Calls made at the same time with the same `Idempotency-Key` to
   `uploads.create` or `shares.link` could fail with Postgres's unique
   violation (`23505`) instead of answering as a retry: three at once gave one
