@@ -100,3 +100,60 @@ export async function staleAccessRace(database: Database): Promise<void> {
   assert.equal(b.openLinks, 1, 'for B the file was already private: the link made after A stays');
   assert.equal((await fl.handlers.fetch(new Request(link!.url!))).status, 200);
 }
+
+/**
+ * 06's case, on a real Postgres only (a pool: each call on its own connection). setAccess(private) A takes the
+ * file's row lock and is held there. A link is asked for and waits for the lock (FOR SHARE); then setAccess
+ * (private) B reads the file, still workspace since A has not committed, and waits behind the link (FOR
+ * UPDATE). A goes on: it revokes the links there were. The link is written next, to a private file. Then B:
+ * measured from its read, B saw a change to private and revoked the new link; measured under the lock, the
+ * file was already private and the link stays. Postgres grants the waiters in the order they queued.
+ */
+export async function heldLockRace(database: Database & { connect: () => Promise<unknown> }): Promise<void> {
+  let release!: () => void;
+  const released = new Promise<void>((r) => { release = r; });
+  let locked!: () => void;
+  const isLocked = new Promise<void>((r) => { locked = r; });
+  let armed = false;
+  const holdAfterLock = <T extends object>(q: T): T => new Proxy(q, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (typeof v !== 'function') return v;
+      if (prop === 'query') return async (sql: string, params?: unknown[]) => {
+        const r = await (v as (s: string, p?: unknown[]) => Promise<unknown>).call(target, sql, params);
+        if (armed && typeof sql === 'string' && sql.startsWith('SELECT 1 FROM filelayer.file WHERE id = $1 FOR UPDATE')) { armed = false; locked(); await released; }
+        return r;
+      };
+      if (prop === 'connect') return async () => holdAfterLock(await (v as () => Promise<object>).call(target));
+      return (v as (...a: unknown[]) => unknown).bind(target);
+    },
+  });
+  const fl = filelayer({ database: holdAfterLock(database as object) as Database, storage: new MemoryStorage(), publicUrl: 'http://app.test', signingSecret: 'd209-signing-secret-of-32-characters', resolveActor: () => ana });
+  await fl.ready();
+  const body = new TextEncoder().encode('hello');
+  const u = await fl.uploads.create({ actor: ana, name: 'a.txt', size: body.length, contentType: 'text/plain', access: 'workspace' }) as { id: string; put: { url: string; headers: Record<string, string> } };
+  assert.equal((await fl.handlers.fetch(new Request(u.put.url, { method: 'PUT', headers: u.put.headers, body }))).status, 200);
+  const file = await fl.uploads.complete(u.id, { actor: ana }) as { id: string };
+  const before = await fl.shares.link(file.id, { actor: ana }) as { url: string };
+  const waiting = async (n: number) => {
+    for (let i = 0; i < 400; i++) {
+      const w = (await database.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows[0]!.n;
+      if (w >= n) return;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error(`fewer than ${n} calls waiting on the file's lock`);
+  };
+  armed = true;
+  const a = fl.files.setAccess(file.id, { actor: ana, access: 'private' }) as Promise<{ openLinks: number }>;
+  await isLocked;
+  const link = fl.shares.link(file.id, { actor: ana }) as Promise<{ url: string }>;
+  await waiting(1);
+  const b = fl.files.setAccess(file.id, { actor: ana, access: 'private' }) as Promise<{ openLinks: number }>;
+  await waiting(2);
+  release();
+  const [ra, made, rb] = await Promise.all([a, link, b]);
+  assert.equal(ra.openLinks, 0, 'A revoked the link there was');
+  assert.equal((await fl.handlers.fetch(new Request(before.url))).status, 404);
+  assert.equal(rb.openLinks, 1, 'B found the file private already: the link made after A stays');
+  assert.equal((await fl.handlers.fetch(new Request(made.url))).status, 200);
+}
