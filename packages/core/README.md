@@ -255,7 +255,7 @@ build when a public surface and the run disagree:
 
 ## Know these before you start
 
-The complete list is [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md) -- twenty-one
+The complete list is [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md) -- twenty-two
 entries, each with its reasoning, shipped in the npm tarball so an install has
 it on disk. These five are the ones to check first:
 
@@ -526,7 +526,7 @@ application owns the migration runner, which is the position
 ## Documents
 
 - [`docs/QUICKSTART.md`](https://github.com/filelayer/filelayer/blob/main/docs/QUICKSTART.md): install → first file → the advanced capabilities
-- [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md): the complete list of what this does not do, twenty-one entries with their reasoning
+- [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md): the complete list of what this does not do, twenty-two entries with their reasoning
 - [`ROADMAP.md`](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md): where `filelayer` is going, and what `@filelayer/core` will not get
 - [`docs/guides/`](https://github.com/filelayer/filelayer/blob/main/docs/guides/README.md): nine answers to questions people actually ask, useful whether or not you use this library; the code in them is executed in CI
 - [`SEMANTICS.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md): the exact behaviour of every edge: liveness, delegation, deletion, the audit chain
