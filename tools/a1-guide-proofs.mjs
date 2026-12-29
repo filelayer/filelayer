@@ -209,7 +209,8 @@ async function fileRule(mod) {
   session = { user: 'user_bob' };
   const bobGet = await t.call('GET', `/files/${report}/content`);
   check('fileAccess: a Free user gets 404 not_found for report.pdf, as if it were not there, and still gets the other file', bobGet.status === 404 && (await bobGet.json().catch(() => ({})))?.error?.code === 'not_found' && (await t.call('GET', `/files/${notes}/content`)).status === 200, `${bobGet.status}`);
-  check('fileAccess: report.pdf is left out of the Free user\'s files.list', (await names()) === 'notes.txt');
+  const beforeList = (await denies(t.fl, admin, 'user_bob')).length;
+  check('fileAccess: report.pdf is left out of the Free user\'s files.list, and leaving it out records nothing', (await names()) === 'notes.txt' && (await denies(t.fl, admin, 'user_bob')).length === beforeList, `${beforeList}`);
   const reasons = (await denies(t.fl, admin, 'user_bob')).map((e) => e.reason);
   check('fileAccess: the refusal is recorded in the trail as app_rule:<reason>, and the caller never sees the reason', reasons.includes('app_rule:not_pro') && !JSON.stringify(await (await t.call('GET', `/files/${report}/content`)).json().catch(() => ({}))).includes('not_pro'), reasons.join(' '));
   let serverCall = 'served';
