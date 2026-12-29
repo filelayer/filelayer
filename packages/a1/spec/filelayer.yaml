@@ -100,16 +100,16 @@ conventions:
       may make a file public or take it back. Never a default: defaultAccess cannot be public.
   refusals:
     notFound: "404 not_found when the file, upload or share does not exist or is not visible to the actor. The two cases answer the same."
-    forbidden: "403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner."
+    forbidden: "403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner; trial_account when a Managed trial account asks projects.create or keys.create for a live project or key."
     unauthenticated: "401 unauthenticated when there is no valid API key (managed) or resolveActor returned nothing (mounted handler)."
   errorBody:
     shape: {error: {code: string, message: string, param: "string, when one argument is at fault", details: object, fix: string, docs: url, requestId: string}}
-    rule: "`code` is stable and is the only field to branch on. `fix` is the action or the setting that resolves it."
+    rule: "`code` is stable and is the only field to branch on. `fix` is the action or the setting that resolves it. To a visitor with no session (a share link, a public file, a byte URL the mounted handler serves), every error carries no details and no fix, whatever its code: both are written for the app's developer."
   pagination: {limit: {default: 50, max: 200}, cursor: "opaque; bad_cursor when it is not one we issued", order: "newest first", end: "nextCursor is null"}
   idempotency:
     header: Idempotency-Key
     appliesTo: [uploads.create, shares.link]
-    rule: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
+    rule: "The same key with the same input returns the first result, also when the calls arrive at the same time; for shares.link without the link's url, which only the first answer carries. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
   audit:
     rule: >-
       One event per call that reaches an access decision, allowed or refused, named by the
@@ -146,10 +146,10 @@ settings:
     multipartThresholdBytes: {type: integer, minimum: 5242880, default: 16777216, what: "Uploads larger than this are resumable multipart uploads. Default 16 MiB."}
     linkLifetimeDefault:  {$ref: "#/types/Duration", default: "7d", what: "Lifetime of a link when the call does not say."}
     linkLifetimeMax:      {$ref: "#/types/Duration", default: "30d", what: "Longest lifetime a link may ask for. A link never lives forever."}
-    downloadUrlLifetime:  {$ref: "#/types/Duration", default: "60s", what: "Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked."}
+    downloadUrlLifetime:  {$ref: "#/types/Duration", default: "60s", what: "Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes."}
     trashRetention:       {$ref: "#/types/Duration", default: "30d", what: "How long a trashed file is kept before its bytes are removed. It can be restored until then."}
     auditRetention:       {oneOf: [{type: string, pattern: "^([3-9][0-9]|[1-9][0-9]{2,5})d$"}, {type: "null"}], default: null, what: "How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier."}
-    delivery:             {type: string, enum: [redirect, proxy], default: redirect, what: "Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy)."}
+    delivery:             {type: string, enum: [redirect, proxy], default: redirect, what: "Self-hosted downloads redirect to a signed storage URL, or stream through the handler, which then checks a link, the file's access and the trash on every request, a Range included; a public file is still sent public, max-age=300 without fileAccess (stores that cannot sign always proxy). Managed serves downloads from its content domain whatever this says."}
 
 types:
   FileId:   {type: string, pattern: "^file_[0-9a-hjkmnp-tv-z]{26}$"}
@@ -179,10 +179,10 @@ types:
     additionalProperties: false
     required: [limit, used, max]
     properties:
-      limit:     {type: string, enum: [units, storage, spend, projects, testProjects, keys, members], description: "units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named)."}
-      used:      {type: integer, minimum: 0, description: "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count."}
+      limit:     {type: string, enum: [units, storage, spend, downloadsAfterLimit, projects, testProjects, keys, members], description: "units, storage and spend are metered (spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes)); downloadsAfterLimit is the units of download an account keeps each month after it reaches its plan's limit (units on Free, spend on Pro), for files.content and files.downloadUrl with the project's key, never share links or public files: those stop at account.plan's limits.sharedUnits on Free (80% of the month's units) and at the spend limit on Pro; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). The same names are the keys of account.plan's limits and usage."}
+      used:      {type: integer, minimum: 0, description: "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents beyond the plan's price, units of download, or a count."}
       max:       {type: integer, minimum: 0, description: "The limit, in the same unit."}
-      periodEnd: {$ref: "#/types/Timestamp", description: "When a limit that renews by period (units, spend) starts again. Absent for the others."}
+      periodEnd: {$ref: "#/types/Timestamp", description: "When a limit that renews by period (units, spend, downloadsAfterLimit) starts again. Absent for the others."}
   RequestId: {type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$"}
   RequestRecord:
     description: A request as diagnostics.request tells it. Never its body, nor who made it.
@@ -301,6 +301,7 @@ types:
       publicUrl:   {type: string, format: uri, description: "Present only while access is public. Stable: it does not expire and does not change while the file is public."}
       trashedAt:   {$ref: "#/types/Timestamp"}
       purgeAfter:  {$ref: "#/types/Timestamp", description: "When the bytes of a trashed file are removed; restore works until then."}
+      openLinks:   {type: integer, minimum: 0, description: "Only in the answer to files.setAccess: how many of the file's share links are still open (not revoked, expired or used up)."}
   SignedRequest:
     description: One HTTP request the client sends as given, with exactly these headers, before expiresAt.
     type: object
@@ -366,7 +367,7 @@ types:
       at:        {$ref: "#/types/Timestamp"}
       action:    {$ref: "#/types/AuditAction"}
       decision:  {type: string, enum: [allow, deny]}
-      reason:    {type: [string, "null"], description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace)."}
+      reason:    {type: [string, "null"], description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it, or files.setAccess did), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace)."}
       actor:     {oneOf: [{$ref: "#/types/AppId"}, {type: "null"}], description: "The app's user id. null for a link or public download, which no signed-in user makes."}
       workspace: {$ref: "#/types/AppId", description: "The reader's workspace: audit.list shows no other."}
       fileId:    {oneOf: [{$ref: "#/types/FileId"}, {type: "null"}], description: "null when the file is not this workspace's, or private is true."}
@@ -398,11 +399,11 @@ errors:
   invalid_argument:       {status: 400, retry: false,  meaning: "An argument is missing, malformed or unknown. `param` names it.", fix: "Send the argument as its type describes. Nothing was stored."}
   bad_cursor:             {status: 400, retry: false,  meaning: "The cursor is not one this API issued.", fix: "Start the listing again without a cursor."}
   unauthenticated:        {status: 401, retry: false,  meaning: "No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required.", fix: "Managed: set FILELAYER_API_KEY on the server. Mounted handler: make resolveActor return the signed-in user and workspace, or sign the user in."}
-  plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.", fix: "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."}
+  plan_limit_reached:     {status: 402, retry: false,  modes: [managed], meaning: "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, downloadsAfterLimit, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend, downloadsAfterLimit). Too many requests is rate_limited, not this. To a visitor of a share link or a public file it carries no details and no fix: the visitor learns nothing about the account.", fix: "On Free, move to Pro; on Pro, raise the spend limit (account_set_spend_limit), or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."}
   public_access_disabled: {status: 403, retry: false, meaning: "The file was asked to be public and the project does not allow public files.", fix: "Set allowPublic to true in the settings if this app serves public assets, or use access private or workspace."}
-  cross_site_request:     {status: 403, retry: false,  meaning: "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.", fix: "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."}
+  cross_site_request:     {status: 403, retry: false,  meaning: "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. The mounted handler sends no CORS headers: no Access-Control-Allow-Origin or Access-Control-Allow-Credentials on any answer, OPTIONS included, so a page on another origin cannot read what it answers, with or without credentials. Reads are not refused by origin; a change from a page on another origin is refused with cross_site_request.", fix: "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."}
   config_allowed_origins: {status: null, retry: false, meaning: "An entry of allowedOrigins is not an https origin (http only for localhost, 127.0.0.1 and [::1]): it has a path, a query or a fragment, or is not a URL.", fix: "List origins only, such as https://www.example.com or http://localhost:3000."}
-  forbidden:              {status: 403, retry: false,  meaning: "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.", fix: "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."}
+  forbidden:              {status: 403, retry: false,  meaning: "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. Managed: trial_account when an account that has not said who accepts its terms, and for which company, asks for a live project or a live key.", fix: "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. For trial_account: run npx filelayer login and fill in who accepts and for which company on the sign-in page, or use a test project, which needs neither."}
   not_found:              {status: 404, retry: false,  meaning: "It does not exist, or this actor may not see it. The two are not told apart.", fix: "Check the id and the actor's workspace. A file of another workspace always answers this."}
   idempotency_key_reused: {status: 409, retry: false,  meaning: "This Idempotency-Key was already used with different input.", fix: "Use a new key for a new request."}
   upload_incomplete:      {status: 409, retry: true, meaning: "The storage does not hold every byte yet. `details.missingParts` lists the part numbers.", fix: "Send the missing parts (uploads.signParts), then complete again."}
@@ -437,7 +438,7 @@ globalErrors: [invalid_argument, unauthenticated, not_found, settings_not_regist
 operations:
 
   uploads.create:
-    summary: "Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes."
+    summary: "Start an upload. The answer carries what the browser sends: put, one PUT, or parts, the requests for the first parts of a multipart upload. With a store that signs URLs (s3(), and Filelayer Managed) they are signed requests to the bucket, and the app's server never receives the bytes; with one that does not (the r2() binding, disk(), memory()) they go to the app's mounted handler, which writes the bytes to the store."
     details: >-
       The size and content type are signed into each request, so storage refuses anything else.
       Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller
@@ -541,7 +542,7 @@ operations:
     input:
       path: {required: [uploadId], properties: {uploadId: {$ref: "#/types/UploadId"}}}
     output: {$ref: "#/types/FileObject"}
-    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired, upload_lost, storage_unsafe, storage_unavailable]
+    errors: [not_found, upload_incomplete, upload_size_mismatch, upload_closed, upload_expired, upload_lost, plan_limit_reached, storage_unsafe, storage_unavailable]
     examples:
       - name: done
         request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}
@@ -576,7 +577,7 @@ operations:
       - {name: abort, request: {path: {uploadId: upl_01jdz3v8k4q2x7m9c5t6w0b1ae}}, response: {status: 204}}
 
   files.list:
-    summary: The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.
+    summary: The files of the actor's workspace that the actor may read, newest first. Filelayer's permission filter is part of the query, never applied afterwards. With fileAccess set, it is asked for every row of the page and a refused row is left out, so a page can be shorter than limit, or empty with a nextCursor; keep going until nextCursor is null.
     sdk: {server: fl.files.list, client: files.list}
     http: {method: GET, path: /files, success: 200, managed: {queryHeaders: {uploadedBy: filelayer-query-uploaded-by}}}
     actor: required
@@ -621,7 +622,8 @@ operations:
     details: >-
       The access decision is taken and recorded when the URL is issued. The URL works for
       downloadUrlLifetime and honours Range, and keeps working for that time even if the file is
-      trashed, made private or its link revoked after it was issued.
+      trashed, made private or its link revoked after it was issued. With delivery proxy it is a URL
+      of the handler, and the bytes go through it.
     sdk: {server: fl.files.downloadUrl, client: files.downloadUrl}
     http: {method: POST, path: "/files/{fileId}/download-url", success: 200}
     actor: required
@@ -639,7 +641,7 @@ operations:
       properties:
         url:       {type: string, format: uri}
         expiresAt: {$ref: "#/types/Timestamp"}
-    errors: [not_found]
+    errors: [not_found, plan_limit_reached]
     examples:
       - name: a download URL
         request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {}}
@@ -659,7 +661,7 @@ operations:
           disposition: {type: string, enum: [attachment, inline], default: attachment}
       headers: {Range: "optional, one byte range"}
     output: bytes
-    errors: [not_found, range_not_satisfiable]
+    errors: [not_found, range_not_satisfiable, plan_limit_reached]
     examples:
       - {name: redirect, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 302}}
 
@@ -693,7 +695,7 @@ operations:
       - {name: restore, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
 
   files.setAccess:
-    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.
+    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks).
     sdk: {server: fl.files.setAccess, client: files.setAccess}
     http: {method: PUT, path: "/files/{fileId}/access", success: 200}
     actor: required
@@ -705,6 +707,7 @@ operations:
         required: [access]
         properties:
           access: {$ref: "#/types/Access"}
+          revokeLinks: {type: boolean, description: "Revoke the file's share links. Default: true when the call changes the file to private from workspace or public, false otherwise, a file already private included."}
     output: {$ref: "#/types/FileObject"}
     errors: [not_found, forbidden, public_access_disabled]
     examples:
@@ -726,6 +729,7 @@ operations:
             publicUrl: "https://app.example/api/filelayer/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png"
             createdAt: "2026-12-03T10:00:00Z"
             updatedAt: "2026-12-03T10:02:00Z"
+            openLinks: 0
 
   public.content:
     summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).
@@ -736,7 +740,9 @@ operations:
       and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}):
       the name stays in the URL the handler serves, and the disposition comes from the stored name.
       Not audited per request: making a file public
-      and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a
+      and taking it back are. With fileAccess set (self-hosted), fileAccess is asked on every request
+      with actor null, a refusal is the same not_found and is not recorded either, and the bytes are
+      served private, no-store instead of public, max-age=300, so no shared cache outlives a refusal. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message "This file is not available right now.": a visitor learns nothing about the account, its plan or its figures. Answers served by the handler carry nosniff and a sandbox policy; a
       redirect to a signed URL carries the content type and disposition in its signature.
     sdk: {server: null, client: null}
     http: {method: GET, path: "/p/{fileId}/{name}", success: [200, 206, 302], response: bytes, servedBy: [mountedHandler, publicDomain], managed: {path: "/p/{fileId}", omit: [name]}}
@@ -751,7 +757,7 @@ operations:
           name:   {type: string, minLength: 1, maxLength: 255}
       headers: {Range: "optional, one byte range"}
     output: bytes
-    errors: [not_found, range_not_satisfiable]
+    errors: [not_found, range_not_satisfiable, plan_limit_reached]
     examples:
       - {name: a logo, request: {path: {fileId: file_01jdz3v8k7t5a0q2f8x9z3e4dh, name: logo.png}}, response: {status: 200}}
 
@@ -759,7 +765,9 @@ operations:
     summary: Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.
     details: >-
       The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in
-      this answer and nowhere else: only a hash of its secret is kept. This version shares by link,
+      this answer and nowhere else: only a hash of its secret is kept. The secret is 32 bytes from
+      Node's cryptographic random generator (crypto.randomBytes), written as 43 base64url characters;
+      only its SHA-256 hash is stored. This version shares by link,
       with the workspace (access workspace) or publicly; sharing with specific people comes in a
       later version.
     sdk: {server: fl.shares.link, client: files.share}
@@ -834,11 +842,13 @@ operations:
       answer 404 not_found with the same body. HEAD does not count as a download. The download
       limit is taken atomically: two requests cannot both take the last one. A redirect points at a
       URL signed for downloadUrlLifetime, which keeps working for that time if the link is then
-      revoked. Managed's API takes the secret in the filelayer-link-secret header, never in the
+      revoked. With delivery proxy there is no redirect: the handler streams the bytes, and a
+      revoked link stops on the next request. Managed's API takes the secret in the filelayer-link-secret header, never in the
       path (GET /l), so it is not in any log of request paths; without the header, or with one of
       another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret
       in its path, because that is the link a person opens. A refused GET on a link that exists is
       in the trail as the audit rule says; the visitor's answer is the same not_found.
+      Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message "This file is not available right now.": a visitor learns nothing about the account, its plan or its figures.
     sdk: {server: fl.links.resolve, client: null}
     http: {method: GET, path: "/l/{secret}", success: [302, 200, 206], response: bytes, servedBy: [mountedHandler, linkDomain], managed: {path: "/l", headers: {secret: filelayer-link-secret}}}
     actor: none
@@ -848,7 +858,7 @@ operations:
       path: {required: [secret], properties: {secret: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}}
       headers: {Range: "optional, one byte range"}
     output: bytes
-    errors: [not_found, range_not_satisfiable]
+    errors: [not_found, range_not_satisfiable, plan_limit_reached]
     examples:
       - {name: redirect, request: {path: {secret: Jb2mQ0dY3n1c7Kx9T5vE8hR4wZ6aP0sUqL2gF1oNdXk}}, response: {status: 302}}
 
@@ -1091,7 +1101,7 @@ operations:
           region:      {$ref: "#/types/Region", description: "Where the project's files, with their names, metadata, permissions and audit records, are stored: eu or us. Some data of every project is stored in the EU (https://filelayer.dev/managed/dpa, clause 6). Required: there is no default, and it cannot be changed later. The choice is the customer's: an agent asks the person."}
           environment: {$ref: "#/types/Environment", default: test}
     output: {$ref: "#/types/Project"}
-    errors: [plan_limit_reached]
+    errors: [forbidden, plan_limit_reached]
     examples:
       - {name: test project, request: {body: {name: "acme app", region: eu}}, response: {status: 201, body: {id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, name: "acme app", region: eu, environment: test, createdAt: "2026-12-14T09:00:00Z"}}}
 
@@ -1128,7 +1138,7 @@ operations:
       path: {required: [projectId], properties: {projectId: {$ref: "#/types/ProjectId"}}}
       body: {properties: {name: {type: string, minLength: 1, maxLength: 100}}}
     output: {$ref: "#/types/NewApiKey"}
-    errors: [not_found, plan_limit_reached]
+    errors: [not_found, forbidden, plan_limit_reached]
     examples:
       - {name: create, request: {path: {projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {name: "laptop"}}, response: {status: 201, body: {id: key_01jdz3v8k5r3y8n0d6v7x1c2bf, projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, name: "laptop", environment: test, key: "fl_test_00000000000000000000000000000000000000", visible: "00000000", createdAt: "2026-12-14T09:00:00Z", lastUsedAt: null, revokedAt: null}}}
 
@@ -1182,12 +1192,13 @@ operations:
     output:
       type: object
       additionalProperties: false
-      required: [plan, periodStart, periodEnd, limits, projects]
+      required: [plan, periodStart, periodEnd, limits, usage, projects]
       properties:
-        plan:        {type: string, minLength: 1, maxLength: 50}
+        plan:        {type: string, minLength: 1, maxLength: 50, description: "free or pro."}
         periodStart: {$ref: "#/types/Timestamp"}
         periodEnd:   {$ref: "#/types/Timestamp"}
-        limits:      {type: object, additionalProperties: {type: [integer, "null"], minimum: 0}, description: "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."}
+        limits:      {type: object, additionalProperties: {type: [integer, "null"], minimum: 0}, description: "Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units."}
+        usage:       {type: object, additionalProperties: {type: integer, minimum: 0}, description: "The account's use this period, by the same names and in the same units: spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes), downloadsAfterLimit the units of download used after the plan's limit was reached."}
         projects:
           type: array
           items:
@@ -1199,7 +1210,31 @@ operations:
               usage: {type: object, additionalProperties: {type: integer, minimum: 0}, description: "Use this period, by the names of limits."}
     errors: []
     examples:
-      - {name: free, request: {}, response: {status: 200, body: {plan: free, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {projects: 2, apiCalls: 100000}, projects: []}}}
+      - {name: free, request: {}, response: {status: 200, body: {plan: free, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {projects: 2, units: 100000, downloadsAfterLimit: 10000, sharedUnits: 80000}, usage: {units: 0, downloadsAfterLimit: 0}, projects: []}}}
+      - {name: pro, request: {}, response: {status: 200, body: {plan: pro, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {units: null, storage: null, spend: 10000, downloadsAfterLimit: 200000, sharedUnits: null}, usage: {units: 2500000, storage: 21474836480, spend: 500, downloadsAfterLimit: 0}, projects: [{id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, usage: {units: 2500000, storage: 21474836480}}]}}}
+
+  account.setSpendLimit:
+    summary: Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: PUT, path: "/account/plan/spend-limit", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token, on the pro plan; on free the answer is invalid_argument with param cents, because the free plan has no spend: it stops at its limits"
+    audit: null
+    input:
+      body: {required: [cents], properties: {cents: {type: integer, minimum: 0, maximum: 100000000, description: "The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now."}}}
+    output:
+      type: object
+      additionalProperties: false
+      required: [spend, spent, periodEnd]
+      properties:
+        spend:     {type: integer, minimum: 0, description: "The limit now, in cents."}
+        spent:     {type: integer, minimum: 0, description: "What this period has cost beyond the plan's price, in cents, on the same base as spend."}
+        periodEnd: {$ref: "#/types/Timestamp"}
+    errors: []
+    examples:
+      - {name: set, request: {body: {cents: 20000}}, response: {status: 200, body: {spend: 20000, spent: 500, periodEnd: "2027-01-01T00:00:00Z"}}}
 
 # The parts of the SDK that are not operations: how it is set up and mounted. The TypeScript types
 # of these come from here too, so no entry point exists that this file does not describe.
@@ -1219,6 +1254,8 @@ sdk:
         mount:        {type: string, default: /api/filelayer, description: "Where the handler is mounted."}
         allowedOrigins: {type: array, items: {type: string, format: uri}, description: "Self-hosted. The origins whose pages may change things through the handler (a browser's request from any other is cross_site_request). The origin of publicUrl is always allowed; add the others the app is served from (www and without, a preview URL, localhost and 127.0.0.1). Each an https origin with no path, query or fragment; http only for localhost, 127.0.0.1 and [::1]. Also read from FILELAYER_ALLOWED_ORIGINS, comma-separated."}
         resolveActor: {description: "(request) => ActorContext | null, sync or async. The only place the app says who is asking."}
+        fileAccess:   {description: "Self-hosted. ({ actor, action, file }) => true | false | { allow: false, reason }, sync or async: the app's own rule per file, asked once Filelayer's rules allow, on every way to a file: the handler, the server calls, files.list (each row; a refused row is left out), share links and public files (actor null). action is read, download, share or manage. Only true allows; anything else, a throw or no answer within fileAccessTimeoutMs denies, with the same not_found as a file that does not exist, recorded with reason app_rule (app_rule:<reason>, at most 200 characters; no personal data), app_rule_error or app_rule_timeout, except a row left out of files.list and a refused public file, which are not recorded, as no listing row and no public read is. It takes access away, never gives it. With it, public files are served private, no-store. Refused with an API key: Managed does not run it."}
+        fileAccessTimeoutMs: {type: integer, minimum: 100, maximum: 10000, default: 2000, description: "Self-hosted. How long fileAccess may take before the access is denied."}
         settings:     {$ref: "#/settings"}
         signingSecret:
           description: >-
@@ -1256,13 +1293,16 @@ sdk:
       removes any `x-amz-*` header that is not signed, or refuses the request with a 403 and an S3
       error body whose code is `AccessDenied`. Give Filelayer a key that can reach only its own
       bucket. `disk()` and `r2()` are not affected.
+
+      `s3()` signs every request and every presigned URL with AWS Signature Version 4
+      (AWS4-HMAC-SHA256); there is no Signature Version 2 path.
     import: "import { s3, r2, disk } from '{{package}}'"
     s3:
       type: object
       additionalProperties: false
       required: [endpoint, bucket, region, accessKeyId, secretAccessKey]
       properties:
-        endpoint:        {type: string, description: "The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com."}
+        endpoint:        {type: string, description: "The service's endpoint: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. Never the bucket: the bucket goes in bucket. A path only where the service is served under one, such as Supabase Storage's https://<project>.supabase.co/storage/v1/s3, and then with pathStyle true (the default)."}
         bucket:          {type: string}
         region:          {type: string, description: "auto for R2; the bucket's region elsewhere."}
         accessKeyId:     {type: string}
@@ -1275,7 +1315,7 @@ sdk:
       import { s3 } from "{{package}}";
 
       const storage = s3({
-        endpoint: process.env.S3_ENDPOINT!,          // no path
+        endpoint: process.env.S3_ENDPOINT!,
         bucket: process.env.S3_BUCKET!,
         region: process.env.S3_REGION ?? "auto",     // "auto" for R2
         accessKeyId: process.env.S3_ACCESS_KEY_ID!,
@@ -1436,7 +1476,7 @@ buildTools:
       filelayer mcp) the first call answers status waiting with the page and the code to show the
       person, and the wait goes on in the server; call login again once they have approved.
     input: {type: object, additionalProperties: false, properties: {client: {type: string, minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9 ._()+/-]+$", description: "What to show on the approval page: 1 to 60 letters, digits, spaces and . _ ( ) + / -. Default: filelayer-cli and the platform."}}}
-    output: {type: object, properties: {signedIn: {type: string, description: "The account's email."}, expiresAt: {type: string, format: date-time}, credentials: {type: string, description: "The file the session is in."}, status: {type: string, enum: [waiting], description: "MCP only: the person has not approved yet."}, page: {type: string}, userCode: {type: string}}}
+    output: {type: object, properties: {signedIn: {type: string, description: "The account's email."}, expiresAt: {type: string, format: date-time}, credentials: {type: string, description: "The file the session is in."}, api: {type: string, description: "The API the session is for. The account commands use a session only with that API."}, status: {type: string, enum: [waiting], description: "MCP only: the person has not approved yet."}, page: {type: string}, userCode: {type: string}}}
   logout:
     summary: "Managed: end the session of login, here and at the API."
     input: {type: object, additionalProperties: false, properties: {}}
@@ -1446,6 +1486,9 @@ buildTools:
     details: >-
       Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one.
       To set the key in a host's environment, read it from .env there.
+      From the CLI the project id may be left out when the account has exactly one project, which is
+      then used and named in the answer; with none or several, the call is refused with invalid_argument on projectId before
+      anything is created, and keys list does the same. Through MCP the id is always given.
     input:
       type: object
       additionalProperties: false
@@ -1456,13 +1499,16 @@ buildTools:
         envFile:   {type: string, default: .env, description: "Where to write it, relative to the app's folder. It is listed in .gitignore first."}
     output:
       type: object
-      required: [id, projectId, environment, visible, written]
+      required: [id, projectId, environment, visible, written, api]
       properties:
         id:          {type: string}
         projectId:   {type: string}
         environment: {type: string, enum: [live, test]}
         visible:     {type: string, description: "The first 8 random characters, to tell it apart in keys_list."}
         written:     {type: string, description: "The file the key is in, as FILELAYER_API_KEY."}
+        project:     {type: object, description: "CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment)."}
+        api:         {type: string, description: "The API the key is for: the one of the session of login."}
+        warning:     {type: string, description: "Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it."}
   diagnose:
     summary: "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request."
     details: >-
@@ -1488,6 +1534,36 @@ buildTools:
         requestId: {type: [string, "null"], description: "To quote to support if the findings do not settle it."}
         request:   {type: [object, "null"], description: "What the service recorded about requestId (diagnostics.request): operation, status, code, region and at. Null when it could not be asked."}
         findings:  {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning, ok]}, message: {type: string}, fix: {type: string}}}}
+  export:
+    summary: "Self-hosted: write to a folder, in standard formats, what an app needs to leave Filelayer: the record and the bytes of each file's current version (ready files, and those in the trash with --includeTrashed), its access, the share links without their secrets, and the audit trail, as JSONL (files also as CSV), with a manifest of the sha256 of each. Read only; deletes nothing."
+    details: >-
+      It connects as check does: the app's own pg at DATABASE_URL, and the bucket from S3_ENDPOINT,
+      S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (S3_REGION, S3_PREFIX), or a folder with
+      --disk. The database part is one read-only transaction at repeatable read, so the export is one
+      consistent picture and nothing can be written. Each file's bytes go to objects/<fileId>; its
+      name is only in files.jsonl and files.csv. No link secret or its hash, no audit key and no
+      signing secret is exported. Every file written is read back against the manifest. An object the
+      database names and the bucket no longer holds is an error in the answer, never skipped. Spreadsheet
+      formulas in files.csv are made inert. Not incremental: a cut-short export is run again into a new
+      folder. Managed is not covered. CLI only: it is not an MCP tool, and npx filelayer mcp refuses
+      it even when it is named.
+    mcp: false
+    input:
+      type: object
+      additionalProperties: false
+      properties:
+        out:            {type: string, default: filelayer-export, description: "The folder to write; it must not exist or be empty."}
+        disk:           {type: string, description: "The bucket is this folder (disk()), instead of the S3_* variables."}
+        includeTrashed: {type: boolean, default: false, description: "Also export files in the trash."}
+    output:
+      type: object
+      required: [ok, out, counts, errors, next]
+      properties:
+        ok:     {type: boolean}
+        out:    {type: string}
+        counts: {type: object, properties: {files: {type: integer}, links: {type: integer}, auditEvents: {type: integer}, objects: {type: integer}}}
+        errors: {type: array, items: {type: object, required: [fileId, error], properties: {fileId: {type: string}, error: {type: string}}}}
+        next:   {type: array, items: {type: string}, description: "What to delete to remove Filelayer, once every object is exported: the schema, the objects under w/ and filelayer-probe/ (under the prefix), and unfinished multipart uploads under those two."}
 
 guides:
   quickstart:
@@ -1525,7 +1601,7 @@ guides:
               settings: { maxUploadBytes: 100 * 1024 * 1024, linkLifetimeMax: "7d" },
             });
       - title: Use it
-        text: "The browser uploads straight to storage. A new file is private, seen only by its uploader, unless it is uploaded with access \"workspace\" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes."
+        text: "The browser uploads straight to the bucket when the store signs URLs (s3(), and Filelayer Managed), and through the app's mounted handler when it does not (the r2() binding, disk(), memory()). A new file is private, seen only by its uploader, unless it is uploaded with access \"workspace\" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes."
         code:
           ts: |
             // browser
@@ -1895,7 +1971,7 @@ guides:
                 },
               });
     upload:
-      summary: A file input that uploads straight to storage.
+      summary: "A file input that uploads through Filelayer: straight to the bucket when the store signs URLs, through the app's mounted handler otherwise."
       next:
         "*":
           - path: components/upload-button.tsx

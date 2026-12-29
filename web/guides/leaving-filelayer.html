@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "filelayer",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "1.0.0-alpha.5"
+    "softwareVersion": "1.0.0-alpha.6"
   },
   "author": {
     "@type": "Organization",
@@ -84,14 +84,14 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Leaving Filelayer</h1>
-<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.5</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.6</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
 <p>Before you adopt a library that holds your customers' files, you should know how to stop using it. This page is about self-hosted Filelayer: what it leaves in your database and your bucket, how to take it with you, and what to delete. Leaving Filelayer Managed is not covered here.</p>
 <h2 id="what-is-yours">What is yours</h2>
 <p>Self-hosted, everything Filelayer keeps is in two places you already own:</p>
 <ul><li><strong>Your Postgres</strong>, in one schema, <code>filelayer</code>: the workspaces and users it has been told about, the files and their versions, uploads in progress, links and access (<code>filelayer.&quot;grant&quot;</code>), the audit trail (<code>filelayer.audit_event</code>) and the project's audit key (<code>filelayer.project_secret</code>). The signing secret is in your app's configuration, not in the database.</li>
-<li><strong>Your bucket</strong>: one object per file version, at the key in <code>filelayer.file_version.storage_key</code>, which is <code>w/&lt;workspace&gt;/f/&lt;file&gt;/v/&lt;version&gt;</code>, under the <code>prefix</code> you set if you set one. The object is the bytes that were uploaded: the library does not encrypt them. On a store made with <code>s3()</code>, Filelayer also checks the store with short-lived objects under <code>filelayer-probe/</code> (under your <code>prefix</code> too). The check deletes them, but one cut short leaves objects or unfinished multipart uploads there until a later check sweeps them.</li></ul>
+<li><strong>Your bucket</strong>: one object per file version, at the key in <code>filelayer.file_version.storage_key</code>, which is <code>w/&lt;workspace&gt;/f/&lt;file&gt;/v/&lt;version&gt;</code>, under the <code>prefix</code> you set if you set one. With a store that does not sign URLs (<code>disk()</code>, <code>r2()</code>), that key ends in <code>.recv-</code> and 24 hexadecimal characters, because each upload writes an object of its own; an upload cut short can leave another object named that way, which the package's LIMITATIONS says when you may delete. The object is the bytes that were uploaded: the library does not encrypt them. On a store made with <code>s3()</code>, Filelayer also checks the store with short-lived objects under <code>filelayer-probe/</code> (under your <code>prefix</code> too). The check deletes them, but one cut short leaves objects or unfinished multipart uploads there until a later check sweeps them.</li></ul>
 <p>It calls nothing else. In the published package, Filelayer's servers are named only by Managed mode (<code>dist/managed.js</code>) and by the command-line tool's account commands (<code>dist/build-tools/account.js</code>); in the check below, no request leaves the machine the app, its Postgres and its bucket run on.</p>
-<p>The tables are not part of the API and can change before 1.0. Every SQL statement on this page, and the deletes in the bucket, are run against alpha.5 on every commit, on a bucket in a folder and on a local S3 (see Check it yourself). Aborting multipart uploads is not run.</p>
+<p>The tables are not part of the API and can change before 1.0. Every SQL statement on this page, and the deletes in the bucket, are run against alpha.6 on every commit, on a bucket in a folder and on a local S3 (see Check it yourself). Aborting multipart uploads is not run.</p>
 <h2 id="take-it-with-you">Take it with you</h2>
 <p><strong>1. Stop writes.</strong> Unmount the handler, or stop the app, and stop calling <code>fl.jobs.run</code>, so nothing is uploaded, trashed or purged while you copy.</p>
 <p><strong>2. Files.</strong> This query lists every file that is not in the trash, in every workspace, with its uploader and the key of its object:</p>
@@ -107,7 +107,7 @@
 <li>Delete the objects under <code>w/</code> and under <code>filelayer-probe/</code> (both under your <code>prefix</code> if you set one). Filelayer writes nothing else to the bucket, so the bucket's other objects are untouched. On an S3 or R2 store, also abort any unfinished multipart uploads under those two: they are not objects, so a listing of objects does not show them.</li>
 <li>Remove the package and the handler's route from your app.</li></ol>
 <h2 id="check-it-yourself">Check it yourself</h2>
-<p><code>node tools/a1-guide-proofs.mjs</code> in the Filelayer repository installs alpha.5 from npm, runs it with Postgres in the process and the bucket in a folder, uploads files to two workspaces, makes a link and records a refusal, and then does what this page says. It checks that:</p>
+<p><code>node tools/a1-guide-proofs.mjs</code> in the Filelayer repository installs alpha.6 from npm, runs it with Postgres in the process and the bucket in a folder, uploads files to two workspaces, makes a link and records a refusal, and then does what this page says. It checks that:</p>
 <ul><li>the files query returns every file, private ones included;</li>
 <li>each object read at its <code>storage_key</code> is the bytes uploaded;</li>
 <li>the link is one row with its secret absent;</li>
@@ -118,8 +118,8 @@
 <li>no request left the machine during the whole run, where the app, its Postgres and its bucket all run.</li></ul>
 <p>Each statement it runs must appear on this page exactly as written, so the page and the check cannot drift apart.</p>
 <h2 id="sources">Sources</h2>
-<ul><li>Filelayer 1.0.0-alpha.5, the schema: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/src/schema.ts</li>
-<li>Filelayer 1.0.0-alpha.5 specification, audit.export: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/spec/filelayer.yaml</li>
+<ul><li>Filelayer 1.0.0-alpha.6, the schema: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/src/schema.ts</li>
+<li>Filelayer 1.0.0-alpha.6 specification, audit.export: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/spec/filelayer.yaml</li>
 <li>The checks behind this page: https://github.com/filelayer/filelayer/blob/main/tools/a1-guide-proofs.mjs</li></ul>
 </article>
 
@@ -136,7 +136,7 @@
     <a href="/stability">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.5. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.6. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -171,7 +171,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>

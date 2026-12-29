@@ -1,6 +1,6 @@
 {
-  "$generated": "From docs/a1-guides/spec/filelayer.yaml (sha256 8251f9b1891bfee1, tag filelayer-v1.0.0-alpha.5) by tools/a1-spec.mjs. Do not edit.",
-  "version": "1.0.0-alpha.5",
+  "$generated": "From docs/a1-guides/spec/filelayer.yaml (sha256 948b2716b2eab360, tag filelayer-v1.0.0-alpha.6) by tools/a1-spec.mjs. Do not edit.",
+  "version": "1.0.0-alpha.6",
   "spec": {
     "spec": "filelayer/1.0",
     "slice": "A1",
@@ -136,7 +136,7 @@
       },
       "refusals": {
         "notFound": "404 not_found when the file, upload or share does not exist or is not visible to the actor. The two cases answer the same.",
-        "forbidden": "403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner.",
+        "forbidden": "403 forbidden when the actor can see the thing and their role or ownership does not allow the action. `details.reason` is role_too_low or not_owner; trial_account when a Managed trial account asks projects.create or keys.create for a live project or key.",
         "unauthenticated": "401 unauthenticated when there is no valid API key (managed) or resolveActor returned nothing (mounted handler)."
       },
       "errorBody": {
@@ -151,7 +151,7 @@
             "requestId": "string"
           }
         },
-        "rule": "`code` is stable and is the only field to branch on. `fix` is the action or the setting that resolves it."
+        "rule": "`code` is stable and is the only field to branch on. `fix` is the action or the setting that resolves it. To a visitor with no session (a share link, a public file, a byte URL the mounted handler serves), every error carries no details and no fix, whatever its code: both are written for the app's developer."
       },
       "pagination": {
         "limit": {
@@ -168,7 +168,7 @@
           "uploads.create",
           "shares.link"
         ],
-        "rule": "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
+        "rule": "The same key with the same input returns the first result, also when the calls arrive at the same time; for shares.link without the link's url, which only the first answer carries. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
       },
       "audit": {
         "rule": "One event per call that reaches an access decision, allowed or refused, named by the operation's `audit` field, with the acting user, the workspace, the file and the request's id (x-request-id). A shared link is the exception, as anyone holding one can send it with no session: a GET on a link that exists and is refused (revoked, expired, used up, or its file trashed or purged) writes a deny in the file's workspace, with no user and no request id, about once per link and reason an hour; a HEAD writes nothing, allowed or refused, and neither does a secret that matches no link. A refusal is kept even though the call fails: in Managed it is written after the request's transaction ends, in one of its own. In Managed, the app's database role can add events, never change them, and delete only events older than the project's audit window, which Managed keeps between 30 and 90 days, so never one less than 30 days old; self-hosted, whoever has write access to the tables can change or delete them. Internal checks are never events. Admins and owners read their workspace's trail with audit.list; the app's server exports the whole project's with audit.export. jobs.run removes events recorded (by the database's clock) before auditRetention. The mounted handler serves no operation whose servedBy leaves it out."
@@ -251,7 +251,7 @@
         "downloadUrlLifetime": {
           "$ref": "#/types/Duration",
           "default": "60s",
-          "what": "Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked."
+          "what": "Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes."
         },
         "trashRetention": {
           "$ref": "#/types/Duration",
@@ -278,7 +278,7 @@
             "proxy"
           ],
           "default": "redirect",
-          "what": "Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy)."
+          "what": "Self-hosted downloads redirect to a signed storage URL, or stream through the handler, which then checks a link, the file's access and the trash on every request, a Range included; a public file is still sent public, max-age=300 without fileAccess (stores that cannot sign always proxy). Managed serves downloads from its content domain whatever this says."
         }
       }
     },
@@ -357,17 +357,18 @@
               "units",
               "storage",
               "spend",
+              "downloadsAfterLimit",
               "projects",
               "testProjects",
               "keys",
               "members"
             ],
-            "description": "units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named)."
+            "description": "units, storage and spend are metered (spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes)); downloadsAfterLimit is the units of download an account keeps each month after it reaches its plan's limit (units on Free, spend on Pro), for files.content and files.downloadUrl with the project's key, never share links or public files: those stop at account.plan's limits.sharedUnits on Free (80% of the month's units) and at the spend limit on Pro; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). The same names are the keys of account.plan's limits and usage."
           },
           "used": {
             "type": "integer",
             "minimum": 0,
-            "description": "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count."
+            "description": "Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents beyond the plan's price, units of download, or a count."
           },
           "max": {
             "type": "integer",
@@ -376,7 +377,7 @@
           },
           "periodEnd": {
             "$ref": "#/types/Timestamp",
-            "description": "When a limit that renews by period (units, spend) starts again. Absent for the others."
+            "description": "When a limit that renews by period (units, spend, downloadsAfterLimit) starts again. Absent for the others."
           }
         }
       },
@@ -779,6 +780,11 @@
           "purgeAfter": {
             "$ref": "#/types/Timestamp",
             "description": "When the bytes of a trashed file are removed; restore works until then."
+          },
+          "openLinks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Only in the answer to files.setAccess: how many of the file's share links are still open (not revoked, expired or used up)."
           }
         }
       },
@@ -1060,7 +1066,7 @@
               "string",
               "null"
             ],
-            "description": "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace)."
+            "description": "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it, or files.setAccess did), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace)."
           },
           "actor": {
             "oneOf": [
@@ -1260,8 +1266,8 @@
         "modes": [
           "managed"
         ],
-        "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
-        "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
+        "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, downloadsAfterLimit, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend, downloadsAfterLimit). Too many requests is rate_limited, not this. To a visitor of a share link or a public file it carries no details and no fix: the visitor learns nothing about the account.",
+        "fix": "On Free, move to Pro; on Pro, raise the spend limit (account_set_spend_limit), or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
       },
       "public_access_disabled": {
         "status": 403,
@@ -1272,7 +1278,7 @@
       "cross_site_request": {
         "status": 403,
         "retry": false,
-        "meaning": "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.",
+        "meaning": "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. The mounted handler sends no CORS headers: no Access-Control-Allow-Origin or Access-Control-Allow-Credentials on any answer, OPTIONS included, so a page on another origin cannot read what it answers, with or without credentials. Reads are not refused by origin; a change from a page on another origin is refused with cross_site_request.",
         "fix": "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."
       },
       "config_allowed_origins": {
@@ -1284,8 +1290,8 @@
       "forbidden": {
         "status": 403,
         "retry": false,
-        "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.",
-        "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."
+        "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. Managed: trial_account when an account that has not said who accepts its terms, and for which company, asks for a live project or a live key.",
+        "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. For trial_account: run npx filelayer login and fill in who accepts and for which company on the sign-in page, or use a test project, which needs neither."
       },
       "not_found": {
         "status": 404,
@@ -1484,7 +1490,7 @@
     ],
     "operations": {
       "uploads.create": {
-        "summary": "Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes.",
+        "summary": "Start an upload. The answer carries what the browser sends: put, one PUT, or parts, the requests for the first parts of a multipart upload. With a store that signs URLs (s3(), and Filelayer Managed) they are signed requests to the bucket, and the app's server never receives the bytes; with one that does not (the r2() binding, disk(), memory()) they go to the app's mounted handler, which writes the bytes to the store.",
         "details": "The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.",
         "sdk": {
           "server": "fl.uploads.create",
@@ -1775,6 +1781,7 @@
           "upload_closed",
           "upload_expired",
           "upload_lost",
+          "plan_limit_reached",
           "storage_unsafe",
           "storage_unavailable"
         ],
@@ -1852,7 +1859,7 @@
         ]
       },
       "files.list": {
-        "summary": "The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards.",
+        "summary": "The files of the actor's workspace that the actor may read, newest first. Filelayer's permission filter is part of the query, never applied afterwards. With fileAccess set, it is asked for every row of the page and a refused row is left out, so a page can be shorter than limit, or empty with a nextCursor; keep going until nextCursor is null.",
         "sdk": {
           "server": "fl.files.list",
           "client": "files.list"
@@ -2020,7 +2027,7 @@
       },
       "files.downloadUrl": {
         "summary": "A short-lived URL that downloads the file. For server code that hands a link to a signed-in user.",
-        "details": "The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued.",
+        "details": "The access decision is taken and recorded when the URL is issued. The URL works for downloadUrlLifetime and honours Range, and keeps working for that time even if the file is trashed, made private or its link revoked after it was issued. With delivery proxy it is a URL of the handler, and the bytes go through it.",
         "sdk": {
           "server": "fl.files.downloadUrl",
           "client": "files.downloadUrl"
@@ -2076,7 +2083,8 @@
           }
         },
         "errors": [
-          "not_found"
+          "not_found",
+          "plan_limit_reached"
         ],
         "examples": [
           {
@@ -2149,7 +2157,8 @@
         "output": "bytes",
         "errors": [
           "not_found",
-          "range_not_satisfiable"
+          "range_not_satisfiable",
+          "plan_limit_reached"
         ],
         "examples": [
           {
@@ -2274,7 +2283,7 @@
         ]
       },
       "files.setAccess": {
-        "summary": "Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request.",
+        "summary": "Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks).",
         "sdk": {
           "server": "fl.files.setAccess",
           "client": "files.setAccess"
@@ -2305,6 +2314,10 @@
             "properties": {
               "access": {
                 "$ref": "#/types/Access"
+              },
+              "revokeLinks": {
+                "type": "boolean",
+                "description": "Revoke the file's share links. Default: true when the call changes the file to private from workspace or public, false otherwise, a file already private included."
               }
             }
           }
@@ -2343,7 +2356,8 @@
                 "metadata": {},
                 "publicUrl": "https://app.example/api/filelayer/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png",
                 "createdAt": "2026-12-03T10:00:00Z",
-                "updatedAt": "2026-12-03T10:02:00Z"
+                "updatedAt": "2026-12-03T10:02:00Z",
+                "openLinks": 0
               }
             }
           }
@@ -2351,7 +2365,7 @@
       },
       "public.content": {
         "summary": "The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).",
-        "details": "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}): the name stays in the URL the handler serves, and the disposition comes from the stored name. Not audited per request: making a file public and taking it back are. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.",
+        "details": "Answers 404 not_found, with the same body, for a file that does not exist, is not public, or is in the trash. Inline only for PNG, JPEG, GIF, WebP and AVIF images, video, audio, PDF and UTF-8 plain text; every other type is served as attachment. The name segment is for people and caches; only the id decides. Managed's API is asked for the id alone (GET /p/{fileId}): the name stays in the URL the handler serves, and the disposition comes from the stored name. Not audited per request: making a file public and taking it back are. With fileAccess set (self-hosted), fileAccess is asked on every request with actor null, a refusal is the same not_found and is not recorded either, and the bytes are served private, no-store instead of public, max-age=300, so no shared cache outlives a refusal. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message \"This file is not available right now.\": a visitor learns nothing about the account, its plan or its figures. Answers served by the handler carry nosniff and a sandbox policy; a redirect to a signed URL carries the content type and disposition in its signature.",
         "sdk": {
           "server": null,
           "client": null
@@ -2403,7 +2417,8 @@
         "output": "bytes",
         "errors": [
           "not_found",
-          "range_not_satisfiable"
+          "range_not_satisfiable",
+          "plan_limit_reached"
         ],
         "examples": [
           {
@@ -2422,7 +2437,7 @@
       },
       "shares.link": {
         "summary": "Create a link that downloads the file without signing in, until it expires, is revoked or reaches its download limit.",
-        "details": "The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept. This version shares by link, with the workspace (access workspace) or publicly; sharing with specific people comes in a later version.",
+        "details": "The lifetime defaults to linkLifetimeDefault and cannot exceed linkLifetimeMax. The URL is in this answer and nowhere else: only a hash of its secret is kept. The secret is 32 bytes from Node's cryptographic random generator (crypto.randomBytes), written as 43 base64url characters; only its SHA-256 hash is stored. This version shares by link, with the workspace (access workspace) or publicly; sharing with specific people comes in a later version.",
         "sdk": {
           "server": "fl.shares.link",
           "client": "files.share"
@@ -2616,7 +2631,7 @@
       },
       "links.content": {
         "summary": "What a share link serves, to anyone holding it. A redirect to a signed URL, or the bytes; Range works. Each GET counts as one download.",
-        "details": "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked. Managed's API takes the secret in the filelayer-link-secret header, never in the path (GET /l), so it is not in any log of request paths; without the header, or with one of another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret in its path, because that is the link a person opens. A refused GET on a link that exists is in the trail as the audit rule says; the visitor's answer is the same not_found.",
+        "details": "An unknown, expired, revoked or used-up link, and a link whose file is in the trash, all answer 404 not_found with the same body. HEAD does not count as a download. The download limit is taken atomically: two requests cannot both take the last one. A redirect points at a URL signed for downloadUrlLifetime, which keeps working for that time if the link is then revoked. With delivery proxy there is no redirect: the handler streams the bytes, and a revoked link stops on the next request. Managed's API takes the secret in the filelayer-link-secret header, never in the path (GET /l), so it is not in any log of request paths; without the header, or with one of another shape, it answers 400 invalid_argument. The URL the handler serves keeps the secret in its path, because that is the link a person opens. A refused GET on a link that exists is in the trail as the audit rule says; the visitor's answer is the same not_found. Managed, once the account's links and public files have stopped for the month, answers 402 plan_limit_reached with no details and no fix, and the message \"This file is not available right now.\": a visitor learns nothing about the account, its plan or its figures.",
         "sdk": {
           "server": "fl.links.resolve",
           "client": null
@@ -2663,7 +2678,8 @@
         "output": "bytes",
         "errors": [
           "not_found",
-          "range_not_satisfiable"
+          "range_not_satisfiable",
+          "plan_limit_reached"
         ],
         "examples": [
           {
@@ -3383,6 +3399,7 @@
           "$ref": "#/types/Project"
         },
         "errors": [
+          "forbidden",
           "plan_limit_reached"
         ],
         "examples": [
@@ -3505,6 +3522,7 @@
         },
         "errors": [
           "not_found",
+          "forbidden",
           "plan_limit_reached"
         ],
         "examples": [
@@ -3684,13 +3702,15 @@
             "periodStart",
             "periodEnd",
             "limits",
+            "usage",
             "projects"
           ],
           "properties": {
             "plan": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 50
+              "maxLength": 50,
+              "description": "free or pro."
             },
             "periodStart": {
               "$ref": "#/types/Timestamp"
@@ -3707,7 +3727,15 @@
                 ],
                 "minimum": 0
               },
-              "description": "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."
+              "description": "Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units."
+            },
+            "usage": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "The account's use this period, by the same names and in the same units: spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes), downloadsAfterLimit the units of download used after the plan's limit was reached."
             },
             "projects": {
               "type": "array",
@@ -3748,9 +3776,129 @@
                 "periodEnd": "2027-01-01T00:00:00Z",
                 "limits": {
                   "projects": 2,
-                  "apiCalls": 100000
+                  "units": 100000,
+                  "downloadsAfterLimit": 10000,
+                  "sharedUnits": 80000
+                },
+                "usage": {
+                  "units": 0,
+                  "downloadsAfterLimit": 0
                 },
                 "projects": []
+              }
+            }
+          },
+          {
+            "name": "pro",
+            "request": {},
+            "response": {
+              "status": 200,
+              "body": {
+                "plan": "pro",
+                "periodStart": "2026-12-01T00:00:00Z",
+                "periodEnd": "2027-01-01T00:00:00Z",
+                "limits": {
+                  "units": null,
+                  "storage": null,
+                  "spend": 10000,
+                  "downloadsAfterLimit": 200000,
+                  "sharedUnits": null
+                },
+                "usage": {
+                  "units": 2500000,
+                  "storage": 21474836480,
+                  "spend": 500,
+                  "downloadsAfterLimit": 0
+                },
+                "projects": [
+                  {
+                    "id": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf",
+                    "usage": {
+                      "units": 2500000,
+                      "storage": 21474836480
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "account.setSpendLimit": {
+        "summary": "Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted.",
+        "modes": [
+          "managed"
+        ],
+        "credential": "accountToken",
+        "sdk": {
+          "server": null,
+          "client": null
+        },
+        "http": {
+          "method": "PUT",
+          "path": "/account/plan/spend-limit",
+          "success": 200,
+          "servedBy": [
+            "managed"
+          ]
+        },
+        "actor": "none",
+        "allowed": "the account token, on the pro plan; on free the answer is invalid_argument with param cents, because the free plan has no spend: it stops at its limits",
+        "audit": null,
+        "input": {
+          "body": {
+            "required": [
+              "cents"
+            ],
+            "properties": {
+              "cents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000000,
+                "description": "The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now."
+              }
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "spend",
+            "spent",
+            "periodEnd"
+          ],
+          "properties": {
+            "spend": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The limit now, in cents."
+            },
+            "spent": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "What this period has cost beyond the plan's price, in cents, on the same base as spend."
+            },
+            "periodEnd": {
+              "$ref": "#/types/Timestamp"
+            }
+          }
+        },
+        "errors": [],
+        "examples": [
+          {
+            "name": "set",
+            "request": {
+              "body": {
+                "cents": 20000
+              }
+            },
+            "response": {
+              "status": 200,
+              "body": {
+                "spend": 20000,
+                "spent": 500,
+                "periodEnd": "2027-01-01T00:00:00Z"
               }
             }
           }
@@ -3798,6 +3946,16 @@
             },
             "resolveActor": {
               "description": "(request) => ActorContext | null, sync or async. The only place the app says who is asking."
+            },
+            "fileAccess": {
+              "description": "Self-hosted. ({ actor, action, file }) => true | false | { allow: false, reason }, sync or async: the app's own rule per file, asked once Filelayer's rules allow, on every way to a file: the handler, the server calls, files.list (each row; a refused row is left out), share links and public files (actor null). action is read, download, share or manage. Only true allows; anything else, a throw or no answer within fileAccessTimeoutMs denies, with the same not_found as a file that does not exist, recorded with reason app_rule (app_rule:<reason>, at most 200 characters; no personal data), app_rule_error or app_rule_timeout, except a row left out of files.list and a refused public file, which are not recorded, as no listing row and no public read is. It takes access away, never gives it. With it, public files are served private, no-store. Refused with an API key: Managed does not run it."
+            },
+            "fileAccessTimeoutMs": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 10000,
+              "default": 2000,
+              "description": "Self-hosted. How long fileAccess may take before the access is denied."
             },
             "settings": {
               "$ref": "#/settings"
@@ -3850,7 +4008,7 @@
       },
       "storage": {
         "summary": "Self-hosted. Where the bytes are kept. s3(options) for any S3-compatible bucket (R2; AWS S3, which has not been tested with this package: see LIMITATIONS.md; or a self-hosted server that refuses unsigned copy headers: see the caution in storage); r2(binding) for an R2 bucket bound to a Cloudflare Worker; disk(root) for one server's disk.",
-        "caution": "**Some S3-compatible servers are refused.** With `s3()`, the browser sends the bytes straight to\nthe storage. On a server with the flaw known as\n[PickBucket](https://act.security/resources/pickbucket-s3-vulnerability), an upload URL can be\nused to copy any object your key can read. Filelayer tests the storage before the first upload,\nwith two objects under `filelayer-probe/` that it removes, and answers `storage_unsafe` on such\na server. Only `x-amz-copy-source` is tested, and only with `s3()`: an adapter of your own is\nnot, unless it has `copiesOnUnsignedHeader()`. Fix the server, or put a proxy in front that\nremoves any `x-amz-*` header that is not signed, or refuses the request with a 403 and an S3\nerror body whose code is `AccessDenied`. Give Filelayer a key that can reach only its own\nbucket. `disk()` and `r2()` are not affected.\n",
+        "caution": "**Some S3-compatible servers are refused.** With `s3()`, the browser sends the bytes straight to\nthe storage. On a server with the flaw known as\n[PickBucket](https://act.security/resources/pickbucket-s3-vulnerability), an upload URL can be\nused to copy any object your key can read. Filelayer tests the storage before the first upload,\nwith two objects under `filelayer-probe/` that it removes, and answers `storage_unsafe` on such\na server. Only `x-amz-copy-source` is tested, and only with `s3()`: an adapter of your own is\nnot, unless it has `copiesOnUnsignedHeader()`. Fix the server, or put a proxy in front that\nremoves any `x-amz-*` header that is not signed, or refuses the request with a 403 and an S3\nerror body whose code is `AccessDenied`. Give Filelayer a key that can reach only its own\nbucket. `disk()` and `r2()` are not affected.\n\n`s3()` signs every request and every presigned URL with AWS Signature Version 4\n(AWS4-HMAC-SHA256); there is no Signature Version 2 path.\n",
         "import": "import { s3, r2, disk } from 'filelayer'",
         "s3": {
           "type": "object",
@@ -3865,7 +4023,7 @@
           "properties": {
             "endpoint": {
               "type": "string",
-              "description": "The service's endpoint, with no path: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com."
+              "description": "The service's endpoint: https://<account>.r2.cloudflarestorage.com, https://s3.eu-central-1.amazonaws.com. Never the bucket: the bucket goes in bucket. A path only where the service is served under one, such as Supabase Storage's https://<project>.supabase.co/storage/v1/s3, and then with pathStyle true (the default)."
             },
             "bucket": {
               "type": "string"
@@ -3899,7 +4057,7 @@
             }
           }
         },
-        "example": "import { s3 } from \"filelayer\";\n\nconst storage = s3({\n  endpoint: process.env.S3_ENDPOINT!,          // no path\n  bucket: process.env.S3_BUCKET!,\n  region: process.env.S3_REGION ?? \"auto\",     // \"auto\" for R2\n  accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  pathStyle: true,                             // the default; false for <bucket>.host\n});\n"
+        "example": "import { s3 } from \"filelayer\";\n\nconst storage = s3({\n  endpoint: process.env.S3_ENDPOINT!,\n  bucket: process.env.S3_BUCKET!,\n  region: process.env.S3_REGION ?? \"auto\",     // \"auto\" for R2\n  accessKeyId: process.env.S3_ACCESS_KEY_ID!,\n  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,\n  pathStyle: true,                             // the default; false for <bucket>.host\n});\n"
       },
       "handler": {
         "summary": "The routes of the mounted handler, as the framework wants them. init writes this file.",
@@ -4393,6 +4551,10 @@
               "type": "string",
               "description": "The file the session is in."
             },
+            "api": {
+              "type": "string",
+              "description": "The API the session is for. The account commands use a session only with that API."
+            },
             "status": {
               "type": "string",
               "enum": [
@@ -4434,7 +4596,7 @@
       },
       "keys_create": {
         "summary": "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file.",
-        "details": "Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there.",
+        "details": "Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there. From the CLI the project id may be left out when the account has exactly one project, which is then used and named in the answer; with none or several, the call is refused with invalid_argument on projectId before anything is created, and keys list does the same. Through MCP the id is always given.",
         "input": {
           "type": "object",
           "additionalProperties": false,
@@ -4465,7 +4627,8 @@
             "projectId",
             "environment",
             "visible",
-            "written"
+            "written",
+            "api"
           ],
           "properties": {
             "id": {
@@ -4488,6 +4651,18 @@
             "written": {
               "type": "string",
               "description": "The file the key is in, as FILELAYER_API_KEY."
+            },
+            "project": {
+              "type": "object",
+              "description": "CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment)."
+            },
+            "api": {
+              "type": "string",
+              "description": "The API the key is for: the one of the session of login."
+            },
+            "warning": {
+              "type": "string",
+              "description": "Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it."
             }
           }
         }
@@ -4584,6 +4759,91 @@
             }
           }
         }
+      },
+      "export": {
+        "summary": "Self-hosted: write to a folder, in standard formats, what an app needs to leave Filelayer: the record and the bytes of each file's current version (ready files, and those in the trash with --includeTrashed), its access, the share links without their secrets, and the audit trail, as JSONL (files also as CSV), with a manifest of the sha256 of each. Read only; deletes nothing.",
+        "details": "It connects as check does: the app's own pg at DATABASE_URL, and the bucket from S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (S3_REGION, S3_PREFIX), or a folder with --disk. The database part is one read-only transaction at repeatable read, so the export is one consistent picture and nothing can be written. Each file's bytes go to objects/<fileId>; its name is only in files.jsonl and files.csv. No link secret or its hash, no audit key and no signing secret is exported. Every file written is read back against the manifest. An object the database names and the bucket no longer holds is an error in the answer, never skipped. Spreadsheet formulas in files.csv are made inert. Not incremental: a cut-short export is run again into a new folder. Managed is not covered. CLI only: it is not an MCP tool, and npx filelayer mcp refuses it even when it is named.",
+        "mcp": false,
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "out": {
+              "type": "string",
+              "default": "filelayer-export",
+              "description": "The folder to write; it must not exist or be empty."
+            },
+            "disk": {
+              "type": "string",
+              "description": "The bucket is this folder (disk()), instead of the S3_* variables."
+            },
+            "includeTrashed": {
+              "type": "boolean",
+              "default": false,
+              "description": "Also export files in the trash."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "ok",
+            "out",
+            "counts",
+            "errors",
+            "next"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "out": {
+              "type": "string"
+            },
+            "counts": {
+              "type": "object",
+              "properties": {
+                "files": {
+                  "type": "integer"
+                },
+                "links": {
+                  "type": "integer"
+                },
+                "auditEvents": {
+                  "type": "integer"
+                },
+                "objects": {
+                  "type": "integer"
+                }
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "fileId",
+                  "error"
+                ],
+                "properties": {
+                  "fileId": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "next": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What to delete to remove Filelayer, once every object is exported: the schema, the objects under w/ and filelayer-probe/ (under the prefix), and unfinished multipart uploads under those two."
+            }
+          }
+        }
       }
     },
     "guides": {
@@ -4606,7 +4866,7 @@
           },
           {
             "title": "Use it",
-            "text": "The browser uploads straight to storage. A new file is private, seen only by its uploader, unless it is uploaded with access \"workspace\" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes.",
+            "text": "The browser uploads straight to the bucket when the store signs URLs (s3(), and Filelayer Managed), and through the app's mounted handler when it does not (the r2() binding, disk(), memory()). A new file is private, seen only by its uploader, unless it is uploaded with access \"workspace\" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes.",
             "code": {
               "ts": "// browser\nimport { createClient } from \"filelayer/client\";\nconst files = createClient();\nconst file = await files.upload(input.files[0], { access: \"workspace\" }); // without access: private\n\n// server\nconst actor = await fl.actor(request);\nconst page = await fl.files.list({ actor });\nconst link = await fl.shares.link(file.id, { actor, expiresIn: \"7d\", maxDownloads: 3 });\nawait fl.files.delete(file.id, { actor });   // to the trash, recorded\n"
             }
@@ -4805,7 +5065,7 @@
           }
         },
         "upload": {
-          "summary": "A file input that uploads straight to storage.",
+          "summary": "A file input that uploads through Filelayer: straight to the bucket when the store signs URLs, through the app's mounted handler otherwise.",
           "next": {
             "*": [
               {
