@@ -23,7 +23,7 @@ Contact for anything in this policy: privacy@filelayer.dev.
 
 ## 2. What we collect, and why
 
-**When you visit filelayer.dev.** The site sets no cookies. It is served by Cloudflare, which processes the technical data of each request, such as the IP address, to deliver the page and protect the site. To know which pages are read, we use Cloudflare Web Analytics, which counts visits without cookies and does not store the parameters in a page's address.
+**When you visit filelayer.dev.** The site sets no cookies. It is served by Cloudflare, which processes the technical data of each request, such as the IP address, to deliver the page and protect the site. To know which pages are read, we use Cloudflare Web Analytics, which counts visits without cookies and does not store the parameters in a page's address. The same applies when a page on another site, such as another project's README, loads an image from filelayer.dev, like the Filelayer badge: that request also reaches Cloudflare, and Web Analytics does not count it.
 
 **When you buy a support plan.** Checkout is run by Stripe. Stripe collects the card details, and we never see or store a full card number. From Stripe we receive:
 - the buyer's name and email;
@@ -106,4 +106,4 @@ If you think we have not handled your data properly, you can complain to the Age
 
 If we change this policy in a way that matters to you, we will update this page and tell customers with an active plan or account by email before the change applies.
 
-*Last updated: 22 December 2026*
+*Last updated: 30 December 2026*

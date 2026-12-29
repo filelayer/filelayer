@@ -23,7 +23,7 @@ Contacto para cualquier cuestión de esta política: privacy@filelayer.dev.
 
 ## 2. Qué datos recogemos y para qué
 
-**Si visita filelayer.dev.** El sitio no instala cookies. Lo sirve Cloudflare, que trata los datos técnicos de cada petición, como la dirección IP, para entregar la página y proteger el sitio. Para saber qué páginas se leen usamos Cloudflare Web Analytics, que cuenta visitas sin cookies y no guarda los parámetros de la dirección de la página.
+**Si visita filelayer.dev.** El sitio no instala cookies. Lo sirve Cloudflare, que trata los datos técnicos de cada petición, como la dirección IP, para entregar la página y proteger el sitio. Para saber qué páginas se leen usamos Cloudflare Web Analytics, que cuenta visitas sin cookies y no guarda los parámetros de la dirección de la página. Lo mismo ocurre cuando una página de otro sitio, como el README de otro proyecto, carga una imagen de filelayer.dev, como el distintivo de Filelayer: esa petición también llega a Cloudflare, y Web Analytics no la cuenta.
 
 **Si compra un plan de soporte.** El pago lo gestiona Stripe. Stripe recoge los datos de la tarjeta, y nosotros nunca vemos ni guardamos el número completo. De Stripe recibimos:
 - el nombre y el correo de quien compra;
@@ -106,4 +106,4 @@ Si cree que no hemos tratado bien sus datos, puede reclamar ante la Agencia Espa
 
 Si cambiamos esta política en algo que le afecte, actualizaremos esta página y avisaremos por correo, antes de que se aplique, a los clientes con un plan o una cuenta activos.
 
-*Última actualización: 22 de diciembre de 2026*
+*Última actualización: 30 de diciembre de 2026*
