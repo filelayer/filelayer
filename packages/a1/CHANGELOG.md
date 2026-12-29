@@ -170,7 +170,7 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   status, as `npx filelayer check` already reported it. Reading a control
   call's body also has a time limit of its own, so a stall there is
   `storage_unavailable` at the limit, and the connection is closed then
-  rather than left open. Node 26 was not affected when tested.
+  rather than left open. Node 24 and Node 26 were not affected when tested.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 

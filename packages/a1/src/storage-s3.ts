@@ -396,7 +396,7 @@ export class S3Storage implements SigningStorage {
     // ("failed with 301 ..."). Not 'error': on Node 22 a fetch made with redirect 'error' stops acting on
     // its signal once the garbage collector has run while its body is read, so a stalled body was not
     // cut and its connection stayed open until the store gave up, about 300 s. Measured on Node
-    // 22.23.5, 5 runs of 5 against 0 with 'manual' or without the option; Node 26 cut it with all three.
+    // 22.23.5, 5 runs of 5 against 0 with 'manual' or without the option; Node 24 and 26 cut it with all three.
     try {
       const res = await fetch(cqs ? `${url.origin}${canonicalUri}?${cqs}` : `${url.origin}${canonicalUri}`, {
         method,
