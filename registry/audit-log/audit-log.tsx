@@ -52,9 +52,10 @@ function nobody(action: AuditEvent["action"]): string {
   switch (action) {
     case "link.download":
       return "Someone with a link"
-    case "file.download":
-      return "A public download"
+    // Called by the app's own server (trash.empty), not by a user.
     case "trash.empty":
+      return "Your app's server, emptying the trash"
+    // Written by jobs.run.
     case "file.purge":
     case "upload.expire":
       return "Scheduled cleanup"
