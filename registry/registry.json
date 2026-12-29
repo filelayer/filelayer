@@ -35,6 +35,17 @@
       "files": [
         { "path": "registry/audit-log/audit-log.tsx", "type": "registry:component" }
       ]
+    },
+    {
+      "name": "file-upload",
+      "type": "registry:component",
+      "title": "Filelayer file upload",
+      "description": "Pick or drop several files and upload them as the signed-in user, through the handler your app mounts: progress per file, cancel, and retry from where an upload stopped. Private by default.",
+      "dependencies": ["filelayer"],
+      "registryDependencies": ["button", "progress"],
+      "files": [
+        { "path": "registry/file-upload/file-upload.tsx", "type": "registry:component" }
+      ]
     }
   ]
 }

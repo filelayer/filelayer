@@ -34,6 +34,15 @@ export const SABOTAGE = {
   'audit: drop a page of older filters': ['audit-log', 'if (mine !== generation.current) return\n', ''],
   'audit: free Load more after a page': ['audit-log', 'if (after) more.current = false', 'if (false) more.current = false'],
   'audit: clear the old list on new filters': ['audit-log', '        setEvents([])\n        setCursor(null)\n', ''],
+  'share: no action error in another file': ['share-dialog', 'if (stillHere(forFile)) setError(message(err))', 'setError(message(err))'],
+  'audit: drop an error of older filters': ['audit-log', 'if (mine === generation.current) setError(message(err))', 'setError(message(err))'],
+  'upload: a file once': ['file-upload', 'if (known.has(key)) continue', 'if (false) continue'],
+  'upload: a few at a time': ['file-upload', 'if (sending >= concurrency) break', 'if (false) break'],
+  'upload: a cancel stays a cancel': ['file-upload', 'if (update(item.id, { state: "done", sent: item.file.size }, ["sending"]))', 'if (update(item.id, { state: "done", sent: item.file.size }))'],
+  'upload: one retry at a time': ['file-upload', 'if (update(id, { state: "waiting", error: undefined }, ["failed"])) pump()', 'if (update(id, { state: "waiting", error: undefined })) pump()'],
+  'upload: a new attempt is a new item': ['file-upload', 'id: nextId.current++,', 'id: 1,'],
+  'upload: leaving starts nothing more': ['file-upload', '  const pump = React.useCallback(() => {\n    if (!mounted.current) return\n', '  const pump = React.useCallback(() => {\n'],
+  'upload: leaving aborts': ['file-upload', 'for (const task of running.values()) void task.abort().catch(() => {})', ''],
 };
 
 const UI = `import * as React from "react"
@@ -43,6 +52,7 @@ export const Button = ({ variant, size, asChild, ...p }) => React.createElement(
 export const Dialog = ({ open, onOpenChange, children }) => React.createElement("div", { role: "dialog", hidden: !open }, children)
 export const DialogContent = el("div"), DialogHeader = el("div"), DialogTitle = el("h2"), DialogDescription = el("p")
 export const Input = el("input"), Label = el("label")
+export const Progress = ({ value }) => React.createElement("progress", { value: value ?? 0, max: 100 })
 export const Table = el("table"), TableHeader = el("thead"), TableBody = el("tbody"), TableRow = el("tr"), TableHead = el("th"), TableCell = el("td")
 `;
 
@@ -81,6 +91,16 @@ export function fakeClient() {
     calls.push({ name, args, ...d });
     return d.promise;
   };
-  const files = { share: call('share'), shares: call('shares'), unshare: call('unshare') };
+  // upload and resume answer with a task: a promise the test settles, with abort() and uploadId, as filelayer/client's UploadTask.
+  const task = (name) => (...args) => {
+    const d = deferred();
+    const record = { name, args, ...d, aborted: 0, onProgress: args.at(-1)?.onProgress };
+    const t = d.promise;
+    t.abort = async () => { record.aborted++; };
+    t.uploadId = Promise.resolve(name === 'resume' ? args[0] : `up_${calls.length}`);
+    calls.push(record);
+    return t;
+  };
+  const files = { share: call('share'), shares: call('shares'), unshare: call('unshare'), upload: task('upload'), resume: task('resume') };
   return { client: { ...files, files, audit: { list: call('audit.list') } }, calls, pending: (name) => calls.filter((c) => c.name === name) };
 }

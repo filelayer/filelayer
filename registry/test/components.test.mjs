@@ -10,6 +10,7 @@ import { fakeClient, load } from './harness.mjs';
 
 const { ShareDialog } = await load('share-dialog');
 const { AuditLog } = await load('audit-log');
+const { FileUpload } = await load('file-upload');
 
 const share = (id, extra = {}) => ({ id, kind: 'link', fileId: 'f1', expiresAt: '2030-01-01T00:00:00Z', maxDownloads: null, downloadCount: 0, createdBy: 'u1', createdAt: '2026-12-29T00:00:00Z', revokedAt: null, active: true, ...extra });
 const event = (id) => ({ id, at: '2026-12-29T00:00:00Z', action: 'file.download', decision: 'allow', reason: null, actor: 'u1', workspace: 'w1', fileId: 'f1', shareId: null, uploadId: null, private: false, external: false });
@@ -155,4 +156,113 @@ test('audit: when the first page of new filters fails, nothing of the old list o
   await act(async () => fl.pending('audit.list')[1].reject(new Error('the new page failed')));
   assert.equal(ui.host.querySelectorAll('tbody tr').length, 0, 'rows of the old filters are shown under the new ones');
   assert.equal(Boolean(byText(ui.host, 'button', 'Load more')), false, "Load more would send the old filters' cursor with the new filters");
+});
+
+test("share: an action of the old file that fails after the dialog moved does not show its error in the new file's dialog", async () => {
+  const fl = fakeClient();
+  const props = { open: true, onOpenChange() {}, client: fl.client };
+  const ui = await mount(createElement(ShareDialog, { ...props, fileId: 'f1' }));
+  await answer(fl.pending('shares')[0], []);
+  await act(async () => byText(ui.host, 'button', 'Create link').click());
+  await ui.rerender(createElement(ShareDialog, { ...props, fileId: 'f2' }));
+  await act(async () => fl.pending('share')[0].reject(new Error('f1 share failed')));
+  assert.equal(ui.host.querySelector('[role="alert"]') === null, true, "f1's error is shown in f2's dialog");
+});
+
+test('audit: a page of the old filters that fails after they changed does not show its error', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(AuditLog, { client: fl.client }));
+  await answer(fl.pending('audit.list')[0], { events: [event('e1')], nextCursor: 'c1' });
+  await act(async () => byText(ui.host, 'button', 'Load more').click());
+  const oldPage = fl.pending('audit.list')[1];
+  await act(async () => byText(ui.host, 'button', 'Filter').click());
+  await answer(fl.pending('audit.list')[2], { events: [event('n1')], nextCursor: null });
+  await act(async () => oldPage.reject(new Error('old page failed')));
+  assert.equal(ui.host.querySelector('[role="alert"]') === null, true, "the old filters' error is shown under the new ones");
+});
+
+const file = (name, size = 10) => new File([new Uint8Array(size)], name, { type: 'text/plain', lastModified: 1 });
+async function drop(host, files) {
+  const zone = host.querySelector('.border-dashed');
+  const e = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(e, 'dataTransfer', { value: { files } });
+  await act(async () => zone.dispatchEvent(e));
+}
+const uploaded = (name) => ({ id: `fil_${name}`, name });
+const stateOf = (host, name) => [...host.querySelectorAll('li')].find((li) => li.textContent.includes(name))?.dataset.state;
+
+test('upload: the same file dropped twice at once uploads once', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FileUpload, { client: fl.client }));
+  const a = file('a.txt');
+  await act(async () => {
+    const zone = ui.host.querySelector('.border-dashed');
+    for (let n = 0; n < 2; n++) {
+      const e = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'dataTransfer', { value: { files: [a] } });
+      zone.dispatchEvent(e);
+    }
+  });
+  assert.equal(fl.pending('upload').length, 1);
+});
+
+test('upload: no more than concurrency files send at a time, and the next starts when one ends', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FileUpload, { client: fl.client, concurrency: 2 }));
+  await drop(ui.host, [file('a'), file('b'), file('c'), file('d')]);
+  assert.equal(fl.pending('upload').length, 2, 'more than 2 started');
+  await answer(fl.pending('upload')[0], uploaded('a'));
+  assert.equal(fl.pending('upload').length, 3, 'the third did not start when the first ended');
+});
+
+test('upload: an upload that finishes after its cancel stays cancelled, and is not reported as uploaded', async () => {
+  const fl = fakeClient();
+  const got = [];
+  const ui = await mount(createElement(FileUpload, { client: fl.client, onUploaded: (f) => got.push(f) }));
+  await drop(ui.host, [file('a.txt')]);
+  await act(async () => byText(ui.host, 'button', 'Cancel').click());
+  assert.equal(fl.pending('upload')[0].aborted, 1);
+  await answer(fl.pending('upload')[0], uploaded('a'));
+  assert.equal(stateOf(ui.host, 'a.txt'), 'cancelled');
+  assert.equal(got.length, 0, 'a cancelled upload was reported as uploaded');
+});
+
+test('upload: Retry clicked twice resumes once', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FileUpload, { client: fl.client }));
+  await drop(ui.host, [file('a.txt')]);
+  await act(async () => fl.pending('upload')[0].reject(new Error('network')));
+  const retry = byText(ui.host, 'button', 'Retry');
+  await act(async () => { retry.click(); retry.click(); });
+  assert.equal(fl.pending('resume').length, 1);
+  assert.equal(fl.pending('resume')[0].args[0], 'up_0', 'the retry did not resume the same upload');
+});
+
+test("upload: a file added again after a cancel is a new upload, which the old upload's late answer does not finish", async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FileUpload, { client: fl.client }));
+  const a = file('a.txt');
+  await drop(ui.host, [a]);
+  await act(async () => byText(ui.host, 'button', 'Cancel').click());
+  await drop(ui.host, [a]);
+  assert.equal(fl.pending('upload').length, 2);
+  await answer(fl.pending('upload')[0], uploaded('old'));
+  assert.equal(stateOf(ui.host, 'a.txt'), 'sending', "the old upload's answer finished the new one");
+});
+
+test('upload: leaving the page aborts what is still sending', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FileUpload, { client: fl.client }));
+  await drop(ui.host, [file('a.txt')]);
+  while (mounted.length) await act(async () => mounted.pop().unmount());
+  assert.equal(fl.pending('upload')[0].aborted, 1);
+});
+
+test('upload: leaving the page starts nothing more of the queue', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FileUpload, { client: fl.client, concurrency: 1 }));
+  await drop(ui.host, [file('a.txt'), file('b.txt')]);
+  while (mounted.length) await act(async () => mounted.pop().unmount());
+  await act(async () => fl.pending('upload')[0].reject(new DOMException('aborted', 'AbortError')));
+  assert.equal(fl.pending('upload').length, 1, 'a second upload started after the component was gone');
 });
