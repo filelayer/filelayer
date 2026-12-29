@@ -191,8 +191,9 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   (500) instead of returning the file, as a second complete does with a
   store that does not sign. That answer now means the store may already
   have finished the upload: Filelayer checks the session and the object, as
-  it does when the store lists no upload, and returns the file, or
-  `upload_lost` when the object is not there either.
+  it does when the store lists no upload, and returns the file. Only when
+  the object is still not there after one more look, a short wait later,
+  is the answer `upload_lost`.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 
