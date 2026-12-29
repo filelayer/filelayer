@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A merge queue runs the checks on the merged result; without this trigger a
+  # required check never reports there and the queue waits forever (main has
+  # had it since PR 4; a1-core did not).
+  merge_group:
   workflow_dispatch:
   # Nightly. Three things behave differently on a schedule, and this comment
   # claimed one of them until 11 October:
@@ -1100,6 +1104,101 @@ jobs:
             exit 1
           fi
           echo "Contention: ${pass} passed against a real PostgreSQL." >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # packages/a1 on every Node the suite claims, and its races against a real
+  # PostgreSQL.
+  #
+  # The a1 suite runs elsewhere in this file only on Node 24 (shipped-surface).
+  # On 29 Dec 2026 a fault showed only on Node 22: a fetch made with redirect
+  # 'error' stopped acting on its time limit once the garbage collector had run,
+  # and a stalled store held a request for about 300 seconds. So the suite runs
+  # here on 22.18, 24 and 26, with both stores, and on 22.18 once more with the
+  # collector forced every 50 ms (test/support/gc-every.ts, loaded into every
+  # test process); test/gc/gc-pass.test.ts fails that pass if the collector
+  # did not run.
+  #
+  # The races are in packages/a1/test/real-pg: calls at the same time that
+  # PGlite, one connection, cannot interleave. Each round has a database of its
+  # own on this server, at least 5 rounds, no retries, with lock_timeout and
+  # statement_timeout set. Those files fail without FILELAYER_TEST_DATABASE_URL
+  # rather than skip, and the step below refuses a run that counted a skip or
+  # no tests. No secrets: the only credentials are the throwaway service's.
+  # ---------------------------------------------------------------------------
+  a1-runtimes:
+    name: a1 (node ${{ matrix.node }}), with races on a real PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.18', '24.x', '26.x']
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      # Pinned by full SHA in this job (06's criterion for it); the file's other jobs still use tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: packages/a1/package-lock.json
+
+      - name: Install packages/a1
+        working-directory: packages/a1
+        run: npm ci
+
+      - name: The a1 suite, with the store that does not sign and with S3
+        working-directory: packages/a1
+        run: npm test
+
+      - name: The a1 races, against a real PostgreSQL
+        working-directory: packages/a1
+        env:
+          FILELAYER_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          FILELAYER_REAL_PG_ROUNDS: '5'
+        run: |
+          set -o pipefail
+          # One file at a time: several races read time (a call that must not wait, one that must
+          # still be waiting), and files sharing one server at once would measure each other.
+          node --test --test-concurrency=1 --test-timeout=120000 "test/real-pg/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/a1-real-pg.log"
+
+      # The same guard as the contention job's, for the same reason: a run that
+      # skipped everything is green and checked nothing.
+      - name: Refuse a silent skip in the races
+        run: |
+          log="$RUNNER_TEMP/a1-real-pg.log"
+          tally() { awk -v k="$1" 'NF >= 2 && $(NF-1) == k && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$log"; }
+          tests=$(tally tests); pass=$(tally pass); fail=$(tally fail); skip=$(tally skipped)
+          echo "tests=$tests pass=$pass fail=$fail skipped=$skip"
+          if [ -z "$tests" ] || [ "$tests" = "0" ]; then echo "::error::The a1 races counted no tests."; exit 1; fi
+          if [ "${skip:-1}" != "0" ]; then echo "::error::The a1 races skipped ${skip} test(s) with a server configured."; exit 1; fi
+          if [ "${fail:-1}" != "0" ] || [ "$pass" != "$tests" ]; then echo "::error::The a1 races: ${pass} of ${tests} passed."; exit 1; fi
+          echo "a1 races (node ${{ matrix.node }}): ${pass} passed against a real PostgreSQL." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The a1 suite with the garbage collector forced every 50 ms
+        if: matrix.node == '22.18'
+        working-directory: packages/a1
+        env:
+          FILELAYER_GC_EVERY_MS: '50'
+        run: node --import ./test/support/gc-every.ts --test "test/*.test.ts" "test/gc/*.test.ts"
 
   # ---------------------------------------------------------------------------
   # The storage adapter, against a REAL bucket.
