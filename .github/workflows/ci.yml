@@ -246,6 +246,9 @@ jobs:
       - name: No internal-process language on the shipped surface
         run: npm run check:language
 
+      - name: Where upload bytes go is stated with the signing store it depends on
+        run: npm run check:upload-path
+
       - name: An error code is never confused with its denial reason
         run: npm run check:error-wording
 

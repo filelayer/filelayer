@@ -17,7 +17,7 @@ Logs don't close the gap either. CloudTrail data events and S3 server access log
 
 Expiry has its own surprises. Under SigV4 the ceiling is seven days, and only when you sign with a long term IAM user key. Sign from a Lambda, an instance profile or any STS role and the URL dies when that session does, whatever expiry you asked for.
 
-None of that makes presigned URLs bad. For a link that lives a minute and is used once, they are the right tool, and the bytes never touch your server. The problem starts when a link is meant for a person and might need to be taken back.
+None of that makes presigned URLs bad. For a link that lives a minute and is used once, a presigned URL is the right tool, and the bytes never touch your server. The problem starts when a link is meant for a person and might need to be taken back.
 
 The fix is to stop treating the URL as the permission. Make the link a row in your database. The URL carries a random secret that finds the row, and everything that decides lives in the row.
 

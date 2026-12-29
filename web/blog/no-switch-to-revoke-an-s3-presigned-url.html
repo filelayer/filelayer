@@ -93,7 +93,7 @@
 <p>The one way that does reach a single link is to give each link its own credential. Sign every URL with its own short lived STS session, and revoke that session when you want that link dead. It works. It costs you a session per share, a table that maps links to sessions, and a quota you will hit sooner or later.</p>
 <p>Logs don't close the gap either. CloudTrail data events and S3 server access logs do record requests made with a presigned URL, but in the words of the same AWS page, the logs identify the signer, not who later uses the URL.</p>
 <p>Expiry has its own surprises. Under SigV4 the ceiling is seven days, and only when you sign with a long term IAM user key. Sign from a Lambda, an instance profile or any STS role and the URL dies when that session does, whatever expiry you asked for.</p>
-<p>None of that makes presigned URLs bad. For a link that lives a minute and is used once, they are the right tool, and the bytes never touch your server. The problem starts when a link is meant for a person and might need to be taken back.</p>
+<p>None of that makes presigned URLs bad. For a link that lives a minute and is used once, a presigned URL is the right tool, and the bytes never touch your server. The problem starts when a link is meant for a person and might need to be taken back.</p>
 <p>The fix is to stop treating the URL as the permission. Make the link a row in your database. The URL carries a random secret that finds the row, and everything that decides lives in the row.</p>
 <pre><code class="lang-sql">CREATE TABLE share_link (
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),

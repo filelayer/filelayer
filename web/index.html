@@ -199,7 +199,7 @@
     </div>
     <div>
       <h3>Upload, share, take it back</h3>
-      <p>In the browser. The bytes go straight to storage.</p>
+      <p>In the browser. The bytes go straight to the bucket when the store signs URLs (<code>s3()</code>, and Filelayer Managed), and through your mounted handler when it does not.</p>
       <pre data-file="components/share.ts" tabindex="0"><code>import { createClient } from "filelayer/client";
 
 const files = createClient();
