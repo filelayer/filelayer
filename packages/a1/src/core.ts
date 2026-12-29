@@ -832,10 +832,13 @@ export class Core {
       // private on a file already private leaves its links as they are (08). The file's row is locked first, the row shares.link locks before it writes a
       // link, so a link written by a call that overlaps this one is either seen and revoked here or
       // written after, by a call that checked the new access (D209).
-      const revoke = revokeLinks ?? (access === 'private' && f.access !== 'private');
       const openLinks = await inTransaction(this.db, async (tx) => {
         await tx.query('SELECT 1 FROM filelayer.file WHERE id = $1 FOR UPDATE', [f.id]);
-        if (access !== f.access) {
+        // The access as it is under the lock, not as #visible read it: a setAccess that crossed this one
+        // has committed by now, and what this call changes is measured from there (08).
+        const was = await this.#accessOf(tx, f.id);
+        const revoke = revokeLinks ?? (access === 'private' && was !== 'private');
+        if (access !== was) {
           await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'access_changed' WHERE file_id = $1 AND subject_type IN ('workspace', 'anonymous') AND revoked_at IS NULL`, [f.id]);
           await this.#grantAccess(tx, p, f.id, access);
           await tx.query('UPDATE filelayer.file SET updated_at = now() WHERE id = $1', [f.id]);
@@ -850,6 +853,14 @@ export class Core {
       return { ...this.#fileObject((await this.#file(f.id, p.workspaceId))!), openLinks };
     },
   };
+
+  /** A file's access, from its grants, read on tx: call it after the file's row lock. */
+  async #accessOf(tx: Queryable, fileId: string): Promise<Access> {
+    return (await tx.query<{ access: Access }>(
+      `SELECT CASE WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = $1 AND g.revoked_at IS NULL AND g.subject_type = 'anonymous') THEN 'public'
+                   WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = $1 AND g.revoked_at IS NULL AND g.subject_type = 'workspace') THEN 'workspace'
+                   ELSE 'private' END AS access`, [fileId])).rows[0]!.access;
+  }
 
   async #grantAccess(tx: Queryable, p: Principal, fileId: string, access: Access): Promise<void> {
     if (access === 'private') return;
@@ -1246,10 +1257,7 @@ export class Core {
         if (!now || now.state !== 'ready') return 'gone' as const;
         // Access is the file's grants, read in a statement after the lock: a change that held it has
         // committed by now.
-        const access = (await tx.query<{ access: Access }>(
-          `SELECT CASE WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = $1 AND g.revoked_at IS NULL AND g.subject_type = 'anonymous') THEN 'public'
-                       WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = $1 AND g.revoked_at IS NULL AND g.subject_type = 'workspace') THEN 'workspace'
-                       ELSE 'private' END AS access`, [f.id])).rows[0]!.access;
+        const access = await this.#accessOf(tx, f.id);
         const again = this.#mayShare(p, { ...f, access });
         if (again) return again;
         await tx.query(

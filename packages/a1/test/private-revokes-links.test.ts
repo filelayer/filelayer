@@ -113,3 +113,10 @@ test('two at once: a member links while the uploader makes the file private, and
   opened.push(db);
   await privateLinkRace(db);
 });
+
+test('two setAccess(private) at once: the second measures from the first, and keeps a link made in between (08)', async () => {
+  const { staleAccessRace } = await import('./support/private-link-race.ts');
+  const db = new PGlite();
+  opened.push(db);
+  await staleAccessRace(db);
+});

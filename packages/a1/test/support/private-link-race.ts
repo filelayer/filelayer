@@ -61,3 +61,42 @@ export async function privateLinkRace(database: Database): Promise<'refused' | '
   assert.equal(link.code, 'forbidden', 'or the member was refused, as on a private file');
   return 'refused';
 }
+
+/**
+ * Two setAccess(private) at once on a workspace file (08): B reads the file, still workspace, and is held;
+ * A makes it private; the uploader then links the private file, which stays open by design; then B goes on.
+ * B measured "was it private?" from its read before A, so it revoked that link, though for B the file was
+ * already private. setAccess now reads the access again under the file's row lock. Not a timing race: the
+ * hold is on B's read, so it runs the same on PGlite and on a real Postgres.
+ */
+export async function staleAccessRace(database: Database): Promise<void> {
+  let hold: (() => Promise<void>) | null = null;
+  const watched = new Proxy(database as object, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (typeof v !== 'function') return v;
+      if (prop === 'query') return async (sql: string, params?: unknown[]) => {
+        const r = await (v as (s: string, p?: unknown[]) => Promise<unknown>).call(target, sql, params);
+        if (hold && typeof sql === 'string' && sql.startsWith('SELECT f.*, v.size_bytes')) { const h = hold; hold = null; await h(); }
+        return r;
+      };
+      return (v as (...a: unknown[]) => unknown).bind(target);
+    },
+  }) as Database;
+  const fl = filelayer({ database: watched, storage: new MemoryStorage(), publicUrl: 'http://app.test', signingSecret: 'd209-signing-secret-of-32-characters', resolveActor: () => ana });
+  await fl.ready();
+  const body = new TextEncoder().encode('hello');
+  const u = await fl.uploads.create({ actor: ana, name: 'a.txt', size: body.length, contentType: 'text/plain', access: 'workspace' }) as { id: string; put: { url: string; headers: Record<string, string> } };
+  assert.equal((await fl.handlers.fetch(new Request(u.put.url, { method: 'PUT', headers: u.put.headers, body }))).status, 200);
+  const file = await fl.uploads.complete(u.id, { actor: ana }) as { id: string };
+  let link: { url?: string } | undefined;
+  hold = async () => {
+    const a = await fl.files.setAccess(file.id, { actor: ana, access: 'private' }) as { access: string };
+    assert.equal(a.access, 'private');
+    link = await fl.shares.link(file.id, { actor: ana }) as { url?: string };
+  };
+  const b = await fl.files.setAccess(file.id, { actor: ana, access: 'private' }) as { access: string; openLinks: number };
+  assert.ok(link?.url, 'A ran and the link was made while B was held');
+  assert.equal(b.openLinks, 1, 'for B the file was already private: the link made after A stays');
+  assert.equal((await fl.handlers.fetch(new Request(link!.url!))).status, 200);
+}
