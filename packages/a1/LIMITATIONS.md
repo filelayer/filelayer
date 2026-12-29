@@ -141,8 +141,8 @@ and what to do. `migrate()` updates the schema in place.
   the browser sends every upload's bytes to your mounted handler, which writes
   them to the store, so they count against your server's or Worker's
   bandwidth, time and request-size limits. Until 1.0.0-alpha.6 the README,
-  llms.txt and the reference said the bytes never reach your server, without
-  this exception.
+  llms.txt and the reference stated the signing store's case as if it held for
+  every store.
 - With a store that cannot sign (`disk()`, `r2()`), each upload PUT writes an
   object of its own and then records it. A PUT stopped between the two, for
   example by the process ending, leaves an object named like the file's key
