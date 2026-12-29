@@ -1208,7 +1208,10 @@ export class Core {
     // statement, only while the upload is open, with the session row locked against uploads.complete.
     // So once complete has answered no PUT changes the completed bytes: a slow PUT that started while
     // the upload was open and ended after complete overwrote them, same size, with a 200 (external
-    // review, 29 Dec 2026). No store call runs inside a transaction (09): the statement is the switch.
+    // review, 29 Dec 2026). The statement is the switch. Self-hosted it runs on its own, with no transaction
+    // open around the store calls; in Managed the whole request is one transaction, so the write runs inside
+    // it, and the session row stays locked from the statement until the request commits, across the delete of
+    // the object an earlier PUT placed (test/jobs-run.test.ts).
     const own = `${t.key!}.recv-${randomBytes(12).toString('hex')}`;
     let written: number;
     try {
