@@ -97,9 +97,16 @@ test('proxy: a file made private stops files.content for another member on the n
   assert.equal((await get(content)).status, 200, 'its owner still reads it');
 });
 
-test('a link is a grant of its own: making the file private does not stop it (LIMITATIONS says so)', async () => {
-  const { fl, file, get } = await setup({ delivery: 'proxy' });
+test('proxy: making the file private stops its link on the next request, a Range included; revokeLinks: false keeps it (D209)', async () => {
+  const { s3, fl, file, get } = await setup({ delivery: 'proxy' });
   const link = await fl.shares.link(file.id, { actor }) as any;
+  assert.equal((await get(link.url, { range: 'bytes=0-4' })).status, 206);
   await fl.files.setAccess(file.id, { actor, access: 'private' });
-  assert.equal((await get(link.url)).status, 200);
+  const before = s3.requestLog.length;
+  assert.equal((await get(link.url, { range: 'bytes=0-4' })).status, 404);
+  assert.equal(s3.requestLog.length, before, 'a revoked link never reaches the store');
+  await fl.files.setAccess(file.id, { actor, access: 'workspace' });
+  const kept = await fl.shares.link(file.id, { actor }) as any;
+  await fl.files.setAccess(file.id, { actor, access: 'private', revokeLinks: false });
+  assert.equal((await get(kept.url)).status, 200);
 });

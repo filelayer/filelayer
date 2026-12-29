@@ -825,17 +825,28 @@ export class Core {
       const f = await this.#visible(p, action, fileId, 'manage');
       const refusal = this.#mayManage(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
-      const access = (body as { access: Access }).access;
+      const { access, revokeLinks } = body as { access: Access; revokeLinks?: boolean };
       if (access === 'public' && !this.settings.allowPublic) return this.#deny(p, action, new FilelayerError('public_access_disabled'), { fileId: f.id });
-      if (access !== f.access) {
-        await inTransaction(this.db, async (tx) => {
+      // Making a file private revokes its links unless revokeLinks is false; revokeLinks: true revokes
+      // them on any change. The file's row is locked first, the row shares.link locks before it writes a
+      // link, so a link written by a call that overlaps this one is either seen and revoked here or
+      // written after, by a call that checked the new access (D209).
+      const revoke = revokeLinks ?? access === 'private';
+      const openLinks = await inTransaction(this.db, async (tx) => {
+        await tx.query('SELECT 1 FROM filelayer.file WHERE id = $1 FOR UPDATE', [f.id]);
+        if (access !== f.access) {
           await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'access_changed' WHERE file_id = $1 AND subject_type IN ('workspace', 'anonymous') AND revoked_at IS NULL`, [f.id]);
           await this.#grantAccess(tx, p, f.id, access);
           await tx.query('UPDATE filelayer.file SET updated_at = now() WHERE id = $1', [f.id]);
-        });
-      }
+        }
+        if (revoke) await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'access_changed' WHERE file_id = $1 AND subject_type = 'link' AND revoked_at IS NULL`, [f.id]);
+        const open = await tx.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM filelayer."grant" WHERE file_id = $1 AND subject_type = 'link' AND revoked_at IS NULL
+             AND (expires_at IS NULL OR expires_at > now()) AND (max_downloads IS NULL OR download_count < max_downloads)`, [f.id]);
+        return open.rows[0]!.n;
+      });
       await this.audit(p, action, 'allow', { fileId: f.id, reason: `access:${access}` });
-      return this.#fileObject((await this.#file(f.id, p.workspaceId))!);
+      return { ...this.#fileObject((await this.#file(f.id, p.workspaceId))!), openLinks };
     },
   };
 
@@ -1226,10 +1237,28 @@ export class Core {
       const base = `${this.publicUrl}${this.mount}`;
       const secret = randomBytes(32).toString('base64url');
       const id = uuidv7();
-      await this.db.query(
-        `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
-         VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
-        [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+      // Under the file's row lock, the one files.setAccess takes: the access checked above may have
+      // changed since, so it is read again here, and a link is never written beside a change that
+      // would have revoked it (D209).
+      const late = await inTransaction(this.db, async (tx) => {
+        const now = (await tx.query<{ state: string }>('SELECT state FROM filelayer.file WHERE id = $1 FOR SHARE', [f.id])).rows[0];
+        if (!now || now.state !== 'ready') return 'gone' as const;
+        // Access is the file's grants, read in a statement after the lock: a change that held it has
+        // committed by now.
+        const access = (await tx.query<{ access: Access }>(
+          `SELECT CASE WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = $1 AND g.revoked_at IS NULL AND g.subject_type = 'anonymous') THEN 'public'
+                       WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = $1 AND g.revoked_at IS NULL AND g.subject_type = 'workspace') THEN 'workspace'
+                       ELSE 'private' END AS access`, [f.id])).rows[0]!.access;
+        const again = this.#mayShare(p, { ...f, access });
+        if (again) return again;
+        await tx.query(
+          `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
+           VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
+          [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+        return null;
+      });
+      if (late === 'gone') return this.#deny(p, action, new FilelayerError('not_found'), { fileId: f.id });
+      if (late) return this.#deny(p, action, this.#forbidden(late), { fileId: f.id });
       await this.audit(p, action, 'allow', { fileId: f.id, grantId: id });
       return this.#share(id, `${base}/l/${secret}`);
     },

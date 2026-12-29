@@ -160,6 +160,22 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   its default, and runs nothing; before, it ran the tool. A script that passed
   a flag or a word the tool ignored now fails: drop it.
 
+- Making a file private now revokes its links. Until now a link was a grant
+  of its own and kept opening after `files.setAccess` made its file private.
+  `files.setAccess` takes `revokeLinks`: by default true when the file is
+  made private and false for workspace or public, so `revokeLinks: false`
+  keeps the links of a file made private and `revokeLinks: true` revokes them
+  on any change. Its answer carries `openLinks`, how many of the file's links
+  are still open. The browser client's `files.setAccess` takes the option
+  too. A revoked link is refused from its next request; a download URL
+  already issued through it keeps working for `downloadUrlLifetime` (at most
+  5 minutes in Managed). A `shares.link` that crosses the change, by a member
+  who may link a workspace file but not a private one, is either written
+  first and revoked with the others, or refused: it reads the file's access
+  again under the row lock `files.setAccess` takes. Before, it could leave an
+  open link on the private file; on a real Postgres 17 that happened in five
+  rounds out of five without the lock.
+
 ## 1.0.0-alpha.5 (24 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release corrects what the package says about the audit trail in Managed.

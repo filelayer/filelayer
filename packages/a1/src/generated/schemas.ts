@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 b7d1e0adfc3153c1). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 514c0121ee0dc54b). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -499,6 +499,11 @@ export const SCHEMAS = {
         "purgeAfter": {
           "$ref": "#/$defs/Timestamp",
           "description": "When the bytes of a trashed file are removed; restore works until then."
+        },
+        "openLinks": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Only in the answer to files.setAccess: how many of the file's share links are still open (not revoked, expired or used up)."
         }
       }
     },
@@ -780,7 +785,7 @@ export const SCHEMAS = {
             "string",
             "null"
           ],
-          "description": "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace)."
+          "description": "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it, or files.setAccess did), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace)."
         },
         "actor": {
           "oneOf": [
@@ -1400,6 +1405,10 @@ export const SCHEMAS = {
         "properties": {
           "access": {
             "$ref": "#/$defs/Access"
+          },
+          "revokeLinks": {
+            "type": "boolean",
+            "description": "Revoke the file's share links. Default: true when access is private, false otherwise."
           }
         }
       },
