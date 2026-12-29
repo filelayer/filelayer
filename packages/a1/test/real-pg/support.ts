@@ -46,7 +46,17 @@ export async function freshDatabase<T>(label: string, fn: (db: { name: string; a
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'filelayer_maintenance') THEN CREATE ROLE filelayer_maintenance NOLOGIN; END IF;
     END $$`).catch((e: { code?: string }) => { if (e.code !== '23505' && e.code !== '42710') throw e; });
     await root.query(`ALTER ROLE ${APP_ROLE.name} LOGIN PASSWORD '${APP_ROLE.password}'`);
-  } catch (e) { await root.end(); throw e; }
+    // The role signs in here, before the race, so a server that refuses it (28P01, a password
+    // something else set on a shared server) fails the round with that cause, not as a race whose
+    // request answered internal.
+    const probe = new pg.Client({ connectionString: urlFor(name, APP_ROLE) });
+    try { await probe.connect(); await probe.query('SELECT 1'); }
+    catch (e) { throw new Error(`${APP_ROLE.name} could not sign in to ${name} (${(e as { code?: string }).code ?? 'no code'}): ${(e as Error).message}. The races did not run.`); }
+    finally { await probe.end().catch(() => {}); }
+  } catch (e) {
+    await root.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch(() => {});
+    await root.end(); throw e;
+  }
   const admin = pool(urlFor(name), max);
   try {
     return await fn({ name, admin });
