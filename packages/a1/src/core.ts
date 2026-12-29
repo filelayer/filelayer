@@ -987,19 +987,27 @@ export class Core {
         const count = u.part_count ?? 1;
         const want = (n: number) => (n < count ? Number(u.part_size) : declared - Number(u.part_size ?? 0) * (count - 1));
         const listed = await this.#storeParts(u);
-        if (listed === null) {
-          // The store holds no upload under this id. A complete running beside this one may have
-          // finished it: the session or the object says so. Otherwise it was removed outside Filelayer.
-          const now = await this.#sessionState(u.id);
-          if (now === 'completed') return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
-          if (now !== 'open' && now !== 'completing') this.#mustBeOpen({ ...u, state: now });
-          if (!(await this.storage.head(key))) return this.#deny(p, action, new FilelayerError('upload_lost'), { uploadId: u.id, fileId: u.file_id });
-        } else {
+        // The store holds no upload under this id, at the listing or at the complete itself. A
+        // complete running beside this one may have finished it, or an earlier call whose answer
+        // never arrived: the session or the object says so. Otherwise it was removed outside Filelayer.
+        let gone = listed === null;
+        if (listed !== null) {
           const stored = new Map(listed.map((part) => [part.partNumber, part]));
           const missing: number[] = [];
           for (let n = 1; n <= count; n++) if (stored.get(n)?.size !== want(n)) missing.push(n);
           if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
-          await this.storage.completeMultipart(key, u.store_upload_id!, [...stored.values()].filter((x) => x.partNumber <= count).sort((a, b) => a.partNumber - b.partNumber));
+          try {
+            await this.storage.completeMultipart(key, u.store_upload_id!, [...stored.values()].filter((x) => x.partNumber <= count).sort((a, b) => a.partNumber - b.partNumber));
+          } catch (e) {
+            if (!(e instanceof UploadGone)) throw e;
+            gone = true;
+          }
+        }
+        if (gone) {
+          const now = await this.#sessionState(u.id);
+          if (now === 'completed') return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
+          if (now !== 'open' && now !== 'completing') this.#mustBeOpen({ ...u, state: now });
+          if (!(await this.storage.head(key))) return this.#deny(p, action, new FilelayerError('upload_lost'), { uploadId: u.id, fileId: u.file_id });
         }
       } else if (u.strategy === 'multipart') {
         const want = (n: number) => (n < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1));

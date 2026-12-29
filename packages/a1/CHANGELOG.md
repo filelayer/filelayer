@@ -184,6 +184,16 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   `storage_unavailable` at the limit, and the connection is closed then
   rather than left open. Node 24 and Node 26 were not affected when tested.
 
+- Two `uploads.complete` calls for one upload at the same time, with a store
+  that signs (S3, R2): both could list the parts before either completed,
+  and the store then answered the second's complete with 404
+  `NoSuchUpload`, as R2 did when measured. That call failed with `internal`
+  (500) instead of returning the file, as a second complete does with a
+  store that does not sign. That answer now means the store may already
+  have finished the upload: Filelayer checks the session and the object, as
+  it does when the store lists no upload, and returns the file, or
+  `upload_lost` when the object is not there either.
+
 ## 1.0.0-alpha.5 (24 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release corrects what the package says about the audit trail in Managed.
