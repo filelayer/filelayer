@@ -1021,6 +1021,8 @@ export class Core {
           // the assembled object just before it lost, so delete the bytes it wrote, in either store
           // order, rather than leave an orphan for the collector. Then fail as a late complete does.
           await this.storage.delete(u.storage_key);
+          // The abort or expiry that won has already deleted the object the version names now, read after its claim; this
+          // second delete of it is a safety net, harmless when the object is gone, and no test can tell it apart.
           const placed = (await this.db.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version WHERE id = $1', [u.version_id])).rows[0]?.storage_key;
           if (placed && placed !== u.storage_key) await this.storage.delete(placed);
           if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);

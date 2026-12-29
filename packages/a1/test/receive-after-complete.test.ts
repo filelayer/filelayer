@@ -119,6 +119,32 @@ for (const [name, make] of STORES) {
     if (left) assert.deepEqual(left, [], 'nothing of an aborted upload stays');
   });
 
+  test(`${name}: a PUT that lands after complete read the upload completes with that PUT's bytes (06)`, async () => {
+    // complete reads the upload, then checks the object the version names. A PUT that places its own
+    // object in between deletes the one complete read: complete must check the version's key as it is
+    // when it checks, or it answers upload_incomplete for bytes that are there.
+    const { db, fl, keys, u, put, text } = await setup(make);
+    assert.equal((await put(GOOD)).status, 200);
+    const real = db.query.bind(db);
+    let armed = true;
+    (db as unknown as { query: unknown }).query = async (sql: string, params?: unknown[]) => {
+      const r = await real(sql, params as never);
+      if (armed && /SELECT u\.\*, v\.storage_key FROM filelayer\.upload_session u/.test(sql)) {
+        armed = false;
+        assert.equal((await put(EVIL)).status, 200);
+      }
+      return r;
+    };
+    let file: { size: number };
+    try { file = await fl.uploads.complete(u.id, { actor }) as { size: number }; } finally { (db as unknown as { query: unknown }).query = real; }
+    assert.equal(armed, false, 'the PUT ran inside complete');
+    assert.equal(file.size, EVIL.length);
+    const key = await keyOf(db);
+    assert.equal(await text(key), 'EVIL-bytes-0123456789', 'the bytes of the PUT that landed last');
+    const left = keys();
+    if (left) assert.deepEqual(left, [key]);
+  });
+
   test(`${name}: a PUT sent twice leaves one object, the second, and completes with it`, async () => {
     const { db, fl, keys, u, put, text } = await setup(make);
     for (const b of [EVIL, GOOD]) assert.equal((await put(b)).status, 200);
