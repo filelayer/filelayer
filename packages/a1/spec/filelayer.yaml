@@ -109,7 +109,7 @@ conventions:
   idempotency:
     header: Idempotency-Key
     appliesTo: [uploads.create, shares.link]
-    rule: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
+    rule: "The same key with the same input returns the first result, also when the calls arrive at the same time; for shares.link without the link's url, which only the first answer carries. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
   audit:
     rule: >-
       One event per call that reaches an access decision, allowed or refused, named by the
