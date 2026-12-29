@@ -391,12 +391,17 @@ export class S3Storage implements SigningStorage {
     const timeoutMs = opts.noDeadline ? undefined : s3CallTimeoutMs(opts.perCallMs);
     const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
     const start = Date.now();
-    // Never follow a redirect: the signature covers this request, not wherever a 3xx points.
+    // Never follow a redirect: the signature covers this request, not wherever a 3xx points. 'manual'
+    // hands the 3xx back as an answer that is not ok, and every caller turns that into its error
+    // ("failed with 301 ..."). Not 'error': on Node 22 a fetch made with redirect 'error' stops acting on
+    // its signal once the garbage collector has run while its body is read, so a stalled body was not
+    // cut and its connection stayed open until the store gave up, about 300 s. Measured on Node
+    // 22.23.5, 5 runs of 5 against 0 with 'manual' or without the option; Node 26 cut it with all three.
     try {
       const res = await fetch(cqs ? `${url.origin}${canonicalUri}?${cqs}` : `${url.origin}${canonicalUri}`, {
         method,
         headers: wire,
-        redirect: 'error',
+        redirect: 'manual',
         ...(signal ? { signal } : {}),
         ...(body && method !== 'GET' && method !== 'HEAD' ? { body: body as unknown as BodyInit } : {}),
       });
@@ -476,9 +481,11 @@ async function readText(res: Response, opts: { noDeadline?: boolean } = {}): Pro
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     if (deadline === undefined) return await res.text();
-    // The read has a limit of its own, not only the signal's: on Node 22, AbortSignal.timeout stops
-    // firing when the signal is garbage-collected after fetch resolves, and a stalled body then hung
-    // until the socket gave up, about 300 s (reproduced with a forced GC, 5 runs of 5; 0 on Node 26).
+    // The read has a limit of its own, not only the signal's: on Node 22 the signal of a fetch made
+    // with redirect 'error' stopped acting once the garbage collector ran while the body was read, and
+    // a stalled body then hung until the socket gave up, about 300 s (reproduced with a forced GC, 5 runs
+    // of 5; 0 on Node 26). #fetch no longer uses 'error'; this limit stays so that no fault of the kind
+    // can hold a request past its deadline again.
     // The timer holds itself; at the deadline the body is cancelled and the call is storage_unavailable.
     const cut = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {

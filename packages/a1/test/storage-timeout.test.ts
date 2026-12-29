@@ -300,10 +300,12 @@ test('core runs the create-path rollback (abortMultipart) under the cleanup budg
   } finally { await ls3.close(); }
 });
 
-// External review, 29 Dec 2026: on Node 22, AbortSignal.timeout stops firing when its signal is
-// garbage-collected after fetch resolves on the headers, so a body that stalls then hung for about
-// 300 s, holding the request (in Managed, its database connection). Forcing a GC while the body is
-// read hung 5 runs of 5 on Node 22.23 before the fix; Node 24 and 26 were not affected. CI runs 22.
+// External review, 29 Dec 2026: on Node 22 a body that stalled after the headers hung for about 300 s,
+// holding the request (in Managed, its database connection). Forcing a GC while the body is read hung
+// 5 runs of 5 on Node 22.23 before the fix; Node 24 and 26 were not affected. The cause, found later the
+// same day, was redirect 'error': a fetch made with it stops acting on its signal once the collector
+// has run. readText's own limit cut the read; the next test is for the connection it left open. The a1 suite
+// runs on Node 24 in CI (29 Dec 2026): this test has to be run on Node 22 to see the fault.
 test('a stalled body is still cut at the limit when the garbage collector runs while it is read', async () => {
   setFlagsFromString('--expose-gc');
   const gc = runInNewContext('gc') as () => void;
@@ -325,4 +327,50 @@ test('a stalled body is still cut at the limit when the garbage collector runs w
     );
     assert.ok(Date.now() - t0 < 3000, `cut after ${Date.now() - t0} ms`);
   } finally { clearTimeout(guard); hung.closeAllConnections(); hung.close(); }
+});
+
+// After the fix above, the call answered at its limit but its connection stayed open until the store
+// gave up, about 300 s: cancelling a body does not close its connection, only the fetch's signal does,
+// and a fetch made with redirect 'error' ignored it on Node 22 once the collector had run (a run of this
+// file under a forced GC took 304 s instead of 6, its sockets still open). #fetch uses 'manual' now.
+test('a call cut at its limit closes its connection, also when the garbage collector has run', async () => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  let closed!: () => void;
+  const gone = new Promise<void>((r) => { closed = r; });
+  const hung = createServer((req, res) => {
+    req.socket.on('close', () => closed());
+    res.writeHead(200, { 'content-type': 'application/xml' });
+    res.write('<Result><UploadId>'); // partial, never ends
+    for (const ms of [20, 60, 120, 200]) setTimeout(gc, ms);
+  });
+  await new Promise<void>((r) => hung.listen(0, '127.0.0.1', () => r()));
+  const port = (hung.address() as { port: number }).port;
+  const st = new S3Storage({ endpoint: `http://127.0.0.1:${port}`, bucket: 'b', region: 'auto', accessKeyId: 'k', secretAccessKey: 's', pathStyle: true });
+  let guard: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await assert.rejects(withS3Budget(() => st.createMultipart('k', 'text/plain'), 300), (e: unknown) => e instanceof FilelayerError && e.code === 'storage_unavailable');
+    for (const ms of [0, 50]) setTimeout(gc, ms);
+    const open = new Promise<never>((_, reject) => { guard = setTimeout(() => reject(new Error('the connection is still open 2 s after the call was cut')), 2000); });
+    await Promise.race([gone, open]);
+  } finally { clearTimeout(guard); hung.closeAllConnections(); hung.close(); }
+});
+
+// redirect 'manual' must not follow either: the signature covers this request only. A 301 with a
+// Location is an answer that is not ok, and the call fails with its status; the other host never sees it.
+test('a redirect from the store is not followed: the call fails with its 301', async () => {
+  let followed = 0;
+  const other = createServer((_req, res) => { followed++; res.writeHead(200); res.end(); });
+  await new Promise<void>((r) => other.listen(0, '127.0.0.1', () => r()));
+  const moved = createServer((_req, res) => {
+    res.writeHead(301, { location: `http://127.0.0.1:${(other.address() as { port: number }).port}/b/k`, 'content-type': 'application/xml' });
+    res.end('<Error><Code>PermanentRedirect</Code></Error>');
+  });
+  await new Promise<void>((r) => moved.listen(0, '127.0.0.1', () => r()));
+  const st = new S3Storage({ endpoint: `http://127.0.0.1:${(moved.address() as { port: number }).port}`, bucket: 'b', region: 'auto', accessKeyId: 'k', secretAccessKey: 's', pathStyle: true });
+  try {
+    await assert.rejects(st.createMultipart('k', 'text/plain'), /failed with 301 PermanentRedirect/);
+    await assert.rejects(st.head('k'), /failed with 301/);
+    assert.equal(followed, 0);
+  } finally { moved.close(); other.close(); }
 });

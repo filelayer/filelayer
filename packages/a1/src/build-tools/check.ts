@@ -352,9 +352,8 @@ async function bucketAccess(env: Record<string, string | undefined>): Promise<Fi
     return [];
   } catch (e) {
     const m = /failed with (\d{3})\s*(\S*)/.exec(String((e as Error).message));
-    // The store never follows a redirect (the signature covers this request only), so a 301 from
-    // the bucket arrives as fetch's refusal to redirect, not as a status.
-    if (!m && /redirect/i.test(String((e as { cause?: Error }).cause?.message ?? ''))) return wrongRegion('301');
+    // The store never follows a redirect (the signature covers this request only): a 301 from the
+    // bucket arrives as its status, below.
     if (!m) return [{ id: 'bucket_unreachable', severity: 'error', message: 'The S3 endpoint did not answer a signed request.', fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
     const [, status, code] = m;
     if (status === '404') return [{ id: 'bucket_not_found', severity: 'error', message: `The bucket in S3_BUCKET does not exist at S3_ENDPOINT (404${code ? ` ${code}` : ''}).`, fix: 'Check S3_BUCKET and S3_ENDPOINT: the bucket\'s name, and the account or region it lives in.' }];
