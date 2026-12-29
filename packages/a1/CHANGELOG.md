@@ -224,6 +224,17 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   the object is still not there after one more look, a short wait later,
   is the answer `upload_lost`.
 
+- With a project-scoped database (`projectScoped`, where each request is one
+  transaction, as in Managed), the calls of one user in one workspace made
+  at the same time ran one after another: each call records the role the app
+  asserts, and that write locked the user's membership row until the
+  request's transaction ended, even when the role had not changed, so a call
+  waited for every earlier one, storage calls included. An unchanged role now
+  writes nothing and locks nothing; a changed role is still written, and of
+  two first assertions at once the one that ends last is recorded. Measured
+  on PostgreSQL 17. With an ordinary database each statement commits on its
+  own, so the lock ended with the statement.
+
 ## 1.0.0-alpha.5 (24 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release corrects what the package says about the audit trail in Managed.

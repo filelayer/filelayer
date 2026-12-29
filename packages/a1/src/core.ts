@@ -488,21 +488,32 @@ export class Core {
     const a = actor as ActorContext;
     const role: Role | null = a.role;
     // One round trip: find or create the workspace and the actor, and record the asserted role.
-    // Nothing is written when nothing changed, so a busy workspace is not one row everybody locks.
+    // When the membership is already as asserted, nothing is written and no row is locked: an
+    // ON CONFLICT DO UPDATE locks the row it meets even when its WHERE is false, and in a request that
+    // is one transaction (projectScoped) that lock lasted to the COMMIT, so the same user's calls at
+    // once ran one after another. Here the row is read, inserted only when there is none (DO NOTHING),
+    // and updated only when it differs; a plain UPDATE locks only the rows it changes.
     const statement = `
       WITH wi AS (INSERT INTO filelayer.workspace (id, project_id, external_id) VALUES ($1, $3, $4) ON CONFLICT (project_id, external_id) DO NOTHING RETURNING id),
            w AS (SELECT id FROM wi UNION ALL SELECT id FROM filelayer.workspace WHERE project_id = $3 AND external_id = $4 LIMIT 1),
            ai AS (INSERT INTO filelayer.actor (id, project_id, kind, external_id) VALUES ($2, $3, 'user', $5) ON CONFLICT (project_id, kind, external_id) DO NOTHING RETURNING id),
            a AS (SELECT id FROM ai UNION ALL SELECT id FROM filelayer.actor WHERE project_id = $3 AND kind = 'user' AND external_id = $5 LIMIT 1),
            gone AS (DELETE FROM filelayer.membership m USING w, a WHERE $6::text IS NULL AND m.workspace_id = w.id AND m.actor_id = a.id RETURNING 1),
-           kept AS (INSERT INTO filelayer.membership (workspace_id, actor_id, project_id, role) SELECT w.id, a.id, $3, $6 FROM w, a WHERE $6::text IS NOT NULL
-                    ON CONFLICT (workspace_id, actor_id) DO UPDATE SET role = EXCLUDED.role, source = 'asserted', asserted_at = now()
-                    WHERE filelayer.membership.role IS DISTINCT FROM EXCLUDED.role OR filelayer.membership.source <> 'asserted' RETURNING 1)
-      SELECT w.id AS workspace_id, a.id AS actor_id FROM w, a`;
+           cur AS (SELECT 1 FROM filelayer.membership m, w, a WHERE m.workspace_id = w.id AND m.actor_id = a.id),
+           made AS (INSERT INTO filelayer.membership (workspace_id, actor_id, project_id, role) SELECT w.id, a.id, $3, $6 FROM w, a
+                    WHERE $6::text IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cur) ON CONFLICT (workspace_id, actor_id) DO NOTHING RETURNING 1),
+           changed AS (UPDATE filelayer.membership m SET role = $6, source = 'asserted', asserted_at = now() FROM w, a
+                    WHERE $6::text IS NOT NULL AND m.workspace_id = w.id AND m.actor_id = a.id AND (m.role IS DISTINCT FROM $6::text OR m.source <> 'asserted') RETURNING 1)
+      SELECT w.id AS workspace_id, a.id AS actor_id,
+             ($6::text IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cur) AND NOT EXISTS (SELECT 1 FROM made)) AS lost
+      FROM w, a`;
     const params = [uuidv7(), uuidv7(), this.projectId, a.workspace, a.user, role];
-    let row = (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
-    // Another request created the same workspace or actor between this statement's snapshot and its insert: once more sees it.
-    row ??= (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
+    type Row = { workspace_id: string; actor_id: string; lost: boolean };
+    let row: Row | undefined = (await this.db.query<Row>(statement, params)).rows[0];
+    // Another request created the same workspace, actor or membership between this statement's snapshot
+    // and its insert (lost: its membership insert gave way, and its role may differ): once more sees it,
+    // and records this role if it is not the one there.
+    if (!row || row.lost) row = (await this.db.query<Row>(statement, params)).rows[0];
     if (!row) throw new Error('filelayer: could not record the actor');
     const { workspace_id: workspaceId, actor_id: actorId } = row;
     return { projectId: this.projectId, workspaceId, actorId, user: a.user, workspace: a.workspace, role };
