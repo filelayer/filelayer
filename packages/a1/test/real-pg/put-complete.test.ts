@@ -39,9 +39,11 @@ for (let round = 1; round <= ROUNDS; round++) {
       await fl.uploads.complete(u.id, { actor });
       assert.ok(late, 'the PUT was sent while complete held its claim');
       const res = await late!;
-      const answer = await res.json() as { error?: { code: string } };
-      assert.equal(res.status, 409, JSON.stringify(answer));
-      assert.equal(answer.error?.code, 'upload_closed');
+      // The status first, from the text: a PUT let through answers 200 with no body, and json() would
+      // fail on that before saying what happened.
+      const text = await res.text();
+      assert.equal(res.status, 409, `the PUT sent during the claim answered ${res.status} ${text}`);
+      assert.equal((JSON.parse(text) as { error?: { code: string } }).error?.code, 'upload_closed');
       const key = (await admin.query<{ storage_key: string }>(`SELECT storage_key FROM filelayer.file_version`)).rows[0]!.storage_key;
       const bytes = new TextDecoder().decode(new Uint8Array(await new Response(await storage.read(key)).arrayBuffer()));
       assert.equal(bytes, 'GOOD-bytes-0123456789');
