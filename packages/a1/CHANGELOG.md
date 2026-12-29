@@ -60,6 +60,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   to the wrong bytes. A download that redirects to a signed URL is not changed
   by this.
 
+- With an API key (Managed), a share link, a public file or a byte URL served
+  from a Next.js app no longer hangs. Next's patched `fetch` returns responses
+  whose `body.cancel()` never resolves, and the SDK waited for it after each
+  redirect, so the visitor got no answer at all (next dev and next start,
+  Node 22 and 26). The SDK still cancels the body but no longer waits for it;
+  `createClient()` does the same when it waits out a 429. No change to make.
+
 - A visitor of a share link, a public file or a byte URL the mounted handler
   serves gets an error with no `details` and no `fix`, whatever its code;
   both are written for the app's developer. A 402 `plan_limit_reached` says
