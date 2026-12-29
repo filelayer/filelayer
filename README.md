@@ -218,6 +218,16 @@ projects should not start on it. Its documentation is
 [`packages/core/README.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/README.md),
 which is also its README on npm.
 
+## Badge
+
+If your app keeps its users' files with Filelayer, you can say so in your README:
+
+[![Files powered by Filelayer](https://filelayer.dev/badge/files-powered-by-filelayer.svg)](https://filelayer.dev)
+
+```md
+[![Files powered by Filelayer](https://filelayer.dev/badge/files-powered-by-filelayer.svg)](https://filelayer.dev)
+```
+
 ## This repository
 
 The code of `filelayer` is developed on the
