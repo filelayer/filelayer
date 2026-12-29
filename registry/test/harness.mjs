@@ -26,14 +26,21 @@ export const SABOTAGE = {
   'share: one action at a time': ['share-dialog', 'if (inFlight.current) return false', 'if (false) return false'],
   'share: drop an older list': ['share-dialog', 'if (mine === generation.current) setShares(list)', 'setShares(list)'],
   'share: no result in another file': ['share-dialog', '      if (!stillHere(forFile)) return\n      setCreated(share)', '      setCreated(share)'],
+  'share: drop a list once closed': ['share-dialog', '      generation.current++\n      setCreated(null)', '      setCreated(null)'],
+  'share: forget the file once closed': ['share-dialog', '      setCreated(null)\n      setCopied(false)\n      setError(null)\n      setShares(null)\n      return', '      return'],
+  'share: no revoke result in another file': ['share-dialog', '      await fl.unshare(shareId)\n      if (!stillHere(forFile)) return\n', '      await fl.unshare(shareId)\n'],
+  'share: drop an older error': ['share-dialog', 'if (mine === generation.current) setError(message(err))', 'setError(message(err))'],
   'audit: one page at a time': ['audit-log', 'if (after && more.current) return', 'if (false) return'],
   'audit: drop a page of older filters': ['audit-log', 'if (mine !== generation.current) return\n', ''],
+  'audit: free Load more after a page': ['audit-log', 'if (after) more.current = false', 'if (false) more.current = false'],
+  'audit: clear the old list on new filters': ['audit-log', '        setEvents([])\n        setCursor(null)\n', ''],
 };
 
 const UI = `import * as React from "react"
 const el = (tag) => (props) => React.createElement(tag, props)
 export const Button = ({ variant, size, asChild, ...p }) => React.createElement("button", p)
-export const Dialog = ({ open, onOpenChange, children }) => (open ? React.createElement("div", { role: "dialog" }, children) : null)
+// Keeps its content mounted when closed, as an animated dialog does for a moment, so a test can see what a closed dialog still holds.
+export const Dialog = ({ open, onOpenChange, children }) => React.createElement("div", { role: "dialog", hidden: !open }, children)
 export const DialogContent = el("div"), DialogHeader = el("div"), DialogTitle = el("h2"), DialogDescription = el("p")
 export const Input = el("input"), Label = el("label")
 export const Table = el("table"), TableHeader = el("thead"), TableBody = el("tbody"), TableRow = el("tr"), TableHead = el("th"), TableCell = el("td")

@@ -103,7 +103,12 @@ export function ShareDialog({
 
   React.useEffect(() => {
     if (!open) {
+      // Closed: nothing of this file stays to be painted on the next open, and a list still on its way is dropped.
       generation.current++
+      setCreated(null)
+      setCopied(false)
+      setError(null)
+      setShares(null)
       return
     }
     setCreated(null)

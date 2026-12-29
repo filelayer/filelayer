@@ -29,7 +29,7 @@
       "name": "audit-log",
       "type": "registry:component",
       "title": "Filelayer audit log",
-      "description": "The workspace's audit trail, newest first: who did what to which file and what was refused, with filters and paging. For admins and owners; anyone else is told they cannot read it.",
+      "description": "The workspace's audit trail, newest first: who did what to which file and what was refused, with filters and paging. For admins and owners; for anyone else the server refuses it, and the component shows the refusal.",
       "dependencies": ["filelayer"],
       "registryDependencies": ["button", "input", "label", "table"],
       "files": [

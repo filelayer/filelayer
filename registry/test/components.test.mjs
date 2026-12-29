@@ -73,6 +73,49 @@ test('share: a link created for one file does not show its URL in the dialog of 
   assert.equal(ui.host.querySelector('#fl-share-url') === null, true, "f1's new link is shown in f2's dialog");
 });
 
+test('share: a list that answers after the dialog closed is not kept', async () => {
+  const fl = fakeClient();
+  const props = { fileId: 'f1', onOpenChange() {}, client: fl.client };
+  const ui = await mount(createElement(ShareDialog, { ...props, open: true }));
+  const late = fl.pending('shares')[0];
+  await ui.rerender(createElement(ShareDialog, { ...props, open: false }));
+  await answer(late, [share('s1')]);
+  assert.equal(Boolean(byText(ui.host, 'button', 'Revoke')), false, 'a list answered after closing is in the closed dialog');
+});
+
+test('share: closing the dialog forgets the link URL shown once', async () => {
+  const fl = fakeClient();
+  const props = { fileId: 'f1', onOpenChange() {}, client: fl.client };
+  const ui = await mount(createElement(ShareDialog, { ...props, open: true }));
+  await answer(fl.pending('shares')[0], []);
+  await act(async () => byText(ui.host, 'button', 'Create link').click());
+  await answer(fl.pending('share')[0], share('s1', { url: 'https://example.test/s/secret' }));
+  await answer(fl.pending('shares')[1], [share('s1')]);
+  await ui.rerender(createElement(ShareDialog, { ...props, open: false }));
+  assert.equal(ui.host.querySelector('#fl-share-url') === null, true, 'the URL is still held by the closed dialog, to be painted on the next open');
+});
+
+test("share: a revoke that ends after the dialog moved to another file does not load the old file's links there", async () => {
+  const fl = fakeClient();
+  const props = { open: true, onOpenChange() {}, client: fl.client };
+  const ui = await mount(createElement(ShareDialog, { ...props, fileId: 'f1' }));
+  await answer(fl.pending('shares')[0], [share('s0')]);
+  await act(async () => byText(ui.host, 'button', 'Revoke').click());
+  await ui.rerender(createElement(ShareDialog, { ...props, fileId: 'f2' }));
+  await answer(fl.pending('unshare')[0], undefined);
+  assert.equal(fl.pending('shares').filter((c) => c.args[0] === 'f1').length, 1, "f1's links were asked for again, into f2's dialog");
+});
+
+test("share: an error of the old file's list is not shown in the new file's dialog", async () => {
+  const fl = fakeClient();
+  const props = { open: true, onOpenChange() {}, client: fl.client };
+  const ui = await mount(createElement(ShareDialog, { ...props, fileId: 'f1' }));
+  const old = fl.pending('shares')[0];
+  await ui.rerender(createElement(ShareDialog, { ...props, fileId: 'f2' }));
+  await act(async () => old.reject(new Error('the old list failed')));
+  assert.equal(ui.host.querySelector('[role="alert"]') === null, true, "f1's error is shown in f2's dialog");
+});
+
 test('audit: a double click on Load more asks for the next page once', async () => {
   const fl = fakeClient();
   const ui = await mount(createElement(AuditLog, { client: fl.client }));
@@ -92,4 +135,24 @@ test('audit: a page of the old filters, answering after they changed, is not add
   await answer(fl.pending('audit.list')[2], { events: [event('n1')], nextCursor: null });
   await answer(oldPage, { events: [event('old2')], nextCursor: null });
   assert.equal(ui.host.querySelectorAll('tbody tr').length, 1, 'a page of the old filters was appended to the new list');
+});
+
+test('audit: after one page has loaded, Load more loads the next', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(AuditLog, { client: fl.client }));
+  await answer(fl.pending('audit.list')[0], { events: [event('e1')], nextCursor: 'c1' });
+  await act(async () => byText(ui.host, 'button', 'Load more').click());
+  await answer(fl.pending('audit.list')[1], { events: [event('e2')], nextCursor: 'c2' });
+  await act(async () => byText(ui.host, 'button', 'Load more').click());
+  assert.equal(fl.pending('audit.list').length, 3, 'the second Load more asked for nothing');
+});
+
+test('audit: when the first page of new filters fails, nothing of the old list or its cursor stays', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(AuditLog, { client: fl.client }));
+  await answer(fl.pending('audit.list')[0], { events: [event('e1')], nextCursor: 'c1' });
+  await act(async () => byText(ui.host, 'button', 'Filter').click());
+  await act(async () => fl.pending('audit.list')[1].reject(new Error('the new page failed')));
+  assert.equal(ui.host.querySelectorAll('tbody tr').length, 0, 'rows of the old filters are shown under the new ones');
+  assert.equal(Boolean(byText(ui.host, 'button', 'Load more')), false, "Load more would send the old filters' cursor with the new filters");
 });

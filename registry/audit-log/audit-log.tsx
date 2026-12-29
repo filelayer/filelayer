@@ -47,6 +47,22 @@ function message(err: unknown): string {
   return "Something went wrong. Try again."
 }
 
+/** Who did it, for an event no signed-in user made (actor null). */
+function nobody(action: AuditEvent["action"]): string {
+  switch (action) {
+    case "link.download":
+      return "Someone with a link"
+    case "file.download":
+      return "A public download"
+    case "trash.empty":
+    case "file.purge":
+    case "upload.expire":
+      return "Scheduled cleanup"
+    default:
+      return "No signed-in user"
+  }
+}
+
 function when(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })
 }
@@ -69,7 +85,12 @@ export function AuditLog({ fileId, pageSize = 50, client, renderUser, renderFile
     async (after: string | null) => {
       if (after && more.current) return
       if (after) more.current = true
-      else generation.current++
+      else {
+        // New filters: nothing of the old list or its cursor stays, even if the new first page fails.
+        generation.current++
+        setEvents([])
+        setCursor(null)
+      }
       const mine = generation.current
       setLoading(true)
       setError(null)
@@ -105,12 +126,13 @@ export function AuditLog({ fileId, pageSize = 50, client, renderUser, renderFile
 
   function who(ev: AuditEvent): React.ReactNode {
     if (ev.external) return <span className="text-muted-foreground">Someone in another workspace</span>
-    if (ev.actor === null) return <span className="text-muted-foreground">Link or public download</span>
+    if (ev.actor === null) return <span className="text-muted-foreground">{nobody(ev.action)}</span>
     return renderUser ? renderUser(ev.actor) : ev.actor
   }
 
   function what(ev: AuditEvent): React.ReactNode {
-    if (ev.private) return <span className="text-muted-foreground">A private file</span>
+    // private is also true for a file purged since, whatever its access was.
+    if (ev.private) return <span className="text-muted-foreground">Not shown: a private file, or one purged since</span>
     if (ev.fileId) return renderFile ? renderFile(ev.fileId) : ev.fileId
     return <span className="text-muted-foreground">-</span>
   }
