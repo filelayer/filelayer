@@ -74,7 +74,9 @@ import { fl } from "@/lib/filelayer";
 export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 ```
 
-The browser uploads straight to storage; your server lists, shares and
+The browser uploads straight to the bucket when your store signs URLs
+(`s3()`, and Filelayer Managed), and through your mounted handler when it does
+not (the `r2()` binding, `disk()`, `memory()`); your server lists, shares and
 trashes:
 
 ```ts

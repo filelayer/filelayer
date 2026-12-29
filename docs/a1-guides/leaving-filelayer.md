@@ -6,7 +6,7 @@ description: What of a self-hosted Filelayer is yours, how to take the files, li
 
 # Leaving Filelayer
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.5`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 Before you adopt a library that holds your customers' files, you should know how to stop using it. This page is about self-hosted Filelayer: what it leaves in your database and your bucket, how to take it with you, and what to delete. Leaving Filelayer Managed is not covered here.
 
@@ -15,11 +15,11 @@ Before you adopt a library that holds your customers' files, you should know how
 Self-hosted, everything Filelayer keeps is in two places you already own:
 
 - **Your Postgres**, in one schema, `filelayer`: the workspaces and users it has been told about, the files and their versions, uploads in progress, links and access (`filelayer."grant"`), the audit trail (`filelayer.audit_event`) and the project's audit key (`filelayer.project_secret`). The signing secret is in your app's configuration, not in the database.
-- **Your bucket**: one object per file version, at the key in `filelayer.file_version.storage_key`, which is `w/<workspace>/f/<file>/v/<version>`, under the `prefix` you set if you set one. The object is the bytes that were uploaded: the library does not encrypt them. On a store made with `s3()`, Filelayer also checks the store with short-lived objects under `filelayer-probe/` (under your `prefix` too). The check deletes them, but one cut short leaves objects or unfinished multipart uploads there until a later check sweeps them.
+- **Your bucket**: one object per file version, at the key in `filelayer.file_version.storage_key`, which is `w/<workspace>/f/<file>/v/<version>`, under the `prefix` you set if you set one. With a store that does not sign URLs (`disk()`, `r2()`), that key ends in `.recv-` and 24 hexadecimal characters, because each upload writes an object of its own; an upload cut short can leave another object named that way, which the package's LIMITATIONS says when you may delete. The object is the bytes that were uploaded: the library does not encrypt them. On a store made with `s3()`, Filelayer also checks the store with short-lived objects under `filelayer-probe/` (under your `prefix` too). The check deletes them, but one cut short leaves objects or unfinished multipart uploads there until a later check sweeps them.
 
 It calls nothing else. In the published package, Filelayer's servers are named only by Managed mode (`dist/managed.js`) and by the command-line tool's account commands (`dist/build-tools/account.js`); in the check below, no request leaves the machine the app, its Postgres and its bucket run on.
 
-The tables are not part of the API and can change before 1.0. Every SQL statement on this page, and the deletes in the bucket, are run against alpha.5 on every commit, on a bucket in a folder and on a local S3 (see Check it yourself). Aborting multipart uploads is not run.
+The tables are not part of the API and can change before 1.0. Every SQL statement on this page, and the deletes in the bucket, are run against alpha.6 on every commit, on a bucket in a folder and on a local S3 (see Check it yourself). Aborting multipart uploads is not run.
 
 ## Take it with you
 
@@ -48,7 +48,7 @@ A file shared with its whole workspace has a row with `subject_type` `workspace`
 
 ## Check it yourself
 
-`node tools/a1-guide-proofs.mjs` in the Filelayer repository installs alpha.5 from npm, runs it with Postgres in the process and the bucket in a folder, uploads files to two workspaces, makes a link and records a refusal, and then does what this page says. It checks that:
+`node tools/a1-guide-proofs.mjs` in the Filelayer repository installs alpha.6 from npm, runs it with Postgres in the process and the bucket in a folder, uploads files to two workspaces, makes a link and records a refusal, and then does what this page says. It checks that:
 
 - the files query returns every file, private ones included;
 - each object read at its `storage_key` is the bytes uploaded;
@@ -63,6 +63,6 @@ Each statement it runs must appear on this page exactly as written, so the page 
 
 ## Sources
 
-- Filelayer 1.0.0-alpha.5, the schema: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/src/schema.ts
-- Filelayer 1.0.0-alpha.5 specification, audit.export: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/spec/filelayer.yaml
+- Filelayer 1.0.0-alpha.6, the schema: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/src/schema.ts
+- Filelayer 1.0.0-alpha.6 specification, audit.export: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/spec/filelayer.yaml
 - The checks behind this page: https://github.com/filelayer/filelayer/blob/main/tools/a1-guide-proofs.mjs

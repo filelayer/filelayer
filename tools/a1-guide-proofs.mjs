@@ -112,13 +112,13 @@ if (process.argv.includes('--self-test')) {
   process.exit(0);
 }
 
-async function bench(mod, settings = {}, store = null) {
+async function bench(mod, settings = {}, store = null, options = {}) {
   const { filelayer, disk } = await import(pathToFileURL(mod.pkg));
   const { PGlite } = await import(pathToFileURL(mod.pglite));
   const bucket = mkdtempSync(join(tmpdir(), 'a1-guide-bucket-'));
   const database = new PGlite();
   let resolve = () => null;
-  const fl = filelayer({ database, storage: store ?? disk(bucket), publicUrl: ORIGIN, signingSecret: 'ci-only-signing-secret', resolveActor: (r) => resolve(r), settings });
+  const fl = filelayer({ database, storage: store ?? disk(bucket), publicUrl: ORIGIN, signingSecret: 'ci-only-signing-secret', resolveActor: (r) => resolve(r), settings, ...options });
   await fl.ready();
   const call = (method, path, body) => fl.handlers.fetch(new Request(`${ORIGIN}${MOUNT}${path}`, {
     method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
@@ -183,6 +183,76 @@ async function ownRules(mod) {
   await t.cleanup();
 }
 
+// A rule about one file: the fileAccess option (alpha.6). The app's rule here is a plan: report.pdf only
+// for users on the Pro plan. Each check is a sentence of the page's section on fileAccess.
+async function fileRule(mod) {
+  const plan = { user_admin: 'pro', user_ana: 'pro', user_bob: 'free' };
+  let answer = 'rule';
+  const t = await bench(mod, {}, null, {
+    fileAccess: ({ actor, file }) => {
+      if (answer === 'throw') throw new Error('the plan service is down');
+      if (answer === 'yes') return true;
+      if (file.name !== 'report.pdf') return true;
+      return actor !== null && plan[actor.user] === 'pro' ? true : { allow: false, reason: 'not_pro' };
+    },
+  });
+  const admin = { user: 'user_admin', workspace: 'finance', role: 'admin' };
+  const report = await t.file(admin, 'report.pdf', 'the report', 'workspace');
+  const notes = await t.file(admin, 'notes.txt', 'the notes', 'workspace');
+  let session = null;
+  t.as(() => session && { user: session.user, workspace: 'finance', role: 'role' in session ? session.role : 'member' });
+  const names = async () => ((await (await t.call('GET', '/files')).json()).files ?? []).map((f) => f.name).sort().join(',');
+
+  session = { user: 'user_ana' };
+  check('fileAccess: a Pro user gets report.pdf from the handler and sees it listed', (await t.call('GET', `/files/${report}/content`)).status === 200 && (await names()) === 'notes.txt,report.pdf');
+
+  session = { user: 'user_bob' };
+  const bobGet = await t.call('GET', `/files/${report}/content`);
+  check('fileAccess: a Free user gets 404 not_found for report.pdf, as if it were not there, and still gets the other file', bobGet.status === 404 && (await bobGet.json().catch(() => ({})))?.error?.code === 'not_found' && (await t.call('GET', `/files/${notes}/content`)).status === 200, `${bobGet.status}`);
+  check('fileAccess: report.pdf is left out of the Free user\'s files.list', (await names()) === 'notes.txt');
+  const reasons = (await denies(t.fl, admin, 'user_bob')).map((e) => e.reason);
+  check('fileAccess: the refusal is recorded in the trail as app_rule:<reason>, and the caller never sees the reason', reasons.includes('app_rule:not_pro') && !JSON.stringify(await (await t.call('GET', `/files/${report}/content`)).json().catch(() => ({}))).includes('not_pro'), reasons.join(' '));
+  let serverCall = 'served';
+  try { await t.fl.files.downloadUrl(report, { actor: { user: 'user_bob', workspace: 'finance', role: 'member' } }); } catch (e) { serverCall = e?.code ?? 'threw'; }
+  check('fileAccess: the server call fl.files.downloadUrl is refused the same way, not_found', serverCall === 'not_found', serverCall);
+  const link = await t.fl.shares.link(report, { actor: admin, expiresIn: '7d' });
+  check('fileAccess: a share link to report.pdf is asked too, with actor null, and refused', (await t.fl.handlers.fetch(new Request(link.url))).status === 404);
+
+  answer = 'yes';
+  session = { user: 'user_eve', role: null };
+  check('fileAccess only takes access away: a rule that says yes does not open the file to a user with role null', (await t.call('GET', `/files/${report}/content`)).status === 404);
+
+  session = { user: 'user_vic', role: 'viewer' };
+  const vicDelete = await t.call('DELETE', `/files/${notes}`);
+  check('fileAccess only takes access away: a viewer asking to delete is refused by Filelayer (403 role_too_low) whatever the rule says', vicDelete.status === 403 && (await vicDelete.json().catch(() => ({})))?.error?.details?.reason === 'role_too_low', `${vicDelete.status}`);
+
+  answer = 'rule';
+  let adminShare = 'made';
+  try { await t.fl.shares.link(report, { actor: { user: 'user_carol', workspace: 'finance', role: 'admin' } }); } catch (e) { adminShare = e?.code ?? 'threw'; }
+  check('fileAccess applies to admins too: a rule that refuses an admin stops that admin sharing the file', adminShare === 'not_found', adminShare);
+  await t.cleanup();
+
+  const p = await bench(mod, { allowPublic: true }, null, { fileAccess: () => true });
+  const logo = await p.file(admin, 'logo.txt', 'the logo', 'public');
+  const { publicUrl } = await p.fl.files.get(logo, { actor: admin });
+  const pub = await p.fl.handlers.fetch(new Request(publicUrl));
+  check('fileAccess: with it set, a public file is sent private, no-store', pub.status === 200 && /private/.test(pub.headers.get('cache-control') ?? '') && /no-store/.test(pub.headers.get('cache-control') ?? ''), pub.headers.get('cache-control'));
+  await p.cleanup();
+  return fileRuleThrows(mod);
+}
+
+async function fileRuleThrows(mod) {
+  const t = await bench(mod, {}, null, { fileAccess: ({ file }) => { if (file.name === 'report.pdf') throw new Error('the plan service is down'); return true; } });
+  const admin = { user: 'user_admin', workspace: 'finance', role: 'admin' };
+  const report = await t.file(admin, 'report.pdf', 'the report', 'workspace');
+  let session = null;
+  t.as(() => session && { user: session.user, workspace: 'finance', role: 'member' });
+  session = { user: 'user_ana' };
+  const thrown = await t.call('GET', `/files/${report}/content`);
+  check('fileAccess: a rule that throws denies, 404, recorded as app_rule_error', thrown.status === 404 && (await denies(t.fl, admin, 'user_ana')).some((e) => e.reason === 'app_rule_error'), `${thrown.status}`);
+  await t.cleanup();
+}
+
 // The two ways in with no signed-in user (08): a public file, and a share link, which stops when the file
 // goes to the trash as well as when it expires, is used up or is revoked.
 async function noUser(mod) {
@@ -244,7 +314,7 @@ async function leaving(mod) {
   const sentById = new Map([...sent].map(([k, v]) => [k, v]));
   const apiIds = (await t.fl.files.list({ actor: acmeAdmin })).files.map((f) => f.id);
   check('each object is the bytes uploaded, read straight from the bucket at storage_key: no encryption by the library', rows.every((r) => [...sentById.values()].includes(exported.get(r.id))) && [...exported.values()].sort().join('|') === [...sent.values()].sort().join('|'));
-  check('storage_key is the object\'s key in your bucket: <prefix>w/<workspace>/f/<file>/v/<version>', rows.every((r) => /^w\/[0-9a-f-]{36}\/f\/[0-9a-f-]{36}\/v\/[0-9a-f-]{36}$/.test(r.storage_key)), rows[0]?.storage_key);
+  check('storage_key is the object\'s key in your bucket: <prefix>w/<workspace>/f/<file>/v/<version>, and with a store that does not sign (disk() here) it ends in .recv- and 24 hexadecimal characters', rows.every((r) => /^w\/[0-9a-f-]{36}\/f\/[0-9a-f-]{36}\/v\/[0-9a-f-]{36}\.recv-[0-9a-f]{24}$/.test(r.storage_key)), rows[0]?.storage_key);
   check('the API agrees for a workspace: files.list as its admin names the workspace file (private files stay with their uploader unless adminPrivateAccess is read)', apiIds.length === 1);
 
   // 2. Links and permissions are rows too.
@@ -316,6 +386,7 @@ async function leavingS3(mod) {
 const mod = install();
 try {
   await ownRules(mod);
+  await fileRule(mod);
   await noUser(mod);
   await leaving(mod);
   await leavingS3(mod);

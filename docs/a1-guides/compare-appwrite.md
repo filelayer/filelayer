@@ -11,7 +11,7 @@ description: Appwrite Storage gives files team and role permissions and file tok
 
 Use Appwrite if your app already runs on Appwrite, or you want database, auth and files from one platform: its Storage gives files permissions per team and role, and file tokens that can expire and be deleted one by one. Filelayer is the alternative when your Node.js app keeps its own auth and database. We make it: the check takes the user, the workspace and the role from your app's session, on Filelayer Managed or on your own Postgres and bucket.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.5`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.6`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.
 
 ## What each option is
 
@@ -96,4 +96,4 @@ Use Appwrite if your app already runs on Appwrite, or you want database, auth an
 - Filelayer, Who accessed this file?: /guides/who-accessed-this-file
 - Filelayer, Add file uploads: /guides/add-file-uploads
 - Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE
-- Filelayer 1.0.0-alpha.5 specification, tag `filelayer-v1.0.0-alpha.5`
+- Filelayer 1.0.0-alpha.6 specification, tag `filelayer-v1.0.0-alpha.6`
