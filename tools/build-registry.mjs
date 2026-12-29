@@ -41,7 +41,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'registry');
 const OUT = join(ROOT, 'web', 'r');
-const NOT_COMPONENTS = new Set(['node_modules', 'types']);
+// types/ holds the shapes of shadcn's base components and test/ the components' tests (registry/test/sabotage.mjs):
+// neither is served, and neither is a component a user installs.
+const NOT_COMPONENTS = new Set(['node_modules', 'types', 'test']);
 const ALLOWED_DEP = /^(filelayer|@filelayer\/[a-z0-9-]+|react)(@[\w.^~<>=-]+)?$/;
 /** web/r/ is not served yet (00, 27 Dec 2026): the first public registry arrives with 03's components and their
  *  reviewed guide. Until this is true, the gate builds in memory and requires that web/r/ does not exist. */
