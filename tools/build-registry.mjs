@@ -21,7 +21,18 @@
  *     whose registryDependencies point at another host: the user installs what
  *     an item names, so it names nothing but us and React;
  *   - the sources not typechecking, strict, against the published filelayer
- *     pinned in registry/package.json (registry/tsconfig.json).
+ *     pinned in registry/package.json (registry/tsconfig.json);
+ *   - an item that installs filelayer without naming one exact version, or one
+ *     other than the version the sources typecheck against, or one the guide
+ *     (docs/a1-guides/ui-components.md) does not name as tested for that item,
+ *     or one npm does not have (UNVERIFIED, never a pass, when npm cannot be
+ *     reached).
+ *
+ * Why an exact version. "filelayer" alone installs the latest dist-tag and
+ * "filelayer@next" whatever next is that day: either way the same served JSON
+ * installs a different filelayer tomorrow with no commit here, and the guide's
+ * "tested with" line becomes false on its own. Moving the version is a commit
+ * that changes the item, registry/package.json and the guide together.
  *
  * History. Until 27 December 2026 this ran `npx -y shadcn@4.24.0`, fetched from
  * the network on every run with no lockfile, was in no step of verify or CI, and
@@ -45,9 +56,12 @@ const OUT = join(ROOT, 'web', 'r');
 // neither is served, and neither is a component a user installs.
 const NOT_COMPONENTS = new Set(['node_modules', 'types', 'test']);
 const ALLOWED_DEP = /^(filelayer|@filelayer\/[a-z0-9-]+|react)(@[\w.^~<>=-]+)?$/;
-/** web/r/ is not served yet (00, 27 Dec 2026): the first public registry arrives with 03's components and their
- *  reviewed guide. Until this is true, the gate builds in memory and requires that web/r/ does not exist. */
-const SERVED = false;
+/** Whether web/r/ is served. It was not until the components had a reviewed guide (/guides/ui-components):
+ *  while false, the gate builds in memory and requires that web/r/ does not exist. Now true, web/r/ is
+ *  committed, built by --write only, and compared byte for byte. */
+const SERVED = true;
+const GUIDE = join(ROOT, 'docs', 'a1-guides', 'ui-components.md');
+const EXACT = /^filelayer@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 // What an item may say, and nothing else (06, 27 Dec 2026): envVars, a target outside registry/, another
 // registry's namespace or a plain http URL all passed the first version of this gate.
 const ITEM_KEYS = new Set(['$schema', 'name', 'type', 'title', 'description', 'dependencies', 'registryDependencies', 'files']);
@@ -81,6 +95,33 @@ export function itemProblems(name, item) {
     for (const k of Object.keys(f)) if (!FILE_KEYS.has(k)) out.push(`${name}: file key ${k} is not path, type or content.`);
     if (!TYPES.has(f.type)) out.push(`${name}: file type ${f.type} is not ${[...TYPES].join(', ')}.`);
     if (typeof f.path !== 'string' || !/^registry\/[a-z0-9-]+\/[\w-][\w.-]*$/.test(f.path)) out.push(`${name}: file path ${f.path} is not registry/<item>/<file>.`);
+  }
+  return out;
+}
+
+/** The filelayer an item installs: one exact version, the one the sources typecheck against, and the one the
+ *  guide names as tested for that item. Pure: tested is { <item name>: <version> } read from the guide. */
+export function pinProblems(name, item, typechecked, tested) {
+  const deps = (item.dependencies ?? []).filter((d) => d === 'filelayer' || d.startsWith('filelayer@'));
+  if (!deps.length) return [];
+  const out = [];
+  for (const d of deps) {
+    const m = EXACT.exec(d);
+    if (!m) { out.push(`${name}: dependency ${d} does not name one exact filelayer version (filelayer@x.y.z): the same JSON would install a different filelayer later, with no commit.`); continue; }
+    if (m[1] !== typechecked) out.push(`${name}: installs filelayer ${m[1]}, and the sources typecheck against ${typechecked} (registry/package.json).`);
+    if (tested[item.name] !== m[1]) out.push(`${name}: installs filelayer ${m[1]}, and the guide ${tested[item.name] ? `names ${tested[item.name]}` : 'names no tested version'} for ${item.name}.`);
+  }
+  return out;
+}
+
+/** The tested version the guide names for each item: in the section that holds the item's add command, the
+ *  line "Tested with `filelayer@<version>`". Pure over the guide's text. */
+export function testedIn(md) {
+  const out = {};
+  for (const section of md.split(/^### /m).slice(1)) {
+    const item = /https:\/\/filelayer\.dev\/r\/([a-z0-9-]+)\.json/.exec(section)?.[1];
+    const v = /Tested with `filelayer@([^`]+)`/.exec(section)?.[1];
+    if (item && v) out[item] = v;
   }
   return out;
 }
@@ -123,6 +164,15 @@ if (process.argv.includes('--self-test')) {
     ['a file name that starts with a dot fails', itemProblems('a', { type: 'registry:component', files: [{ path: 'registry/a/..', type: 'registry:component', content: 'x' }] }).length === 1],
     ['web/r/ present while not served fails', servedProblems(false, true).length === 1],
     ['web/r/ absent while not served passes', servedProblems(false, false).length === 0],
+    ['an exact version, typechecked and named by the guide, passes', pinProblems('a', { name: 'a', dependencies: ['filelayer@1.0.0-alpha.5'] }, '1.0.0-alpha.5', { a: '1.0.0-alpha.5' }).length === 0],
+    ['filelayer with no version fails', pinProblems('a', { name: 'a', dependencies: ['filelayer'] }, '1.0.0-alpha.5', { a: '1.0.0-alpha.5' }).length === 1],
+    ['filelayer@next fails', pinProblems('a', { name: 'a', dependencies: ['filelayer@next'] }, '1.0.0-alpha.5', { a: '1.0.0-alpha.5' }).length === 1],
+    ['a range fails', pinProblems('a', { name: 'a', dependencies: ['filelayer@^1.0.0-alpha.5'] }, '1.0.0-alpha.5', { a: '1.0.0-alpha.5' }).length === 1],
+    ['a version the sources do not typecheck against fails', pinProblems('a', { name: 'a', dependencies: ['filelayer@1.0.0-alpha.4'] }, '1.0.0-alpha.5', { a: '1.0.0-alpha.4' }).length === 1],
+    ['a version the guide does not name fails', pinProblems('a', { name: 'a', dependencies: ['filelayer@1.0.0-alpha.5'] }, '1.0.0-alpha.5', { a: '1.0.0-alpha.6' }).length === 1],
+    ['an item the guide has no tested line for fails', pinProblems('a', { name: 'a', dependencies: ['filelayer@1.0.0-alpha.5'] }, '1.0.0-alpha.5', {}).length === 1],
+    ['an item without filelayer has nothing to pin', pinProblems('a', { name: 'a', dependencies: ['react'] }, '1.0.0-alpha.5', {}).length === 0],
+    ['the guide line is read per section', JSON.stringify(testedIn('# G\n### A\nnpx shadcn add https://filelayer.dev/r/a.json\nTested with `filelayer@1.0.0`.\n### B\nnpx shadcn add https://filelayer.dev/r/b.json\n')) === '{"a":"1.0.0"}'],
   ];
   let bad = 0;
   for (const [what, ok] of cases) { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) bad++; }
@@ -142,6 +192,22 @@ const registry = JSON.parse(readFileSync(join(SRC, 'registry.json'), 'utf8'));
 const dirs = readdirSync(SRC).filter((d) => !NOT_COMPONENTS.has(d) && statSync(join(SRC, d)).isDirectory());
 problems.push(...unlisted(dirs, registry.items));
 for (const i of registry.items) problems.push(...itemProblems(`registry.json item ${i.name}`, i));
+const typechecked = JSON.parse(readFileSync(join(SRC, 'package.json'), 'utf8')).devDependencies.filelayer;
+const tested = existsSync(GUIDE) ? testedIn(readFileSync(GUIDE, 'utf8')) : {};
+for (const i of registry.items) problems.push(...pinProblems(`registry.json item ${i.name}`, i, typechecked, tested));
+// That npm has each pinned version: read-only, and a registry npm cannot reach is UNVERIFIED in the output, never a pass.
+const unverified = [];
+for (const v of new Set(registry.items.flatMap((i) => (i.dependencies ?? []).map((d) => EXACT.exec(d)?.[1]).filter(Boolean)))) {
+  let got;
+  try {
+    got = execFileSync('npm', ['view', `filelayer@${v}`, 'version'], { stdio: 'pipe', timeout: 30000 }).toString().trim();
+  } catch (e) {
+    if (/E404|No match found/.test(String(e.stderr ?? ''))) problems.push(`filelayer ${v}, pinned by the registry, is not on npm.`);
+    else unverified.push(`UNVERIFIED: whether npm has filelayer ${v} (npm view did not answer).`);
+    continue;
+  }
+  if (got !== v) problems.push(`filelayer ${v}, pinned by the registry, is not on npm (npm view answered "${got}").`);
+}
 
 const tmp = mkdtempSync(join(tmpdir(), 'fl-registry-'));
 try {
@@ -173,4 +239,5 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log(`build-registry: ${registry.items.length} item(s) built from registry/ with the pinned shadcn${SERVED ? (process.argv.includes('--write') ? ', written to web/r/' : ', identical to web/r/') : ' in memory; web/r/ is not served yet and does not exist'}; dependencies only filelayer and React; the sources typecheck against filelayer ${JSON.parse(readFileSync(join(SRC, 'package.json'), 'utf8')).devDependencies.filelayer}.`);
+for (const u of unverified) console.log(u);
+console.log(`build-registry: ${registry.items.length} item(s) built from registry/ with the pinned shadcn${SERVED ? (process.argv.includes('--write') ? ', written to web/r/' : ', identical to web/r/') : ' in memory; web/r/ is not served yet and does not exist'}; dependencies only filelayer and React; every item installs filelayer ${typechecked} exactly, the version the sources typecheck against and the guide names${unverified.length ? ' (whether npm has it: UNVERIFIED)' : ', which npm has'}.`);
