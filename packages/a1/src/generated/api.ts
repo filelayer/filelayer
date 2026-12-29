@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ed3f0a4df4893995). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 92ed8e1a60f2e9bb). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -143,6 +143,8 @@ export type FileObject = {
   trashedAt?: Timestamp;
   /** When the bytes of a trashed file are removed; restore works until then. */
   purgeAfter?: Timestamp;
+  /** Only in the answer to files.setAccess: how many of the file's share links are still open (not revoked, expired or used up). */
+  openLinks?: number;
 };
 
 /** One HTTP request the client sends as given, with exactly these headers, before expiresAt. */
@@ -206,7 +208,7 @@ export type AuditEvent = {
   at: Timestamp;
   action: AuditAction;
   decision: "allow" | "deny";
-  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace). */
+  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it, or files.setAccess did), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace). */
   reason: string | null;
   /** The app's user id. null for a link or public download, which no signed-in user makes. */
   actor: AppId | null;
@@ -715,7 +717,7 @@ export type FilesRestoreOptions = {
 };
 export type FilesRestoreResult = FileObject;
 
-/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Making a file private does not revoke its links. */
+/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks). */
 
 export type FilesSetAccessPath = {
   fileId: FileId;
@@ -724,6 +726,8 @@ export type FilesSetAccessOptions = {
   /** Who is asking, as the application knows them. */
   actor: ActorContext;
   access: Access;
+  /** Revoke the file's share links. Default: true when the call changes the file to private from workspace or public, false otherwise, a file already private included. */
+  revokeLinks?: boolean;
 };
 export type FilesSetAccessResult = FileObject;
 
