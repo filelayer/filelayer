@@ -18,6 +18,10 @@
 //   upload that finishes after its cancel was clicked stays cancelled;
 // - leaving the page (unmounting) aborts what is still sending, and starts
 //   nothing more of the queue.
+//
+// Cancel on a file that already failed marks it cancelled and does not abort
+// its upload on the server: that upload is removed when it expires, by the next
+// run of Filelayer's background jobs.
 
 import * as React from "react"
 import { createClient, FilelayerError, type Client, type FileObject, type UploadTask } from "filelayer/client"
