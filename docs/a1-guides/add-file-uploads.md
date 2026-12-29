@@ -12,7 +12,7 @@ replaces: docs/QUICKSTART.md, docs/guides/private-file-uploads.md
 > Use 1.0.0-alpha.3.1 or later. Earlier alphas have a [security defect](https://github.com/filelayer/filelayer/security/advisories/GHSA-42rm-gr8p-fwh8) with some self-hosted S3-compatible servers.
 
 This guide adds file uploads to a Next.js App Router app that already has sign-in (Clerk or Auth.js). When you finish:
-- the browser uploads straight to storage, and your server never handles the bytes;
+- the browser uploads straight to your bucket with URLs the `s3()` store signs, and your server never handles the bytes;
 - every file belongs to a user and a workspace;
 - a file is private to the person who uploaded it unless you open it to the workspace;
 - users can list, download and delete what they are allowed to.
