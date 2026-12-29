@@ -9,7 +9,7 @@ description: Direct browser uploads to your own bucket, private by default and s
 > **Alpha.** This guide uses `filelayer@1.0.0-alpha.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed (one API key, nothing to run) is not open yet.
 
 This guide adds file uploads to a Next.js App Router app that already has sign-in (Clerk or Auth.js). When you finish:
-- the browser uploads straight to your bucket, and your server never handles the bytes;
+- the browser uploads straight to your bucket with URLs the `s3()` store signs, and your server never handles the bytes;
 - every file belongs to a user and a workspace;
 - a file is private to the person who uploaded it unless you open it to the workspace;
 - users can list, download and delete what they are allowed to.

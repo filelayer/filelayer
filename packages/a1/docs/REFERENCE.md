@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 92ed8e1a60f2e9bb). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 948b2716b2eab360). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -78,7 +78,7 @@ bucket. `disk()` and `r2()` are not affected.
 
 ### `uploads.create`
 
-Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes.
+Start an upload. The answer carries what the browser sends: put, one PUT, or parts, the requests for the first parts of a multipart upload. With a store that signs URLs (s3(), and Filelayer Managed) they are signed requests to the bucket, and the app's server never receives the bytes; with one that does not (the r2() binding, disk(), memory()) they go to the app's mounted handler, which writes the bytes to the store.
 
 The size and content type are signed into each request, so storage refuses anything else. Uploads over multipartThresholdBytes are multipart and can be resumed for 24 hours; smaller ones are one PUT and stay open 1 hour. Parts are 8 MiB, or larger when the file would otherwise need more than 10,000 of them. The file is not listed or readable until uploads.complete succeeds.
 

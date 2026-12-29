@@ -8,7 +8,7 @@ description: Private file uploads per Clerk organization in a Next.js App Router
 
 > **Alpha.** This page uses `filelayer@1.0.0-alpha.1`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
 
-Filelayer adds user files to a Next.js App Router app that signs people in with Clerk. Each Clerk organization is a workspace: a file uploaded in one organization can't be listed, read or downloaded from another. The browser uploads straight to your bucket, and the access check and the audit record happen in the route Filelayer mounts in your app.
+Filelayer adds user files to a Next.js App Router app that signs people in with Clerk. Each Clerk organization is a workspace: a file uploaded in one organization can't be listed, read or downloaded from another. The browser uploads straight to your bucket with signed URLs from the `s3()` store, and the access check and the audit record happen in the route Filelayer mounts in your app.
 
 ## What Clerk and Filelayer each do
 

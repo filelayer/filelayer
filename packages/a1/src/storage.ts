@@ -25,7 +25,7 @@ export class TooLarge extends Error {}
 /** The store holds no upload under this id: it was completed or aborted, by us or by someone else. */
 export class UploadGone extends Error {}
 
-/** A request the browser makes straight to the store, as the core signed it. */
+/** A signed request the browser makes straight to a store that signs URLs. */
 export interface SignedPut {
   method: 'PUT' | 'GET';
   url: string;
@@ -40,7 +40,8 @@ export interface UploadedPart {
 }
 
 /**
- * A store that signs URLs for the browser (S3, R2). With one, uploads go straight to the store
+ * A store that signs URLs for the browser: s3(), for AWS S3 or R2 through its S3 API (the r2()
+ * binding does not sign). With one, uploads go straight to the store
  * and downloads are redirects to short-lived signed URLs: the bytes never pass through the app.
  */
 export interface SigningStorage extends StorageAdapter {

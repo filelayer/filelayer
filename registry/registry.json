@@ -7,7 +7,7 @@
       "name": "filelayer-uploader",
       "type": "registry:component",
       "title": "Filelayer uploader",
-      "description": "A file input that uploads straight to storage through Filelayer's mounted handler, as the signed-in user, into their workspace. Private by default.",
+      "description": "A file input that uploads with Filelayer's mounted handler, as the signed-in user (the bytes go straight to the bucket when your store signs URLs, and through the handler otherwise), into their workspace. Private by default.",
       "dependencies": ["@filelayer/core"],
       "registryDependencies": ["button"],
       "files": [

@@ -1,5 +1,5 @@
-// S3-compatible storage (AWS S3, R2, MinIO): the browser uploads and downloads with URLs the
-// core signs, so the bytes never pass through the app or the Worker. Signature Version 4, written
+// S3-compatible storage (AWS S3, R2 through its S3 API, MinIO): the browser uploads and downloads
+// with signed URLs, so the bytes never pass through the app or the Worker. Signature Version 4, written
 // against the AWS rules and verified by a local store that recomputes every signature
 // (test/support/local-s3.mjs). Carried over from the 0.37 adapter, which is tested against live S3
 // and R2.

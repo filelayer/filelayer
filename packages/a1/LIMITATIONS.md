@@ -136,6 +136,13 @@ and what to do. `migrate()` updates the schema in place.
   object into their own upload. Filelayer tests the storage before the first
   upload in each process and refuses uploads to a store that copies
   (`storage_unsafe`); `npx filelayer check` tells you if yours is one.
+- Uploads skip your server only with a store that signs URLs (`s3()`, and
+  Filelayer Managed). With `r2()` (the Worker binding), `disk()` or `memory()`
+  the browser sends every upload's bytes to your mounted handler, which writes
+  them to the store, so they count against your server's or Worker's
+  bandwidth, time and request-size limits. Until 1.0.0-alpha.6 the README,
+  llms.txt and the reference said the bytes never reach your server, without
+  this exception.
 - With a store that cannot sign (`disk()`, `r2()`), each upload PUT writes an
   object of its own and then records it. A PUT stopped between the two, for
   example by the process ending, leaves an object named like the file's key

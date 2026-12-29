@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createClient, FilelayerError, type FileObject } from "filelayer/client";
 
 // The browser talks to the handler at /api/filelayer with the Clerk session; it holds no key, and
-// the bytes go straight to the bucket.
+// the bytes go straight to the bucket, with the signed URLs of the s3() store in lib/filelayer.ts.
 const files = createClient();
 
 export function Files() {
