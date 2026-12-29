@@ -173,15 +173,29 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   nothing behind. A PUT stopped between writing and recording its object
   leaves it in the store; LIMITATIONS says how to recognise one. `s3()` was
   not affected.
+- Calls made at the same time with the same `Idempotency-Key` to
+  `uploads.create` or `shares.link` could fail with Postgres's unique
+  violation (`23505`) instead of answering as a retry: three at once gave one
+  success and two errors. Each now answers as a retry does: with the upload
+  the first one made, or with its link but without the link's `url`, which
+  only the first answer carries; or `idempotency_key_reused` when its request
+  differs. The insert now gives way at the key's index (`ON CONFLICT DO
+  NOTHING`) instead of failing, so this also holds inside the transaction
+  Managed runs each request in, where a failed insert refused every later
+  statement of the request (`25P02`). On S3 or R2 the calls that lose abort
+  the store uploads they began.
 
 - With `s3()` on Node 22, a store that sent a response's headers and then
   stalled its body could hold the request until the connection gave up
-  (about 300 seconds when it was reported) instead of the call's time limit:
-  on Node 22, `AbortSignal.timeout` stops firing when its signal is
-  garbage-collected after the headers arrive. Reading a control call's body
-  now has a time limit of its own, and a stall there is `storage_unavailable`
-  at the limit, as one before the headers already was. Node 26 was not
-  affected when tested.
+  (about 300 seconds when it was reported) instead of the call's time limit.
+  The store's calls were made with fetch's `redirect: 'error'`, and on Node
+  22 such a fetch stops acting on its time limit once the garbage collector
+  has run while the body is read. They now use `redirect: 'manual'`, which
+  still follows no redirect: a 301 from the bucket fails the call with its
+  status, as `npx filelayer check` already reported it. Reading a control
+  call's body also has a time limit of its own, so a stall there is
+  `storage_unavailable` at the limit, and the connection is closed then
+  rather than left open. Node 24 and Node 26 were not affected when tested.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 

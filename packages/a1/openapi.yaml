@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 b7d1e0adfc3153c1). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 ed3f0a4df4893995). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -25,7 +25,7 @@ paths:
           schema:
             type: string
             maxLength: 255
-          description: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
+          description: "The same key with the same input returns the first result, also when the calls arrive at the same time; for shares.link without the link's url, which only the first answer carries. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
       requestBody:
         required: true
         content:
@@ -1262,7 +1262,7 @@ paths:
           schema:
             type: string
             maxLength: 255
-          description: "The same key with the same input returns the first result. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
+          description: "The same key with the same input returns the first result, also when the calls arrive at the same time; for shares.link without the link's url, which only the first answer carries. The same key with different input is 409 idempotency_key_reused. Keys are kept 24 hours, or less: a key goes when the file it made is purged or its upload ends unfinished."
       requestBody:
         required: false
         content:
