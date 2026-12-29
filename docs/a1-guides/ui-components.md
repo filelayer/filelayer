@@ -10,7 +10,7 @@ description: Four shadcn components on filelayer/client: an uploader, a multi-fi
 
 Four React components for the screens most apps with user files end up building: choosing files to upload, sharing one by link, and seeing who did what. They are [shadcn](https://ui.shadcn.com) registry items: the command copies the component's source into your project, where it is yours to change, and adds the shadcn components it uses.
 
-The command installs `filelayer@1.0.0-alpha.5`, the version these components were tested with. npm records it in your `package.json` as `^1.0.0-alpha.5`, a range that also accepts every later prerelease of 1.0.0 (alpha, beta, rc), 1.0.0 itself and every later 1.x release, on an install without a lockfile or on `npm update`. To stay on the tested version, pin it after the add:
+The command installs `filelayer@1.0.0-alpha.5`, the version these components were tested with. npm records it in your `package.json` as `^1.0.0-alpha.5`, a range that also accepts every later prerelease of 1.0.0 (alpha, beta, rc), 1.0.0 itself and every later 1.x release, on an install without a lockfile or on `npm update`. To stay on the tested version, pin it after the last add, because adding another of these components writes the range again:
 
 ```
 npm install --save-exact filelayer@1.0.0-alpha.5
@@ -101,4 +101,4 @@ Each of those guards has a test that fails when the guard is removed, run by [re
 
 ## What was checked, and what was not
 
-Every component typechecks, in strict mode, against `filelayer@1.0.0-alpha.5`. Its behaviour is tested in a DOM, on Node 22 and 26, with a stand-in for `filelayer/client` whose answers the test orders. That is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling.
+Every component typechecks, in strict mode, against `filelayer@1.0.0-alpha.5`. Its behaviour is tested in a DOM with a stand-in for `filelayer/client` whose answers the test orders. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 29 December 2026. That is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling.
