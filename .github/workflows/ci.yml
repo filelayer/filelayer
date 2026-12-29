@@ -1166,7 +1166,9 @@ jobs:
           FILELAYER_REAL_PG_ROUNDS: '5'
         run: |
           set -o pipefail
-          node --test --test-timeout=120000 "test/real-pg/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/a1-real-pg.log"
+          # One file at a time: several races read time (a call that must not wait, one that must
+          # still be waiting), and files sharing one server at once would measure each other.
+          node --test --test-concurrency=1 --test-timeout=120000 "test/real-pg/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/a1-real-pg.log"
 
       # The same guard as the contention job's, for the same reason: a run that
       # skipped everything is green and checked nothing.

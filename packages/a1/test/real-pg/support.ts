@@ -28,7 +28,11 @@ export function urlFor(database: string, user?: { name: string; password: string
 
 /** A pool on one database, its statements limited as above. max: at least the calls at once + 1. */
 export function pool(connectionString: string, max: number): pg.Pool {
-  return new pg.Pool({ connectionString, max, options: TIMEOUTS });
+  const p = new pg.Pool({ connectionString, max, options: TIMEOUTS });
+  // The round's DROP DATABASE ... WITH (FORCE) ends a client the pool is still closing (57P01); a
+  // pool with no listener would throw that into whichever test runs next. Query errors still reject.
+  p.on('error', () => {});
+  return p;
 }
 
 /** The role a project-scoped database connects as: it owns nothing and does not bypass row security. */
@@ -41,11 +45,14 @@ export async function freshDatabase<T>(label: string, fn: (db: { name: string; a
   try {
     await root.query(`CREATE DATABASE ${name}`);
     // The roles are the server's, not the database's: made once, kept, password set every time.
-    await root.query(`DO $$ BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_ROLE.name}') THEN CREATE ROLE ${APP_ROLE.name} LOGIN; END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'filelayer_maintenance') THEN CREATE ROLE filelayer_maintenance NOLOGIN; END IF;
-    END $$`).catch((e: { code?: string }) => { if (e.code !== '23505' && e.code !== '42710') throw e; });
-    await root.query(`ALTER ROLE ${APP_ROLE.name} LOGIN PASSWORD '${APP_ROLE.password}'`);
+    // One transaction holding an advisory lock, so files run at once do not alter the same role
+    // together (Postgres answers that with XX000 "tuple concurrently updated").
+    await root.query(`BEGIN; SELECT pg_advisory_xact_lock(hashtext('filelayer-real-pg-roles'));
+      DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_ROLE.name}') THEN CREATE ROLE ${APP_ROLE.name} LOGIN; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'filelayer_maintenance') THEN CREATE ROLE filelayer_maintenance NOLOGIN; END IF;
+      END $$;
+      ALTER ROLE ${APP_ROLE.name} LOGIN PASSWORD '${APP_ROLE.password}'; COMMIT;`).catch(async (e) => { await root.query('ROLLBACK').catch(() => {}); throw e; });
     // The role signs in here, before the race, so a server that refuses it (28P01, a password
     // something else set on a shared server) fails the round with that cause, not as a race whose
     // request answered internal.
