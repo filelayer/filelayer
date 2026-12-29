@@ -163,13 +163,16 @@ const CLI_FLAGS: Record<string, string> = {
  * mistyped --outt wrote it to ./filelayer-export, a mistyped --dsk read the S3_* bucket instead (06, 08). Its
  * flags are listed here, from ExportInput.
  */
+// One entry per field of ExportInput, checked by the compiler: a field added there and not here, or a
+// flag here that export does not read, fails typecheck (06, N5).
+const EXPORT_FLAGS = {
+  out: 'the folder to write; it must not exist yet, or be empty (default ./filelayer-export)',
+  disk: 'the bucket is a folder (disk()) at this path, instead of the S3_* variables',
+  includeTrashed: 'also export the files in the trash',
+} satisfies Record<keyof ExportInput, string>;
 const EXPORT_TOOL = {
   description: "Self-hosted: writes each ready file's current version, its access, its share links (without secrets) and the audit trail to a new folder, with the sha256 of every file. Read only.",
-  flags: [
-    { name: 'out', about: 'the folder to write; it must not exist yet, or be empty (default ./filelayer-export)' },
-    { name: 'disk', about: 'the bucket is a folder (disk()) at this path, instead of the S3_* variables' },
-    { name: 'includeTrashed', about: 'also export the files in the trash' },
-  ],
+  flags: Object.entries(EXPORT_FLAGS).map(([name, about]) => ({ name, about })),
 };
 
 /** What a flag does: its description, or else the values it takes and its default. */
