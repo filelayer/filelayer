@@ -101,4 +101,4 @@ Each of those guards has a test that fails when the guard is removed, run by [re
 
 ## What was checked, and what was not
 
-Every component typechecks, in strict mode, against `filelayer@1.0.0-alpha.5`. Its behaviour is tested in a DOM with a stand-in for `filelayer/client` whose answers the test orders. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 29 December 2026. That is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling.
+Every component typechecks, in strict mode, against `filelayer@1.0.0-alpha.5`. Its behaviour is tested in a DOM with a stand-in for `filelayer/client` whose answers the test orders. The stand-in is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 29 December 2026.
