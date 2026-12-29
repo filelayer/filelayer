@@ -903,8 +903,8 @@ export class Core {
       // An error can also come after the row was written (a lost answer); then the upload stays, and
       // a retry with the same Idempotency-Key gets it. Its key carries this call's new version id,
       // so no later create can reuse it.
-      // In a transaction of its own, which inside an app's or Managed's request transaction is a
-      // savepoint: a unique violation then rolls back only this statement, and the read below still
+      // In a transaction of its own, which inside the transaction Managed runs each request in
+      // (projectScoped) is a savepoint: a unique violation then rolls back only this statement, and the read below still
       // runs. Without it, Postgres refuses every later statement of the request (25P02, 09).
       try {
         await inTransaction(this.db, (tx) => tx.query(
