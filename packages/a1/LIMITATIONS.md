@@ -55,8 +55,14 @@ and what to do. `migrate()` updates the schema in place.
   download, each Range request of a video player too. A `files.downloadUrl`
   URL still keeps its lifetime. Managed's content domain does not check
   revocations: its URLs live `downloadUrlLifetime`, at most 5 minutes.
-- Making a file private does not revoke its links: a link is a grant of its
-  own.
+- Changing a file to private from workspace or public revokes its links,
+  unless `files.setAccess` is given `revokeLinks: false`. Setting private on a
+  file already private, or making a file workspace or public, keeps them,
+  unless it is given `revokeLinks: true`. A revoked link is refused from its next request,
+  but a download URL already issued through it keeps working for
+  `downloadUrlLifetime`, as above (at most 5 minutes in Managed). A link made
+  after the file was made private opens: revoking is what that call did, not
+  a rule on the file.
 - Removing someone from a workspace does not revoke the links they made. Those
   keep opening until they expire, reach their download limit or are revoked.
 
@@ -129,6 +135,13 @@ and what to do. `migrate()` updates the schema in place.
   object into their own upload. Filelayer tests the storage before the first
   upload in each process and refuses uploads to a store that copies
   (`storage_unsafe`); `npx filelayer check` tells you if yours is one.
+- With a store that cannot sign (`disk()`, `r2()`), each upload PUT writes an
+  object of its own and then records it. A PUT stopped between the two, for
+  example by the process ending, leaves an object named like the file's key
+  followed by `.recv-` and 24 hexadecimal characters, which nothing removes:
+  `jobs.run` does not look for them. One is safe to delete once its upload has
+  completed, been aborted or expired, unless `filelayer.file_version.storage_key`
+  names it.
 - With `s3()`, moving a file's bytes has no time limit: the upload's bytes
   that the app sends on to the store, and a download's bytes read from it.
   Every other call to the store is limited to 10 seconds (completing an

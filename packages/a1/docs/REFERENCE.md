@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 ed3f0a4df4893995). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 92ed8e1a60f2e9bb). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -550,7 +550,7 @@ Example, restore:
 
 ### `files.setAccess`
 
-Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Making a file private does not revoke its links.
+Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks).
 
 - HTTP: `PUT /files/{fileId}/access`
 - Server: `fl.files.setAccess`
@@ -592,7 +592,8 @@ Example, make a logo public:
       "metadata": {},
       "publicUrl": "https://app.example/api/filelayer/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png",
       "createdAt": "2026-12-03T10:00:00Z",
-      "updatedAt": "2026-12-03T10:02:00Z"
+      "updatedAt": "2026-12-03T10:02:00Z",
+      "openLinks": 0
     }
   }
 }

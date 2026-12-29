@@ -160,6 +160,35 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   its default, and runs nothing; before, it ran the tool. A script that passed
   a flag or a word the tool ignored now fails: drop it.
 
+- Making a file private now revokes its links. Until now a link was a grant
+  of its own and kept opening after `files.setAccess` made its file private.
+  `files.setAccess` takes `revokeLinks`: by default true when the call changes
+  the file to private from workspace or public, and false otherwise,
+  including a call that sets private on a file already private. So
+  `revokeLinks: false` keeps the links of a file made private, and
+  `revokeLinks: true` revokes them on any call. Its answer carries `openLinks`, how many of the file's links
+  are still open. The browser client's `files.setAccess` takes the option
+  too. A revoked link is refused from its next request; a download URL
+  already issued through it keeps working for `downloadUrlLifetime` (at most
+  5 minutes in Managed). A `shares.link` that crosses the change, by a member
+  who may link a workspace file but not a private one, is either written
+  first and revoked with the others, or refused: it reads the file's access
+  again under the row lock `files.setAccess` takes. Before, it could leave an
+  open link on the private file; on a real Postgres 17 that happened in five
+  rounds out of five without the lock.
+- With a store that cannot sign (`memory()`, `disk()`, `r2()`), an upload PUT
+  that started while the upload was open and ended after `uploads.complete`
+  replaced the completed file's bytes with its own, if it had the same size,
+  and answered 200. It needed the upload's URL. Now the PUT writes to a key
+  of its own and its bytes reach the file only if the upload is still open,
+  checked with the upload locked against `uploads.complete`; a PUT that ends
+  after complete answers `upload_closed` and leaves the file as it was, and a
+  PUT that replaces an earlier one removes the earlier object. `uploads.abort`,
+  a `complete` that loses to an abort, and the expiry step of `jobs.run` read
+  the file's key after closing the upload, so a PUT that crosses them leaves
+  nothing behind. A PUT stopped between writing and recording its object
+  leaves it in the store; LIMITATIONS says how to recognise one. `s3()` was
+  not affected.
 - Calls made at the same time with the same `Idempotency-Key` to
   `uploads.create` or `shares.link` could fail with Postgres's unique
   violation (`23505`) instead of answering as a retry: three at once gave one
@@ -183,6 +212,28 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   call's body also has a time limit of its own, so a stall there is
   `storage_unavailable` at the limit, and the connection is closed then
   rather than left open. Node 24 and Node 26 were not affected when tested.
+
+- Two `uploads.complete` calls for one upload at the same time, with a store
+  that signs (S3, R2): both could list the parts before either completed,
+  and the store then answered the second's complete with 404
+  `NoSuchUpload`, as R2 did when measured. That call failed with `internal`
+  (500) instead of returning the file, as a second complete does with a
+  store that does not sign. That answer now means the store may already
+  have finished the upload: Filelayer checks the session and the object, as
+  it does when the store lists no upload, and returns the file. Only when
+  the object is still not there after one more look, a short wait later,
+  is the answer `upload_lost`.
+
+- With a project-scoped database (`projectScoped`, where each request is one
+  transaction, as in Managed), the calls of one user in one workspace made
+  at the same time ran one after another: each call records the role the app
+  asserts, and that write locked the user's membership row until the
+  request's transaction ended, even when the role had not changed, so a call
+  waited for every earlier one, storage calls included. An unchanged role now
+  writes nothing and locks nothing; a changed role is still written, and of
+  two first assertions at once the one that ends last is recorded. Measured
+  on PostgreSQL 17. With an ordinary database each statement commits on its
+  own, so the lock ended with the statement.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 

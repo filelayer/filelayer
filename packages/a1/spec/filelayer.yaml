@@ -301,6 +301,7 @@ types:
       publicUrl:   {type: string, format: uri, description: "Present only while access is public. Stable: it does not expire and does not change while the file is public."}
       trashedAt:   {$ref: "#/types/Timestamp"}
       purgeAfter:  {$ref: "#/types/Timestamp", description: "When the bytes of a trashed file are removed; restore works until then."}
+      openLinks:   {type: integer, minimum: 0, description: "Only in the answer to files.setAccess: how many of the file's share links are still open (not revoked, expired or used up)."}
   SignedRequest:
     description: One HTTP request the client sends as given, with exactly these headers, before expiresAt.
     type: object
@@ -366,7 +367,7 @@ types:
       at:        {$ref: "#/types/Timestamp"}
       action:    {$ref: "#/types/AuditAction"}
       decision:  {type: string, enum: [allow, deny]}
-      reason:    {type: [string, "null"], description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace)."}
+      reason:    {type: [string, "null"], description: "deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it, or files.setAccess did), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace)."}
       actor:     {oneOf: [{$ref: "#/types/AppId"}, {type: "null"}], description: "The app's user id. null for a link or public download, which no signed-in user makes."}
       workspace: {$ref: "#/types/AppId", description: "The reader's workspace: audit.list shows no other."}
       fileId:    {oneOf: [{$ref: "#/types/FileId"}, {type: "null"}], description: "null when the file is not this workspace's, or private is true."}
@@ -694,7 +695,7 @@ operations:
       - {name: restore, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
 
   files.setAccess:
-    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Making a file private does not revoke its links.
+    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks).
     sdk: {server: fl.files.setAccess, client: files.setAccess}
     http: {method: PUT, path: "/files/{fileId}/access", success: 200}
     actor: required
@@ -706,6 +707,7 @@ operations:
         required: [access]
         properties:
           access: {$ref: "#/types/Access"}
+          revokeLinks: {type: boolean, description: "Revoke the file's share links. Default: true when the call changes the file to private from workspace or public, false otherwise, a file already private included."}
     output: {$ref: "#/types/FileObject"}
     errors: [not_found, forbidden, public_access_disabled]
     examples:
@@ -727,6 +729,7 @@ operations:
             publicUrl: "https://app.example/api/filelayer/p/file_01jdz3v8k7t5a0q2f8x9z3e4dh/logo.png"
             createdAt: "2026-12-03T10:00:00Z"
             updatedAt: "2026-12-03T10:02:00Z"
+            openLinks: 0
 
   public.content:
     summary: The bytes of a public file, to anyone, at a URL that does not expire. Range works. In managed, by a redirect to a short-lived URL on the project's content domain; self-hosted, by the handler, or by a redirect to a signed URL when the storage signs (S3 or R2).

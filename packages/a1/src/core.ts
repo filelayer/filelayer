@@ -488,21 +488,32 @@ export class Core {
     const a = actor as ActorContext;
     const role: Role | null = a.role;
     // One round trip: find or create the workspace and the actor, and record the asserted role.
-    // Nothing is written when nothing changed, so a busy workspace is not one row everybody locks.
+    // When the membership is already as asserted, nothing is written and no row is locked: an
+    // ON CONFLICT DO UPDATE locks the row it meets even when its WHERE is false, and in a request that
+    // is one transaction (projectScoped) that lock lasted to the COMMIT, so the same user's calls at
+    // once ran one after another. Here the row is read, inserted only when there is none (DO NOTHING),
+    // and updated only when it differs; a plain UPDATE locks only the rows it changes.
     const statement = `
       WITH wi AS (INSERT INTO filelayer.workspace (id, project_id, external_id) VALUES ($1, $3, $4) ON CONFLICT (project_id, external_id) DO NOTHING RETURNING id),
            w AS (SELECT id FROM wi UNION ALL SELECT id FROM filelayer.workspace WHERE project_id = $3 AND external_id = $4 LIMIT 1),
            ai AS (INSERT INTO filelayer.actor (id, project_id, kind, external_id) VALUES ($2, $3, 'user', $5) ON CONFLICT (project_id, kind, external_id) DO NOTHING RETURNING id),
            a AS (SELECT id FROM ai UNION ALL SELECT id FROM filelayer.actor WHERE project_id = $3 AND kind = 'user' AND external_id = $5 LIMIT 1),
            gone AS (DELETE FROM filelayer.membership m USING w, a WHERE $6::text IS NULL AND m.workspace_id = w.id AND m.actor_id = a.id RETURNING 1),
-           kept AS (INSERT INTO filelayer.membership (workspace_id, actor_id, project_id, role) SELECT w.id, a.id, $3, $6 FROM w, a WHERE $6::text IS NOT NULL
-                    ON CONFLICT (workspace_id, actor_id) DO UPDATE SET role = EXCLUDED.role, source = 'asserted', asserted_at = now()
-                    WHERE filelayer.membership.role IS DISTINCT FROM EXCLUDED.role OR filelayer.membership.source <> 'asserted' RETURNING 1)
-      SELECT w.id AS workspace_id, a.id AS actor_id FROM w, a`;
+           cur AS (SELECT 1 FROM filelayer.membership m, w, a WHERE m.workspace_id = w.id AND m.actor_id = a.id),
+           made AS (INSERT INTO filelayer.membership (workspace_id, actor_id, project_id, role) SELECT w.id, a.id, $3, $6 FROM w, a
+                    WHERE $6::text IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cur) ON CONFLICT (workspace_id, actor_id) DO NOTHING RETURNING 1),
+           changed AS (UPDATE filelayer.membership m SET role = $6, source = 'asserted', asserted_at = now() FROM w, a
+                    WHERE $6::text IS NOT NULL AND m.workspace_id = w.id AND m.actor_id = a.id AND (m.role IS DISTINCT FROM $6::text OR m.source <> 'asserted') RETURNING 1)
+      SELECT w.id AS workspace_id, a.id AS actor_id,
+             ($6::text IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cur) AND NOT EXISTS (SELECT 1 FROM made)) AS lost
+      FROM w, a`;
     const params = [uuidv7(), uuidv7(), this.projectId, a.workspace, a.user, role];
-    let row = (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
-    // Another request created the same workspace or actor between this statement's snapshot and its insert: once more sees it.
-    row ??= (await this.db.query<{ workspace_id: string; actor_id: string }>(statement, params)).rows[0];
+    type Row = { workspace_id: string; actor_id: string; lost: boolean };
+    let row: Row | undefined = (await this.db.query<Row>(statement, params)).rows[0];
+    // Another request created the same workspace, actor or membership between this statement's snapshot
+    // and its insert (lost: its membership insert gave way, and its role may differ): once more sees it,
+    // and records this role if it is not the one there.
+    if (!row || row.lost) row = (await this.db.query<Row>(statement, params)).rows[0];
     if (!row) throw new Error('filelayer: could not record the actor');
     const { workspace_id: workspaceId, actor_id: actorId } = row;
     return { projectId: this.projectId, workspaceId, actorId, user: a.user, workspace: a.workspace, role };
@@ -629,7 +640,7 @@ export class Core {
    * D167: asks the app's fileAccess. null when it allows (or there is none); otherwise the audit reason:
    * app_rule (false or an answer that is not true), app_rule:<the app's reason, at most 200 characters>,
    * app_rule_error (it threw) or app_rule_timeout. Only === true allows. An answer after the deadline is
-   * dropped, and the timer never keeps the process alive.
+   * dropped, and the timer is cleared as soon as the call has its answer.
    */
   async #appRule(actor: FileAccessQuery['actor'], action: FileAccessAction, f: FileRow): Promise<AppRuleRefusal | null> {
     const rule = this.#fileAccess;
@@ -640,7 +651,9 @@ export class Core {
     };
     const late = Symbol('late');
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<typeof late>((resolve) => { timer = setTimeout(() => resolve(late), this.#fileAccessTimeoutMs); (timer as { unref?: () => void }).unref?.(); });
+    // Not unref'd: the call waits on it, so it must keep the process running until it fires, and finally
+    // clears it as soon as the call has its answer.
+    const deadline = new Promise<typeof late>((resolve) => { timer = setTimeout(() => resolve(late), this.#fileAccessTimeoutMs); });
     try {
       const answer = await Promise.race([Promise.resolve().then(() => rule(query)), deadline]);
       if (answer === late) return 'app_rule_timeout';
@@ -825,19 +838,42 @@ export class Core {
       const f = await this.#visible(p, action, fileId, 'manage');
       const refusal = this.#mayManage(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
-      const access = (body as { access: Access }).access;
+      const { access, revokeLinks } = body as { access: Access; revokeLinks?: boolean };
       if (access === 'public' && !this.settings.allowPublic) return this.#deny(p, action, new FilelayerError('public_access_disabled'), { fileId: f.id });
-      if (access !== f.access) {
-        await inTransaction(this.db, async (tx) => {
+      // A change to private from workspace or public revokes the file's links unless revokeLinks is false;
+      // revokeLinks: true revokes them on any call, one that changes nothing included. A call that sets
+      // private on a file already private leaves its links as they are (08). The file's row is locked first, the row shares.link locks before it writes a
+      // link, so a link written by a call that overlaps this one is either seen and revoked here or
+      // written after, by a call that checked the new access (D209).
+      const openLinks = await inTransaction(this.db, async (tx) => {
+        await tx.query('SELECT 1 FROM filelayer.file WHERE id = $1 FOR UPDATE', [f.id]);
+        // The access as it is under the lock, not as #visible read it: a setAccess that crossed this one
+        // has committed by now, and what this call changes is measured from there (08).
+        const was = await this.#accessOf(tx, f.id);
+        const revoke = revokeLinks ?? (access === 'private' && was !== 'private');
+        if (access !== was) {
           await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'access_changed' WHERE file_id = $1 AND subject_type IN ('workspace', 'anonymous') AND revoked_at IS NULL`, [f.id]);
           await this.#grantAccess(tx, p, f.id, access);
           await tx.query('UPDATE filelayer.file SET updated_at = now() WHERE id = $1', [f.id]);
-        });
-      }
+        }
+        if (revoke) await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'access_changed' WHERE file_id = $1 AND subject_type = 'link' AND revoked_at IS NULL`, [f.id]);
+        const open = await tx.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM filelayer."grant" WHERE file_id = $1 AND subject_type = 'link' AND revoked_at IS NULL
+             AND (expires_at IS NULL OR expires_at > now()) AND (max_downloads IS NULL OR download_count < max_downloads)`, [f.id]);
+        return open.rows[0]!.n;
+      });
       await this.audit(p, action, 'allow', { fileId: f.id, reason: `access:${access}` });
-      return this.#fileObject((await this.#file(f.id, p.workspaceId))!);
+      return { ...this.#fileObject((await this.#file(f.id, p.workspaceId))!), openLinks };
     },
   };
+
+  /** A file's access, from its grants, read on tx: call it after the file's row lock. */
+  async #accessOf(tx: Queryable, fileId: string): Promise<Access> {
+    return (await tx.query<{ access: Access }>(
+      `SELECT CASE WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = $1 AND g.revoked_at IS NULL AND g.subject_type = 'anonymous') THEN 'public'
+                   WHEN EXISTS (SELECT 1 FROM filelayer."grant" g WHERE g.file_id = $1 AND g.revoked_at IS NULL AND g.subject_type = 'workspace') THEN 'workspace'
+                   ELSE 'private' END AS access`, [fileId])).rows[0]!.access;
+  }
 
   async #grantAccess(tx: Queryable, p: Principal, fileId: string, access: Access): Promise<void> {
     if (access === 'private') return;
@@ -987,19 +1023,32 @@ export class Core {
         const count = u.part_count ?? 1;
         const want = (n: number) => (n < count ? Number(u.part_size) : declared - Number(u.part_size ?? 0) * (count - 1));
         const listed = await this.#storeParts(u);
-        if (listed === null) {
-          // The store holds no upload under this id. A complete running beside this one may have
-          // finished it: the session or the object says so. Otherwise it was removed outside Filelayer.
-          const now = await this.#sessionState(u.id);
-          if (now === 'completed') return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
-          if (now !== 'open' && now !== 'completing') this.#mustBeOpen({ ...u, state: now });
-          if (!(await this.storage.head(key))) return this.#deny(p, action, new FilelayerError('upload_lost'), { uploadId: u.id, fileId: u.file_id });
-        } else {
+        // The store holds no upload under this id, at the listing or at the complete itself. A
+        // complete running beside this one may have finished it, or an earlier call whose answer
+        // never arrived: the session or the object says so. Otherwise it was removed outside Filelayer.
+        let gone = listed === null;
+        let goneAtComplete = false;
+        if (listed !== null) {
           const stored = new Map(listed.map((part) => [part.partNumber, part]));
           const missing: number[] = [];
           for (let n = 1; n <= count; n++) if (stored.get(n)?.size !== want(n)) missing.push(n);
           if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
-          await this.storage.completeMultipart(key, u.store_upload_id!, [...stored.values()].filter((x) => x.partNumber <= count).sort((a, b) => a.partNumber - b.partNumber));
+          try {
+            await this.storage.completeMultipart(key, u.store_upload_id!, [...stored.values()].filter((x) => x.partNumber <= count).sort((a, b) => a.partNumber - b.partNumber));
+          } catch (e) {
+            if (!(e instanceof UploadGone)) throw e;
+            gone = goneAtComplete = true;
+          }
+        }
+        // upload_lost tells the app to upload the file again, so after a 404 to the complete itself, when
+        // the object is not there yet, it is looked for once more after a short wait, as the listing is.
+        for (let attempt = 0; gone; attempt++) {
+          const now = await this.#sessionState(u.id);
+          if (now === 'completed') return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
+          if (now !== 'open' && now !== 'completing') this.#mustBeOpen({ ...u, state: now });
+          if (await this.storage.head(key)) break;
+          if (!goneAtComplete || attempt === 1) return this.#deny(p, action, new FilelayerError('upload_lost'), { uploadId: u.id, fileId: u.file_id });
+          await new Promise((r) => setTimeout(r, STORE_RETRY_MS));
         }
       } else if (u.strategy === 'multipart') {
         const want = (n: number) => (n < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1));
@@ -1014,7 +1063,12 @@ export class Core {
           for (let n = 1; n <= u.part_count!; n++) await this.storage.delete(`${key}.part-${n}`);
         }
       }
-      const head = await this.storage.head(key);
+      // A single PUT may have placed its own object since #upload read the key: head the one the version
+      // names now. A PUT that replaces it between this head and the claim below still leaves the version
+      // on bytes of the declared size; if it lands before this read is used, the answer is
+      // upload_incomplete, and a retry of complete finds the new object.
+      const now = u.part_count ? key : ((await this.db.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version WHERE id = $1', [u.version_id])).rows[0]?.storage_key ?? key);
+      const head = await this.storage.head(now);
       if (!head) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: [1] } }), { uploadId: u.id, fileId: u.file_id });
       if (head.size !== declared) {
         return this.#deny(p, action, new FilelayerError('upload_size_mismatch', undefined, { details: { declared, received: head.size } }), { uploadId: u.id, fileId: u.file_id });
@@ -1039,6 +1093,10 @@ export class Core {
           // the assembled object just before it lost, so delete the bytes it wrote, in either store
           // order, rather than leave an orphan for the collector. Then fail as a late complete does.
           await this.storage.delete(u.storage_key);
+          // The abort or expiry that won has already deleted the object the version names now, read after its claim; this
+          // second delete of it is a safety net, harmless when the object is gone, and no test can tell it apart.
+          const placed = (await this.db.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version WHERE id = $1', [u.version_id])).rows[0]?.storage_key;
+          if (placed && placed !== u.storage_key) await this.storage.delete(placed);
           if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
           this.#mustBeOpen({ ...u, state: now });
         }
@@ -1066,9 +1124,12 @@ export class Core {
                 f AS (UPDATE filelayer.file SET state = 'purged', updated_at = now(), ${FORGET_FILE} WHERE id IN (SELECT file_id FROM c) AND state = 'uploading' RETURNING id),
                 ${forgetPeople('f', false)}
            SELECT id FROM c`, [u.id]);
-        return r.rows.length > 0;
+        if (!r.rows.length) return null;
+        // The key is read again after the claim, in a statement of its own: a PUT that placed its object
+        // while this call was on its way has committed by now, and none can place one after (06, H1).
+        return (await tx.query<{ storage_key: string }>('SELECT storage_key FROM filelayer.file_version WHERE id = $1', [u.version_id])).rows[0]!.storage_key;
       });
-      if (!claimed) {
+      if (claimed === null) {
         // A complete crossed this abort and closed the session first. The bytes below are a
         // finished file's, so they must not be deleted, and this call did not abort anything:
         // answer as a late abort would (upload_closed), without the 'allow' audit (N219).
@@ -1076,7 +1137,7 @@ export class Core {
         return;
       }
       if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
-      await this.storage.delete(u.storage_key);
+      await this.storage.delete(claimed);
       if (!signs(this.storage)) for (let n = 1; n <= (u.part_count ?? 0); n++) await this.storage.delete(`${u.storage_key}.part-${n}`);
       // The bytes are gone: the purge step has nothing left to remove for this version.
       await this.db.query(`UPDATE filelayer.file_version v SET state = 'purged' FROM filelayer.file f WHERE v.id = $1 AND f.id = v.file_id AND f.state = 'purged'`, [u.version_id]);
@@ -1197,19 +1258,58 @@ export class Core {
     if (t.key && !t.key.includes('.part-') && contentType !== null && contentType.split(';')[0]!.trim().toLowerCase() !== String(t.t).split(';')[0]!.toLowerCase()) {
       throw new FilelayerError('unsupported_media_type', 'The content type is not the one the upload declared.');
     }
+    // A part of a multipart upload is assembled by uploads.complete into the file's key, so a part that
+    // lands late changes no completed bytes: it is written where it was, as before.
+    if (t.key!.includes('.part-')) {
+      let w: number;
+      try {
+        w = await this.storage.write(t.key!, body, String(t.t), t.n!);
+      } catch (e) {
+        if (e instanceof TooLarge) throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n } });
+        throw e;
+      }
+      if (w !== t.n) {
+        // Best-effort, with a fresh budget of its own, so a spent budget neither leaves the wrong-size object nor
+        // hides the real error (upload_size_mismatch) behind a storage_unavailable (N278).
+        await withS3CleanupBudget(() => this.storage.delete(t.key!)).catch(() => {});
+        throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: w } });
+      }
+      return;
+    }
+    // The file's bytes: each PUT writes a key of its own, and the version is pointed at it in one
+    // statement, only while the upload is open, with the session row locked against uploads.complete.
+    // So once complete has answered no PUT changes the completed bytes: a slow PUT that started while
+    // the upload was open and ended after complete overwrote them, same size, with a 200 (external
+    // review, 29 Dec 2026). The statement is the switch. With a database of its own, no transaction is open
+    // around the store calls. With a project-scoped database each request is one transaction, so the store calls
+    // of a PUT run inside it (test/jobs-run.test.ts). Managed uses s3(), which signs: its uploads go to the
+    // bucket and never reach this.
+    const own = `${t.key!}.recv-${randomBytes(12).toString('hex')}`;
     let written: number;
     try {
-      written = await this.storage.write(t.key!, body, String(t.t), t.n!);
+      written = await this.storage.write(own, body, String(t.t), t.n!);
     } catch (e) {
+      await withS3CleanupBudget(() => this.storage.delete(own)).catch(() => {});
       if (e instanceof TooLarge) throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n } });
       throw e;
     }
     if (written !== t.n) {
-      // Best-effort, with a fresh budget of its own, so a spent budget neither leaves the wrong-size object nor
-      // hides the real error (upload_size_mismatch) behind a storage_unavailable (N278).
-      await withS3CleanupBudget(() => this.storage.delete(t.key!)).catch(() => {});
+      await withS3CleanupBudget(() => this.storage.delete(own)).catch(() => {});
       throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: written } });
     }
+    const placed = await this.db.query<{ old_key: string | null }>(
+      `WITH s AS (SELECT version_id FROM filelayer.upload_session WHERE id = $1 AND project_id = $2 AND state = 'open' AND expires_at > now() FOR UPDATE),
+            old AS (SELECT v.storage_key FROM filelayer.file_version v JOIN s ON v.id = s.version_id),
+            upd AS (UPDATE filelayer.file_version v SET storage_key = $3 FROM s WHERE v.id = s.version_id RETURNING v.id)
+       SELECT (SELECT storage_key FROM old) AS old_key FROM upd`,
+      [t.u, this.projectId, own]);
+    if (!placed.rows.length) {
+      await withS3CleanupBudget(() => this.storage.delete(own)).catch(() => {});
+      throw new FilelayerError('upload_closed');
+    }
+    // The object an earlier PUT of this upload placed, now replaced. The token's own key never holds bytes.
+    const old = placed.rows[0]!.old_key;
+    if (old && old !== t.key && old !== own) await withS3CleanupBudget(() => this.storage.delete(old)).catch(() => {});
   }
 
   /** The handler's GET target behind files.downloadUrl. */
@@ -1252,20 +1352,33 @@ export class Core {
       const base = `${this.publicUrl}${this.mount}`;
       const secret = randomBytes(32).toString('base64url');
       const id = uuidv7();
-      {
+      // Under the file's row lock, the one files.setAccess takes: the access checked above may have
+      // changed since, so it is read again here, and a link is never written beside a change that
+      // would have revoked it (D209).
+      const late = await inTransaction(this.db, async (tx) => {
+        const now = (await tx.query<{ state: string }>('SELECT state FROM filelayer.file WHERE id = $1 FOR SHARE', [f.id])).rows[0];
+        if (!now || now.state !== 'ready') return 'gone' as const;
+        // Access is the file's grants, read in a statement after the lock: a change that held it has
+        // committed by now.
+        const access = await this.#accessOf(tx, f.id);
+        const again = this.#mayShare(p, { ...f, access });
+        if (again) return again;
         // ON CONFLICT DO NOTHING on the Idempotency-Key's index, as in uploads.create.
-        const r = await this.db.query(
+        const r = await tx.query(
           `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
            VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)
            ON CONFLICT (workspace_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id`,
           [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
-        if (!r.rows.length) {
-          // Another call with this key wrote its link first: answer as a retry would.
-          const prior = await priorLink();
-          if (prior) return prior;
-          throw new Error('filelayer: a link with this Idempotency-Key was there at the insert and is not there now');
-        }
+        return r.rows.length ? null : 'taken' as const;
+      });
+      if (late === 'gone') return this.#deny(p, action, new FilelayerError('not_found'), { fileId: f.id });
+      if (late === 'taken') {
+        // Another call with this key wrote its link first: answer as a retry would.
+        const prior = await priorLink();
+        if (prior) return prior;
+        throw new Error('filelayer: a link with this Idempotency-Key was there at the insert and is not there now');
       }
+      if (late) return this.#deny(p, action, this.#forbidden(late), { fileId: f.id });
       await this.audit(p, action, 'allow', { fileId: f.id, grantId: id });
       return this.#share(id, `${base}/l/${secret}`);
     },
@@ -1808,6 +1921,12 @@ export class Core {
                  SELECT $2, c.workspace_id, NULL, 'upload.expire', 'allow', c.file_id, c.id, clock_timestamp() FROM closed c)
            SELECT c.id, c.version_id, c.store_upload_id, c.part_count, v.storage_key FROM closed c JOIN filelayer.file_version v ON v.id = c.version_id`,
           [n, this.projectId]))).rows;
+        // The keys again, in a statement after the claim: one a PUT placed while the claim was on its way
+        // is seen here, and no PUT places one once the session is closed (06, H1).
+        if (ups.length) {
+          const keys = new Map((await tx(() => this.db.query<{ id: string; storage_key: string }>('SELECT id, storage_key FROM filelayer.file_version WHERE id = ANY($1::uuid[])', [ups.map((x) => x.version_id)]))).rows.map((x) => [x.id, x.storage_key]));
+          for (const x of ups) x.storage_key = keys.get(x.version_id) ?? x.storage_key;
+        }
         for (const u of ups) {
           try {
             if (signs(this.storage) && u.store_upload_id) await this.storage.abortMultipart(u.storage_key, u.store_upload_id);
