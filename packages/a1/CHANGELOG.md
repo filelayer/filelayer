@@ -162,12 +162,15 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
 
 - With `s3()` on Node 22, a store that sent a response's headers and then
   stalled its body could hold the request until the connection gave up
-  (about 300 seconds when it was reported) instead of the call's time limit:
-  on Node 22, `AbortSignal.timeout` stops firing when its signal is
-  garbage-collected after the headers arrive. Reading a control call's body
-  now has a time limit of its own, and a stall there is `storage_unavailable`
-  at the limit, as one before the headers already was. Node 26 was not
-  affected when tested.
+  (about 300 seconds when it was reported) instead of the call's time limit.
+  The store's calls were made with fetch's `redirect: 'error'`, and on Node
+  22 such a fetch stops acting on its time limit once the garbage collector
+  has run while the body is read. They now use `redirect: 'manual'`, which
+  still follows no redirect: a 301 from the bucket fails the call with its
+  status, as `npx filelayer check` already reported it. Reading a control
+  call's body also has a time limit of its own, so a stall there is
+  `storage_unavailable` at the limit, and the connection is closed then
+  rather than left open. Node 24 and Node 26 were not affected when tested.
 
 ## 1.0.0-alpha.5 (24 December 2026)
 
