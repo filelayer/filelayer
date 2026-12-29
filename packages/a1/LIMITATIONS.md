@@ -97,8 +97,9 @@ and what to do. `migrate()` updates the schema in place.
   `X-Content-Type-Options: nosniff` and a sandbox policy, and so are downloads
   from Managed's content domain. Self-hosted with `delivery: "redirect"`, the
   default when the storage signs, the bucket serves the bytes at a signed URL,
-  and S3 cannot be asked to add that header: the signature fixes the content
-  type and the disposition, not nosniff. Use `delivery: "proxy"` if you need
+  and S3 cannot be asked to add that header (Supabase Storage included,
+  measured 29 December 2026): the signature fixes the content type and the
+  disposition, not nosniff. Use `delivery: "proxy"` if you need
   it, or add the header at a CDN in front of the bucket.
 - The mounted handler sends no CORS headers, so a page on another origin
   cannot read what it answers. A CORS layer the app puts in front of the

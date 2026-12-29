@@ -60,6 +60,12 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   to the wrong bytes. A download that redirects to a signed URL is not changed
   by this.
 
+- Two `files.delete` calls for the same file at the same time, self-hosted,
+  both answered 204, and the second left a second purge job and a second
+  `file.trash` in the audit trail. The one that finds the file already in the
+  trash now answers `not_found`, as a delete sent after it always did, and
+  changes nothing.
+
 - A visitor of a share link, a public file or a byte URL the mounted handler
   serves gets an error with no `details` and no `fix`, whatever its code;
   both are written for the app's developer. A 402 `plan_limit_reached` says

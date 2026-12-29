@@ -799,11 +799,17 @@ export class Core {
         return this.#deny(p, action, new FilelayerError('retention_hold', undefined, { details: { retainUntil: iso(f.retain_until) } }), { fileId: f.id });
       }
       const purgeAfter = new Date(Date.now() + seconds(this.settings.trashRetention) * 1000);
-      await inTransaction(this.db, async (tx) => {
-        await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = $3, updated_at = now() WHERE id = $1 AND state = 'ready'`, [f.id, p.actorId, purgeAfter]);
+      // The update decides, not the read above: two deletes at once both read the file as ready. The
+      // one whose update finds it already trashed changes nothing and gets the same not_found as a
+      // delete sent after it (and as Managed answers): no second purge job, no second file.trash.
+      const trashed = await inTransaction(this.db, async (tx) => {
+        const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = $3, updated_at = now() WHERE id = $1 AND state = 'ready' RETURNING id`, [f.id, p.actorId, purgeAfter]);
+        if (r.rows.length === 0) return false;
         await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_trashed' WHERE file_id = $1 AND subject_type = 'link' AND revoked_at IS NULL`, [f.id]);
         await tx.query(`INSERT INTO filelayer.job (id, project_id, workspace_id, kind, file_id, run_after) VALUES ($1, $2, $3, 'purge_file', $4, $5)`, [uuidv7(), p.projectId, p.workspaceId, f.id, purgeAfter]);
+        return true;
       });
+      if (!trashed) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
       await this.audit(p, action, 'allow', { fileId: f.id });
     },
 
