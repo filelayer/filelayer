@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A merge queue runs the checks on the merged result; without this trigger a
+  # required check never reports there and the queue waits forever (main has
+  # had it since PR 4; a1-core did not).
+  merge_group:
   workflow_dispatch:
   # Nightly. Three things behave differently on a schedule, and this comment
   # claimed one of them until 11 October:
@@ -1122,6 +1126,8 @@ jobs:
     name: a1 (node ${{ matrix.node }}), with races on a real PostgreSQL
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -1143,9 +1149,10 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v7
+      # Pinned by full SHA in this job (06's criterion for it); the file's other jobs still use tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
