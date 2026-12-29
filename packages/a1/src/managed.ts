@@ -220,7 +220,7 @@ export class ManagedCore {
     // API itself are not expected and not passed on (M2-1).
     const redirect = r.status >= 300 && r.status < 400;
     if (!redirect && !((method ?? 'GET') === 'HEAD' && r.status < 300)) {
-      await r.body?.cancel().catch(() => {});
+      release(r);
       throw new FilelayerError('internal');
     }
     const headers: Record<string, string> = {};
@@ -228,7 +228,7 @@ export class ManagedCore {
       const v = r.headers.get(h);
       if (v !== null) headers[h] = v;
     }
-    await r.body?.cancel().catch(() => {});
+    release(r);
     return { status: r.status as Delivery['status'], headers, body: null };
   }
 
@@ -378,6 +378,18 @@ async function waitOutRateLimit(response: Response, send: () => Promise<Response
 interface RetryBudget {
   readonly start: number;
   attempt: number;
+}
+
+/**
+ * Lets go of a delivery's body without waiting for it. Inside Next.js the fetch Next patches returns
+ * responses whose body.cancel() never resolves (next dev and next start, Node 22 and 26, 29 Dec
+ * 2026), so awaiting it held every link, public file and byte URL forever. The cancel is still
+ * sent; only the wait is dropped. Do not put an await back here.
+ */
+function release(r: Response): void {
+  try {
+    void r.body?.cancel().catch(() => {});
+  } catch { /* a body that cannot be cancelled is let go all the same */ }
 }
 
 async function peekCode(r: Response): Promise<string | undefined> {
