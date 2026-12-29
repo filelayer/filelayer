@@ -129,6 +129,13 @@ and what to do. `migrate()` updates the schema in place.
   object into their own upload. Filelayer tests the storage before the first
   upload in each process and refuses uploads to a store that copies
   (`storage_unsafe`); `npx filelayer check` tells you if yours is one.
+- With a store that cannot sign (`disk()`, `r2()`), each upload PUT writes an
+  object of its own and then records it. A PUT stopped between the two, for
+  example by the process ending, leaves an object named like the file's key
+  followed by `.recv-` and 24 hexadecimal characters, which nothing removes:
+  `jobs.run` does not look for them. One is safe to delete once its upload has
+  completed, been aborted or expired, unless `filelayer.file_version.storage_key`
+  names it.
 - With `s3()`, moving a file's bytes has no time limit: the upload's bytes
   that the app sends on to the store, and a download's bytes read from it.
   Every other call to the store is limited to 10 seconds (completing an

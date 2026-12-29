@@ -9,6 +9,8 @@
 // The tests with a rule that never answers carry their own timeout (06): without an effective deadline
 // they fail red in 20 s instead of hanging CI.
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { filelayer, memory, type FileAccess, type FileAccessQuery } from '../src/index.ts';
@@ -185,6 +187,15 @@ test('D167: the trail records each refusal with the file and why: app_rule:<reas
   const events = (await w.fl.audit.list({ actor: admin, limit: 50 })).events.filter((e) => e.decision === 'deny');
   assert.deepEqual(events.map((e) => e.reason).reverse(), reasons.map(([, r]) => r));
   for (const e of events) assert.equal(e.fileId, id);
+});
+
+// The deadline answers the call even when the process has nothing else to do. Its timer was unref'd, so
+// on Node 22 a process whose only pending work was that call ended before the deadline, and the call never
+// answered: the test above was cancelled on Node 22 when run on its own.
+test('D167: a rule that never answers is cut at the deadline even when nothing else keeps the process running', { timeout: 30_000 }, () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./support/file-access-alone.ts', import.meta.url))], { encoding: 'utf8', timeout: 25_000 });
+  assert.equal(r.status, 0, `the process ended with ${r.status}: ${r.stderr.slice(-400)}`);
+  assert.equal(r.stdout, '404', 'the call answered as a file that does not exist (app_rule_timeout)');
 });
 
 test('D167: fileAccess is asked only after Filelayer\'s own rules allow: a user who cannot see the file never reaches it', async () => {

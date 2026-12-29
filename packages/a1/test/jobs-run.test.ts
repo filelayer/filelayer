@@ -70,7 +70,7 @@ async function overdue(db: PGlite, name: string, hoursAgo: number) {
 }
 const one = async <T>(db: PGlite, sql: string, params: unknown[] = []) => (await db.query<T>(sql, params)).rows[0]!;
 
-test('Managed: the store is never called while a transaction is open', async () => {
+test('Managed: jobs.run never calls the store while a transaction is open', async () => {
   const db = new PGlite();
   await migrate(db);
   await db.exec(`CREATE ROLE filelayer_app NOLOGIN; CREATE ROLE filelayer_maintenance NOLOGIN;`);
@@ -105,6 +105,46 @@ test('Managed: the store is never called while a transaction is open', async () 
   assert.ok(insideTx.length >= 3, `the store deleted the purged and expired bytes (${insideTx.length} deletes)`);
   assert.deepEqual(insideTx.filter(Boolean), [], 'no store delete ran inside a transaction');
   assert.equal((await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id WHERE f.state = 'purged' AND v.state <> 'purged'`)).n, 0, 'every purged file\'s bytes are marked removed');
+});
+
+// Unlike jobs.run, a request to the handler is one transaction with a project-scoped database
+// (project-scope.ts), so with a store that does not sign the store calls of an upload's PUT run inside it,
+// as they did before the PUT got a key of its own: the write, and the delete of the object an earlier PUT
+// of the same upload placed. Managed uses s3(), which signs, so there its PUTs never reach the handler.
+test('project-scoped database, store that does not sign: an upload PUT calls the store inside the request\'s transaction', async () => {
+  const db = new PGlite();
+  await migrate(db);
+  await db.exec(`CREATE ROLE filelayer_app NOLOGIN; CREATE ROLE filelayer_maintenance NOLOGIN;`);
+  for (const sql of managedGrantsSql('filelayer_app', 'filelayer_maintenance')) await db.query(sql);
+  await db.query('INSERT INTO filelayer.project (id) VALUES ($1)', [P]);
+  let scoped!: ProjectScopedDatabase;
+  const calls: string[] = [];
+  const inner = new MemoryStorage();
+  const storage = new Proxy(inner, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (typeof v !== 'function' || (prop !== 'write' && prop !== 'delete')) return typeof v === 'function' ? v.bind(target) : v;
+      return async (...args: unknown[]) => {
+        const inside = await scoped.query('SELECT 1').then(() => true, () => false);
+        calls.push(`${String(prop)} ${String(args[0]).includes('.recv-') ? 'own' : 'other'} ${inside ? 'inside' : 'outside'}`);
+        return (v as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  }) as StorageAdapter;
+  scoped = projectScoped(db, P, { strict: true });
+  const core = new Core({ database: scoped, storage, publicUrl: APP, signingSecret: 'jobs-signing-secret', migrations: 'deploy' });
+  const handle = createFetchHandler(core, resolve);
+  await db.exec('SET ROLE filelayer_app');
+  try {
+    const create = await handle(new Request(`${APP}/api/filelayer/uploads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'twice.txt', size: 3, contentType: 'text/plain' }) }));
+    assert.equal(create.status, 201, await create.clone().text());
+    const u = (await create.json()) as { id: string; put: { url: string; headers: Record<string, string> } };
+    const headers = { ...u.put.headers };
+    delete headers['content-length'];
+    for (let i = 0; i < 2; i++) assert.equal((await handle(new Request(u.put.url, { method: 'PUT', headers, body: new Uint8Array([1, 2, 3]) }))).status, 200);
+  } finally { await db.exec('RESET ROLE'); }
+  assert.deepEqual(calls, ['write own inside', 'write own inside', 'delete own inside'],
+    'both writes, and the delete of the object the first PUT placed, ran inside the request transaction');
 });
 
 test('a purge and its file.purge event commit together, with one time', async () => {
