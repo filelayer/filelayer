@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 514c0121ee0dc54b). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 10aa4f109b16d158). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -1408,7 +1408,7 @@ export const SCHEMAS = {
           },
           "revokeLinks": {
             "type": "boolean",
-            "description": "Revoke the file's share links. Default: true when access is private, false otherwise."
+            "description": "Revoke the file's share links. Default: true when the call changes the file to private from workspace or public, false otherwise, a file already private included."
           }
         }
       },

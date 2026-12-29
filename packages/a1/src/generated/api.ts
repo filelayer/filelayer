@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 514c0121ee0dc54b). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 10aa4f109b16d158). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -717,7 +717,7 @@ export type FilesRestoreOptions = {
 };
 export type FilesRestoreResult = FileObject;
 
-/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Making a file private revokes its links, unless revokeLinks is false, and revokeLinks set to true revokes them on any change. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks). */
+/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks). */
 
 export type FilesSetAccessPath = {
   fileId: FileId;
@@ -726,7 +726,7 @@ export type FilesSetAccessOptions = {
   /** Who is asking, as the application knows them. */
   actor: ActorContext;
   access: Access;
-  /** Revoke the file's share links. Default: true when access is private, false otherwise. */
+  /** Revoke the file's share links. Default: true when the call changes the file to private from workspace or public, false otherwise, a file already private included. */
   revokeLinks?: boolean;
 };
 export type FilesSetAccessResult = FileObject;

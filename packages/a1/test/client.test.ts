@@ -97,7 +97,8 @@ test('client: upload, list, get, read back, share, set access, delete and restor
   const keep = await client.setAccess(got.id, 'private', { revokeLinks: false });
   assert.equal(keep.access, 'private');
   assert.equal(keep.openLinks, 1, 'revokeLinks: false reaches the server');
-  assert.equal((await client.setAccess(got.id, 'private')).openLinks, 0, 'made private again, the default revokes');
+  assert.equal((await client.setAccess(got.id, 'private')).openLinks, 1, 'private again: nothing changes, the link stays');
+  assert.equal((await client.setAccess(got.id, 'private', { revokeLinks: true })).openLinks, 0, 'revokeLinks: true revokes it');
   assert.equal((await client.shares(got.id)).find((s) => s.id === kept.id)!.active, false);
   await client.delete(got.id);
   assert.deepEqual((await client.list({ state: 'trashed' })).files.map((f) => f.id), [got.id]);

@@ -162,10 +162,11 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
 
 - Making a file private now revokes its links. Until now a link was a grant
   of its own and kept opening after `files.setAccess` made its file private.
-  `files.setAccess` takes `revokeLinks`: by default true when the file is
-  made private and false for workspace or public, so `revokeLinks: false`
-  keeps the links of a file made private and `revokeLinks: true` revokes them
-  on any change. Its answer carries `openLinks`, how many of the file's links
+  `files.setAccess` takes `revokeLinks`: by default true when the call changes
+  the file to private from workspace or public, and false otherwise,
+  including a call that sets private on a file already private. So
+  `revokeLinks: false` keeps the links of a file made private, and
+  `revokeLinks: true` revokes them on any call. Its answer carries `openLinks`, how many of the file's links
   are still open. The browser client's `files.setAccess` takes the option
   too. A revoked link is refused from its next request; a download URL
   already issued through it keeps working for `downloadUrlLifetime` (at most

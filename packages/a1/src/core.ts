@@ -827,11 +827,12 @@ export class Core {
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
       const { access, revokeLinks } = body as { access: Access; revokeLinks?: boolean };
       if (access === 'public' && !this.settings.allowPublic) return this.#deny(p, action, new FilelayerError('public_access_disabled'), { fileId: f.id });
-      // Making a file private revokes its links unless revokeLinks is false; revokeLinks: true revokes
-      // them on any change. The file's row is locked first, the row shares.link locks before it writes a
+      // A change to private from workspace or public revokes the file's links unless revokeLinks is false;
+      // revokeLinks: true revokes them on any call, one that changes nothing included. A call that sets
+      // private on a file already private leaves its links as they are (08). The file's row is locked first, the row shares.link locks before it writes a
       // link, so a link written by a call that overlaps this one is either seen and revoked here or
       // written after, by a call that checked the new access (D209).
-      const revoke = revokeLinks ?? access === 'private';
+      const revoke = revokeLinks ?? (access === 'private' && f.access !== 'private');
       const openLinks = await inTransaction(this.db, async (tx) => {
         await tx.query('SELECT 1 FROM filelayer.file WHERE id = $1 FOR UPDATE', [f.id]);
         if (access !== f.access) {

@@ -78,6 +78,27 @@ test('other changes keep the links unless revokeLinks is true, and a call that c
   assert.equal(await open(a.url), 404);
 });
 
+test('a file already private keeps its links when set private again, and revokeLinks: true revokes them (08, 06)', async () => {
+  const { fl, file, open } = await setup();
+  await fl.files.setAccess(file.id, { actor: ana, access: 'private' });
+  const a = await fl.shares.link(file.id, { actor: ana }) as any;
+  const again = await fl.files.setAccess(file.id, { actor: ana, access: 'private' }) as any;
+  assert.equal(again.openLinks, 1, 'nothing changed, nothing revoked');
+  assert.equal(await open(a.url), 200);
+  const revoked = await fl.files.setAccess(file.id, { actor: ana, access: 'private', revokeLinks: true }) as any;
+  assert.equal(revoked.openLinks, 0);
+  assert.equal(await open(a.url), 404);
+});
+
+test('changing a public file to private revokes its links too', async () => {
+  const { fl, file, open } = await setup({ allowPublic: true });
+  await fl.files.setAccess(file.id, { actor: ana, access: 'public' });
+  const a = await fl.shares.link(file.id, { actor: ana }) as any;
+  const r = await fl.files.setAccess(file.id, { actor: ana, access: 'private' }) as any;
+  assert.equal(r.openLinks, 0);
+  assert.equal(await open(a.url), 404);
+});
+
 test('a link made after the file was made private stays open: revoking is what setAccess did, not a rule on the file', async () => {
   const { fl, file, open } = await setup();
   await fl.files.setAccess(file.id, { actor: ana, access: 'private' });

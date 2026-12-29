@@ -48,7 +48,7 @@ export interface FilesClient {
   downloadUrl(fileId: string, options?: { disposition?: 'attachment' | 'inline' }): Promise<{ url: string; expiresAt: string }>;
   delete(fileId: string): Promise<void>;
   restore(fileId: string): Promise<FileObject>;
-  /** Making a file private revokes its links unless revokeLinks is false; openLinks in the answer counts those still open. */
+  /** Changing a file to private revokes its links unless revokeLinks is false; openLinks in the answer counts those still open. */
   setAccess(fileId: string, access: Access, options?: { revokeLinks?: boolean }): Promise<FileObject>;
   /** A link that downloads the file without signing in. Its url is in this answer only. */
   share(fileId: string, options?: { expiresIn?: number | string; maxDownloads?: number | null }): Promise<Share>;

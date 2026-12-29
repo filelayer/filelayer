@@ -55,9 +55,10 @@ and what to do. `migrate()` updates the schema in place.
   download, each Range request of a video player too. A `files.downloadUrl`
   URL still keeps its lifetime. Managed's content domain does not check
   revocations: its URLs live `downloadUrlLifetime`, at most 5 minutes.
-- Making a file private revokes its links, unless `files.setAccess` is given
-  `revokeLinks: false`; making it workspace or public keeps them, unless it is
-  given `revokeLinks: true`. A revoked link is refused from its next request,
+- Changing a file to private from workspace or public revokes its links,
+  unless `files.setAccess` is given `revokeLinks: false`. Setting private on a
+  file already private, or making a file workspace or public, keeps them,
+  unless it is given `revokeLinks: true`. A revoked link is refused from its next request,
   but a download URL already issued through it keeps working for
   `downloadUrlLifetime`, as above (at most 5 minutes in Managed). A link made
   after the file was made private opens: revoking is what that call did, not
