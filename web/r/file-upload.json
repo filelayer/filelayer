@@ -4,7 +4,7 @@
   "title": "Filelayer file upload",
   "description": "Pick or drop several files and upload them as the signed-in user, through the handler your app mounts: progress per file, cancel, and retry from where an upload stopped. Private by default.",
   "dependencies": [
-    "filelayer@1.0.0-alpha.5"
+    "filelayer@1.0.0-alpha.6"
   ],
   "registryDependencies": [
     "button",

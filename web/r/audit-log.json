@@ -4,7 +4,7 @@
   "title": "Filelayer audit log",
   "description": "The workspace's audit trail, newest first: who did what to which file and what was refused, with filters and paging. For admins and owners; for anyone else the server refuses it, and the component shows the refusal.",
   "dependencies": [
-    "filelayer@1.0.0-alpha.5"
+    "filelayer@1.0.0-alpha.6"
   ],
   "registryDependencies": [
     "button",
