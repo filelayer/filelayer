@@ -160,6 +160,18 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   its default, and runs nothing; before, it ran the tool. A script that passed
   a flag or a word the tool ignored now fails: drop it.
 
+- Calls made at the same time with the same `Idempotency-Key` to
+  `uploads.create` or `shares.link` could fail with Postgres's unique
+  violation (`23505`) instead of answering as a retry: three at once gave one
+  success and two errors. Each now answers as a retry does: with the upload
+  the first one made, or with its link but without the link's `url`, which
+  only the first answer carries; or `idempotency_key_reused` when its request
+  differs. The insert now gives way at the key's index (`ON CONFLICT DO
+  NOTHING`) instead of failing, so this also holds inside the transaction
+  Managed runs each request in, where a failed insert refused every later
+  statement of the request (`25P02`). On S3 or R2 the calls that lose abort
+  the store uploads they began.
+
 - With `s3()` on Node 22, a store that sent a response's headers and then
   stalled its body could hold the request until the connection gave up
   (about 300 seconds when it was reported) instead of the call's time limit.

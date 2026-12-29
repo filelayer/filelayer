@@ -1018,7 +1018,7 @@ function countingStorage(inner: StorageAdapter): { storage: StorageAdapter; crea
 
 /** A database that fails the statement that writes a new upload's rows: before it runs, or after it ran. */
 function failingCreate(when: 'before' | 'after') {
-  const isCreate = (sql: string) => sql.trimStart().startsWith('WITH f AS (INSERT INTO filelayer.file');
+  const isCreate = (sql: string) => sql.trimStart().startsWith('WITH s AS (INSERT INTO filelayer.upload_session');
   return {
     query: async (sql: string, params?: unknown[]) => {
       if (!isCreate(sql)) return db.query(sql, params);

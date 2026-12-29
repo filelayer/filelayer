@@ -873,13 +873,16 @@ export class Core {
       if (!typeAllowed(contentType.split(';')[0]!, this.settings.allowedContentTypes)) return this.#deny(p, action, new FilelayerError('unsupported_media_type', undefined, { details: { allowed: this.settings.allowedContentTypes } }));
 
       const requestHash = hash(JSON.stringify(b));
-      if (meta.idempotencyKey) {
+      const priorUpload = async (): Promise<Upload | null> => {
         const prior = await this.db.query<{ id: string; request_hash: string }>(
           'SELECT id, request_hash FROM filelayer.upload_session WHERE workspace_id = $1 AND actor_id = $2 AND idempotency_key = $3', [p.workspaceId, p.actorId, meta.idempotencyKey]);
-        if (prior.rows[0]) {
-          if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
-          return this.#uploadView(prior.rows[0].id, p, true);
-        }
+        if (!prior.rows[0]) return null;
+        if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
+        return this.#uploadView(prior.rows[0].id, p, true);
+      };
+      if (meta.idempotencyKey) {
+        const prior = await priorUpload();
+        if (prior) return prior;
       }
 
       await this.#refuseCopyingStore();
@@ -900,17 +903,25 @@ export class Core {
       // An error can also come after the row was written (a lost answer); then the upload stays, and
       // a retry with the same Idempotency-Key gets it. Its key carries this call's new version id,
       // so no later create can reuse it.
+      // The session first, and ON CONFLICT DO NOTHING on the Idempotency-Key's index: a call that meets
+      // another's row there writes nothing and raises nothing, so the read below works even inside the
+      // transaction Managed runs each request in, where a unique violation would have refused every
+      // later statement (25P02, 09). The file and its version are written only with the session.
+      let wrote = true;
       try {
-        await this.db.query(
-        `WITH f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) VALUES ($1, $2, $3, $4, $5, 'uploading', $6) RETURNING id),
-              v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
-                    VALUES ($7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4) RETURNING id)
-         INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
+        const r = await this.db.query(
+        `WITH s AS (INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
                                                requested_access, part_size, part_count, store_upload_id, state, idempotency_key, request_hash, expires_at)
-         VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, $19)`,
+                    VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, $19)
+                    ON CONFLICT (workspace_id, actor_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id),
+              f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) SELECT $1, $2, $3, $4, $5, 'uploading', $6 WHERE EXISTS (SELECT 1 FROM s) RETURNING id),
+              v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
+                    SELECT $7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4 WHERE EXISTS (SELECT 1 FROM s) RETURNING id)
+         SELECT id FROM s`,
         [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {}),
           versionId, this.#locationId, key, b.size, contentType,
           uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
+        wrote = r.rows.length > 0;
       } catch (e) {
         if (storeUploadId !== null && signs(this.storage)) {
           const signing = this.storage;
@@ -920,6 +931,18 @@ export class Core {
           if (!written) await withS3CleanupBudget(() => signing.abortMultipart(key, storeUploadId!)).catch(() => {});
         }
         throw e;
+      }
+      if (!wrote) {
+        // Another call with the same Idempotency-Key wrote its upload between our look and our insert:
+        // this call made a store upload for nothing, so it aborts it, and answers as a retry would, with
+        // that upload or idempotency_key_reused.
+        if (storeUploadId !== null && signs(this.storage)) {
+          const signing = this.storage;
+          await withS3CleanupBudget(() => signing.abortMultipart(key, storeUploadId)).catch(() => {});
+        }
+        const prior = await priorUpload();
+        if (prior) return prior;
+        throw new Error('filelayer: an upload with this Idempotency-Key was there at the insert and is not there now');
       }
       await this.audit(p, action, 'allow', { fileId, uploadId });
       return this.#uploadView(uploadId, p, true);
@@ -1214,22 +1237,35 @@ export class Core {
         throw new FilelayerError('invalid_argument', `expiresIn is longer than linkLifetimeMax (${this.settings.linkLifetimeMax}).`, { param: 'body.expiresIn' });
       }
       const requestHash = hash(JSON.stringify({ f: f.id, b }));
-      if (meta.idempotencyKey) {
+      const priorLink = async (): Promise<Share | null> => {
         const prior = await this.db.query<{ id: string; request_hash: string }>(
           `SELECT id, request_hash FROM filelayer."grant" WHERE workspace_id = $1 AND created_by = $2 AND idempotency_key = $3`, [p.workspaceId, p.actorId, meta.idempotencyKey]);
-        if (prior.rows[0]) {
-          if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
-          return this.#share(prior.rows[0].id, null);
-        }
+        if (!prior.rows[0]) return null;
+        if (prior.rows[0].request_hash !== requestHash) throw new FilelayerError('idempotency_key_reused');
+        return this.#share(prior.rows[0].id, null);
+      };
+      if (meta.idempotencyKey) {
+        const prior = await priorLink();
+        if (prior) return prior;
       }
       // The link's address is needed before the grant is written: without it, nothing is written.
       const base = `${this.publicUrl}${this.mount}`;
       const secret = randomBytes(32).toString('base64url');
       const id = uuidv7();
-      await this.db.query(
-        `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
-         VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
-        [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+      {
+        // ON CONFLICT DO NOTHING on the Idempotency-Key's index, as in uploads.create.
+        const r = await this.db.query(
+          `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
+           VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (workspace_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id`,
+          [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+        if (!r.rows.length) {
+          // Another call with this key wrote its link first: answer as a retry would.
+          const prior = await priorLink();
+          if (prior) return prior;
+          throw new Error('filelayer: a link with this Idempotency-Key was there at the insert and is not there now');
+        }
+      }
       await this.audit(p, action, 'allow', { fileId: f.id, grantId: id });
       return this.#share(id, `${base}/l/${secret}`);
     },
