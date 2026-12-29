@@ -903,8 +903,11 @@ export class Core {
       // An error can also come after the row was written (a lost answer); then the upload stays, and
       // a retry with the same Idempotency-Key gets it. Its key carries this call's new version id,
       // so no later create can reuse it.
+      // In a transaction of its own, which inside an app's or Managed's request transaction is a
+      // savepoint: a unique violation then rolls back only this statement, and the read below still
+      // runs. Without it, Postgres refuses every later statement of the request (25P02, 09).
       try {
-        await this.db.query(
+        await inTransaction(this.db, (tx) => tx.query(
         `WITH f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) VALUES ($1, $2, $3, $4, $5, 'uploading', $6) RETURNING id),
               v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
                     VALUES ($7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4) RETURNING id)
@@ -913,7 +916,7 @@ export class Core {
          VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, $19)`,
         [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {}),
           versionId, this.#locationId, key, b.size, contentType,
-          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
+          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]));
       } catch (e) {
         if (storeUploadId !== null && signs(this.storage)) {
           const signing = this.storage;
@@ -1239,10 +1242,11 @@ export class Core {
       const secret = randomBytes(32).toString('base64url');
       const id = uuidv7();
       try {
-        await this.db.query(
+        // A savepoint inside a request's transaction, as in uploads.create.
+        await inTransaction(this.db, (tx) => tx.query(
           `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
            VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
-          [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+          [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]));
       } catch (e) {
         // The same race as uploads.create: another call with this key wrote its link first.
         if (meta.idempotencyKey && uniqueViolation(e, 'grant_idempotency')) {

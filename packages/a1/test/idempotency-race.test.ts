@@ -72,3 +72,15 @@ test('uploads.create on S3: the calls that lose the race abort the store uploads
     assert.equal((Array.isArray(open) ? open : (open as { uploads: unknown[] }).uploads).length, 1, 'one store upload, the one the session names');
   } finally { await s3.close(); }
 });
+
+test('inside a request transaction: the call that meets the winner at the index answers as a retry, not 25P02', async () => {
+  // PGlite runs one transaction at a time, so the window is made, not raced for: see the support file,
+  // which a run against a real Postgres with several connections uses too.
+  const { idempotencyInRequestTransaction } = await import('./support/idempotency-in-tx.ts');
+  const db = new PGlite();
+  opened.push(db);
+  await db.exec('CREATE ROLE filelayer_app NOLOGIN; CREATE ROLE filelayer_maintenance NOLOGIN;');
+  try {
+    await idempotencyInRequestTransaction(db, async () => { await db.exec('SET ROLE filelayer_app'); return db; });
+  } finally { await db.exec('RESET ROLE'); }
+});
