@@ -120,3 +120,27 @@ test('every npx filelayer line in the package documents uses only flags its tool
   }
   assert.ok(lines > 10, `only ${lines} documented lines found: the pattern no longer reads the documents`);
 });
+
+// 06, N4: the bin itself refuses a word on its own, before anything runs.
+test('the bin: check with a bare URL exits 1 with invalid_argument and runs no check', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fl-cli-flags-'));
+  try {
+    const cli = join(import.meta.dirname, '..', 'src', 'cli.ts');
+    const r = spawnSync(process.execPath, [cli, 'check', 'http://127.0.0.1:9'], { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', HOME: home } });
+    assert.equal(r.status, 1, r.stderr);
+    const out = JSON.parse(r.stdout) as { error: { code: string; message: string } };
+    assert.equal(out.error.code, 'invalid_argument');
+    assert.match(out.error.message, /check takes no word "http:\/\/127\.0\.0\.1:9" on its own/);
+    assert.doesNotMatch(r.stdout + r.stderr, /ECONNREFUSED|fetch failed|findings/i);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+// 06, N5: export's flags are ExportInput's fields, no more and no fewer (the compiler holds the same).
+test('export takes exactly the fields of ExportInput, and --json', () => {
+  const src = readFileSync(join(import.meta.dirname, '..', 'src', 'build-tools', 'export.ts'), 'utf8');
+  const body = /export interface ExportInput \{([\s\S]*?)\n\}/.exec(src)![1]!;
+  const fields = [...body.matchAll(/^\s+(\w+)\??:/gm)].map((m) => m[1]!);
+  assert.deepEqual(fields.sort(), ['disk', 'includeTrashed', 'out']);
+  const help = toolHelp('export')!;
+  assert.deepEqual([...help.matchAll(/^ {2}--(\w+)/gm)].map((m) => m[1]!).sort(), [...fields, 'json'].sort());
+});
