@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 8251f9b1891bfee1). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 948b2716b2eab360). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -24,13 +24,13 @@ export type ProjectId = string;
 
 /** The details of plan_limit_reached, the same for every plan limit, so an agent has one error to handle. */
 export type PlanLimitDetails = {
-  /** units, storage and spend are metered; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). */
-  limit: "units" | "storage" | "spend" | "projects" | "testProjects" | "keys" | "members";
-  /** Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents, or a count. */
+  /** units, storage and spend are metered (spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes)); downloadsAfterLimit is the units of download an account keeps each month after it reaches its plan's limit (units on Free, spend on Pro), for files.content and files.downloadUrl with the project's key, never share links or public files: those stop at account.plan's limits.sharedUnits on Free (80% of the month's units) and at the spend limit on Pro; projects (live), testProjects, keys and members are counts. Every limit is of the account except keys, which is of the project (live keys of the project the call named). The same names are the keys of account.plan's limits and usage. */
+  limit: "units" | "storage" | "spend" | "downloadsAfterLimit" | "projects" | "testProjects" | "keys" | "members";
+  /** Where the account (or, for keys, the project) is now, in the limit's own unit: units, bytes, cents beyond the plan's price, units of download, or a count. */
   used: number;
   /** The limit, in the same unit. */
   max: number;
-  /** When a limit that renews by period (units, spend) starts again. Absent for the others. */
+  /** When a limit that renews by period (units, spend, downloadsAfterLimit) starts again. Absent for the others. */
   periodEnd?: Timestamp;
 };
 
@@ -143,6 +143,8 @@ export type FileObject = {
   trashedAt?: Timestamp;
   /** When the bytes of a trashed file are removed; restore works until then. */
   purgeAfter?: Timestamp;
+  /** Only in the answer to files.setAccess: how many of the file's share links are still open (not revoked, expired or used up). */
+  openLinks?: number;
 };
 
 /** One HTTP request the client sends as given, with exactly these headers, before expiresAt. */
@@ -206,7 +208,7 @@ export type AuditEvent = {
   at: Timestamp;
   action: AuditAction;
   decision: "allow" | "deny";
-  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. allow: null, or for file.access the access it set (access:workspace). */
+  /** deny: the error code the caller got (not_found, forbidden's role_too_low or not_owner, payload_too_large ...), except link.download, where the visitor got not_found and reason says why: link_revoked (a person revoked it, or files.setAccess did), file_trashed (trashing a file revokes its links, for good), file_purged, link_expired or link_used_up. When the app's fileAccess refused, the caller got not_found and reason is app_rule, app_rule:<the app's reason>, app_rule_error or app_rule_timeout. allow: null, or for file.access the access it set (access:workspace). */
   reason: string | null;
   /** The app's user id. null for a link or public download, which no signed-in user makes. */
   actor: AppId | null;
@@ -266,13 +268,13 @@ export type Settings = {
   linkLifetimeDefault?: Duration;
   /** Longest lifetime a link may ask for. A link never lives forever. */
   linkLifetimeMax?: Duration;
-  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. */
+  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes. */
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
   /** How long audit events are kept, in days, at least 30d. jobs.run removes events recorded before that; null keeps them all. A shorter value than the one in force applies only 7 days after it is first seen, so a changed setting cannot empty the trail at once. A value counts as seen when a process starts with it or runs jobs.run. A value new to the project, or a change of the window in force, is an event (audit.retention) with the old and new values. In Managed, the window in force is the shorter of this and the plan's, never under 30d. Self-hosted, the app owns the tables and this minimum is the only barrier. */
   auditRetention?: string | null;
-  /** Downloads redirect to a signed storage URL, or stream through the handler (self-hosted stores that cannot sign always proxy). */
+  /** Self-hosted downloads redirect to a signed storage URL, or stream through the handler, which then checks a link, the file's access and the trash on every request, a Range included; a public file is still sent public, max-age=300 without fileAccess (stores that cannot sign always proxy). Managed serves downloads from its content domain whatever this says. */
   delivery?: "redirect" | "proxy";
 };
 
@@ -352,8 +354,8 @@ export const ERRORS = {
   "plan_limit_reached": {
     "status": 402,
     "retry": false,
-    "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
-    "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
+    "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, downloadsAfterLimit, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend, downloadsAfterLimit). Too many requests is rate_limited, not this. To a visitor of a share link or a public file it carries no details and no fix: the visitor learns nothing about the account.",
+    "fix": "On Free, move to Pro; on Pro, raise the spend limit (account_set_spend_limit), or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
   },
   "public_access_disabled": {
     "status": 403,
@@ -364,7 +366,7 @@ export const ERRORS = {
   "cross_site_request": {
     "status": 403,
     "retry": false,
-    "meaning": "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.",
+    "meaning": "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. The mounted handler sends no CORS headers: no Access-Control-Allow-Origin or Access-Control-Allow-Credentials on any answer, OPTIONS included, so a page on another origin cannot read what it answers, with or without credentials. Reads are not refused by origin; a change from a page on another origin is refused with cross_site_request.",
     "fix": "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."
   },
   "config_allowed_origins": {
@@ -376,8 +378,8 @@ export const ERRORS = {
   "forbidden": {
     "status": 403,
     "retry": false,
-    "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.",
-    "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."
+    "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. Managed: trial_account when an account that has not said who accepts its terms, and for which company, asks for a live project or a live key.",
+    "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. For trial_account: run npx filelayer login and fill in who accepts and for which company on the sign-in page, or use a test project, which needs neither."
   },
   "not_found": {
     "status": 404,
@@ -571,9 +573,10 @@ export type OperationName =
   | "keys.create"
   | "keys.list"
   | "keys.revoke"
-  | "account.plan";
+  | "account.plan"
+  | "account.setSpendLimit";
 
-/** Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. */
+/** Start an upload. The answer carries what the browser sends: put, one PUT, or parts, the requests for the first parts of a multipart upload. With a store that signs URLs (s3(), and Filelayer Managed) they are signed requests to the bucket, and the app's server never receives the bytes; with one that does not (the r2() binding, disk(), memory()) they go to the app's mounted handler, which writes the bytes to the store. */
 
 export type UploadsCreatePath = Record<string, unknown>;
 export type UploadsCreateOptions = {
@@ -635,7 +638,7 @@ export type UploadsAbortOptions = {
 };
 export type UploadsAbortResult = void;
 
-/** The files of the actor's workspace that the actor may read, newest first. The permission filter is part of the query, never applied afterwards. */
+/** The files of the actor's workspace that the actor may read, newest first. Filelayer's permission filter is part of the query, never applied afterwards. With fileAccess set, it is asked for every row of the page and a refused row is left out, so a page can be shorter than limit, or empty with a nextCursor; keep going until nextCursor is null. */
 
 export type FilesListPath = Record<string, unknown>;
 export type FilesListOptions = {
@@ -714,7 +717,7 @@ export type FilesRestoreOptions = {
 };
 export type FilesRestoreResult = FileObject;
 
-/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. */
+/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks). */
 
 export type FilesSetAccessPath = {
   fileId: FileId;
@@ -723,6 +726,8 @@ export type FilesSetAccessOptions = {
   /** Who is asking, as the application knows them. */
   actor: ActorContext;
   access: Access;
+  /** Revoke the file's share links. Default: true when the call changes the file to private from workspace or public, false otherwise, a file already private included. */
+  revokeLinks?: boolean;
 };
 export type FilesSetAccessResult = FileObject;
 
@@ -943,12 +948,17 @@ export type KeysRevokeResult = void;
 export type AccountPlanPath = Record<string, unknown>;
 export type AccountPlanOptions = Record<string, unknown>;
 export type AccountPlanResult = {
+  /** free or pro. */
   plan: string;
   periodStart: Timestamp;
   periodEnd: Timestamp;
-  /** Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit. */
+  /** Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units. */
   limits: {
     [key: string]: number | null;
+  };
+  /** The account's use this period, by the same names and in the same units: spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes), downloadsAfterLimit the units of download used after the plan's limit was reached. */
+  usage: {
+    [key: string]: number;
   };
   projects: Array<{
     id: ProjectId;
@@ -957,6 +967,21 @@ export type AccountPlanResult = {
       [key: string]: number;
     };
   }>;
+};
+
+/** Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted. */
+
+export type AccountSetSpendLimitPath = Record<string, unknown>;
+export type AccountSetSpendLimitOptions = {
+  /** The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now. */
+  cents: number;
+};
+export type AccountSetSpendLimitResult = {
+  /** The limit now, in cents. */
+  spend: number;
+  /** What this period has cost beyond the plan's price, in cents, on the same base as spend. */
+  spent: number;
+  periodEnd: Timestamp;
 };
 
 /** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */
@@ -1044,6 +1069,7 @@ export const ROUTES = {
       "upload_closed",
       "upload_expired",
       "upload_lost",
+      "plan_limit_reached",
       "storage_unsafe",
       "storage_unavailable"
     ],
@@ -1120,7 +1146,8 @@ export const ROUTES = {
     "credential": "projectKey",
     "audit": "file.download",
     "errors": [
-      "not_found"
+      "not_found",
+      "plan_limit_reached"
     ],
     "idempotent": false,
     "bytes": false,
@@ -1143,7 +1170,8 @@ export const ROUTES = {
     "audit": "file.download",
     "errors": [
       "not_found",
-      "range_not_satisfiable"
+      "range_not_satisfiable",
+      "plan_limit_reached"
     ],
     "idempotent": false,
     "bytes": true,
@@ -1225,7 +1253,8 @@ export const ROUTES = {
     "audit": null,
     "errors": [
       "not_found",
-      "range_not_satisfiable"
+      "range_not_satisfiable",
+      "plan_limit_reached"
     ],
     "idempotent": false,
     "bytes": true,
@@ -1308,7 +1337,8 @@ export const ROUTES = {
     "audit": "link.download",
     "errors": [
       "not_found",
-      "range_not_satisfiable"
+      "range_not_satisfiable",
+      "plan_limit_reached"
     ],
     "idempotent": false,
     "bytes": true,
@@ -1484,6 +1514,7 @@ export const ROUTES = {
     "credential": "accountToken",
     "audit": null,
     "errors": [
+      "forbidden",
       "plan_limit_reached"
     ],
     "idempotent": false,
@@ -1519,6 +1550,7 @@ export const ROUTES = {
     "audit": null,
     "errors": [
       "not_found",
+      "forbidden",
       "plan_limit_reached"
     ],
     "idempotent": false,
@@ -1566,6 +1598,22 @@ export const ROUTES = {
     "method": "GET",
     "path": "/account/plan",
     "managedPath": "/account/plan",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "account.setSpendLimit": {
+    "method": "PUT",
+    "path": "/account/plan/spend-limit",
+    "managedPath": "/account/plan/spend-limit",
     "managedHeaders": {},
     "managedQueryHeaders": {},
     "success": 200,
@@ -1699,6 +1747,8 @@ export type LoginResult = {
   expiresAt?: string;
   /** The file the session is in. */
   credentials?: string;
+  /** The API the session is for. The account commands use a session only with that API. */
+  api?: string;
   /** MCP only: the person has not approved yet. */
   status?: "waiting";
   page?: string;
@@ -1729,6 +1779,12 @@ export type KeysCreateToolResult = {
   visible: string;
   /** The file the key is in, as FILELAYER_API_KEY. */
   written: string;
+  /** CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment). */
+  project?: Record<string, unknown>;
+  /** The API the key is for: the one of the session of login. */
+  api: string;
+  /** Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it. */
+  warning?: string;
 };
 
 /** Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request. */
@@ -1753,6 +1809,33 @@ export type DiagnoseResult = {
     message: string;
     fix: string;
   }>;
+};
+
+/** Self-hosted: write to a folder, in standard formats, what an app needs to leave Filelayer: the record and the bytes of each file's current version (ready files, and those in the trash with --includeTrashed), its access, the share links without their secrets, and the audit trail, as JSONL (files also as CSV), with a manifest of the sha256 of each. Read only; deletes nothing. */
+
+export type ExportInput = {
+  /** The folder to write; it must not exist or be empty. */
+  out?: string;
+  /** The bucket is this folder (disk()), instead of the S3_* variables. */
+  disk?: string;
+  /** Also export files in the trash. */
+  includeTrashed?: boolean;
+};
+export type ExportResult = {
+  ok: boolean;
+  out: string;
+  counts: {
+    files?: number;
+    links?: number;
+    auditEvents?: number;
+    objects?: number;
+  };
+  errors: Array<{
+    fileId: string;
+    error: string;
+  }>;
+  /** What to delete to remove Filelayer, once every object is exported: the schema, the objects under w/ and filelayer-probe/ (under the prefix), and unfinished multipart uploads under those two. */
+  next: Array<string>;
 };
 
 export const API_VERSION = "v1";

@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 8251f9b1891bfee1). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 948b2716b2eab360). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -441,6 +441,10 @@
             "type": "string",
             "description": "The file the session is in."
           },
+          "api": {
+            "type": "string",
+            "description": "The API the session is for. The account commands use a session only with that API."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -483,7 +487,7 @@
     },
     {
       "name": "keys_create",
-      "description": "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file. Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there.",
+      "description": "Managed: create an API key for a project and write it to the app's .env (FILELAYER_API_KEY), after listing .env in .gitignore. The key itself is never returned: it goes from the API to the file. Needs a session (login). A test project gives an fl_test_ key, a live project an fl_live_ one. To set the key in a host's environment, read it from .env there. From the CLI the project id may be left out when the account has exactly one project, which is then used and named in the answer; with none or several, the call is refused with invalid_argument on projectId before anything is created, and keys list does the same. Through MCP the id is always given.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -514,7 +518,8 @@
           "projectId",
           "environment",
           "visible",
-          "written"
+          "written",
+          "api"
         ],
         "properties": {
           "id": {
@@ -537,6 +542,18 @@
           "written": {
             "type": "string",
             "description": "The file the key is in, as FILELAYER_API_KEY."
+          },
+          "project": {
+            "type": "object",
+            "description": "CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment)."
+          },
+          "api": {
+            "type": "string",
+            "description": "The API the key is for: the one of the session of login."
+          },
+          "warning": {
+            "type": "string",
+            "description": "Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it."
           }
         }
       }
@@ -993,13 +1010,15 @@
           "periodStart",
           "periodEnd",
           "limits",
+          "usage",
           "projects"
         ],
         "properties": {
           "plan": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 50
+            "maxLength": 50,
+            "description": "free or pro."
           },
           "periodStart": {
             "type": "string",
@@ -1018,7 +1037,15 @@
               ],
               "minimum": 0
             },
-            "description": "Each limit of the plan by name (projects, storageBytes, apiCalls...); null is no limit."
+            "description": "Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units."
+          },
+          "usage": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The account's use this period, by the same names and in the same units: spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes), downloadsAfterLimit the units of download used after the plan's limit was reached."
           },
           "projects": {
             "type": "array",
@@ -1048,6 +1075,51 @@
         }
       },
       "operation": "account.plan"
+    },
+    {
+      "name": "account_set_spend_limit",
+      "description": "Managed: Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cents"
+        ],
+        "properties": {
+          "cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000,
+            "description": "The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "spend",
+          "spent",
+          "periodEnd"
+        ],
+        "properties": {
+          "spend": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The limit now, in cents."
+          },
+          "spent": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "What this period has cost beyond the plan's price, in cents, on the same base as spend."
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "operation": "account.setSpendLimit"
     }
   ],
   "errors": {
@@ -1072,8 +1144,8 @@
     "plan_limit_reached": {
       "status": 402,
       "retry": false,
-      "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend). Too many requests is rate_limited, not this.",
-      "fix": "On Free, move to Pro; on Pro, raise the spend limit, or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
+      "meaning": "The account or project is at a limit of its plan, the one error for every plan limit. `details` is a PlanLimitDetails: limit (units, storage, spend, downloadsAfterLimit, projects, keys or members), used, max, and periodEnd for the limits that renew by period (units, spend, downloadsAfterLimit). Too many requests is rate_limited, not this. To a visitor of a share link or a public file it carries no details and no fix: the visitor learns nothing about the account.",
+      "fix": "On Free, move to Pro; on Pro, raise the spend limit (account_set_spend_limit), or wait until periodEnd. For projects, keys or members, remove one you no longer use. account_plan shows the plan, its limits and what was used."
     },
     "public_access_disabled": {
       "status": 403,
@@ -1084,7 +1156,7 @@
     "cross_site_request": {
       "status": 403,
       "retry": false,
-      "meaning": "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log.",
+      "meaning": "A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. The mounted handler sends no CORS headers: no Access-Control-Allow-Origin or Access-Control-Allow-Credentials on any answer, OPTIONS included, so a page on another origin cannot read what it answers, with or without credentials. Reads are not refused by origin; a change from a page on another origin is refused with cross_site_request.",
       "fix": "If the page is the app's own (www or without, a preview URL, localhost), add its origin to allowedOrigins (or FILELAYER_ALLOWED_ORIGINS). A server calling the handler sends no Origin header and is not affected."
     },
     "config_allowed_origins": {
@@ -1096,8 +1168,8 @@
     "forbidden": {
       "status": 403,
       "retry": false,
-      "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner.",
-      "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app."
+      "meaning": "The actor can see this and may not do this to it. `details.reason` is role_too_low or not_owner. Managed: trial_account when an account that has not said who accepts its terms, and for which company, asks for a live project or a live key.",
+      "fix": "Use an actor whose role allows it, or change linkSharing or adminPrivateAccess if the rule itself is wrong for the app. For trial_account: run npx filelayer login and fill in who accepts and for which company on the sign-in page, or use a test project, which needs neither."
     },
     "not_found": {
       "status": 404,

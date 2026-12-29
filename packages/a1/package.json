@@ -1,8 +1,8 @@
 {
   "name": "filelayer",
   "private": true,
-  "version": "1.0.0-alpha.5",
-  "description": "The specification of filelayer 1.0.0-alpha.5, as published to npm. The source of the package is on the a1-core branch until it merges into main; private here, so nothing can be published from main.",
+  "version": "1.0.0-alpha.6",
+  "description": "The specification of filelayer 1.0.0-alpha.6, as published to npm. The source of the package is on the a1-core branch until it merges into main; private here, so nothing can be published from main.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
