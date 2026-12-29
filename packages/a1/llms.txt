@@ -19,7 +19,7 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 
 ## Operations
 
-- `uploads.create` (`POST /uploads`): Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. Server: `await fl.uploads.create({ actor, name: "contract.pdf", size: 48213, contentType: "application/pdf" })`
+- `uploads.create` (`POST /uploads`): Start an upload. The answer carries what the browser sends: put, one PUT, or parts, the requests for the first parts of a multipart upload. With a store that signs URLs (s3(), and Filelayer Managed) they are signed requests to the bucket, and the app's server never receives the bytes; with one that does not (the r2() binding, disk(), memory()) they go to the app's mounted handler, which writes the bytes to the store. Server: `await fl.uploads.create({ actor, name: "contract.pdf", size: 48213, contentType: "application/pdf" })`
 - `uploads.get` (`GET /uploads/{uploadId}`): The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes. Server: `await fl.uploads.get("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
 - `uploads.signParts` (`POST /uploads/{uploadId}/parts`): Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again. Server: `await fl.uploads.signParts("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor, partNumbers: [3] })`
 - `uploads.complete` (`POST /uploads/{uploadId}/complete`): Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable. Server: `await fl.uploads.complete("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
@@ -58,4 +58,4 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 92ed8e1a60f2e9bb). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 948b2716b2eab360). Do not edit: change the spec and run npm run generate. -->

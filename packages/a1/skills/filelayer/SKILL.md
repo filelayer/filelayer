@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 92ed8e1a60f2e9bb). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 948b2716b2eab360). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -50,7 +50,7 @@ export const fl = filelayer({
 
 ### 3. Use it
 
-The browser uploads straight to storage. A new file is private, seen only by its uploader, unless it is uploaded with access "workspace" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes.
+The browser uploads straight to the bucket when the store signs URLs (s3(), and Filelayer Managed), and through the app's mounted handler when it does not (the r2() binding, disk(), memory()). A new file is private, seen only by its uploader, unless it is uploaded with access "workspace" (every member of the workspace) or the project sets defaultAccess to workspace. The server lists, shares and trashes.
 
 ```ts
 // browser
@@ -93,7 +93,7 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 
 ## Operations
 
-- `uploads.create` (`POST /uploads`): Start an upload. The answer carries what the browser sends straight to storage: put, one signed PUT, or parts, the signed requests for the first parts of a multipart upload. The app's server never receives the bytes. Server: `await fl.uploads.create({ actor, name: "contract.pdf", size: 48213, contentType: "application/pdf" })`
+- `uploads.create` (`POST /uploads`): Start an upload. The answer carries what the browser sends: put, one PUT, or parts, the requests for the first parts of a multipart upload. With a store that signs URLs (s3(), and Filelayer Managed) they are signed requests to the bucket, and the app's server never receives the bytes; with one that does not (the r2() binding, disk(), memory()) they go to the app's mounted handler, which writes the bytes to the store. Server: `await fl.uploads.create({ actor, name: "contract.pdf", size: 48213, contentType: "application/pdf" })`
 - `uploads.get` (`GET /uploads/{uploadId}`): The state of an upload and, for a multipart upload, which parts storage already holds. This is how a client resumes. Server: `await fl.uploads.get("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`
 - `uploads.signParts` (`POST /uploads/{uploadId}/parts`): Signed requests for parts of a multipart upload. Call it for the parts still missing; signed requests expire after 15 minutes and can be asked for again. Server: `await fl.uploads.signParts("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor, partNumbers: [3] })`
 - `uploads.complete` (`POST /uploads/{uploadId}/complete`): Finish an upload. Filelayer asks storage what arrived, checks it against what was declared, and only then makes the file readable. Server: `await fl.uploads.complete("upl_01jdz3v8k4q2x7m9c5t6w0b1ae", { actor })`

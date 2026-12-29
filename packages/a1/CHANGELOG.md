@@ -73,6 +73,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   trash now answers `not_found`, as a delete sent after it always did, and
   changes nothing.
 
+- The README, llms.txt, llms-full.txt, the reference, the skill, the OpenAPI
+  file and the shadcn uploader said the browser uploads straight to storage and
+  the app's server never receives the bytes. That holds only with a store that
+  signs URLs (`s3()`, and Filelayer Managed). With the `r2()` binding,
+  `disk()` or `memory()` the browser sends the bytes to your mounted handler,
+  which writes them to the store; they now say so. No change to make.
+
 - A visitor of a share link, a public file or a byte URL the mounted handler
   serves gets an error with no `details` and no `fix`, whatever its code;
   both are written for the app's developer. A 402 `plan_limit_reached` says
