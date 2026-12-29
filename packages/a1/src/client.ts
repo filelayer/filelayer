@@ -93,7 +93,9 @@ export function createClient(options: ClientOptions = {}): Client {
         const wait = nextRetryWait(attempt, waited, res.headers.get('retry-after'));
         if (wait !== null) {
           waited += wait;
-          await res.body?.cancel().catch(() => {});
+          // Not awaited: inside Next.js (a server component given an absolute baseUrl) the patched
+          // fetch returns bodies whose cancel() never resolves, and the wait would never end.
+          try { void res.body?.cancel().catch(() => {}); } catch { /* let go all the same */ }
           await sleep(wait, init.signal);
           continue;
         }

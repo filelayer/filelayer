@@ -1,8 +1,7 @@
 // Two deletes of the same file at once. Each read the file as ready before either moved it to the
 // trash, so both answered 204, and the second left a second purge job and a second file.trash in the
-// audit trail. A delete sent after the first gets not_found, and so does Managed's second of two at
-// once (07, 29 Dec 2026): one contract, so the delete whose update finds the file already trashed
-// now answers that not_found and changes nothing.
+// audit trail. A delete sent after the first gets not_found: one contract, so the delete whose update
+// finds the file already trashed now answers that not_found and changes nothing.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';

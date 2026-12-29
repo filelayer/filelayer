@@ -801,7 +801,7 @@ export class Core {
       const purgeAfter = new Date(Date.now() + seconds(this.settings.trashRetention) * 1000);
       // The update decides, not the read above: two deletes at once both read the file as ready. The
       // one whose update finds it already trashed changes nothing and gets the same not_found as a
-      // delete sent after it (and as Managed answers): no second purge job, no second file.trash.
+      // delete sent after it: no second purge job, no second file.trash.
       const trashed = await inTransaction(this.db, async (tx) => {
         const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = $3, updated_at = now() WHERE id = $1 AND state = 'ready' RETURNING id`, [f.id, p.actorId, purgeAfter]);
         if (r.rows.length === 0) return false;
