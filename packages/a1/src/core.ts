@@ -2195,5 +2195,4 @@ function concatParts(storage: StorageAdapter, key: string, count: number): Reada
 }
 
 const hash = (s: string): string => createHash('sha256').update(s).digest('hex');
-/** A Postgres unique violation (23505) on this index: pg and PGlite both name it in constraint. */
 const iso = (d: Date): string => new Date(d).toISOString();

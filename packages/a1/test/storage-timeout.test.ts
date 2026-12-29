@@ -7,6 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { PGlite } from '@electric-sql/pglite';
 import { s3 } from '../src/storage-s3.ts';
 import {
@@ -296,4 +298,31 @@ test('core runs the create-path rollback (abortMultipart) under the cleanup budg
     assert.notEqual(create.status, 200, 'the create failed on the row insert');
     assert.ok(remainingAtAbort !== null && remainingAtAbort <= S3_CLEANUP_BUDGET_MS, `the rollback abort ran under the cleanup budget (saw ${remainingAtAbort} ms left, want <= ${S3_CLEANUP_BUDGET_MS})`);
   } finally { await ls3.close(); }
+});
+
+// External review, 29 Dec 2026: on Node 22, AbortSignal.timeout stops firing when its signal is
+// garbage-collected after fetch resolves on the headers, so a body that stalls then hung for about
+// 300 s, holding the request (in Managed, its database connection). Forcing a GC while the body is
+// read hung 5 runs of 5 on Node 22.23 before the fix; Node 24 and 26 were not affected. CI runs 22.
+test('a stalled body is still cut at the limit when the garbage collector runs while it is read', async () => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  const hung = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/xml' });
+    res.write('<Result><UploadId>'); // partial, never ends
+    for (const ms of [20, 60, 120, 200]) setTimeout(gc, ms);
+  });
+  await new Promise<void>((r) => hung.listen(0, '127.0.0.1', () => r()));
+  const port = (hung.address() as { port: number }).port;
+  const st = new S3Storage({ endpoint: `http://127.0.0.1:${port}`, bucket: 'b', region: 'auto', accessKeyId: 'k', secretAccessKey: 's', pathStyle: true });
+  const t0 = Date.now();
+  let guard: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const hangs = new Promise<never>((_, reject) => { guard = setTimeout(() => reject(new Error('still hanging after 5 s')), 5000); });
+    await assert.rejects(
+      Promise.race([withS3Budget(() => st.createMultipart('k', 'text/plain'), 300), hangs]),
+      (e: unknown) => e instanceof FilelayerError && e.code === 'storage_unavailable',
+    );
+    assert.ok(Date.now() - t0 < 3000, `cut after ${Date.now() - t0} ms`);
+  } finally { clearTimeout(guard); hung.closeAllConnections(); hung.close(); }
 });
