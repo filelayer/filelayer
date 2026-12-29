@@ -257,3 +257,12 @@ test('upload: leaving the page aborts what is still sending', async () => {
   while (mounted.length) await act(async () => mounted.pop().unmount());
   assert.equal(fl.pending('upload')[0].aborted, 1);
 });
+
+test('upload: leaving the page starts nothing more of the queue', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FileUpload, { client: fl.client, concurrency: 1 }));
+  await drop(ui.host, [file('a.txt'), file('b.txt')]);
+  while (mounted.length) await act(async () => mounted.pop().unmount());
+  await act(async () => fl.pending('upload')[0].reject(new DOMException('aborted', 'AbortError')));
+  assert.equal(fl.pending('upload').length, 1, 'a second upload started after the component was gone');
+});

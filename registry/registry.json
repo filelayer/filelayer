@@ -40,7 +40,7 @@
       "name": "file-upload",
       "type": "registry:component",
       "title": "Filelayer file upload",
-      "description": "Pick or drop several files and upload them straight to storage through Filelayer's mounted handler, as the signed-in user: progress per file, cancel, and retry from where an upload stopped. Private by default.",
+      "description": "Pick or drop several files and upload them as the signed-in user, through the handler your app mounts: progress per file, cancel, and retry from where an upload stopped. Private by default.",
       "dependencies": ["filelayer"],
       "registryDependencies": ["button", "progress"],
       "files": [

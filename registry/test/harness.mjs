@@ -41,6 +41,7 @@ export const SABOTAGE = {
   'upload: a cancel stays a cancel': ['file-upload', 'if (update(item.id, { state: "done", sent: item.file.size }, ["sending"]))', 'if (update(item.id, { state: "done", sent: item.file.size }))'],
   'upload: one retry at a time': ['file-upload', 'if (update(id, { state: "waiting", error: undefined }, ["failed"])) pump()', 'if (update(id, { state: "waiting", error: undefined })) pump()'],
   'upload: a new attempt is a new item': ['file-upload', 'id: nextId.current++,', 'id: 1,'],
+  'upload: leaving starts nothing more': ['file-upload', '  const pump = React.useCallback(() => {\n    if (!mounted.current) return\n', '  const pump = React.useCallback(() => {\n'],
   'upload: leaving aborts': ['file-upload', 'for (const task of running.values()) void task.abort().catch(() => {})', ''],
 };
 

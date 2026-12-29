@@ -1,7 +1,8 @@
 "use client"
 
-// Upload several files straight to storage through Filelayer's mounted handler,
-// as the signed-in user, into their workspace: pick or drop files, see each
+// Upload several files as the signed-in user, into their workspace, through
+// the handler your app mounts (the bytes go straight to the bucket when your
+// store signs URLs, and through the handler otherwise): pick or drop files, see each
 // one's progress, cancel one, and retry one that failed from where it stopped
 // (files.resume sends only what the storage does not hold yet). Built on
 // filelayer/client; the server decides who is uploading and where.
@@ -10,11 +11,13 @@
 // - the same file added again while it is still in the list is not added twice,
 //   and one added again after a cancel is a new upload that the old one's late
 //   answers do not reach;
-// - at most `concurrency` files send at a time, the rest wait their turn;
+// - at most `concurrency` uploads start at a time, the rest wait their turn (a
+//   cancelled one frees its place at once, while its abort may still be on the wire);
 // - a retry clicked twice resumes once;
 // - a cancel that arrives after the upload finished changes nothing, and an
 //   upload that finishes after its cancel was clicked stays cancelled;
-// - leaving the page (unmounting) aborts what is still sending.
+// - leaving the page (unmounting) aborts what is still sending, and starts
+//   nothing more of the queue.
 
 import * as React from "react"
 import { createClient, FilelayerError, type Client, type FileObject, type UploadTask } from "filelayer/client"
@@ -70,6 +73,8 @@ export function FileUpload({ access, client, concurrency = 3, accept, onUploaded
   const list = React.useRef<Item[]>([])
   const tasks = React.useRef(new Map<number, UploadTask>())
   const nextId = React.useRef(1)
+  // False once the component is gone: the queue starts nothing for a page the user has left.
+  const mounted = React.useRef(true)
   const input = React.useRef<HTMLInputElement>(null)
 
   const update = React.useCallback((id: number, change: Partial<Item>, onlyIf?: State[]) => {
@@ -81,6 +86,7 @@ export function FileUpload({ access, client, concurrency = 3, accept, onUploaded
   }, [])
 
   const pump = React.useCallback(() => {
+    if (!mounted.current) return
     let sending = list.current.filter((i) => i.state === "sending").length
     for (const item of list.current) {
       if (sending >= concurrency) break
@@ -134,8 +140,10 @@ export function FileUpload({ access, client, concurrency = 3, accept, onUploaded
   }
 
   React.useEffect(() => {
+    mounted.current = true
     const running = tasks.current
     return () => {
+      mounted.current = false
       for (const task of running.values()) void task.abort().catch(() => {})
     }
   }, [])
