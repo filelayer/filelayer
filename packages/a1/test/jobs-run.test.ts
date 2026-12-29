@@ -107,11 +107,11 @@ test('Managed: jobs.run never calls the store while a transaction is open', asyn
   assert.equal((await one<{ n: number }>(db, `SELECT count(*)::int AS n FROM filelayer.file_version v JOIN filelayer.file f ON f.id = v.file_id WHERE f.state = 'purged' AND v.state <> 'purged'`)).n, 0, 'every purged file\'s bytes are marked removed');
 });
 
-// Unlike jobs.run, a request to the handler is one transaction in Managed (project-scope.ts), so the
-// store calls of an upload's PUT run inside it, as they did before the PUT got a key of its own. This
-// says so, so that nothing claims otherwise: the write, and the delete of the object an earlier PUT of
-// the same upload placed, which follows the statement that locks the session row.
-test('Managed: an upload PUT calls the store inside the request\'s transaction', async () => {
+// Unlike jobs.run, a request to the handler is one transaction with a project-scoped database
+// (project-scope.ts), so with a store that does not sign the store calls of an upload's PUT run inside it,
+// as they did before the PUT got a key of its own: the write, and the delete of the object an earlier PUT
+// of the same upload placed. Managed uses s3(), which signs, so there its PUTs never reach the handler.
+test('project-scoped database, store that does not sign: an upload PUT calls the store inside the request\'s transaction', async () => {
   const db = new PGlite();
   await migrate(db);
   await db.exec(`CREATE ROLE filelayer_app NOLOGIN; CREATE ROLE filelayer_maintenance NOLOGIN;`);

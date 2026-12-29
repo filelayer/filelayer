@@ -1208,10 +1208,10 @@ export class Core {
     // statement, only while the upload is open, with the session row locked against uploads.complete.
     // So once complete has answered no PUT changes the completed bytes: a slow PUT that started while
     // the upload was open and ended after complete overwrote them, same size, with a 200 (external
-    // review, 29 Dec 2026). The statement is the switch. Self-hosted it runs on its own, with no transaction
-    // open around the store calls; in Managed the whole request is one transaction, so the write runs inside
-    // it, and the session row stays locked from the statement until the request commits, across the delete of
-    // the object an earlier PUT placed (test/jobs-run.test.ts).
+    // review, 29 Dec 2026). The statement is the switch. With a database of its own, no transaction is open
+    // around the store calls. With a project-scoped database each request is one transaction, so the store calls
+    // of a PUT run inside it (test/jobs-run.test.ts). Managed uses s3(), which signs: its uploads go to the
+    // bucket and never reach this.
     const own = `${t.key!}.recv-${randomBytes(12).toString('hex')}`;
     let written: number;
     try {
