@@ -321,6 +321,19 @@ Each one is current as of
    `RELEASE.2025-10-15T17-29-55Z` and silo `RELEASE.2026-09-03` copy; silo
    `RELEASE.2026-09-16` and Cloudflare R2 refuse. Backblaze B2
    is untested.
+22. **A call to an S3 store has no time limit, except the copy check.** A
+   store that stops answering, before its headers or in the middle of a body,
+   holds the request, and the database connection it may have open, until
+   Node's HTTP client gives up: about 300 seconds, measured on Node 22.23 and
+   26.13 against a server that sent no headers, and against one that stopped
+   in the middle of a body. The test of item 21 is the exception: it answers
+   within 15 seconds (`COPY_CHECK_LIMIT_MS`). `filelayer`, the package that is
+   to become 1.0 and is in pre-release now, limits each control call to the
+   store to 10 seconds (completing an upload from your own code, to 120) and
+   all of them in a request to its handler to 20, though not the transfer of
+   a file's bytes;
+   in this package, put a time limit in front of the app, such as a proxy's or
+   a platform's request timeout.
 
 ---
 
