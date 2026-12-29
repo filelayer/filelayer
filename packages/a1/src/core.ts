@@ -903,20 +903,25 @@ export class Core {
       // An error can also come after the row was written (a lost answer); then the upload stays, and
       // a retry with the same Idempotency-Key gets it. Its key carries this call's new version id,
       // so no later create can reuse it.
-      // In a transaction of its own, which inside the transaction Managed runs each request in
-      // (projectScoped) is a savepoint: a unique violation then rolls back only this statement, and the read below still
-      // runs. Without it, Postgres refuses every later statement of the request (25P02, 09).
+      // The session first, and ON CONFLICT DO NOTHING on the Idempotency-Key's index: a call that meets
+      // another's row there writes nothing and raises nothing, so the read below works even inside the
+      // transaction Managed runs each request in, where a unique violation would have refused every
+      // later statement (25P02, 09). The file and its version are written only with the session.
+      let wrote = true;
       try {
-        await inTransaction(this.db, (tx) => tx.query(
-        `WITH f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) VALUES ($1, $2, $3, $4, $5, 'uploading', $6) RETURNING id),
-              v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
-                    VALUES ($7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4) RETURNING id)
-         INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
+        const r = await this.db.query(
+        `WITH s AS (INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
                                                requested_access, part_size, part_count, store_upload_id, state, idempotency_key, request_hash, expires_at)
-         VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, $19)`,
+                    VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, $19)
+                    ON CONFLICT (workspace_id, actor_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id),
+              f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) SELECT $1, $2, $3, $4, $5, 'uploading', $6 WHERE EXISTS (SELECT 1 FROM s) RETURNING id),
+              v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
+                    SELECT $7, $1, $3, $2, 1, $8, $9, $10, $11, 'pending', $4 WHERE EXISTS (SELECT 1 FROM s) RETURNING id)
+         SELECT id FROM s`,
         [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {}),
           versionId, this.#locationId, key, b.size, contentType,
-          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]));
+          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
+        wrote = r.rows.length > 0;
       } catch (e) {
         if (storeUploadId !== null && signs(this.storage)) {
           const signing = this.storage;
@@ -925,13 +930,19 @@ export class Core {
           // when the request's store budget is already spent, or the store upload is left orphaned (N278).
           if (!written) await withS3CleanupBudget(() => signing.abortMultipart(key, storeUploadId!)).catch(() => {});
         }
-        // Another call with the same Idempotency-Key wrote its upload between our look and our insert:
-        // answer as a retry would, with that upload or idempotency_key_reused, never the raw 23505.
-        if (meta.idempotencyKey && uniqueViolation(e, 'upload_idempotency')) {
-          const prior = await priorUpload();
-          if (prior) return prior;
-        }
         throw e;
+      }
+      if (!wrote) {
+        // Another call with the same Idempotency-Key wrote its upload between our look and our insert:
+        // this call made a store upload for nothing, so it aborts it, and answers as a retry would, with
+        // that upload or idempotency_key_reused.
+        if (storeUploadId !== null && signs(this.storage)) {
+          const signing = this.storage;
+          await withS3CleanupBudget(() => signing.abortMultipart(key, storeUploadId)).catch(() => {});
+        }
+        const prior = await priorUpload();
+        if (prior) return prior;
+        throw new Error('filelayer: an upload with this Idempotency-Key was there at the insert and is not there now');
       }
       await this.audit(p, action, 'allow', { fileId, uploadId });
       return this.#uploadView(uploadId, p, true);
@@ -1241,19 +1252,19 @@ export class Core {
       const base = `${this.publicUrl}${this.mount}`;
       const secret = randomBytes(32).toString('base64url');
       const id = uuidv7();
-      try {
-        // A savepoint inside a request's transaction, as in uploads.create.
-        await inTransaction(this.db, (tx) => tx.query(
+      {
+        // ON CONFLICT DO NOTHING on the Idempotency-Key's index, as in uploads.create.
+        const r = await this.db.query(
           `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
-           VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)`,
-          [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]));
-      } catch (e) {
-        // The same race as uploads.create: another call with this key wrote its link first.
-        if (meta.idempotencyKey && uniqueViolation(e, 'grant_idempotency')) {
+           VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (workspace_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id`,
+          [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+        if (!r.rows.length) {
+          // Another call with this key wrote its link first: answer as a retry would.
           const prior = await priorLink();
           if (prior) return prior;
+          throw new Error('filelayer: a link with this Idempotency-Key was there at the insert and is not there now');
         }
-        throw e;
       }
       await this.audit(p, action, 'allow', { fileId: f.id, grantId: id });
       return this.#share(id, `${base}/l/${secret}`);
@@ -2185,6 +2196,4 @@ function concatParts(storage: StorageAdapter, key: string, count: number): Reada
 
 const hash = (s: string): string => createHash('sha256').update(s).digest('hex');
 /** A Postgres unique violation (23505) on this index: pg and PGlite both name it in constraint. */
-const uniqueViolation = (e: unknown, index: string): boolean =>
-  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === '23505' && (e as { constraint?: unknown }).constraint === index;
 const iso = (d: Date): string => new Date(d).toISOString();

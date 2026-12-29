@@ -281,7 +281,7 @@ test('core runs the create-path rollback (abortMultipart) under the cleanup budg
     get(target, prop) {
       if (prop === 'query') {
         return async (sql: string, params?: unknown[]) => {
-          if (sql.trimStart().startsWith('WITH f AS (INSERT INTO filelayer.file')) throw new Error('refused the row, for the test');
+          if (sql.trimStart().startsWith('WITH s AS (INSERT INTO filelayer.upload_session')) throw new Error('refused the row, for the test');
           return (target as PGlite).query(sql, params as never);
         };
       }
