@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: docs/a1-guides/compare-appwrite.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Filelayer vs Appwrite Storage · Filelayer</title>
+<meta name="description" content="Appwrite Storage gives files team and role permissions and file tokens that can expire and be deleted, inside Appwrite's platform. Filelayer does it for files in a Node.js app that…">
+
+<link rel="canonical" href="https://filelayer.dev/compare/appwrite">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/compare/appwrite">
+<meta property="og:title" content="Filelayer vs Appwrite Storage">
+<meta property="og:description" content="Appwrite Storage gives files team and role permissions and file tokens that can expire and be deleted, inside Appwrite's platform. Filelayer does it for files in a Node.js app that…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Filelayer vs Appwrite Storage">
+<meta name="twitter:description" content="Appwrite Storage gives files team and role permissions and file tokens that can expire and be deleted, inside Appwrite's platform. Filelayer does it for files in a Node.js app that…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Filelayer vs Appwrite Storage",
+  "description": "Appwrite Storage gives files team and role permissions and file tokens that can expire and be deleted, inside Appwrite's platform. Filelayer does it for files in a Node.js app that…",
+  "url": "https://filelayer.dev/compare/appwrite",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "filelayer",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "1.0.0-alpha.5"
+  },
+  "author": {
+    "@type": "Organization",
+    "name": "Technology Pro Bono S.L."
+  },
+  "license": "https://www.apache.org/licenses/LICENSE-2.0"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Filelayer vs Appwrite Storage</h1>
+<h2 id="should-i-use-appwrite-storage-or-filelayer-for-files-that-belong-to-customer-workspaces">Should I use Appwrite Storage or Filelayer for files that belong to customer workspaces?</h2>
+<p>Use Appwrite if your app already runs on Appwrite, or you want database, auth and files from one platform: its Storage gives files permissions per team and role, and file tokens that can expire and be deleted one by one. Filelayer is the alternative when your Node.js app keeps its own auth and database. We make it: the check takes the user, the workspace and the role from your app's session, on Filelayer Managed or on your own Postgres and bucket.</p>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.5</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.</p></blockquote>
+<h2 id="what-each-option-is">What each option is</h2>
+<p><strong>Appwrite Storage.</strong> File storage in Appwrite, a platform that also provides auth, databases and functions, hosted or self-hosted.</p>
+<ul><li>No user has any permission by default, except that a file created with a Client SDK without explicit permissions gives its creator read, update and delete. Permissions are granted on a bucket, for every file in it, or, when the bucket has File Security on, on each file; access at either level is enough. (<a href="https://appwrite.io/docs/products/storage/permissions" rel="noopener">Storage permissions</a>, checked 29 Dec 2026; <a href="https://appwrite.io/docs/advanced/security/permissions" rel="noopener">Permissions</a>)</li>
+<li>A permission names an action (read, update, delete) and a role: any user, guests, every user with a session, authenticated or anonymous, one user, a team, a role within a team, one membership, or a label. With a Server SDK and an API key with the right scopes, a request has access to every resource regardless of its permissions. (<a href="https://appwrite.io/docs/advanced/security/permissions" rel="noopener">Permissions</a>, checked 29 Dec 2026)</li>
+<li>Teams are Appwrite's groups of users: the creator is <code>owner</code>, only owners invite and remove members, and other roles are names you choose. (<a href="https://appwrite.io/docs/products/auth/teams" rel="noopener">Teams</a>, checked 29 Dec 2026)</li>
+<li>File tokens let someone outside those permissions open one file. They are created in the Console or with a Server SDK and an API key with the <code>tokens.write</code> scope, can have an expiry date or none, and can be listed, with the time each was last used, have their expiry changed, and be deleted one by one. (<a href="https://appwrite.io/docs/products/storage/file-tokens" rel="noopener">File tokens</a>, checked 29 Dec 2026)</li>
+<li>Buckets can limit file size and extensions, encrypt files and compress them. Image resizing and conversion is on paid plans. (<a href="https://appwrite.io/docs/products/storage/buckets" rel="noopener">Buckets</a>; <a href="https://appwrite.io/docs/products/storage/images" rel="noopener">Image transformations</a>; checked 29 Dec 2026)</li></ul>
+<p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
+<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month (<a href="/pricing">pricing</a>). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
+<h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
+<div class="table-scroll"><table>
+<thead><tr><th></th><th>Appwrite Storage</th><th>Filelayer</th></tr></thead>
+<tbody><tr><td>Where users and workspaces live</td><td>Appwrite's users and teams: team permissions refer to them</td><td>Your app's auth; your <code>resolveActor</code> returns the user, the workspace and the role on each request</td></tr>
+<tr><td>Where the rules live</td><td>Permissions on each bucket or file, set by your code when it creates them</td><td>One model in the library: owner, workspace, role and access (<code>private</code>, <code>workspace</code>, <code>public</code>) per file</td></tr>
+<tr><td>A server route that uses an API key</td><td>Has access regardless of the permissions; your code decides for the user</td><td>The routes the library mounts apply the check; code that reads your bucket directly is not covered</td></tr>
+<tr><td>Links for someone outside the workspace</td><td>File tokens: expiry optional, deleted one by one, created with a server key or in the Console</td><td><code>shares.link</code> with an expiry and an optional download cap, and <code>shares.revoke</code></td></tr>
+<tr><td>Delete and undo</td><td>Not stated in its documentation</td><td>Trash for 30 days by default, and <code>files.restore</code></td></tr>
+<tr><td>Testing that workspaces stay apart</td><td>Tests you write against your permissions</td><td><code>npx filelayer prove_isolation</code>, with two real sessions in two workspaces</td></tr></tbody>
+</table></div>
+<h2 id="where-appwrite-wins">Where Appwrite wins</h2>
+<ul><li><strong>One platform.</strong> Auth, databases, functions and storage from one service, hosted or self-hosted. Filelayer covers files only, and expects your app to have its auth and database already.</li>
+<li><strong>Roles you name.</strong> Permissions can name any role within a team, a single membership or a label, on each file. Filelayer's workspace roles are four and fixed.</li>
+<li><strong>Many clients and languages.</strong> Client SDKs for web, Flutter, React Native, Apple and Android, and server SDKs in ten languages. Filelayer is TypeScript on Node.js. (<a href="https://appwrite.io/docs/sdks" rel="noopener">SDKs</a>, checked 29 Dec 2026)</li>
+<li><strong>More done to the bytes.</strong> Encryption and compression per bucket, and image transformations on paid plans. Filelayer has no image transformations.</li>
+<li><strong>An open-source project since 2019.</strong> Its repository was created in April 2019 (<a href="https://github.com/appwrite/appwrite" rel="noopener">appwrite/appwrite</a>, checked 29 Dec 2026). Filelayer is an alpha.</li></ul>
+<h2 id="what-filelayer-adds">What Filelayer adds</h2>
+<ul><li><strong>It works with the auth you already have.</strong> Users, workspaces and roles stay in your app (Clerk, Auth.js or your own sessions); Filelayer reads them on each request instead of keeping its own copy.</li>
+<li><strong>The permission is part of the file.</strong> Owner, workspace, role and access decide every list, download and share link, with one API; changing who may see a file is a call.</li>
+<li><strong>Share links with a download cap</strong>, besides an expiry and revocation one by one.</li>
+<li><strong>Isolation you can test in your own app.</strong> <code>prove_isolation</code> uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. It checks these cases in your running app and nothing more; it is not a security audit.</li>
+<li><strong>The access record in your own Postgres</strong>, self-hosted, kept as long as you keep it.</li></ul>
+<h2 id="when-to-pick-which">When to pick which</h2>
+<p><strong>Pick Appwrite Storage</strong> if:</p>
+<ul><li>your app already runs on Appwrite, or you want auth, database and files from one platform;</li>
+<li>you need roles you name, per file, or clients for mobile and languages other than Node.js;</li>
+<li>you want image transformations or compression from the storage service.</li></ul>
+<p><strong>Pick Filelayer</strong> if:</p>
+<ul><li>you build a B2B SaaS on Node.js that already has its auth and Postgres, and files belong to customer workspaces with roles;</li>
+<li>customers share files outside the workspace, with links that expire, can carry a download cap and can be taken back one by one;</li>
+<li>you want a test that proves isolation in your own app;</li>
+<li>you accept an alpha.</li></ul>
+<h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
+<p><strong>Appwrite Storage.</strong></p>
+<ul><li>Access record: its documentation says all Appwrite products, Storage among them, provide audit logs, each with the event, the actor (a user, an API key or another actor), the resource, the IP address and the time; they are kept 7 days on Pro and 1 hour on Free. (<a href="https://appwrite.io/docs/advanced/security/audit-logs" rel="noopener">Audit logs</a>, checked 29 Dec 2026)</li>
+<li>Self-hosting: yes, with Docker or on Kubernetes with its Helm chart, with the same APIs and SDKs as the hosted service. (<a href="https://appwrite.io/docs/advanced/self-hosting" rel="noopener">Self-hosting</a>, checked 29 Dec 2026)</li>
+<li>Licence: the Appwrite server is BSD-3-Clause. (<a href="https://github.com/appwrite/appwrite/blob/main/LICENSE" rel="noopener">appwrite LICENSE</a>, checked 29 Dec 2026)</li></ul>
+<p><strong>Filelayer.</strong></p>
+<ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
+<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
+<h2 id="sources">Sources</h2>
+<ul><li>Appwrite, Storage permissions: https://appwrite.io/docs/products/storage/permissions (checked 29 Dec 2026)</li>
+<li>Appwrite, Permissions: https://appwrite.io/docs/advanced/security/permissions (checked 29 Dec 2026)</li>
+<li>Appwrite, Teams: https://appwrite.io/docs/products/auth/teams (checked 29 Dec 2026)</li>
+<li>Appwrite, File tokens: https://appwrite.io/docs/products/storage/file-tokens (checked 29 Dec 2026)</li>
+<li>Appwrite, Buckets: https://appwrite.io/docs/products/storage/buckets (checked 29 Dec 2026)</li>
+<li>Appwrite, Image transformations: https://appwrite.io/docs/products/storage/images (checked 29 Dec 2026)</li>
+<li>Appwrite, SDKs: https://appwrite.io/docs/sdks (checked 29 Dec 2026)</li>
+<li>Appwrite, Audit logs: https://appwrite.io/docs/advanced/security/audit-logs (checked 29 Dec 2026)</li>
+<li>Appwrite, Self-hosting: https://appwrite.io/docs/advanced/self-hosting (checked 29 Dec 2026)</li>
+<li>Appwrite, repository: https://github.com/appwrite/appwrite (checked 29 Dec 2026)</li>
+<li>Appwrite, server licence: https://github.com/appwrite/appwrite/blob/main/LICENSE (checked 29 Dec 2026)</li>
+<li>Filelayer, Who accessed this file?: /guides/who-accessed-this-file</li>
+<li>Filelayer, Add file uploads: /guides/add-file-uploads</li>
+<li>Filelayer, LICENSE: https://github.com/filelayer/filelayer/blob/main/LICENSE</li>
+<li>Filelayer 1.0.0-alpha.5 specification, tag <code>filelayer-v1.0.0-alpha.5</code></li></ul>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/docs/a1-guides/compare-appwrite.md" rel="noopener"><code>docs/a1-guides/compare-appwrite.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/compare">All comparisons</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/stability">What is tested</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.5. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.5/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38 (previous)</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

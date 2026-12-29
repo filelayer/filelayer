@@ -182,6 +182,16 @@
         ]
       },
       {
+        "name": "Appwrite Storage",
+        "href": "/compare/appwrite",
+        "cells": [
+          "Permissions on each bucket or file, set by your code when it creates them",
+          "File tokens: expiry optional, deleted one by one, created with a server key or in the Console",
+          "File storage in Appwrite, a platform that also provides auth, databases and functions, hosted or self-hosted",
+          "One platform."
+        ]
+      },
+      {
         "name": "Build it yourself on S3",
         "href": "/compare/build-it-yourself-on-s3",
         "cells": [
@@ -483,6 +493,33 @@
                 "https://www.egnyte.com/terms-of-service/07-2026"
               ],
               "checked": "18 Dec 2026"
+            }
+          ]
+        },
+        {
+          "name": "Appwrite Storage",
+          "page": "/compare/appwrite",
+          "cells": [
+            {
+              "text": "its documentation says all Appwrite products, Storage among them, provide audit logs, each with the event, the actor (a user, an API key or another actor), the resource, the IP address and the time; they are kept 7 days on Pro and 1 hour on Free",
+              "sources": [
+                "https://appwrite.io/docs/advanced/security/audit-logs"
+              ],
+              "checked": "29 Dec 2026"
+            },
+            {
+              "text": "yes, with Docker or on Kubernetes with its Helm chart, with the same APIs and SDKs as the hosted service",
+              "sources": [
+                "https://appwrite.io/docs/advanced/self-hosting"
+              ],
+              "checked": "29 Dec 2026"
+            },
+            {
+              "text": "the Appwrite server is BSD-3-Clause",
+              "sources": [
+                "https://github.com/appwrite/appwrite/blob/main/LICENSE"
+              ],
+              "checked": "29 Dec 2026"
             }
           ]
         },

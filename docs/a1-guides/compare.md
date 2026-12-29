@@ -68,6 +68,7 @@ Each one lists what the other product does better, with its sources and the date
 - [Uploadcare, Filestack and Cloudinary](/compare/upload-pipelines)
 - [WorkOS FGA](/compare/workos-fga)
 - [Box and Egnyte](/compare/box-egnyte)
+- [Appwrite Storage](/compare/appwrite)
 
 ## Sources
 
