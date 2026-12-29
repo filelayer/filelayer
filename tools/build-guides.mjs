@@ -1508,7 +1508,14 @@ for (const s of a1Sources) {
 // section for the 1.0.0-alpha pages, from their own titles.
 function a1IndexSection() {
   if (!a1Sources.length) return '';
-  const titleOf = (s) => /^# (.*)$/m.exec(a1Body(readFileSync(join(ROOT, s.src), 'utf8'), s.src).body)?.[1] ?? s.src;
+  // The title of the page as served: a page whose body is a {{vendor: ...}} line
+  // (/prove-isolation) has its H1 only once expanded. Reading the raw body put
+  // the source's file name in the guides index, and nothing failed.
+  const titleOf = (s) => {
+    const t = s.a1Title ?? /^# (.*)$/m.exec(a1Expand(a1Body(readFileSync(join(ROOT, s.src), 'utf8'), s.src).body, s.src))?.[1];
+    if (!t) throw new Unsupported(s.src, 1, 'has no title: no title in its front matter and no # heading once expanded', s.src);
+    return t;
+  };
   const guides = a1Sources.filter((s) => s.isGuide).map((s) => `- [${titleOf(s)}](${s.slug}.md)`);
   const others = a1Sources.filter((s) => !s.isGuide).map((s) => `- [${titleOf(s)}](${new URL(s.url).pathname})`);
   return [
