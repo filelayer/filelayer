@@ -268,6 +268,10 @@ export class S3Storage implements SigningStorage {
     // A larger ceiling than an ordinary call: assembling a big multipart can take minutes (N286).
     const res = await this.#fetch('POST', key, { uploadId }, new TextEncoder().encode(body), { 'content-type': 'application/xml' }, { perCallMs: S3_COMPLETE_TIMEOUT_MS });
     const text = await readText(res);
+    // A 404 means the store holds no upload under this id. R2 answers 404 NoSuchUpload to a complete
+    // for an upload it has already completed (measured 29 Dec 2026). A complete beside this one may
+    // have finished it, so core decides, not this.
+    if (res.status === 404) throw new UploadGone(`s3: CompleteMultipartUpload: no upload ${uploadId.slice(0, 24)}`);
     // S3 can answer 200 with an error inside the body.
     if (!res.ok || /<Error>/.test(text)) throw new Error(`s3: CompleteMultipartUpload failed: ${xmlTag(text, 'Code') ?? res.status}`);
   }
