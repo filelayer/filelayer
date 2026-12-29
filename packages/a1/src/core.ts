@@ -629,7 +629,7 @@ export class Core {
    * D167: asks the app's fileAccess. null when it allows (or there is none); otherwise the audit reason:
    * app_rule (false or an answer that is not true), app_rule:<the app's reason, at most 200 characters>,
    * app_rule_error (it threw) or app_rule_timeout. Only === true allows. An answer after the deadline is
-   * dropped, and the timer never keeps the process alive.
+   * dropped, and the timer is cleared as soon as the call has its answer.
    */
   async #appRule(actor: FileAccessQuery['actor'], action: FileAccessAction, f: FileRow): Promise<AppRuleRefusal | null> {
     const rule = this.#fileAccess;
@@ -640,7 +640,9 @@ export class Core {
     };
     const late = Symbol('late');
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<typeof late>((resolve) => { timer = setTimeout(() => resolve(late), this.#fileAccessTimeoutMs); (timer as { unref?: () => void }).unref?.(); });
+    // Not unref'd: the call waits on it, so it must keep the process running until it fires, and finally
+    // clears it as soon as the call has its answer.
+    const deadline = new Promise<typeof late>((resolve) => { timer = setTimeout(() => resolve(late), this.#fileAccessTimeoutMs); });
     try {
       const answer = await Promise.race([Promise.resolve().then(() => rule(query)), deadline]);
       if (answer === late) return 'app_rule_timeout';
