@@ -48,7 +48,8 @@ export interface FilesClient {
   downloadUrl(fileId: string, options?: { disposition?: 'attachment' | 'inline' }): Promise<{ url: string; expiresAt: string }>;
   delete(fileId: string): Promise<void>;
   restore(fileId: string): Promise<FileObject>;
-  setAccess(fileId: string, access: Access): Promise<FileObject>;
+  /** Changing a file to private revokes its links unless revokeLinks is false; openLinks in the answer counts those still open. */
+  setAccess(fileId: string, access: Access, options?: { revokeLinks?: boolean }): Promise<FileObject>;
   /** A link that downloads the file without signing in. Its url is in this answer only. */
   share(fileId: string, options?: { expiresIn?: number | string; maxDownloads?: number | null }): Promise<Share>;
   shares(fileId: string): Promise<Share[]>;
@@ -260,7 +261,7 @@ export function createClient(options: ClientOptions = {}): Client {
     downloadUrl: (fileId, o = {}) => api('POST', `/files/${enc(fileId)}/download-url`, o.disposition ? { disposition: o.disposition } : {}),
     delete: (fileId) => api('DELETE', `/files/${enc(fileId)}`),
     restore: (fileId) => api('POST', `/files/${enc(fileId)}/restore`),
-    setAccess: (fileId, access) => api('PUT', `/files/${enc(fileId)}/access`, { access }),
+    setAccess: (fileId, access, options) => api('PUT', `/files/${enc(fileId)}/access`, options?.revokeLinks === undefined ? { access } : { access, revokeLinks: options.revokeLinks }),
     share: (fileId, o = {}) => api('POST', `/files/${enc(fileId)}/shares`, o),
     shares: async (fileId) => (await api<{ shares: Share[] }>('GET', `/files/${enc(fileId)}/shares`)).shares,
     unshare: (shareId) => api('DELETE', `/shares/${enc(shareId)}`),
