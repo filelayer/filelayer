@@ -6,7 +6,7 @@ format; each entry says what to change.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 
-Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release lets a self-hosted app add its own rule for each file, adds `npx filelayer export` to copy an app's files and records out of Filelayer, and describes Managed's Pro plan: the spend limit, the account's usage, and what stops at a plan limit.
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release lets a self-hosted app add its own rule for each file, adds `npx filelayer export` to copy an app's files and records out of Filelayer, and describes Managed's Pro plan: the spend limit, the account's usage, and what stops at a plan limit. It also changes a default: making a file private now revokes its links, unless `files.setAccess` is called with `revokeLinks: false`.
 
 - Your own rule per file, self-hosted: the `fileAccess` option,
   `({ actor, action, file }) => true | false | { allow: false, reason }`, sync
