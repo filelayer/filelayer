@@ -133,9 +133,12 @@ and what to do. `migrate()` updates the schema in place.
   that the app sends on to the store, and a download's bytes read from it.
   Every other call to the store is limited to 10 seconds (completing an
   upload from your own code, to 120), and in a request to the mounted
-  handler all of them together to 20. A store that stalls in the middle of a file's bytes holds
-  that request, and the connection it reads or writes on, until the store or
-  the client gives up. A limit on a transfer that stops making progress is
+  handler all of them together to 20. So through the handler, completing an
+  upload has what is left of the 20 seconds, not 120: a store slower than that
+  makes it `storage_unavailable`, and repeating the call completes the upload,
+  whether or not the store had finished it. A store that stalls in the
+  middle of a file's bytes holds that request, and the connection it reads
+  or writes on, until the store or the client gives up. A limit on a transfer that stops making progress is
   not built yet. `r2()`, the Worker binding, sets no time limit of its own on
   any call.
 

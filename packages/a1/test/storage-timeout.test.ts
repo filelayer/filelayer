@@ -374,3 +374,45 @@ test('a redirect from the store is not followed: the call fails with its 301', a
     assert.equal(followed, 0);
   } finally { moved.close(); other.close(); }
 });
+
+// Through the mounted handler, completing gets what is left of the request's 20 s, not its own 120 s,
+// and a store slower than that is storage_unavailable. The answer says to repeat it, so repeating must
+// work whether the store finished the upload before the call was cut or not (06).
+for (const finished of [true, false]) {
+  test(`a complete cut at its limit can be repeated: the store ${finished ? 'had' : 'had not'} finished the upload`, async () => {
+    const ls3 = createLocalS3({ accessKeyId: 'AK', secretAccessKey: 'sk', bucket: 'b' });
+    await ls3.listen();
+    const pg = new PGlite();
+    await migrate(pg as never);
+    const inner = new S3Storage({ endpoint: ls3.endpoint(), bucket: 'b', region: 'auto', accessKeyId: 'AK', secretAccessKey: 'sk' });
+    let cut = 1;
+    const storage = new Proxy(inner, {
+      get(target, prop) {
+        if (prop === 'completeMultipart') {
+          return async (...args: Parameters<S3Storage['completeMultipart']>) => {
+            if (cut > 0) {
+              cut--;
+              if (finished) await (target as S3Storage).completeMultipart(...args);
+              throw new FilelayerError('storage_unavailable', 'Storage did not answer within the time limit.');
+            }
+            return (target as S3Storage).completeMultipart(...args);
+          };
+        }
+        const v = Reflect.get(target, prop, target);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+    }) as StorageAdapter;
+    const actor = { user: 'u1', workspace: 'w1', role: 'member' as const };
+    const fl = filelayer({ database: pg as never, storage, publicUrl: 'http://app.test', signingSecret: 'complete-retry-signing-secret', resolveActor: () => actor });
+    try {
+      const body = new TextEncoder().encode('the bytes of the upload');
+      const u = await fl.uploads.create({ actor, name: 'a.txt', size: body.length, contentType: 'text/plain' }) as { id: string; put: { url: string; headers: Record<string, string> } };
+      assert.equal((await fetch(u.put.url, { method: 'PUT', headers: u.put.headers, body })).status, 200);
+      await assert.rejects(fl.uploads.complete(u.id, { actor }), (e: unknown) => e instanceof FilelayerError && e.code === 'storage_unavailable' && e.retry === true);
+      const file = await fl.uploads.complete(u.id, { actor }) as { id: string; size: number };
+      assert.equal(file.size, body.length);
+      const stored = [...ls3.objects.values()].map((o) => Buffer.from(o.body).toString());
+      assert.deepEqual(stored, ['the bytes of the upload']);
+    } finally { await ls3.close(); }
+  });
+}
