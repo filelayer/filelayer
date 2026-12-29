@@ -331,9 +331,9 @@ Each one is current as of
    to become 1.0 and is in pre-release now, limits each control call to the
    store to 10 seconds (completing an upload from your own code, to 120) and
    all of them in a request to its handler to 20, though not the transfer of
-   a file's bytes;
-   in this package, put a time limit in front of the app, such as a proxy's or
-   a platform's request timeout.
+   a file's bytes, and on Node 22 only from 1.0.0-alpha.6, its next
+   pre-release. In this package, put a time limit in front of the app, such
+   as a proxy's or a platform's request timeout.
 
 ---
 
