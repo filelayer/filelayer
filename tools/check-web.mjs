@@ -571,7 +571,9 @@ function ldClaims(obj) {
   // Properties that carry a rating, a review or a price. Types are read by what
   // they end in, so a subtype (UserReview, CriticReview, AggregateOffer) and a
   // type written as a URL (https://schema.org/Review) are caught without a list
-  // that the next subtype would be missing from.
+  // that the next subtype would be missing from. A trailing slash, hash or colon
+  // is dropped first: "http://schema.org/AggregateRating/" left an empty last
+  // segment and passed (30 December 2026).
   const KEYS = ['aggregaterating', 'review', 'reviews', 'reviewrating', 'ratingvalue', 'offers', 'price', 'pricespecification'];
   const TYPE_END = /(review|rating|offer)$/;
   const found = new Set();
@@ -582,7 +584,7 @@ function ldClaims(obj) {
       if (KEYS.includes(k.toLowerCase())) found.add(k);
       if (k === '@type')
         for (const t of [x].flat())
-          if (typeof t === 'string' && TYPE_END.test(t.split(/[/#:]/).pop().toLowerCase())) found.add(`@type ${t}`);
+          if (typeof t === 'string' && TYPE_END.test(t.replace(/[/#:\s]+$/, '').split(/[/#:]/).pop().toLowerCase())) found.add(`@type ${t}`);
       walk(x);
     }
   };
@@ -610,6 +612,8 @@ const controls = [
       { '@type': 'Product', priceSpecification: { price: 0 } },
       { '@graph': [{ subjectOf: { '@type': 'UserReview' } }] },
       { '@graph': [{ '@type': 'schema:CriticReview' }] },
+      { '@type': 'http://schema.org/AggregateRating/' },
+      { '@graph': [{ '@type': 'https://schema.org/Review#' }] },
       { '@graph': [{ '@type': 'Thing', price: 0 }] },
       { '@graph': [{ '@type': 'Thing', reviewRating: { ratingValue: 5 } }] },
     ].every((o) => ldClaims(o).length > 0) &&
