@@ -2,6 +2,7 @@
 title: "When you revoke a share link, how long does it keep working?"
 date: 2027-01-08
 authorNote: "Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log)."
+library: filelayer
 ---
 
 Few teams write down what their "Revoke link" button means. The customer who clicks it after sending a contract to the wrong address expects that nobody opens the file from then on. What actually happens depends on where the bytes come from, and there are usually three different clocks behind the button.
