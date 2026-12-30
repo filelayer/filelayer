@@ -1,0 +1,19 @@
+# The tests of packages/a1 (a1-core) that a run against a live store skips, by name, as the
+# TAP reporter prints them. tools/proof-live-check.mjs compares the AWS run's skips with this
+# list and logs only "skips ok" or "skips distintos: N", never a name. A test that starts or
+# stops skipping changes this list, in its own reviewed commit.
+#
+# Each name has its reason on the comment line above it.
+
+# package.test.ts:11: runs once, on the disk pass; the build does not depend on the storage.
+package: the exports map loads the server, the client and the build tools by name
+# package.test.ts:11: runs once, on the disk pass; the build does not depend on the storage.
+package: content-types loads by name and imports nothing, for the content Worker
+# package.test.ts:11: runs once, on the disk pass; the build does not depend on the storage.
+package: the client entry loads nothing of Node
+# package.test.ts:11: runs once, on the disk pass; the build does not depend on the storage.
+package: the bin runs init, check and explain_error
+# package.test.ts:11: runs once, on the disk pass; the build does not depend on the storage.
+package: init edits an Express app in TypeScript, and the app it leaves starts and serves the handler
+# package.test.ts:11: runs once, on the disk pass; the build does not depend on the storage.
+package: init on an Express app with Clerk mounts after clerkMiddleware, and the app answers 401 without a session and 200 with one (E1)
