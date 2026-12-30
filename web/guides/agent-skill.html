@@ -92,6 +92,11 @@
 mkdir -p .claude/skills
 cp -r node_modules/filelayer/skills/filelayer .claude/skills/</code></pre>
 <p><code>.claude/skills/</code> is where Claude Code reads a project's skills from. Other agents look in other places, and their own documentation says where.</p>
+<h2 id="or-install-it-from-the-repository">Or install it from the repository</h2>
+<p>The <code>skills</code> command line installs a skill from a GitHub repository:</p>
+<pre><code class="lang-sh">npx skills add filelayer/filelayer</code></pre>
+<p>This repository lists one skill to it, <code>filelayer</code>, this one. To name it, add <code>--skill filelayer</code>. The skill of the earlier library is in the same repository and is not listed unless you name it.</p>
+<p>That copy comes from the repository's main branch, not from the version you installed, so it can describe API your version does not have yet. If the two differ, the copy in <code>node_modules</code> above is the one that matches your code.</p>
 <h2 id="or-paste-its-rules-into-your-agents-rules-file">Or paste its rules into your agent's rules file</h2>
 <p>An agent that does not load skills reads a rules file instead. Each block below is the Rules section of the skill in <code>filelayer@1.0.0-alpha.6</code>, generated from the <code>SKILL.md</code> that version ships, with the skill's description. Paste the one for your agent. Each block says which version it comes from, so a copy that has gone stale after an upgrade can be told apart.</p>
 <h3 id="cursor">Cursor</h3>
