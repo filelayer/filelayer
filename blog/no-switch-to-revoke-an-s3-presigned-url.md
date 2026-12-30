@@ -3,6 +3,7 @@ title: "There is no switch to revoke one S3 presigned URL. Here is the SQL that 
 pageTitle: "No switch to revoke one S3 presigned URL: the SQL that gives you one"
 date: 2026-12-26
 authorNote: "Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log)."
+library: core
 ---
 
 A customer shares a contract with a client by link, then realises it went to the wrong address. They ask you to kill the link. If that link is an S3 presigned URL, you can't, at least not that one link on its own.
