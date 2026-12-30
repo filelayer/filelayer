@@ -35,11 +35,13 @@ If they differ, copy it from `node_modules` instead, as above. `internal` is a
 convention of that CLI; a skills directory that does not honour it may list
 both skills, and there `--skill filelayer` picks the current one.
 
-There is also a Claude Code plugin in this repository
-([its manifest](https://github.com/filelayer/filelayer/blob/main/claude-plugin/.claude-plugin/plugin.json)) that bundles the skill with the `filelayer-mcp`
-server from [`docs/MCP.md`](MCP.md). It installs from the `claude-plugin/`
-folder, which holds one skill. Pointing `claude --plugin-dir` at the repository
-root instead is for working on this repository, and loads two skills.
+There is also a Claude Code plugin in this repository, installed from the
+`claude-plugin/` folder
+([its manifest](https://github.com/filelayer/filelayer/blob/main/claude-plugin/.claude-plugin/plugin.json)).
+It holds the skill only, not the `filelayer-mcp` server: add the server as
+[`docs/MCP.md`](MCP.md) says. Pointing `claude --plugin-dir` at the repository
+root instead is for working on this repository: the root manifest also names the
+server, and it loads two skills.
 
 What it does: decides out loud whether a library is the right answer at all,
 finds out what the project already has, picks the API tier, mounts the handler

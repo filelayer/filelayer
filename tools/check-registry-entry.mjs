@@ -316,6 +316,19 @@ for (const rel of execFileSync('git', ['ls-files', '-z', '--', '*.md', '*.txt', 
     fail(`${rel} links the root .claude-plugin/plugin.json`, `Link ${MANIFEST_URL}: the plugin installs from claude-plugin/ (D218).`);
   }
 }
+// 08, 30 Dec: with the link moved to claude-plugin/, the sentence around it still said the plugin
+// "bundles the skill with the filelayer-mcp server", true of the root manifest only. A document
+// may say the plugin brings the server only while the manifest it links names one.
+const installed = read(PLUGIN_MANIFEST);
+if (!installed.mcpServers) {
+  for (const rel of ['docs/AGENT-SKILL.md', 'packages/core/docs/AGENT-SKILL.md', 'llms.txt', 'packages/core/llms.txt']) {
+    let text = '';
+    try { text = readFileSync(join(ROOT, rel), 'utf8'); } catch { /* reported elsewhere */ }
+    if (/bundles the skill with/.test(text)) {
+      fail(`${rel} says the plugin bundles the skill with the server`, `${PLUGIN_MANIFEST} names no mcpServers: the plugin installed from claude-plugin/ holds the skill only.`);
+    }
+  }
+}
 for (const rel of ['docs/AGENT-SKILL.md', 'packages/core/docs/AGENT-SKILL.md']) {
   let text = '';
   try { text = readFileSync(join(ROOT, rel), 'utf8'); } catch { /* reported below */ }
