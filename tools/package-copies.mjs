@@ -50,34 +50,13 @@ export const COPIES = [
     why: 'Apache-2.0 §4(d): the NOTICE travels with the distribution',
     versionStamp: null,
   },
-  {
-    file: 'skills/filelayer-integration/SKILL.md',
-    why:
-      'the Agent Skill ships so that it can be copied out of the reader\'s OWN ' +
-      'node_modules into .claude/skills/, which is the only channel where the ' +
-      'skill and the installed version cannot drift apart. A copy taken from a ' +
-      'repository describes whatever is newest; this one describes what they have.',
-    versionStamp: /describes `@filelayer\/core` version (\d+\.\d+\.\d+)/,
-  },
-  ...[
-    'skills/filelayer-integration/references/auth-membership.md',
-    'skills/filelayer-integration/references/direct-upload.md',
-    'skills/filelayer-integration/references/errors.md',
-    'skills/filelayer-integration/references/node-http.md',
-    'skills/filelayer-integration/references/range-and-media.md',
-    'skills/filelayer-integration/references/sharing-and-links.md',
-    'skills/filelayer-integration/references/whatwg-runtimes.md',
-    // The evidence travels with the package, for the same reason TRUST.md does:
-    // the README quotes 23/24 right next to a link to this file, and a reader
-    // holding only an install is exactly the reader who should be able to check
-    // it -- including the part that says what those numbers do NOT establish.
-    'skills/filelayer-integration/evals/MEASUREMENT.md',
-    'skills/filelayer-integration/evals/evals.json',
-  ].map((file) => ({
-    file,
-    why: 'a reference file of the shipped Agent Skill; SKILL.md points at it by relative path',
-    versionStamp: null,
-  })),
+  // skills/filelayer-integration/ (SKILL.md, references/, evals/) WAS HERE until
+  // 30 December 2026, ten entries copied from the root into the package. D217
+  // moved its one copy to packages/core/skills/filelayer-integration/: the root
+  // skills/ is what `npx skills add filelayer/filelayer` installs, and it has to
+  // install the skill of the package people install now (`filelayer`), not
+  // 0.38's. The package's copy is the only one left, so there is nothing to
+  // compare here; it still ships, through "files" in packages/core/package.json.
   {
     file: 'llms.txt',
     why: 'the orientation file for an agent that has only node_modules',
@@ -380,4 +359,36 @@ export const COPIES = [
     versionStamp: null,
     rewrite: [["'../../packages/core/src/index.ts'", "'../../src/index.ts'"]],
   })),
+];
+
+/**
+ * The other direction: files whose SOURCE is inside a package and whose COPY is
+ * at the repository root. `npm run sync:copies` writes the root copy from the
+ * package; `npm run check:copies` fails on a one-byte difference, and on either
+ * side missing or untracked. Kept apart from COPIES because nothing about the
+ * core package (its "files", its version stamps, its prepack) applies to them.
+ *
+ * Why the package is the source: packages/a1/skills/filelayer/SKILL.md is
+ * GENERATED from packages/a1/spec/filelayer.yaml (`npm run generate` there,
+ * held by its check:generated). A root source would be overwritten by the next
+ * regeneration, or, worse, written back over it.
+ */
+export const ROOT_COPIES = [
+  {
+    file: 'skills/filelayer/SKILL.md',
+    from: 'packages/a1',
+    why:
+      'the root skills/ is what `npx skills add filelayer/filelayer` lists and installs (D217): ' +
+      'it holds the skill of the package people install now, as that package ships it',
+  },
+];
+
+/**
+ * Files that exist ONLY inside the package and still carry its version stamp.
+ * 0.38's skill moved here from the root (D217); while it was a root copy, COPIES
+ * held its stamp check, and leaving it out would have stopped checking that the
+ * skill names the version it ships in on the day it moved.
+ */
+export const PACKAGE_STAMPS = [
+  { file: 'skills/filelayer-integration/SKILL.md', versionStamp: /describes `@filelayer\/core` version (\d+\.\d+\.\d+)/ },
 ];

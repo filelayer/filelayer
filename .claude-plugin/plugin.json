@@ -21,7 +21,7 @@
     "saas"
   ],
   "skills": [
-    "./skills/filelayer-integration"
+    "./packages/core/skills/filelayer-integration"
   ],
   "mcpServers": "./.mcp.json"
 }

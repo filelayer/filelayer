@@ -17,6 +17,13 @@
  *   2. An in-page anchor (`#section`) with no matching heading.
  *   3. `npm run <script>` in a fenced block naming a script that no longer
  *      exists in the package.json it is being run against.
+ *
+ * A path in backticks is resolved the same way for a file and for a directory:
+ * from the repository root, from the document's own folder, and from
+ * packages/core, because a document the package ships names paths inside the
+ * tarball. Until 30 December 2026 the directory rule read the root only, so it
+ * was right about package documents only while the root kept a copy of the
+ * directory they named (D217 removed the root copy of the skill).
  */
 
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
@@ -365,7 +372,16 @@ for (const doc of DOCS) {
       if (!path.includes('/')) continue;
       if (!TOP_LEVEL.has(path.split('/')[0])) continue;
       if (/\.(?:ts|mjs|js|sql|json|md|txt)$/.test(path)) continue; // the matcher below
-      if (!isTracked(path)) {
+      // THE SAME CANDIDATES AS THE FILE RULE BELOW, since 30 Dec 2026 (D217). A
+      // document the package ships names paths inside the TARBALL, and the file
+      // rule has always accepted `packages/core/<path>` for that reason; this rule
+      // read the repository root only, so it passed `skills/filelayer-integration/`
+      // in llms.txt and the CHANGELOG only while the repository happened to keep a
+      // second copy of that directory at the root. When the copy went, the claim
+      // stayed true (the tarball has it) and this rule called it dead. Each
+      // candidate is still held to TRACKED, as below.
+      const dirCandidates = [path, relative(ROOT, resolve(dirname(abs), path)).split(sep).join('/'), `packages/core/${path}`];
+      if (!dirCandidates.some((c) => !c.startsWith('..') && isTracked(c))) {
         fail(
           doc,
           n,

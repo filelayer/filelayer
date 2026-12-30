@@ -94,7 +94,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { COPIES, PKG_DIR } from './package-copies.mjs';
+import { COPIES, PACKAGE_STAMPS, PKG_DIR, ROOT_COPIES } from './package-copies.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -457,6 +457,33 @@ for (const { file, why, versionStamp, rewrite } of COPIES) {
   }
 }
 
+// ROOT_COPIES: a file whose source is in a package and whose copy is at the root
+// (D217: the skill `npx skills add filelayer/filelayer` installs). Exact bytes,
+// both sides present and tracked; the fix is the same command as above.
+for (const { file, from, why } of ROOT_COPIES) {
+  const srcRel = `${from}/${file}`;
+  const verdict = compareBytes(join(ROOT, srcRel), join(ROOT, file));
+  if (verdict === 'missing-a' || verdict === 'missing-both') fail(srcRel, `does not exist. It is the source of ${file} (${why}).`);
+  if (verdict === 'missing-b' || verdict === 'missing-both') fail(file, `does not exist. It is the root copy of ${srcRel} (${why}).\n    npm run sync:copies`);
+  if (verdict === 'differs') {
+    fail(file, `differs from ${srcRel}, first at byte ${firstDifference(join(ROOT, srcRel), join(ROOT, file))}. The package is the source (${why}); the root copy is written from it, never edited.\n    npm run sync:copies`);
+  }
+  for (const rel of [srcRel, file]) {
+    if (!tracked.has(rel)) fail(rel, `is not tracked by git. A clean checkout would not have it.\n    git add ${rel}`);
+  }
+}
+
+// PACKAGE_STAMPS: a file only the package has, held to the package's version.
+for (const { file, versionStamp } of PACKAGE_STAMPS) {
+  const rel = `${PKG_DIR}/${file}`;
+  if (!existsSync(join(ROOT, rel))) { fail(rel, 'does not exist, and PACKAGE_STAMPS names it.'); continue; }
+  const m = versionStamp.exec(readFileSync(join(ROOT, rel), 'utf8'));
+  if (!m) fail(rel, `carries no version stamp matching /${versionStamp.source}/.`);
+  else if (m[1] !== VERSION) fail(rel, `stamps version ${m[1]}, but ${PKG_DIR}/package.json says ${VERSION}.`);
+  if (!tracked.has(rel)) fail(rel, `is not tracked by git.\n    git add ${rel}`);
+  if (!isShipped(file)) fail(`${PKG_DIR}/package.json`, `"files" does not list "${file}", so it is not published.`);
+}
+
 // 4. `prepack` must not write any of them.
 const prepack = corePkg.scripts?.prepack ?? '';
 for (const { file } of COPIES) {
@@ -489,6 +516,7 @@ if (problems.length === 0) {
     `check-package-copies: clean. ${COPIES.length} file(s) match the repository root ` +
       `(${withRewrites} through a declared rewrite, the rest byte for byte), tracked, ` +
       `shipped and stamped ${VERSION}; ` +
+      `${ROOT_COPIES.length} root copy(s) of a package file (${ROOT_COPIES.map((c) => c.file).join(', ')}) byte for byte; ` +
       `${control.total} negative-control classification(s) correct.`,
   );
   process.exit(0);
