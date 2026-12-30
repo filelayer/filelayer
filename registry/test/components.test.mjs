@@ -191,6 +191,31 @@ async function drop(host, files) {
 const uploaded = (name) => ({ id: `fil_${name}`, name });
 const stateOf = (host, name) => [...host.querySelectorAll('li')].find((li) => li.textContent.includes(name))?.dataset.state;
 
+// D216 I5: a guest's upload carries a name a stranger typed. Wherever these
+// components show a name, an id or a reason, it is text: no element comes out
+// of it, and every character, quotes and line breaks included, is shown as given.
+// No <img> in it: under a sabotage that reads it as markup, happy-dom would
+// fetch the src. The check compares a tag name, not the element: an element in
+// an assertion's message is printed whole and the run runs out of memory.
+const HOSTILE = '<b>Ana</b><em onclick="x">e</em><script>1</script></td>\r\n"q" \u00e9\u202e';
+const noMarkup = (host) => assert.equal(host.querySelector('b, em, script')?.tagName ?? null, null, 'a name was read as markup');
+
+test('share: a file name a guest typed is shown as text, not markup', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(ShareDialog, { fileId: 'f1', fileName: HOSTILE, open: true, onOpenChange() {}, client: fl.client }));
+  noMarkup(ui.host);
+  assert.equal(ui.host.querySelector('h2').textContent, `Share ${HOSTILE}`);
+});
+
+test('audit: a user id, a file id and a reason are shown as text, not markup', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(AuditLog, { client: fl.client }));
+  await answer(fl.pending('audit.list')[0], { events: [{ ...event('e1'), actor: `u:${HOSTILE}`, fileId: `f:${HOSTILE}`, decision: 'deny', reason: `r:${HOSTILE}` }], nextCursor: null });
+  noMarkup(ui.host);
+  const cells = [...ui.host.querySelectorAll('td')].map((td) => td.textContent);
+  for (const want of [`u:${HOSTILE}`, `f:${HOSTILE}`, ` (r:${HOSTILE})`]) assert.ok(cells.some((c) => c.includes(want)), `${JSON.stringify(want)} is not shown as given`);
+});
+
 test('upload: the same file dropped twice at once uploads once', async () => {
   const fl = fakeClient();
   const ui = await mount(createElement(FileUpload, { client: fl.client }));
