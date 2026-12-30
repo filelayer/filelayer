@@ -20,12 +20,17 @@
  * entry fails with a verification error, and the obvious place to look is not
  * `package.json`.
  *
+ * It also holds the plugin's two promises (D218): the skill is marked internal
+ * in both copies, and docs/AGENT-SKILL.md links the manifest in claude-plugin/,
+ * the folder the plugin installs from, not the root one.
+ *
  * What is NOT checked here: whether the argv actually starts the server. That
  * is `check:published`, which installs from the registry and runs the command
  * out of the README. This file checks that the registry entry says the same
  * thing the README does -- two documents, one claim.
  */
 
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -293,6 +298,33 @@ for (const rel of ['packages/core/skills/filelayer-integration/SKILL.md', 'claud
   try { head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(ROOT, rel), 'utf8'))?.[1] ?? ''; } catch { /* reported below */ }
   if (!/^metadata:[ \t]*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]{2}internal:[ \t]*(?:true|"true")[ \t]*$/m.test(head)) {
     fail(`${rel} is not marked metadata.internal: true`, 'Without it `npx skills add filelayer/filelayer` lists and installs this skill beside the current one (D218).');
+  }
+}
+// D218 b': the plugin installs from claude-plugin/ (one skill). The repository root
+// keeps a .claude-plugin/plugin.json too, for working on this repository, and Claude
+// Code loads two skills from there. A link that went back to the root manifest would
+// point at a tracked file, so check-doc-links passes it; this check names the folder.
+const PLUGIN_MANIFEST = 'claude-plugin/.claude-plugin/plugin.json';
+const MANIFEST_URL = `https://github.com/filelayer/filelayer/blob/main/${PLUGIN_MANIFEST}`;
+if (!existsSync(join(ROOT, PLUGIN_MANIFEST))) {
+  fail(`${PLUGIN_MANIFEST} does not exist`, 'The plugin folder the documentation sends readers to has no manifest.');
+}
+// And no tracked document links the root manifest at all: found by searching, not listed,
+// since llms.txt carried the same link and a list of one file did not include it.
+for (const rel of execFileSync('git', ['ls-files', '-z', '--', '*.md', '*.txt', '*.html'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)) {
+  if (readFileSync(join(ROOT, rel), 'utf8').includes('blob/main/.claude-plugin/plugin.json')) {
+    fail(`${rel} links the root .claude-plugin/plugin.json`, `Link ${MANIFEST_URL}: the plugin installs from claude-plugin/ (D218).`);
+  }
+}
+for (const rel of ['docs/AGENT-SKILL.md', 'packages/core/docs/AGENT-SKILL.md']) {
+  let text = '';
+  try { text = readFileSync(join(ROOT, rel), 'utf8'); } catch { /* reported below */ }
+  const hrefs = [...text.matchAll(/\[its manifest\]\(([^)\s]+)\)/g)].map((m) => m[1]);
+  if (hrefs.length !== 1 || hrefs[0] !== MANIFEST_URL) {
+    fail(
+      `${rel}: the "its manifest" link is ${hrefs.length === 1 ? hrefs[0] : `found ${hrefs.length} times`}, not ${MANIFEST_URL}`,
+      'The plugin installs from claude-plugin/, with one skill; the root manifest loads two (D218).',
+    );
   }
 }
 
