@@ -144,8 +144,10 @@ what retires it.
 Environment secrets*. Not repository secrets: a pull request can change the
 workflow it runs, so the only thing that keeps these from it is the
 environment's branch policy. Under *Deployment branches and tags* choose
-*Selected branches and tags* and add two: `main` and
-`gh-readonly-queue/main/*`. No required reviewer. Leave no copy at repository
+*Selected branches and tags* and add one: `main`. Not
+`gh-readonly-queue/main/*`, the merge queue's branches: GitHub does not document
+that prefix as reserved, so a branch of that name could be pushed and given the
+secrets. No required reviewer. Leave no copy at repository
 level, where any workflow on any branch can read it.
 
 All five are required. Set fewer than five and the job skips, names the ones
@@ -228,7 +230,7 @@ itself:
 
 Neither live job runs on a pull request, from a fork or not: a pull request's CI
 runs code nobody has reviewed yet. The check shows as skipped, which does not
-hold the pull request back, and the suite runs in the merge queue and on `main`.
+hold the pull request back, and the suite runs on `main`, after the merge.
 
 `if:` conditions cannot read the `secrets` context, which is why presence is
 computed in the first step and published as a step output.

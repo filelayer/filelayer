@@ -1172,14 +1172,16 @@ jobs:
     # a pull request's CI runs the branch's code: a change that printed them, or
     # sent them somewhere, would do it before anyone had reviewed it. Skipped by
     # this condition, the check reports success, so it does not hold a pull
-    # request back; it runs in the merge queue and on main, after the
-    # maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
+    # request back; it runs on main, after the maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
     # can run on a pull request.
     if: github.event_name != 'pull_request'
     # The secrets live in this environment, not in the repository (N183). The
     # condition above is in the branch's own copy of this file, so a pull request
     # could take it out; the environment's branch policy is GitHub's, and gives
-    # the secrets only to main and to the merge queue's branches for main.
+    # the secrets to main only. Not to gh-readonly-queue/main/*: GitHub does not
+    # document that prefix as reserved, so a branch of that name could be pushed
+    # (06, 19 Dec). main has no merge queue; if one is turned on, this job stops
+    # at the environment there, and its condition must leave merge_group out.
     environment: live-storage
     runs-on: ubuntu-24.04
     steps:
@@ -1326,14 +1328,16 @@ jobs:
     # a pull request's CI runs the branch's code: a change that printed them, or
     # sent them somewhere, would do it before anyone had reviewed it. Skipped by
     # this condition, the check reports success, so it does not hold a pull
-    # request back; it runs in the merge queue and on main, after the
-    # maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
+    # request back; it runs on main, after the maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
     # can run on a pull request.
     if: github.event_name != 'pull_request'
     # The secrets live in this environment, not in the repository (N183). The
     # condition above is in the branch's own copy of this file, so a pull request
     # could take it out; the environment's branch policy is GitHub's, and gives
-    # the secrets only to main and to the merge queue's branches for main.
+    # the secrets to main only. Not to gh-readonly-queue/main/*: GitHub does not
+    # document that prefix as reserved, so a branch of that name could be pushed
+    # (06, 19 Dec). main has no merge queue; if one is turned on, this job stops
+    # at the environment there, and its condition must leave merge_group out.
     environment: live-storage
     runs-on: ubuntu-24.04
     steps:
