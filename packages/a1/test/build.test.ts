@@ -708,11 +708,23 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   (globalThis as Record<string, unknown>)['__fl_check_db3'] = fresh;
   const s3 = createLocalS3({ accessKeyId: 'AKCHECK', secretAccessKey: 'right-secret-value', bucket: 'files' });
   await s3.listen(0);
-  // The rule the app should have: its own origin, and nothing for any other.
-  const appOnly = (origin: string) => (origin === base ? origin : null);
-  let cors: (origin: string) => string | null = appOnly;
+  // A bucket's CORS rules, answered the way S3 does: the first rule whose origin, method and every requested
+  // header match, with its methods and exposed headers; none, and the preflight gets no allow-origin.
+  // echo: answer the asking origin instead of "*" (R2 and others do).
+  type Rule = { origins: string[]; methods: string[]; headers: string[]; expose?: string[]; credentials?: boolean; echo?: boolean };
+  const appRule: Rule = { origins: [base], methods: ['PUT', 'GET', 'HEAD'], headers: ['content-type'], expose: ['etag'] };
+  const uploadOnly: Rule = { origins: ['*'], methods: ['PUT'], headers: ['content-type'], expose: ['etag'] };
+  // The rules the app should have: its own origin, and nothing for any other.
+  let rules: Rule[] = [appRule];
   const front = createServer((req, res) => {
-    if (req.method === 'OPTIONS') { const o = cors(String(req.headers.origin)); res.writeHead(200, { ...(o ? { 'access-control-allow-origin': o } : {}), 'access-control-allow-methods': 'PUT, GET, HEAD' }); res.end(); return; }
+    if (req.method === 'OPTIONS') {
+      const origin = String(req.headers.origin);
+      const method = String(req.headers['access-control-request-method']);
+      const asked = String(req.headers['access-control-request-headers'] ?? '').toLowerCase().split(',').map((h) => h.trim()).filter(Boolean);
+      const rule = rules.find((r) => (r.origins.includes('*') || r.origins.includes(origin)) && r.methods.includes(method) && asked.every((h) => r.headers.includes('*') || r.headers.includes(h)));
+      res.writeHead(rule ? 200 : 403, rule ? { 'access-control-allow-origin': rule.origins.includes('*') && !rule.echo ? '*' : origin, 'access-control-allow-methods': rule.methods.join(', '), 'access-control-allow-headers': asked.join(', '), ...(rule.expose ? { 'access-control-expose-headers': rule.expose.join(', ') } : {}), ...(rule.credentials ? { 'access-control-allow-credentials': 'true' } : {}) } : {});
+      res.end(); return;
+    }
     s3.server.emit('request', req, res);
   });
   await new Promise<void>((r) => front.listen(0, '127.0.0.1', () => r()));
@@ -731,13 +743,31 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: EXPIRES });
   assert.deepEqual(await ids(), []);
 
-  // C01: "*", and a rule that repeats whatever origin asks, are warnings; the checks after it still run.
-  cors = () => '*';
-  assert.deepEqual(await ids(), ['bucket_cors_any_origin:warning']);
-  cors = (o) => o;
-  const echo = (await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_cors_any_origin');
-  assert.match(echo?.message ?? '', /filelayer-check\.invalid/);
-  cors = appOnly;
+  // C01 (ROADMAP check-bucket-cors-wildcard), asked from an origin nobody owns. The upload-only rule for
+  // every origin (PUT, content-type only, ETag only, no credentials) is information, not a problem.
+  const anyOrigin = async () => (await check({ baseUrl: base }, { cwd: dir, env })).findings.filter((x) => x.id.startsWith('bucket_cors'));
+  rules = [appRule, uploadOnly];
+  assert.deepEqual((await anyOrigin()).map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin_uploads:info']);
+  assert.equal((await check({ baseUrl: base }, { cwd: dir, env })).ok, true);
+  rules = [appRule, { ...uploadOnly, echo: true }];
+  assert.deepEqual((await anyOrigin()).map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin_uploads:info'], 'echoing the origin is the same rule');
+  // Any more than that is a warning, each saying what is more: "*" with GET; GET for every origin in a
+  // rule of its own, with no PUT; credentials; any header; another exposed header; a rule that repeats
+  // whatever origin asks.
+  const warned = async (rule: Rule[]) => { rules = rule; const f = await anyOrigin(); assert.deepEqual(f.map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin:warning'], JSON.stringify(rule)); return f[0]!.message; };
+  assert.match(await warned([appRule, { ...uploadOnly, methods: ['PUT', 'GET', 'HEAD'] }]), /GET, so any site can read.*other methods \(HEAD\)/);
+  assert.match(await warned([appRule, { origins: ['*'], methods: ['GET'], headers: [] }]), /^(?!.*other methods).*GET, so any site can read/);
+  assert.match(await warned([appRule, { ...uploadOnly, credentials: true }]), /credentials/);
+  assert.match(await warned([appRule, { ...uploadOnly, headers: ['*'] }]), /any request header/);
+  assert.match(await warned([appRule, { ...uploadOnly, expose: ['etag', 'x-amz-meta-owner'] }]), /exposed headers other than ETag \(x-amz-meta-owner\)/);
+  assert.match(await warned([{ ...appRule, origins: ['*'], echo: true }]), /filelayer-check\.invalid, an origin made up/);
+  // The question is asked whatever the app's own origin got: no PUT for the app (an error) does not hide
+  // GET for everyone, and the bucket checks after it still run.
+  rules = [{ origins: ['*'], methods: ['GET'], headers: [] }];
+  s3.setAnonymous({ read: true });
+  assert.deepEqual(await ids(), ['bucket_cors:error', 'bucket_cors_any_origin:warning', 'bucket_public_read:warning']);
+  s3.setAnonymous({});
+  rules = [appRule];
 
   // B01 and B04/B06: with no credentials, a read and a listing.
   s3.setAnonymous({ read: true });
@@ -773,11 +803,23 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   // Nothing is left in the bucket, and the warnings do not make check fail.
   assert.deepEqual([...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')), []);
   s3.setAnonymous({ read: true, list: true });
-  cors = () => '*';
+  rules = [{ ...appRule, origins: ['*'] }];
   const all = await check({ baseUrl: base }, { cwd: dir, env });
   assert.deepEqual(all.findings.filter((x) => x.id.startsWith('bucket_')).map((x) => x.id).sort(), ['bucket_cors_any_origin', 'bucket_public_list', 'bucket_public_read']);
   assert.ok(all.findings.every((x) => !x.id.startsWith('bucket_') || x.severity === 'warning'));
   assert.ok(!JSON.stringify(all).includes('right-secret-value') && !JSON.stringify(all).includes('AKCHECK'));
+  s3.setAnonymous({});
+  rules = [appRule];
+
+  // 06: when the bucket acts on unsigned copy headers, check writes nothing more to it and skips these
+  // checks; the output says so, since the files already in the bucket may still be readable.
+  s3.setAnonymous({ read: true });
+  s3.setCopySource('copy');
+  const unsafe = await check({ baseUrl: base }, { cwd: dir, env });
+  assert.deepEqual(unsafe.findings.filter((x) => x.id.startsWith('bucket_') || x.id === 'storage_unsafe').map((x) => `${x.id}:${x.severity}`).sort(), ['bucket_settings_unchecked:warning', 'storage_unsafe:error']);
+  assert.match(unsafe.findings.find((x) => x.id === 'bucket_settings_unchecked')!.message, /no credentials.*storage_unsafe.*not a pass/);
+  s3.setCopySource('ignore');
+  s3.setAnonymous({});
 });
 
 test('a refused S3 call says "failed with <status> <code>": the text check reads the answer from', async () => {

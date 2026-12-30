@@ -20,7 +20,8 @@ export interface CheckInput {
 
 export interface Finding {
   id: string;
-  severity: 'error' | 'warning';
+  /** info: something check found and reports, which is not a problem (D194 C01: an upload-only CORS rule). */
+  severity: 'error' | 'warning' | 'info';
   file?: string;
   line?: number;
   message: string;
@@ -134,11 +135,16 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
         findings.push({ id: 's3_endpoint_invalid', severity: 'error', message: 'S3_ENDPOINT is not an http(s) URL.', fix: 'Set S3_ENDPOINT to the bucket service\'s endpoint, such as https://<account>.r2.cloudflarestorage.com, without the bucket (with a path only for a service served under one, such as Supabase Storage\'s /storage/v1/s3).' });
       } else {
         findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
+        if (!findings.some((f) => f.id === 'bucket_unreachable')) findings.push(...(await bucketCorsAnyOrigin(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
         if (!findings.some((f) => f.id === 'bucket_unreachable')) findings.push(...(await bucketAccess(env)));
-        // A warning (the CORS rule below lets any site in) does not stop the checks after it; an error does.
-        const bucketBroken = () => findings.some((f) => f.id.startsWith('bucket_') && f.severity === 'error');
+        // A warning (the CORS rule lets any site in) does not stop the checks after it; an error does, except
+        // bucket_cors: a browser's CORS rule changes nothing for the app's own signed calls, which come next.
+        const bucketBroken = () => findings.some((f) => f.id.startsWith('bucket_') && f.id !== 'bucket_cors' && f.severity === 'error');
         if (!bucketBroken()) findings.push(...(await bucketCopies(env)));
-        if (!bucketBroken() && !findings.some((f) => f.id === 'storage_unsafe')) findings.push(...(await bucketExposure(env)));
+        const skipped = bucketBroken() ? 'the bucket did not answer the checks before it' : findings.some((f) => f.id === 'storage_unsafe') ? 'the bucket acts on unsigned copy headers (storage_unsafe), so check writes nothing more to it' : null;
+        if (!skipped) findings.push(...(await bucketExposure(env)));
+        // D194, 06: a skipped check is said, never silent: the files already in the bucket may still be readable.
+        else findings.push({ id: 'bucket_settings_unchecked', severity: 'warning', message: `Could not check whether the bucket answers requests with no credentials, its public access block or its versioning: ${skipped}. This is not a pass.`, fix: 'Fix the error above and run check again.' });
       }
     }
   }
@@ -337,17 +343,48 @@ async function bucketCors(endpoint: string, bucket: string, origin: string): Pro
     if (!allowed || (allowed !== '*' && allowed !== origin) || !methods.includes('PUT')) {
       return [{ id: 'bucket_cors', severity: 'error', message: `The bucket does not allow PUT from ${origin} (CORS). Browser uploads will fail.`, fix: `Add a CORS rule to the bucket: AllowedOrigins ["${origin}"], AllowedMethods ["PUT", "GET", "HEAD"], AllowedHeaders ["content-type"], ExposeHeaders ["etag"].` }];
     }
-    // D194 C01: the same question from an origin nobody owns. A rule that says "*" or repeats it lets any
-    // site's pages use the bucket from a visitor's browser, which uploads never need.
-    const stranger = 'https://filelayer-check.invalid';
-    const other = allowed === '*' ? '*' : (await fetch(url, { method: 'OPTIONS', headers: { origin: stranger, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type' } }).then((r) => { void r.body?.cancel(); return r.headers.get('access-control-allow-origin'); }).catch(() => null));
-    if (other === '*' || other === stranger) {
-      return [{ id: 'bucket_cors_any_origin', severity: 'warning', message: other === '*' ? 'The bucket\'s CORS rule allows every origin ("*").' : `The bucket's CORS rule allowed ${stranger}, an origin made up for this check: it allows every origin.`, fix: `Name the app's origins in the rule instead: AllowedOrigins ["${origin}"]. Uploads need no other.` }];
-    }
     return [];
   } catch {
     return [{ id: 'bucket_unreachable', severity: 'error', message: 'The S3 endpoint did not answer.', fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
   }
+}
+
+/**
+ * D194 C01 (ROADMAP check-bucket-cors-wildcard): whether the bucket's CORS lets any origin in, asked from an
+ * origin nobody owns. A rule for every origin that allows only PUT, with a closed list of headers, no
+ * credentials and no exposed header but ETag is what signed uploads from a browser need: information. Any
+ * more is a warning. Three preflights from that origin: PUT with content-type (what an upload sends), PUT
+ * with a header made up for the check (is the header list closed?), and GET (a read from any site, which
+ * may be another rule of the bucket). Asked whatever the app's own origin got, so a rule without PUT for
+ * the app does not hide one with GET for everyone.
+ */
+async function bucketCorsAnyOrigin(endpoint: string, bucket: string, origin: string): Promise<Finding[]> {
+  const url = `${endpoint.replace(/\/+$/, '')}/${bucket}/filelayer-check`;
+  const stranger = 'https://filelayer-check.invalid';
+  const ask = (method: string, headers: string) => fetch(url, { method: 'OPTIONS', headers: { origin: stranger, 'access-control-request-method': method, 'access-control-request-headers': headers } })
+    .then((r) => { void r.body?.cancel(); return r.headers; }).catch(() => null);
+  const lets = (h: Headers | null) => { const o = h?.get('access-control-allow-origin'); return o === '*' || o === stranger ? o : null; };
+  const put = await ask('PUT', 'content-type');
+  const extra = await ask('PUT', 'content-type,x-filelayer-check');
+  const get = await ask('GET', '');
+  const open = lets(put) ?? lets(extra) ?? lets(get);
+  if (!open) return [];
+  const beyond: string[] = [];
+  if (lets(get)) beyond.push('GET, so any site can read through a visitor\'s browser');
+  if (lets(put)) {
+    const methods = (put!.get('access-control-allow-methods') ?? '').toUpperCase().split(/[\s,]+/).filter(Boolean);
+    const others = methods.filter((m) => m !== 'PUT' && !(m === 'GET' && lets(get)));
+    if (others.length) beyond.push(`other methods (${others.join(', ')})`);
+    if ((put!.get('access-control-allow-credentials') ?? '').trim().toLowerCase() === 'true') beyond.push('credentials');
+    const exposed = (put!.get('access-control-expose-headers') ?? '').toLowerCase().split(/[\s,]+/).filter((h) => h && h !== 'etag');
+    if (exposed.length) beyond.push(`exposed headers other than ETag (${exposed.join(', ')})`);
+  }
+  if (lets(extra)) beyond.push('any request header (it allowed one made up for this check)');
+  const who = open === '*' ? 'every origin ("*")' : `${stranger}, an origin made up for this check, so every origin`;
+  if (!beyond.length) {
+    return [{ id: 'bucket_cors_any_origin_uploads', severity: 'info', message: `The bucket's CORS rule lets ${who} send PUT, with a closed list of headers, no credentials and only ETag exposed. That is what signed uploads from a browser need: a page elsewhere still needs a URL your app signed.`, fix: `Nothing to change. To narrow it anyway, name the app's origins: AllowedOrigins ["${origin}"].` }];
+  }
+  return [{ id: 'bucket_cors_any_origin', severity: 'warning', message: `The bucket's CORS rule lets ${who} in, with ${beyond.join('; ')}. Uploads need PUT only.`, fix: `Name the app's origins in the rule instead: AllowedOrigins ["${origin}"]. Or, for every origin, allow PUT only, with AllowedHeaders ["content-type"], ExposeHeaders ["etag"] and no credentials.` }];
 }
 
 /**
@@ -396,7 +433,7 @@ async function bucketCopies(env: Record<string, string | undefined>): Promise<Fi
  * Read with the app's own keys and with none, and nothing else: an answer the keys may not read is said
  * to be unchecked, never counted as a pass, and a setting the service does not have (R2, MinIO and
  * Supabase answer such a request with an error) is left out, because there is nothing to set.
- *  - B01: a canary object fetched with no credentials. B04/B06: the bucket listed with none.
+ *  - B01/B04: a canary object fetched with no credentials. B06: the bucket listed with none.
  *  - B02: the bucket's public access block (AWS S3), all four settings on.
  *  - B08: versioning on with no lifecycle rule that expires older versions, so a purged file's bytes stay.
  * Not readable with these keys at all, and not checked: an R2 bucket's r2.dev URL or custom domain, the

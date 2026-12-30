@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 f07865bb1c46a437). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 ed6a5f5b2d9b3967). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -172,8 +172,10 @@
                   "type": "string",
                   "enum": [
                     "error",
-                    "warning"
-                  ]
+                    "warning",
+                    "info"
+                  ],
+                  "description": "error: something to fix, and ok is false. warning: worth fixing, ok stays true. info: found and reported, not a problem."
                 },
                 "file": {
                   "type": "string"

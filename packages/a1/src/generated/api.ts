@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 f07865bb1c46a437). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 ed6a5f5b2d9b3967). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1670,7 +1670,8 @@ export type CheckResult = {
   analysis: "typescript" | "limited";
   findings: Array<{
     id: string;
-    severity: "error" | "warning";
+    /** error: something to fix, and ok is false. warning: worth fixing, ok stays true. info: found and reported, not a problem. */
+    severity: "error" | "warning" | "info";
     file?: string;
     line?: number;
     message: string;

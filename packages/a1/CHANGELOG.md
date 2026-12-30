@@ -10,13 +10,22 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
 
 - `npx filelayer check` warns (it does not fail) when the bucket serves an
   object or a listing to a request with no credentials
-  (`bucket_public_read`, `bucket_public_list`), when its CORS rule allows
-  every origin (`bucket_cors_any_origin`), when its AWS public access block
+  (`bucket_public_read`, `bucket_public_list`), when its CORS rules let
+  every origin do more than a signed upload needs (`bucket_cors_any_origin`:
+  GET, other methods or headers, credentials, or an exposed header other than
+  ETag), when its AWS public access block
   is off or missing (`bucket_public_access_block_off`), and when it keeps
   older versions with no rule that expires them, so a purged file's bytes
   stay (`bucket_versions_kept`). A setting the keys may not read is
-  `bucket_settings_unchecked`, never a pass. It writes one object under
+  `bucket_settings_unchecked`, never a pass, and so is a check skipped
+  because an earlier one failed. It writes one object under
   `filelayer-probe/` and removes it. What it cannot see is in LIMITATIONS.
+- A finding of `npx filelayer check` can now have severity `info`: found and
+  reported, not a problem. The first is `bucket_cors_any_origin_uploads`, a
+  CORS rule for every origin that allows PUT only, with `content-type`, no
+  credentials and only ETag exposed, which is what signed uploads from a
+  browser need. If your code reads `severity`, accept `info`; `ok` does not
+  change for it.
 - The skill's description no longer says "direct uploads" for every store:
   uploads go straight to the bucket with `s3()` or Managed.
 
