@@ -129,7 +129,7 @@ There are **two** live jobs and they are deliberately independent:
 
 The AWS job is a copy of the R2 one, down to the guard that fails the build if
 the credentials are present and the suite skips itself anyway. Since 30 December
-2026 it also runs the A1 battery (`packages/a1/test/conformance.test.ts`) on AWS,
+2026 it also runs the A1 battery ([its conformance suite](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/test/conformance.test.ts)) on AWS,
 as the R2 job does on R2, with three rules of its own: a skipped test fails the
 step, the run deletes only under its own prefix (`a1-battery/<run>/`; what an
 earlier run left is counted, not swept), and the copy-source check (N323) is
