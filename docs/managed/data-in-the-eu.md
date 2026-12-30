@@ -1,40 +1,61 @@
 # Data in the EU
 
-When you create a Filelayer Managed project, you choose its region: EU or US. You cannot change it later. This page says what an EU project stores in the EU, what passes through or is kept elsewhere, and who processes it.
+When you create a Filelayer Managed project in the EU region, its files, with their names, metadata, permissions and audit records, are stored in the EU. You choose the region when you create the project, and it cannot be changed afterwards. Choosing the region chooses where data is stored. It is not a promise that no data, and no operation, ever touches a server outside the EU, and this page says where that happens.
 
-Selecting a region is a choice of where those files and data are stored. It is not a guarantee that all data or all operations stay in that region.
+[En español](https://filelayer.dev/managed/datos-en-la-ue).
 
-## Stored in the EU
+## What is stored in the EU, for an EU project
 
-- **Your files.** In a Cloudflare R2 bucket created with Cloudflare's EU jurisdiction ([what Cloudflare says that means](https://developers.cloudflare.com/r2/reference/data-location/)).
-- **Your project's database.** File names, metadata, permissions and the audit trail are in a Postgres database run by Neon in AWS Europe (Frankfurt), eu-central-1.
-- **The service that reads and writes them** runs in the Cloudflare data centre that Cloudflare picks as closest to that AWS region ([how Cloudflare places it](https://developers.cloudflare.com/workers/configuration/placement/)).
-- **Account data, for every project, EU or US.** Accounts, sessions, API keys in hashed form and region acceptances; each project's name, settings and region, and the public address of your app; usage records; records of failed requests, alerts and the counters that prevent abuse; records of deletions, with internal ids of projects and files; and the record of manual access to the production database. These do not include files, file names or the user ids your app sends.
+- **Files.** In a Cloudflare R2 bucket under Cloudflare's EU jurisdiction ([what Cloudflare says that means](https://developers.cloudflare.com/r2/reference/data-location/)). The service that writes them reaches the bucket through the EU jurisdiction endpoint. A check run after production deployments reads each bucket with the jurisdiction header; it passed in the deployment of 30 December 2026.
+- **The project's database:** file names and metadata, permissions and the audit trail. In Neon's Frankfurt instance, as Annex III of the [data processing agreement](https://filelayer.dev/managed/dpa) says.
 
-## Not kept only in the EU
+## What is stored in the EU for every project, EU or US
 
-- **Requests and downloads pass through Cloudflare's global network.** Cloudflare receives each one in the data centre closest to whoever makes it, which may be outside the EU. File names, metadata and file contents can be processed there on their way to or from the EU. Filelayer does not store them there.
-- **Cloudflare's own request records:** Cloudflare keeps a record of each request to the service for at least 31 days, and may store these records in its core data centres anywhere in the world, whichever region the project uses.
-- **Usage analytics:** project, operation, region, result, usage units and bytes, with no file names and no user ids. They are not kept in the project's region.
-- **Our providers' own sub-processors** can be outside the European Economic Area. Neon, for example, uses Grafana Labs, in the United States, for infrastructure, also for EU projects.
+Accounts, sessions, hashes of API keys, settings and the name and region of each project, region acceptances, the app's public address, the id, size and time of each upload, storage measured every hour, usage and limits, failed requests, alerts, abuse counters, deletion records, and the record of manual access to the production database. None of this contains files, file names or your app's user ids.
 
-## How long things are kept
+The record of manual access to the production database is kept in a bucket under the EU jurisdiction, for 12 months, locked against changes.
+
+## Where requests are handled
+
+The service that serves an EU project's data is configured to run next to its database, in AWS Europe Central 1 ([how Cloudflare places it](https://developers.cloudflare.com/workers/configuration/placement/)).
+
+The services that receive API requests (api.filelayer.dev) and deliver file downloads (filelayercontent.com) have no fixed placement: Cloudflare runs them in the data centre nearest to whoever is calling. So file names, metadata and the bytes of a download can pass through data centres outside the EU on the way. They are not stored there.
+
+## Backups and how long things are kept
 
 A summary. Clause 10 of the data processing agreement has every case.
 
-- **Files:** Filelayer keeps no backup copy of your files. A trashed file stays in the trash for the period your app sets, 30 days by default; once it leaves the trash, neither you nor Filelayer can recover it.
+- **Files have no backup copy.** A trashed file stays in the trash for the period your app sets, 30 days by default; once it leaves the trash, neither you nor Filelayer can recover it.
 - **Audit records:** 90 days at most. You can set a shorter period, of at least 30 days, and export them to keep them longer.
-- **Database recovery copies:** Filelayer configures a restore window of 7 days at most. Neon, the database provider, also keeps backups of its platform under its own policies; Filelayer does not control how long they are kept.
-- **Logs:** the execution logs of Filelayer's service on Cloudflare Workers are kept 7 days at most and contain no file contents. Neon's own operational and security logs can contain technical identifiers and error messages; Neon's policies set how long they are kept.
+- **The database** has a restore window of 7 days at most, used to bring the service back after a failure. It is not used to recover data you deleted, except where the law requires it. That window is checked before every production deployment that migrates the database; it passed in the deployment of 30 December 2026. A deleted database project or branch can be recovered for 7 days.
 
-## Who processes it
+## Caches
+
+- Cloudflare's cache stores nothing of ours: responses are sent as private and not to be stored.
+- The database connection pool (Hyperdrive) has its query cache turned off, as checked in the deployment of 30 December 2026.
+- Cloudflare KV holds only the ids of suspended projects, no file data.
+
+## Logs
+
+- **Our own log lines** have no file contents and no per-request log, and are kept for 7 days at most.
+- **Usage analytics** (project, operation, region, result, units and bytes) are kept for 3 months and are not stored in the project's region.
+- **Cloudflare's network request logs** (IP address, path, query, user agent) are kept for at least 31 days and can be stored outside the project's region. We do not put secrets or file names in URLs.
+- Neon keeps its own operational and security logs, for periods Neon sets.
+
+## Sub-processors
+
+The [sub-processors](https://filelayer.dev/subprocessors) and where each keeps data:
 
 | Company | What for | Where |
 |---|---|---|
-| Cloudflare, Inc. | File storage (R2), network and delivery | Files in the project's region; global network for receiving requests, delivery and request records |
-| Databricks, Inc. (the Neon service) | Database | Frankfurt for EU projects, and for the account data of every project |
-| Google LLC (Google Workspace) | Email and support | EU or US, depending on configuration |
+| Cloudflare, Inc. | File storage (R2), network and delivery | Files in the project's region; its global network to receive requests, deliver and record requests |
+| Databricks, Inc. (the Neon service) | Database | Annex III gives its Frankfurt instance for EU projects and for the account data above |
+| Google LLC (Google Workspace) | Our email and support | EU or US, according to the service's configuration |
 
-## The legal texts
+Neon uses Grafana Labs, in the US, for its infrastructure, including for EU projects. Service emails (notices and alerts) are sent from inside Cloudflare.
 
-The data processing agreement says all of this in full, and how transfers outside the EU are handled: https://filelayer.dev/managed/dpa (clause 6, international transfers; clause 10, retention; Annex III, sub-processors). Filelayer Managed holds no ISO 27001 or other certification.
+We announce a change of sub-processors 30 days ahead, by email and on [/subprocessors](https://filelayer.dev/subprocessors). Transfers outside the EU use the applicable GDPR Chapter V mechanism, with the 2021/914 standard contractual clauses and a transfer impact assessment where required.
+
+## What this page does not say
+
+It does not say that all processing happens in the EU, that nothing is transferred outside it, or that Filelayer holds a certification: Filelayer Managed holds no ISO 27001 or other certification. It does not promise a file backup.

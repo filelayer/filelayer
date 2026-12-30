@@ -1282,6 +1282,15 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
+  {
+    src: 'docs/managed/datos-en-la-ue.md',
+    out: 'managed/datos-en-la-ue.html',
+    url: `${SITE}/managed/datos-en-la-ue`,
+    slug: null,
+    isGuide: false,
+    isIndex: false,
+    lang: 'es',
+  },
   // THE FILELAYER MANAGED LEGAL PAGES, written by tools/managed-legal.mjs from
   // the reviewed texts (legal/managed/manifest.json lists them). None until
   // their fills are approved.
