@@ -568,15 +568,21 @@ for (const m of html.matchAll(COUNT_CLAIM)) {
 // failed the build for the word in its headline while claiming nothing. The
 // claim is a property or a @type, so that is what is read; text is not.
 function ldClaims(obj) {
-  const KEYS = ['aggregaterating', 'review', 'reviews', 'offers'];
-  const TYPES = ['aggregaterating', 'review', 'offer', 'aggregateoffer', 'rating'];
+  // Properties that carry a rating, a review or a price. Types are read by what
+  // they end in, so a subtype (UserReview, CriticReview, AggregateOffer) and a
+  // type written as a URL (https://schema.org/Review) are caught without a list
+  // that the next subtype would be missing from.
+  const KEYS = ['aggregaterating', 'review', 'reviews', 'reviewrating', 'ratingvalue', 'offers', 'price', 'pricespecification'];
+  const TYPE_END = /(review|rating|offer)$/;
   const found = new Set();
   const walk = (v) => {
     if (Array.isArray(v)) return v.forEach(walk);
     if (!v || typeof v !== 'object') return;
     for (const [k, x] of Object.entries(v)) {
       if (KEYS.includes(k.toLowerCase())) found.add(k);
-      if (k === '@type') for (const t of [x].flat()) if (typeof t === 'string' && TYPES.includes(t.toLowerCase())) found.add(`@type ${t}`);
+      if (k === '@type')
+        for (const t of [x].flat())
+          if (typeof t === 'string' && TYPE_END.test(t.split(/[/#:]/).pop().toLowerCase())) found.add(`@type ${t}`);
       walk(x);
     }
   };
@@ -597,6 +603,15 @@ const controls = [
       { '@type': 'SoftwareApplication', offers: { price: 0 } },
       { '@graph': [{ '@type': ['Thing', 'Review'] }] },
       { '@type': 'Product', Reviews: [] },
+      { subjectOf: { '@type': 'UserReview' } },
+      { subjectOf: { '@type': 'CriticReview' } },
+      { subjectOf: { '@type': 'https://schema.org/Review' } },
+      { '@type': 'Product', price: '0' },
+      { '@type': 'Product', priceSpecification: { price: 0 } },
+      { '@graph': [{ subjectOf: { '@type': 'UserReview' } }] },
+      { '@graph': [{ '@type': 'schema:CriticReview' }] },
+      { '@graph': [{ '@type': 'Thing', price: 0 }] },
+      { '@graph': [{ '@type': 'Thing', reviewRating: { ratingValue: 5 } }] },
     ].every((o) => ldClaims(o).length > 0) &&
     ldClaims({ '@type': 'BlogPosting', headline: 'Presigned URLs pass the demo and fail the security review', description: 'reviews, offers and ratings' }).length === 0],
   ['a repo link to a file that does not exist', () => !existsSync(join(ROOT, 'docs/THIS-FILE-DOES-NOT-EXIST.md'))],
