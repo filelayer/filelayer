@@ -58,6 +58,9 @@ const LIVE = process.env['FILELAYER_A1_STORAGE'] === 'live';
 // Managed stores in R2: uploads go straight to a signing store, as with s3.
 const S3 = process.env['FILELAYER_A1_STORAGE'] === 's3' || LIVE || Boolean(MANAGED);
 let storage: StorageAdapter;
+/** The bucket and key prefix the signing store writes under, for the copy-source source path (N323). */
+let storeBucket = 'a1';
+let storePrefix = '';
 let localS3: LocalS3 | null = null;
 let n = 0;
 const covered = new Map<OperationName, Set<number>>();
@@ -285,11 +288,13 @@ before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'filelayer-a1-'));
   if (LIVE) {
     const env = (k: string) => process.env[`FILELAYER_TEST_S3_${k}`];
+    storeBucket = env('BUCKET')!;
+    storePrefix = `${env('PREFIX') ?? ''}a1-battery/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}/`;
     storage = new S3Storage({
       endpoint: env('ENDPOINT')!, bucket: env('BUCKET')!, region: env('REGION')!, accessKeyId: env('ACCESS_KEY_ID')!, secretAccessKey: env('SECRET_ACCESS_KEY')!,
       ...(env('SESSION_TOKEN') ? { sessionToken: env('SESSION_TOKEN')! } : {}),
       pathStyle: env('PATH_STYLE') !== 'false',
-      prefix: `${env('PREFIX') ?? ''}a1-battery/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}/`,
+      prefix: storePrefix,
     });
   } else if (S3) {
     localS3 = createLocalS3({ accessKeyId: 'AKIDA1TEST', secretAccessKey: 'a1-test-secret', bucket: 'a1' });
@@ -318,14 +323,20 @@ after(async () => {
     assert.deepEqual([left.length, open2.length], [0, 0], 'the run leaves nothing in the bucket');
     // Earlier runs that stopped before their cleanup: anything under a1-battery/ from a run that
     // started more than an hour ago is swept. A run still going (another CI job) is younger and kept.
+    // FILELAYER_A1_LIVE_SWEEP=0 (the AWS job, 06's condition that a run deletes only its own prefix)
+    // counts them and deletes nothing.
+    const sweep = process.env['FILELAYER_A1_LIVE_SWEEP'] !== '0';
     const env = (k: string) => process.env[`FILELAYER_TEST_S3_${k}`];
     const parent = new S3Storage({ endpoint: env('ENDPOINT')!, bucket: env('BUCKET')!, region: env('REGION')!, accessKeyId: env('ACCESS_KEY_ID')!, secretAccessKey: env('SECRET_ACCESS_KEY')!, ...(env('SESSION_TOKEN') ? { sessionToken: env('SESSION_TOKEN')! } : {}), pathStyle: env('PATH_STYLE') !== 'false', prefix: env('PREFIX') ?? '' });
     const stale = (key: string) => { const started = parseInt(key.split('/')[1]?.split('-')[0] ?? '', 36); return Number.isFinite(started) && Date.now() - started > 3600_000; };
     let swept = 0;
-    for (const u of await parent.listOpenUploads('a1-battery/')) if (stale(u.key)) { await parent.abortMultipart(u.key, u.uploadId); swept += 1; }
-    for (const k of await parent.listKeys('a1-battery/')) if (stale(k)) { await parent.delete(k); swept += 1; }
+    if (sweep) {
+      for (const u of await parent.listOpenUploads('a1-battery/')) if (stale(u.key)) { await parent.abortMultipart(u.key, u.uploadId); swept += 1; }
+      for (const k of await parent.listKeys('a1-battery/')) if (stale(k)) { await parent.delete(k); swept += 1; }
+    }
     const everything = (await parent.listKeys('a1-battery/')).length + (await parent.listOpenUploads('a1-battery/')).length;
-    console.log(`[a1-live] swept ${swept} left by earlier runs; under a1-battery/ now: ${everything} (runs still going, if any)`);
+    if (sweep) console.log(`[a1-live] swept ${swept} left by earlier runs; under a1-battery/ now: ${everything} (runs still going, if any)`);
+    else console.log(`[a1-live] not swept: under a1-battery/ now: ${everything} from other runs (still going, or stopped before their cleanup)`);
   }
   await localS3?.close();
   await db.close();
@@ -1358,6 +1369,59 @@ test('audit.export: never through the mounted handler; from the server, the whol
   const two: any[] = [];
   for await (const e of fl.audit.export({ limit: 2 })) two.push(e);
   assert.equal(two.length, 2);
+});
+
+// N323 on the store this battery runs on (06, 20 Dec: the copy-source case against AWS, with its control).
+// The probe that guards every upload says the store does not copy, and the same question asked by hand
+// shows on what answer: a signed part sent with an UNSIGNED x-amz-copy-source is refused, or stored with
+// the bytes sent; it never holds the object the header names. When it is refused, the same signed part
+// without the header is the control: it is stored. On the local store the check is shown to see a store
+// that copies, so a pass here is not a check that cannot fail.
+test('store: an unsigned x-amz-copy-source on a signed part never copies, and the same part without it is stored (N323)', { skip: !LOCAL || !S3 }, async () => {
+  const s3store = storage as S3Storage;
+  assert.equal(await s3store.probeCopyHeader(), false, 'the probe says this store does not copy');
+  const source = (key: string) => `/${encodeURIComponent(storeBucket)}/${(storePrefix + key).split('/').map(encodeURIComponent).join('/')}`;
+  const ask = async () => {
+    const run = `n323-check/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const src = `${run}/canary`, dst = `${run}/upload`;
+    const canary = crypto.getRandomValues(new Uint8Array(16)); const sent = new Uint8Array(16);
+    const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+    await s3store.write(src, new Blob([canary]).stream(), 'application/octet-stream', canary.length);
+    let uploadId: string | null = await s3store.createMultipart(dst, 'application/octet-stream');
+    try {
+      const put = async (header: boolean) => {
+        const part = s3store.signPart(dst, uploadId!, 1, sent.length, 60);
+        const r = await fetch(part.url, { method: 'PUT', headers: header ? { 'x-amz-copy-source': source(src), 'x-amz-copy-source-range': `bytes=0-${canary.length - 1}` } : {}, body: sent });
+        return { ok: r.ok, status: r.status, code: /<Code>([^<]+)<\/Code>/.exec(await r.text())?.[1] ?? null };
+      };
+      const stored = async () => {
+        await s3store.completeMultipart(dst, uploadId!, await s3store.listParts(dst, uploadId!)); uploadId = null;
+        const got = new Uint8Array(await new Response(await s3store.read(dst)).arrayBuffer());
+        return same(got, canary) ? 'the canary' : same(got, sent) ? 'the bytes sent' : 'other bytes';
+      };
+      const withHeader = await put(true);
+      if (withHeader.ok) return { withHeader, holds: await stored(), control: null };
+      const control = await put(false);
+      return { withHeader, holds: control.ok ? await stored() : null, control };
+    } finally {
+      if (uploadId) await s3store.abortMultipart(dst, uploadId).catch(() => undefined);
+      await s3store.delete(dst).catch(() => undefined);
+      await s3store.delete(src).catch(() => undefined);
+    }
+  };
+  if (localS3) {
+    localS3.setCopySource('copy');
+    try { assert.equal((await ask()).holds, 'the canary', 'the check sees a store that copies'); } finally { localS3.setCopySource('ignore'); }
+  }
+  const a = await ask();
+  if (a.withHeader.ok) assert.equal(a.holds, 'the bytes sent', 'a part the store accepted with the header holds the bytes sent, not the object named');
+  else {
+    assert.ok(a.withHeader.code === 'AccessDenied' || a.withHeader.code === 'SignatureDoesNotMatch', `the store refuses the header as a fixed store does (answered ${a.withHeader.status} ${a.withHeader.code})`);
+    assert.ok(a.control?.ok, `the control, the same part without the header, is stored (answered ${a.control?.status} ${a.control?.code})`);
+    assert.equal(a.holds, 'the bytes sent', 'the control holds the bytes sent');
+  }
+  const said = a.withHeader.ok ? `${a.withHeader.status}, stored ${a.holds}` : `${a.withHeader.status} ${a.withHeader.code}; the same part without it: ${a.control!.status}, stored ${a.holds}`;
+  console.log(`[a1-live] copy header (N323): ${said}`);
 });
 
 test('every operation is exercised, and the audit records what the spec says it records', async () => {

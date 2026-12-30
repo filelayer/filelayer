@@ -80,7 +80,8 @@ is the minimum below.
         "s3:PutObject",
         "s3:GetObject",
         "s3:DeleteObject",
-        "s3:AbortMultipartUpload"
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
       ],
       "Resource": "arn:aws:s3:::filelayer-ci/*"
     },
@@ -106,7 +107,8 @@ Per action, and why the suite needs it:
 | `s3:DeleteObject` | the cleanup that stops the bucket growing forever |
 | `s3:ListBucket` | the prefix-listing test, which is what orphan collection uses |
 | `s3:AbortMultipartUpload` | abandoning a failed multipart upload |
-| `s3:ListBucketMultipartUploads` | only if you enable the multipart test |
+| `s3:ListMultipartUploadParts` | the A1 battery: the store's own list of parts decides what an upload received and completes |
+| `s3:ListBucketMultipartUploads` | the A1 battery, every run: its cleanup and its proof that the run left no open upload; the core suite only with the multipart test |
 
 On AWS, also set the repository **variable** `FILELAYER_TEST_S3_PATH_STYLE` to
 `false` to exercise virtual-hosted addressing, which is what AWS prefers. R2
@@ -126,7 +128,12 @@ There are **two** live jobs and they are deliberately independent:
 | `s3-live-aws` — AWS S3 itself | `FILELAYER_TEST_AWS_S3_…` | configured 3 October 2026, runs on every commit |
 
 The AWS job is a copy of the R2 one, down to the guard that fails the build if
-the credentials are present and the suite skips itself anyway. Add the five
+the credentials are present and the suite skips itself anyway. Since 30 December
+2026 it also runs the A1 battery ([its conformance suite](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/test/conformance.test.ts)) on AWS,
+as the R2 job does on R2, with three rules of its own: a skipped test fails the
+step, the run deletes only under its own prefix (`a1-battery/<run>/`; what an
+earlier run left is counted, not swept), and the copy-source check (N323) is
+asked by hand with its control and its answer written to the run summary. Add the five
 `FILELAYER_TEST_AWS_S3_…` secrets and it starts running; add nothing and it stays
 green and says, in the run summary, that it did not run.
 
@@ -140,7 +147,16 @@ virtual-hosted addressing and its own error codes. "Storage adapter against live
 "AWS S3: never run" WAS a row on the public trust page; these five secrets are what
 what retires it.
 
-**Repository secrets** — *Settings → Secrets and variables → Actions → Secrets*.
+**Environment secrets** — *Settings → Environments → `live-storage` →
+Environment secrets*. Not repository secrets: a pull request can change the
+workflow it runs, so the only thing that keeps these from it is the
+environment's branch policy. Under *Deployment branches and tags* choose
+*Selected branches and tags* and add one: `main`. Not
+`gh-readonly-queue/main/*`, the merge queue's branches: GitHub does not document
+that prefix as reserved, so a branch of that name could be pushed and given the
+secrets. No required reviewer. Leave no copy at repository
+level, where any workflow on any branch can read it.
+
 All five are required. Set fewer than five and the job skips, names the ones
 that are missing, and stays green.
 
@@ -158,7 +174,8 @@ Optional secret:
 | --- | --- |
 | `FILELAYER_TEST_S3_SESSION_TOKEN` | STS / temporary credentials only |
 
-**Repository variables** — same page, *Variables* tab. These are not secret and
+**Repository variables** — *Settings → Secrets and variables → Actions →
+Variables*. These are not secret and
 are easier to read in a log if they are not.
 
 | Variable | Default | Purpose |
@@ -176,7 +193,7 @@ requires path-style.
 1. A bucket, Block Public Access fully on, nothing else in it.
 2. An IAM user whose only policy is the JSON above, with the bucket name
    substituted in both ARNs.
-3. These five repository secrets:
+3. These five secrets, in the `live-storage` environment:
 
    ```
    FILELAYER_TEST_AWS_S3_ENDPOINT           https://s3.<region>.amazonaws.com
@@ -218,9 +235,9 @@ itself:
   the job summary says, in the run itself, that the storage adapter was not
   exercised and which secrets are missing. The job stays green.
 
-Secrets are not exposed to pull requests from forks, so a contributor's build
-skips this suite. That is correct: a fork must not go red for not having
-credentials it cannot have.
+Neither live job runs on a pull request, from a fork or not: a pull request's CI
+runs code nobody has reviewed yet. The check shows as skipped, which does not
+hold the pull request back, and the suite runs on `main`, after the merge.
 
 `if:` conditions cannot read the `secrets` context, which is why presence is
 computed in the first step and published as a step output.
