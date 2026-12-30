@@ -317,16 +317,30 @@ for (const rel of execFileSync('git', ['ls-files', '-z', '--', '*.md', '*.txt', 
   }
 }
 // 08, 30 Dec: with the link moved to claude-plugin/, the sentence around it still said the plugin
-// "bundles the skill with the filelayer-mcp server", true of the root manifest only. A document
-// may say the plugin brings the server only while the manifest it links names one.
+// "bundles the skill with the filelayer-mcp server", true of the root manifest only. 06: so the
+// passage that links the manifest has to state the fact, read from the manifest it links: "not the
+// `filelayer-mcp` server" while that manifest names no mcpServers, and never once it names some, so
+// the sentence cannot go stale either way. The old wording stays banned too, since a passage can
+// say both.
 const installed = read(PLUGIN_MANIFEST);
-if (!installed.mcpServers) {
-  for (const rel of ['docs/AGENT-SKILL.md', 'packages/core/docs/AGENT-SKILL.md', 'llms.txt', 'packages/core/llms.txt']) {
-    let text = '';
-    try { text = readFileSync(join(ROOT, rel), 'utf8'); } catch { /* reported elsewhere */ }
-    if (/bundles the skill with/.test(text)) {
-      fail(`${rel} says the plugin bundles the skill with the server`, `${PLUGIN_MANIFEST} names no mcpServers: the plugin installed from claude-plugin/ holds the skill only.`);
-    }
+const NO_SERVER = 'not the `filelayer-mcp` server';
+for (const rel of ['docs/AGENT-SKILL.md', 'packages/core/docs/AGENT-SKILL.md', 'llms.txt', 'packages/core/llms.txt']) {
+  let text = '';
+  try { text = readFileSync(join(ROOT, rel), 'utf8'); } catch { /* reported elsewhere */ }
+  const at = text.indexOf('[its manifest]');
+  if (at < 0) { fail(`${rel} does not link the plugin's manifest ("its manifest")`, 'The passage that describes the plugin is gone or reworded; this check reads it.'); continue; }
+  // The passage: back to the paragraph's or bullet's start, on to its end.
+  const from = Math.max(text.lastIndexOf('\n\n', at), text.lastIndexOf('\n- ', at)) + 1;
+  const ends = [text.indexOf('\n\n', at), text.indexOf('\n- ', at)].filter((i) => i >= 0);
+  const passage = text.slice(from, ends.length ? Math.min(...ends) : undefined);
+  if (/bundles the skill with/.test(passage)) {
+    fail(`${rel} says the plugin bundles the skill with the server`, `Read ${PLUGIN_MANIFEST} for what the plugin brings.`);
+  }
+  if (!installed.mcpServers && !passage.includes(NO_SERVER)) {
+    fail(`${rel}: the passage that links the plugin's manifest does not say "${NO_SERVER}"`, `${PLUGIN_MANIFEST} names no mcpServers: the plugin installed from claude-plugin/ holds the skill only, and the passage must say so.`);
+  }
+  if (installed.mcpServers && passage.includes(NO_SERVER)) {
+    fail(`${rel} says the plugin does not bring the server ("${NO_SERVER}"), and ${PLUGIN_MANIFEST} now names mcpServers`, 'Say what the plugin brings now.');
   }
 }
 for (const rel of ['docs/AGENT-SKILL.md', 'packages/core/docs/AGENT-SKILL.md']) {
