@@ -353,10 +353,11 @@ async function bucketCors(endpoint: string, bucket: string, origin: string): Pro
  * D194 C01 (ROADMAP check-bucket-cors-wildcard): whether the bucket's CORS lets any origin in, asked from an
  * origin nobody owns. A rule for every origin that allows only PUT, with a closed list of headers, no
  * credentials and no exposed header but ETag is what signed uploads from a browser need: information. Any
- * more is a warning. Three preflights from that origin: PUT with content-type (what an upload sends), PUT
- * with a header made up for the check (is the header list closed?), and GET (a read from any site, which
- * may be another rule of the bucket). Asked whatever the app's own origin got, so a rule without PUT for
- * the app does not hide one with GET for everyone.
+ * more is a warning. Preflights from that origin: PUT with content-type (what an upload sends); PUT with
+ * x-amz-meta-filelayer-check, a header made up for the check, so that "*" and a wildcard inside a name such as
+ * "x-amz-*" or "x-amz-meta-*" show the header list is not closed; and GET, HEAD, POST and DELETE, each of which may be
+ * another rule of the bucket (10, 30 Dec: a rule with DELETE only for every origin went unseen). Asked
+ * whatever the app's own origin got, so a rule without PUT for the app does not hide one for everyone.
  */
 async function bucketCorsAnyOrigin(endpoint: string, bucket: string, origin: string): Promise<Finding[]> {
   const url = `${endpoint.replace(/\/+$/, '')}/${bucket}/filelayer-check`;
@@ -365,21 +366,23 @@ async function bucketCorsAnyOrigin(endpoint: string, bucket: string, origin: str
     .then((r) => { void r.body?.cancel(); return r.headers; }).catch(() => null);
   const lets = (h: Headers | null) => { const o = h?.get('access-control-allow-origin'); return o === '*' || o === stranger ? o : null; };
   const put = await ask('PUT', 'content-type');
-  const extra = await ask('PUT', 'content-type,x-filelayer-check');
-  const get = await ask('GET', '');
-  const open = lets(put) ?? lets(extra) ?? lets(get);
+  const extra = await ask('PUT', 'content-type,x-amz-meta-filelayer-check');
+  const other: Record<string, Headers | null> = {};
+  for (const m of ['GET', 'HEAD', 'POST', 'DELETE']) other[m] = await ask(m, '');
+  const open = lets(put) ?? lets(extra) ?? Object.values(other).map(lets).find(Boolean) ?? null;
   if (!open) return [];
   const beyond: string[] = [];
-  if (lets(get)) beyond.push('GET, so any site can read through a visitor\'s browser');
+  if (lets(other['GET']!)) beyond.push('GET, so any site can read through a visitor\'s browser');
+  // Other methods: those a preflight of their own was allowed, and those the PUT rule lists.
+  const methods = new Set(Object.keys(other).filter((m) => m !== 'GET' && lets(other[m]!)));
+  if (lets(put)) for (const m of (put!.get('access-control-allow-methods') ?? '').toUpperCase().split(/[\s,]+/)) if (m && m !== 'PUT' && !(m === 'GET' && lets(other['GET']!))) methods.add(m);
+  if (methods.size) beyond.push(`other methods (${[...methods].join(', ')})`);
   if (lets(put)) {
-    const methods = (put!.get('access-control-allow-methods') ?? '').toUpperCase().split(/[\s,]+/).filter(Boolean);
-    const others = methods.filter((m) => m !== 'PUT' && !(m === 'GET' && lets(get)));
-    if (others.length) beyond.push(`other methods (${others.join(', ')})`);
     if ((put!.get('access-control-allow-credentials') ?? '').trim().toLowerCase() === 'true') beyond.push('credentials');
     const exposed = (put!.get('access-control-expose-headers') ?? '').toLowerCase().split(/[\s,]+/).filter((h) => h && h !== 'etag');
     if (exposed.length) beyond.push(`exposed headers other than ETag (${exposed.join(', ')})`);
   }
-  if (lets(extra)) beyond.push('any request header (it allowed one made up for this check)');
+  if (lets(extra)) beyond.push('request headers beyond a closed list (it allowed x-amz-meta-filelayer-check, made up for this check)');
   const who = open === '*' ? 'every origin ("*")' : `${stranger}, an origin made up for this check, so every origin`;
   if (!beyond.length) {
     return [{ id: 'bucket_cors_any_origin_uploads', severity: 'info', message: `The bucket's CORS rule lets ${who} send PUT, with a closed list of headers, no credentials and only ETag exposed. That is what signed uploads from a browser need: a page elsewhere still needs a URL your app signed.`, fix: `Nothing to change. To narrow it anyway, name the app's origins: AllowedOrigins ["${origin}"].` }];

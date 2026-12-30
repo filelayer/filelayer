@@ -721,7 +721,9 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
       const origin = String(req.headers.origin);
       const method = String(req.headers['access-control-request-method']);
       const asked = String(req.headers['access-control-request-headers'] ?? '').toLowerCase().split(',').map((h) => h.trim()).filter(Boolean);
-      const rule = rules.find((r) => (r.origins.includes('*') || r.origins.includes(origin)) && r.methods.includes(method) && asked.every((h) => r.headers.includes('*') || r.headers.includes(h)));
+      // AllowedHeaders entries may hold a "*" anywhere, as S3's do ("x-amz-*").
+      const allows = (r: Rule, h: string) => r.headers.some((p) => new RegExp(`^${p.toLowerCase().split('*').map((x) => x.replace(/[.+?^${}()|[\]\\-]/g, '\\$&')).join('.*')}$`).test(h));
+      const rule = rules.find((r) => (r.origins.includes('*') || r.origins.includes(origin)) && r.methods.includes(method) && asked.every((h) => allows(r, h)));
       res.writeHead(rule ? 200 : 403, rule ? { 'access-control-allow-origin': rule.origins.includes('*') && !rule.echo ? '*' : origin, 'access-control-allow-methods': rule.methods.join(', '), 'access-control-allow-headers': asked.join(', '), ...(rule.expose ? { 'access-control-expose-headers': rule.expose.join(', ') } : {}), ...(rule.credentials ? { 'access-control-allow-credentials': 'true' } : {}) } : {});
       res.end(); return;
     }
@@ -758,7 +760,14 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   assert.match(await warned([appRule, { ...uploadOnly, methods: ['PUT', 'GET', 'HEAD'] }]), /GET, so any site can read.*other methods \(HEAD\)/);
   assert.match(await warned([appRule, { origins: ['*'], methods: ['GET'], headers: [] }]), /^(?!.*other methods).*GET, so any site can read/);
   assert.match(await warned([appRule, { ...uploadOnly, credentials: true }]), /credentials/);
-  assert.match(await warned([appRule, { ...uploadOnly, headers: ['*'] }]), /any request header/);
+  assert.match(await warned([appRule, { ...uploadOnly, headers: ['*'] }]), /headers beyond a closed list/);
+  // 10: a wildcard inside a header name is no closed list either.
+  assert.match(await warned([appRule, { ...uploadOnly, headers: ['content-type', 'x-amz-*'] }]), /headers beyond a closed list/);
+  assert.match(await warned([appRule, { ...uploadOnly, headers: ['content-type', 'x-amz-meta-*'] }]), /headers beyond a closed list/);
+  rules = [appRule, { ...uploadOnly, headers: ['content-type', 'x-app-*'] }];
+  assert.deepEqual((await anyOrigin()).map((x) => x.severity), ['info'], 'a wildcard the made-up header does not match is not seen, as LIMITATIONS says');
+  // 10: a rule for every origin with no PUT and no GET, only HEAD, POST or DELETE, is seen too.
+  for (const m of ['HEAD', 'POST', 'DELETE']) assert.match(await warned([appRule, { origins: ['*'], methods: [m], headers: [] }]), new RegExp(`other methods \\(${m}\\)`));
   assert.match(await warned([appRule, { ...uploadOnly, expose: ['etag', 'x-amz-meta-owner'] }]), /exposed headers other than ETag \(x-amz-meta-owner\)/);
   assert.match(await warned([{ ...appRule, origins: ['*'], echo: true }]), /filelayer-check\.invalid, an origin made up/);
   // The question is asked whatever the app's own origin got: no PUT for the app (an error) does not hide
