@@ -19,5 +19,5 @@ R2 endpoint you configure, and the credentials you set are used for your own
 database and bucket and nothing else.
 
 The library is Apache-2.0: https://github.com/filelayer/filelayer. This folder is
-generated from the repository's `skills/filelayer-integration` by
+generated from the repository's `packages/core/skills/filelayer-integration` by
 `tools/plugin-package.mjs`.
