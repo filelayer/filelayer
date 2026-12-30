@@ -4,7 +4,7 @@
   "title": "Filelayer uploader",
   "description": "A file input that uploads with Filelayer's mounted handler, as the signed-in user (the bytes go straight to the bucket when your store signs URLs, and through the handler otherwise), into their workspace. Private by default.",
   "dependencies": [
-    "filelayer@1.0.0-alpha.5"
+    "filelayer@1.0.0-alpha.6"
   ],
   "registryDependencies": [
     "button"

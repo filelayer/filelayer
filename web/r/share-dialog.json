@@ -4,7 +4,7 @@
   "title": "Filelayer share dialog",
   "description": "Share a file by link: pick an expiry and a download limit, copy the link (shown once), see the file's links and revoke any of them. Calls Filelayer's mounted handler as the signed-in user.",
   "dependencies": [
-    "filelayer@1.0.0-alpha.5"
+    "filelayer@1.0.0-alpha.6"
   ],
   "registryDependencies": [
     "button",

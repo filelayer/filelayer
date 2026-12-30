@@ -6,14 +6,14 @@ description: Four shadcn components on filelayer/client: an uploader, a multi-fi
 
 # UI components for user files
 
-> **Alpha.** These components are written against `filelayer@1.0.0-alpha.5`. What may still change before 1.0 is in the [stability policy](/stability).
+> **Alpha.** These components are written against `filelayer@1.0.0-alpha.6`. What may still change before 1.0 is in the [stability policy](/stability).
 
 Four React components for the screens most apps with user files end up building: choosing files to upload, sharing one by link, and seeing who did what. They are [shadcn](https://ui.shadcn.com) registry items: the command copies the component's source into your project, where it is yours to change, and adds the shadcn components it uses.
 
-The command installs `filelayer@1.0.0-alpha.5`, the version these components were tested with. npm records it in your `package.json` as `^1.0.0-alpha.5`, a range that also accepts every later prerelease of 1.0.0 (alpha, beta, rc), 1.0.0 itself and every later 1.x release, on an install without a lockfile or on `npm update`. To stay on the tested version, pin it after the last add, because adding another of these components writes the range again:
+The command installs `filelayer@1.0.0-alpha.6`, the version these components were tested with. npm records it in your `package.json` as `^1.0.0-alpha.6`, a range that also accepts every later prerelease of 1.0.0 (alpha, beta, rc), 1.0.0 itself and every later 1.x release, on an install without a lockfile or on `npm update`. To stay on the tested version, pin it after the last add, because adding another of these components writes the range again:
 
 ```
-npm install --save-exact filelayer@1.0.0-alpha.5
+npm install --save-exact filelayer@1.0.0-alpha.6
 ```
 
 Each one talks to the Filelayer handler your app mounts, through `filelayer/client`. The server decides who is asking and in which workspace, on every request: nothing in a component names a user or a workspace. So before adding one, mount the handler with your auth, as [Add file uploads](/guides/add-file-uploads) shows.
@@ -26,7 +26,7 @@ Each one talks to the Filelayer handler your app mounts, through `filelayer/clie
 npx shadcn add https://filelayer.dev/r/file-upload.json
 ```
 
-Tested with `filelayer@1.0.0-alpha.5`.
+Tested with `filelayer@1.0.0-alpha.6`.
 
 Pick or drop several files. Each one uploads as the signed-in user, with its own progress, a Cancel, and a Retry that resumes from where the upload stopped. A few upload at a time (`concurrency`, 3 by default) and the rest wait their turn. Files are private by default.
 
@@ -46,7 +46,7 @@ Cancelling a file that already failed does not abort its upload on the server; t
 npx shadcn add https://filelayer.dev/r/filelayer-uploader.json
 ```
 
-Tested with `filelayer@1.0.0-alpha.5`.
+Tested with `filelayer@1.0.0-alpha.6`.
 
 One button, one file, one status line. Props: `access`, `baseUrl` (default `/api/filelayer`), `label` and `onUploaded`.
 
@@ -56,7 +56,7 @@ One button, one file, one status line. Props: `access`, `baseUrl` (default `/api
 npx shadcn add https://filelayer.dev/r/share-dialog.json
 ```
 
-Tested with `filelayer@1.0.0-alpha.5`.
+Tested with `filelayer@1.0.0-alpha.6`.
 
 Share a file by link: choose an expiry (1 hour, 1 day, 7 days or 30 days) and an optional download limit, then copy the link. Its URL is shown once, because the server keeps only a hash of it. The dialog lists the file's links, with how many downloads each has had, and revokes any of them. A revoked link stops on its next request; a download URL it already handed out works until that URL expires, as [Serving private files](/guides/serving-private-files) explains.
 
@@ -76,7 +76,7 @@ The server checks the signed-in user's role on every call: someone who may not s
 npx shadcn add https://filelayer.dev/r/audit-log.json
 ```
 
-Tested with `filelayer@1.0.0-alpha.5`.
+Tested with `filelayer@1.0.0-alpha.6`.
 
 The workspace's audit trail, newest first: when, the action, allowed or refused and why, who, and which file. Filter by decision and by user, and load more a page at a time. Only admins and owners can read it; anyone else sees the server's refusal. Reading the trail is itself an event in it.
 
@@ -101,4 +101,4 @@ Each of those guards has a test that fails when the guard is removed, run by [re
 
 ## What was checked, and what was not
 
-Every component typechecks, in strict mode, against `filelayer@1.0.0-alpha.5`. Its behaviour is tested in a DOM with a stand-in for `filelayer/client` whose answers the test orders. The stand-in is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 29 December 2026.
+Every component typechecks, in strict mode, against `filelayer@1.0.0-alpha.6`. Its behaviour is tested in a DOM with a stand-in for `filelayer/client` whose answers the test orders. The stand-in is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 29 December 2026.
