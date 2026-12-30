@@ -73,15 +73,24 @@ const fail = (what, detail) => {
 // What ships is what git tracks, so that is the set to check. The workspace
 // falls out by itself, and a deleted SKILL.md becomes a tracked directory with
 // no skill in it, which is reported below.
+// SINCE D217 (30 Dec 2026) NOT ONLY skills/. The root skills/ holds the current
+// package's skill, and 0.38's moved to packages/core/skills/, where it ships; the
+// generated plugin folder carries a copy too. A gate that kept reading skills/
+// alone would have stopped checking 0.38's skill on the day it moved and still
+// printed clean, so every tracked SKILL.md in a skills/ directory is found.
+const SKILL_FILE = /^(?:skills|packages\/[^/]+\/skills|claude-plugin\/skills)\/([^/]+)\/SKILL\.md$/;
 let dirs;
 try {
-  const tracked = execFileSync('git', ['ls-files', '-z', '--', 'skills/'], {
+  const tracked = execFileSync('git', ['ls-files', '-z', '--', 'skills/', 'packages/', 'claude-plugin/skills/'], {
     cwd: ROOT,
     encoding: 'utf8',
   })
     .split('\0')
     .filter(Boolean);
-  dirs = [...new Set(tracked.map((p) => p.split('/')[1]).filter(Boolean))];
+  // A tracked directory under the root skills/ with no SKILL.md is still reported below.
+  const rootDirs = tracked.filter((p) => p.startsWith('skills/')).map((p) => `skills/${p.split('/')[1]}`);
+  const skillDirs = tracked.filter((p) => SKILL_FILE.test(p)).map((p) => p.slice(0, -'/SKILL.md'.length));
+  dirs = [...new Set([...rootDirs, ...skillDirs])].filter((d) => !d.endsWith('/') && !/^skills\/?$/.test(d)).sort();
 } catch (e) {
   console.error(
     `check-skill-frontmatter: could not list tracked files under skills/: ${e.message}\n\n` +
@@ -110,12 +119,12 @@ if (dirs.length === 0) {
 const report = [];
 
 for (const dir of dirs) {
-  const path = join(SKILLS, dir, 'SKILL.md');
+  const path = join(ROOT, dir, 'SKILL.md');
   let text;
   try {
     text = readFileSync(path, 'utf8');
   } catch {
-    fail(`skills/${dir} has no SKILL.md`, 'A skill directory without one is not a skill.');
+    fail(`${dir} has no SKILL.md`, 'A skill directory without one is not a skill.');
     continue;
   }
 
@@ -125,7 +134,7 @@ for (const dir of dirs) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!m) {
     fail(
-      `skills/${dir}/SKILL.md has no YAML frontmatter at the top of the file`,
+      `${dir}/SKILL.md has no YAML frontmatter at the top of the file`,
       'It must open with `---` on the first line. Without it the skill still loads,\n' +
         '        with no description, and therefore never triggers.',
     );
@@ -136,12 +145,36 @@ for (const dir of dirs) {
   // here are flat scalars, and anything this cannot parse is something a
   // reader would also misread. Unparseable is a failure, never a skip.
   const fields = new Map();
+  // ONE level of nesting is read, under `metadata:` only, because the specification
+  // makes `metadata` a map of string keys to string values. D218 put
+  // `metadata: internal: true` on 0.38's skill so that \`npx skills add\` does not list
+  // it; anything nested elsewhere, or deeper, is still a failure.
+  const metadata = new Map();
+  let inMetadata = false;
   for (const raw of m[1].split(/\r?\n/)) {
     if (raw.trim() === '' || raw.trimStart().startsWith('#')) continue;
+    if (inMetadata && /^[ \t]+/.test(raw)) {
+      const sub = /^[ \t]{2}([A-Za-z][A-Za-z0-9_.-]*):[ \t]*([^\s"'#{}\[\],&*!|>%@`][^:#]*?|"[^"]*")[ \t]*$/.exec(raw);
+      if (!sub) {
+        fail(`${dir}: metadata line is not a two-space \`key: value\` with a plain or double-quoted value`, JSON.stringify(raw.slice(0, 80)));
+        continue;
+      }
+      const v = sub[2].startsWith('"') ? JSON.parse(sub[2]) : sub[2];
+      if (metadata.has(sub[1])) fail(`${dir}: metadata defines \`${sub[1]}\` twice`, 'YAML keeps the last one.');
+      metadata.set(sub[1], v);
+      continue;
+    }
+    inMetadata = false;
+    if (/^metadata:[ \t]*$/.test(raw)) {
+      if (fields.has('metadata')) fail(`${dir}: frontmatter defines \`metadata\` twice`, 'YAML keeps the last one.');
+      fields.set('metadata', metadata);
+      inMetadata = true;
+      continue;
+    }
     const kv = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$/.exec(raw);
     if (!kv) {
       fail(
-        `skills/${dir}: frontmatter line is not a simple \`key: value\``,
+        `${dir}: frontmatter line is not a simple \`key: value\``,
         `${JSON.stringify(raw.slice(0, 80))}\n` +
           '        This gate parses flat scalars on purpose. If the frontmatter now needs\n' +
           '        block scalars or nesting, teach this file to parse them rather than\n' +
@@ -159,17 +192,17 @@ for (const dir of dirs) {
       try {
         value = JSON.parse(value);
       } catch {
-        fail(`skills/${dir}: \`${key}\` opens a double-quoted string that does not close cleanly`, JSON.stringify(rawValue.slice(0, 80)));
+        fail(`${dir}: \`${key}\` opens a double-quoted string that does not close cleanly`, JSON.stringify(rawValue.slice(0, 80)));
       }
     } else if (/: |\s#/.test(value) || /^[&*!|>'%@`{}\[\],?-]/.test(value)) {
       fail(
-        `skills/${dir}: \`${key}\` is an unquoted YAML value that contains ": ", " #" or starts with an indicator`,
+        `${dir}: \`${key}\` is an unquoted YAML value that contains ": ", " #" or starts with an indicator`,
         'Put it in double quotes. A strict YAML loader refuses it or reads something else.',
       );
     }
     if (fields.has(key)) {
       fail(
-        `skills/${dir}: frontmatter defines \`${key}\` twice`,
+        `${dir}: frontmatter defines \`${key}\` twice`,
         'YAML keeps the last one. Two descriptions means one of them is a decoy that\n' +
           '        someone will keep editing with no effect.',
       );
@@ -177,7 +210,7 @@ for (const dir of dirs) {
     fields.set(key, value);
     if (!KNOWN.has(key)) {
       fail(
-        `skills/${dir}: unknown frontmatter key \`${key}\``,
+        `${dir}: unknown frontmatter key \`${key}\``,
         'If this is a typo for a real field, the real field is absent and the loader\n' +
           `        is silent about it. Known keys: ${[...KNOWN].join(', ')}.`,
       );
@@ -186,7 +219,7 @@ for (const dir of dirs) {
 
   for (const field of ['name', 'description']) {
     if (!fields.has(field)) {
-      fail(`skills/${dir}: frontmatter has no \`${field}\``, 'The specification requires it.');
+      fail(`${dir}: frontmatter has no \`${field}\``, 'The specification requires it.');
     }
   }
 
@@ -194,20 +227,20 @@ for (const dir of dirs) {
   if (name !== undefined) {
     if (name.length > LIMITS.name.max) {
       fail(
-        `skills/${dir}: name is ${name.length} characters; the limit is ${LIMITS.name.max}`,
+        `${dir}: name is ${name.length} characters; the limit is ${LIMITS.name.max}`,
         JSON.stringify(name),
       );
     }
     if (!LIMITS.name.pattern.test(name)) {
       fail(
-        `skills/${dir}: name is not lowercase-with-single-hyphens`,
+        `${dir}: name is not lowercase-with-single-hyphens`,
         `${LIMITS.name.pattern} vs ${JSON.stringify(name)}. No leading, trailing or\n` +
           '        doubled hyphens, no capitals, no underscores.',
       );
     }
     if (name !== basename(dir)) {
       fail(
-        `skills/${dir}: name does not match its directory`,
+        `${dir}: name does not match its directory`,
         `The directory is ${JSON.stringify(basename(dir))} and the name is ` +
           `${JSON.stringify(name)}.\n        The specification requires them to agree.`,
       );
@@ -219,13 +252,13 @@ for (const dir of dirs) {
     const n = description.length;
     if (n < LIMITS.description.min) {
       fail(
-        `skills/${dir}: description is empty`,
+        `${dir}: description is empty`,
         'The description is the whole of the loading decision. An empty one does not\n' +
           '        fail to load; it loads and never triggers.',
       );
     } else if (n > LIMITS.description.max) {
       fail(
-        `skills/${dir}: description is ${n} characters; the limit is ${LIMITS.description.max}`,
+        `${dir}: description is ${n} characters; the limit is ${LIMITS.description.max}`,
         `Over by ${n - LIMITS.description.max}. Nothing local rejects this -- the loader\n` +
           '        does, quietly, and the symptom is a skill that stops being selected.\n' +
           `        Ends: …${JSON.stringify(description.slice(-70))}`,
@@ -235,10 +268,10 @@ for (const dir of dirs) {
     // and a description measured WITH them is measured wrong -- which matters
     // here because two characters are enough to change whether this passes.
     if (/^['"][\s\S]*['"]$/.test(description)) {
-      report.push(`skills/${dir}: description is quoted; ${n} counts the quotes, the value is ${n - 2}`);
+      report.push(`${dir}: description is quoted; ${n} counts the quotes, the value is ${n - 2}`);
     }
     report.push(
-      `skills/${dir}: ${n}/${LIMITS.description.max} characters, ` +
+      `${dir}: ${n}/${LIMITS.description.max} characters, ` +
         `${LIMITS.description.max - n} to spare`,
     );
   }
