@@ -20,5 +20,5 @@ for (const name of Object.keys(SABOTAGE)) {
   console.log(`${noticed ? 'PASS' : 'FAIL'}  without "${name}", a test fails`);
   if (!noticed) { bad++; process.stdout.write(r.stdout.slice(-2000)); process.stderr.write(r.stderr.slice(-2000)); }
 }
-console.log(bad ? `registry tests: ${bad} problem(s).` : `registry tests: the components pass, and each of the ${Object.keys(SABOTAGE).length} concurrency guards is caught by a test when removed, on Node ${process.versions.node}.`);
+console.log(bad ? `registry tests: ${bad} problem(s).` : `registry tests: the components pass, and each of the ${Object.keys(SABOTAGE).length} guards is caught by a test when removed, on Node ${process.versions.node}.`);
 process.exit(bad ? 1 : 0);
