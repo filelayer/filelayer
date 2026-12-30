@@ -3,6 +3,7 @@ title: "Your AI agent's file tool should not hold a key that opens every tenant'
 pageTitle: "An AI agent's file tool and tenant isolation"
 date: 2027-01-04
 authorNote: "Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log)."
+library: filelayer
 ---
 
 You add an assistant to your SaaS app, and it needs to read the files your users upload, say to summarise a contract or answer questions about a PDF. So you give it a tool, `read_file`, through MCP or your framework's function calling: the model asks for a file id, your code fetches the bytes, and the model gets the text.
