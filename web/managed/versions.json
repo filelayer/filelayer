@@ -3,7 +3,7 @@
   "inForce": {
     "terms": 1,
     "dpa": 1,
-    "privacy": 1,
+    "privacy": 2,
     "acceptable-use": 1
   },
   "versions": [
@@ -78,6 +78,24 @@
       "url": "https://filelayer.dev/managed/uso-aceptable-v1",
       "textUrl": "https://filelayer.dev/managed/uso-aceptable-v1.txt",
       "sha256": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd"
+    },
+    {
+      "document": "privacy",
+      "language": "en",
+      "version": 2,
+      "effective": "2026-12-30",
+      "url": "https://filelayer.dev/managed/privacy-v2",
+      "textUrl": "https://filelayer.dev/managed/privacy-v2.txt",
+      "sha256": "833b11ed3926fd4f139907fe97f9f0f8d391ef4cc18332146d2afbba4f54f63f"
+    },
+    {
+      "document": "privacy",
+      "language": "es",
+      "version": 2,
+      "effective": "2026-12-30",
+      "url": "https://filelayer.dev/managed/privacidad-v2",
+      "textUrl": "https://filelayer.dev/managed/privacidad-v2.txt",
+      "sha256": "289d25f6b1e3919d2f7f917c47a784edcd34d93df79f3e09744fc04b443982fd"
     }
   ]
 }
