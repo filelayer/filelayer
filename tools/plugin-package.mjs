@@ -85,7 +85,7 @@ R2 endpoint you configure, and the credentials you set are used for your own
 database and bucket and nothing else.
 
 The library is Apache-2.0: https://github.com/filelayer/filelayer. This folder is
-generated from the repository's \`skills/filelayer-integration\` by
+generated from the repository's \`packages/core/skills/filelayer-integration\` by
 \`tools/plugin-package.mjs\`.
 `;
 
@@ -102,7 +102,9 @@ function build037() {
   files.set(`${OUT}/.claude-plugin/plugin.json`, json({ ...rest, description, version, skills: ['./skills/filelayer-integration'] }));
   files.set(`${OUT}/.claude-plugin/icon.png`, read('.claude-plugin/icon.png'));
   files.set(`${OUT}/README.md`, Buffer.from(README_037(version)));
-  for (const [k, v] of skillFiles('skills/filelayer-integration', 'filelayer-integration')) files.set(k, v);
+  // The source is the package's copy since D217 (30 Dec 2026): the root skills/ holds the current
+  // package's skill, and 0.38's lives only in packages/core, where it ships.
+  for (const [k, v] of skillFiles('packages/core/skills/filelayer-integration', 'filelayer-integration')) files.set(k, v);
   return files;
 }
 

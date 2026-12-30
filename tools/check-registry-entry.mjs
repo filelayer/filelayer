@@ -280,8 +280,20 @@ for (const dir of plugin.skills ?? []) {
     fail(`.claude-plugin/plugin.json lists ${dir}, which has no SKILL.md`, 'The plugin would install nothing for that entry.');
   }
 }
-if (!(plugin.skills ?? []).includes('./skills/filelayer-integration')) {
-  fail('.claude-plugin/plugin.json does not include ./skills/filelayer-integration', 'That is the skill the plugin exists to install.');
+if (!(plugin.skills ?? []).includes('./packages/core/skills/filelayer-integration')) {
+  fail('.claude-plugin/plugin.json does not include ./packages/core/skills/filelayer-integration', 'That is the skill the plugin exists to install (its only copy since D217).');
+}
+// D218: the `skills` CLI lists every skill a plugin manifest names, so this plugin's
+// skill would be installed next to the current package's by `npx skills add
+// filelayer/filelayer` (measured with skills 1.13.1). `metadata.internal: true` is
+// what keeps it out of that list; losing it brings the two-skill install back,
+// silently. Read from the frontmatter of both copies the plugin can be installed from.
+for (const rel of ['packages/core/skills/filelayer-integration/SKILL.md', 'claude-plugin/skills/filelayer-integration/SKILL.md']) {
+  let head = '';
+  try { head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(ROOT, rel), 'utf8'))?.[1] ?? ''; } catch { /* reported below */ }
+  if (!/^metadata:[ \t]*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]{2}internal:[ \t]*(?:true|"true")[ \t]*$/m.test(head)) {
+    fail(`${rel} is not marked metadata.internal: true`, 'Without it `npx skills add filelayer/filelayer` lists and installs this skill beside the current one (D218).');
+  }
 }
 
 // --- context7.json ----------------------------------------------------------
