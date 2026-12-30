@@ -701,6 +701,48 @@ test('check calls the bucket with the app\'s keys: wrong keys and a missing buck
   s3.clearFaults();
 });
 
+/**
+ * The CORS rule an S3 bucket applies to a preflight, as the S3 documentation says (read 30 Dec 2026):
+ * https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html, "How does Amazon S3 evaluate the CORS
+ * configuration on a bucket?": "uses the first CORSRule rule that matches", where the Origin must match
+ * AllowedOrigins, the Access-Control-Request-Method must match AllowedMethods, and "The headers listed in the
+ * Access-Control-Request-Headers header in a pre-flight request must match the headers in the AllowedHeaders
+ * element". https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManageCorsUsing.html, "AllowedHeaders
+ * element": "Each header name in the Access-Control-Request-Headers header must match a corresponding entry"
+ * and "Each AllowedHeaders string ... can contain at most one * wildcard character. For example,
+ * <AllowedHeader>x-amz-*</AllowedHeader> will enable all Amazon-specific headers." Origins here are exact or
+ * "*"; the documentation's one-wildcard origins (http://*.example.com) are not modelled. Case: the pages do not
+ * say; header names are compared lower-cased, as HTTP header names are case-insensitive.
+ * filelayer check's split of info and warning (D194 C01) is tested against this, not against AWS or R2
+ * (LIMITATIONS says so), so it is pinned by a test of its own.
+ */
+type Rule = { origins: string[]; methods: string[]; headers: string[]; expose?: string[]; credentials?: boolean; echo?: boolean };
+function corsRuleFor(rules: Rule[], origin: string, method: string, asked: string[]): Rule | undefined {
+  const header = (entry: string, h: string) => {
+    const [head, tail] = entry.toLowerCase().split('*', 2) as [string, string | undefined];
+    return tail === undefined ? h === head : h.length >= head.length + tail.length && h.startsWith(head) && h.endsWith(tail);
+  };
+  return rules.find((r) => (r.origins.includes('*') || r.origins.includes(origin)) && r.methods.includes(method) && asked.every((h) => r.headers.some((e) => header(e, h.toLowerCase()))));
+}
+
+test('the S3 stand-in picks a CORS rule as the S3 documentation says: the first whose origin, method and every header match', () => {
+  const a: Rule = { origins: ['https://app.example'], methods: ['PUT'], headers: ['content-type'] };
+  const b: Rule = { origins: ['*'], methods: ['GET', 'PUT'], headers: ['x-amz-*'] };
+  assert.equal(corsRuleFor([a, b], 'https://app.example', 'PUT', ['content-type']), a, 'the first rule that matches');
+  assert.equal(corsRuleFor([b, a], 'https://app.example', 'PUT', []), b, 'order decides, not how specific a rule is');
+  assert.equal(corsRuleFor([a], 'https://other.example', 'PUT', ['content-type']), undefined, 'origin must match');
+  assert.equal(corsRuleFor([a], 'https://app.example', 'DELETE', []), undefined, 'method must be listed');
+  assert.equal(corsRuleFor([a], 'https://app.example', 'PUT', ['content-type', 'x-other']), undefined, 'every requested header must match an entry');
+  assert.equal(corsRuleFor([a, b], 'https://app.example', 'PUT', ['content-type', 'x-other']), undefined, 'no rule then, not a partial one');
+  assert.equal(corsRuleFor([b], 'https://x.example', 'GET', ['x-amz-meta-filelayer-check', 'X-Amz-Date']), b, 'x-amz-* matches every x-amz- header, in any case');
+  assert.equal(corsRuleFor([b], 'https://x.example', 'GET', ['x-amz']), undefined, 'the wildcard stands after the prefix, not instead of it');
+  const any: Rule = { ...b, headers: ['*'] };
+  assert.equal(corsRuleFor([any], 'https://x.example', 'GET', ['anything']), any, '"*" alone matches any header');
+  const mid: Rule = { ...b, headers: ['x-*-check'] };
+  assert.equal(corsRuleFor([mid], 'https://x.example', 'GET', ['x-amz-meta-filelayer-check']), mid, 'a wildcard in the middle matches what lies between');
+  assert.equal(corsRuleFor([mid], 'https://x.example', 'GET', ['x-check']), undefined, 'but the prefix and the suffix do not overlap');
+});
+
 test('check warns of a bucket open to anyone, a CORS rule for any origin and kept versions, and says what it could not read (D194)', async () => {
   const base = await serve(goodApp);
   const fresh = new PGlite();
@@ -708,10 +750,8 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   (globalThis as Record<string, unknown>)['__fl_check_db3'] = fresh;
   const s3 = createLocalS3({ accessKeyId: 'AKCHECK', secretAccessKey: 'right-secret-value', bucket: 'files' });
   await s3.listen(0);
-  // A bucket's CORS rules, answered the way S3 does: the first rule whose origin, method and every requested
-  // header match, with its methods and exposed headers; none, and the preflight gets no allow-origin.
-  // echo: answer the asking origin instead of "*" (R2 and others do).
-  type Rule = { origins: string[]; methods: string[]; headers: string[]; expose?: string[]; credentials?: boolean; echo?: boolean };
+  // A bucket's CORS rules, answered by corsRuleFor (below, and its own test) the way the S3 documentation
+  // describes. echo: answer the asking origin instead of "*" (R2 and others do).
   const appRule: Rule = { origins: [base], methods: ['PUT', 'GET', 'HEAD'], headers: ['content-type'], expose: ['etag'] };
   const uploadOnly: Rule = { origins: ['*'], methods: ['PUT'], headers: ['content-type'], expose: ['etag'] };
   // The rules the app should have: its own origin, and nothing for any other.
@@ -721,9 +761,7 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
       const origin = String(req.headers.origin);
       const method = String(req.headers['access-control-request-method']);
       const asked = String(req.headers['access-control-request-headers'] ?? '').toLowerCase().split(',').map((h) => h.trim()).filter(Boolean);
-      // AllowedHeaders entries may hold a "*" anywhere, as S3's do ("x-amz-*").
-      const allows = (r: Rule, h: string) => r.headers.some((p) => new RegExp(`^${p.toLowerCase().split('*').map((x) => x.replace(/[.+?^${}()|[\]\\-]/g, '\\$&')).join('.*')}$`).test(h));
-      const rule = rules.find((r) => (r.origins.includes('*') || r.origins.includes(origin)) && r.methods.includes(method) && asked.every((h) => allows(r, h)));
+      const rule = corsRuleFor(rules, origin, method, asked);
       res.writeHead(rule ? 200 : 403, rule ? { 'access-control-allow-origin': rule.origins.includes('*') && !rule.echo ? '*' : origin, 'access-control-allow-methods': rule.methods.join(', '), 'access-control-allow-headers': asked.join(', '), ...(rule.expose ? { 'access-control-expose-headers': rule.expose.join(', ') } : {}), ...(rule.credentials ? { 'access-control-allow-credentials': 'true' } : {}) } : {});
       res.end(); return;
     }

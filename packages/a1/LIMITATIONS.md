@@ -146,7 +146,13 @@ and what to do. `migrate()` updates the schema in place.
   the bucket. A setting the keys may not read is reported as not checked.
   It finds a wildcard among a CORS rule's allowed headers by asking for one
   header made up for the check, `x-amz-meta-filelayer-check`: a wildcard that
-  header does not match, such as `x-app-*`, is not seen.
+  header does not match, such as `x-app-*`, is not seen. Which CORS rules it
+  reports as information and which as a warning has been tested against a
+  stand-in that answers as the S3 documentation describes, not against AWS S3
+  or R2. One possible difference, a service that sends
+  `access-control-allow-credentials` for a rule open to every origin, would
+  make the upload-only rule a warning instead of information: one warning too
+  many, not one too few.
 - Uploads skip your server only with a store that signs URLs (`s3()`, and
   Filelayer Managed). With `r2()` (the Worker binding), `disk()` or `memory()`
   the browser sends every upload's bytes to your mounted handler, which writes
