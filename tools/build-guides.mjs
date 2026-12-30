@@ -137,6 +137,7 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json')
 //     {{readme: <section>}}     a section of the package's README, verbatim
 //     {{vendor: <file>}}        a document the package ships, verbatim
 //     {{init: <framework>.<auth>}}   the self-hosted setup init of that version writes
+//     {{rules: <file>}}         the Agent Skill's Rules, as a block to paste into <file>
 //
 // `node tools/build-guides.mjs --refs` lists every reference the specification
 // allows today. A {{ anywhere else on a line is refused: an example is a block,
@@ -245,6 +246,39 @@ function a1Example(spec, ref, file, line) {
   throw no();
 }
 
+// {{rules: <file>}} (30 Dec 2026): the "## Rules" list of the Agent Skill the
+// package ships, with the skill's description, as one block to paste into a
+// coding agent's own rules file: a Cursor project rule, CLAUDE.md or AGENTS.md.
+// It is read from packages/a1/skills/filelayer/SKILL.md, which tools/a1-spec.mjs
+// holds byte for byte to the SKILL.md in the published tarball (MIRRORED), so
+// the page cannot show a rule the package does not, and a new rule in the next
+// version reaches the page when the pin moves, with nobody copying it by hand.
+// Only the three destinations below are known; any other name is refused,
+// because the block's header is written for its file.
+const A1_SKILL = 'packages/a1/skills/filelayer/SKILL.md';
+export const RULES_FILES = ['.cursor/rules/filelayer.mdc', 'CLAUDE.md', 'AGENTS.md'];
+export function a1Rules(dest, file, line, skill = readFileSync(join(ROOT, A1_SKILL), 'utf8')) {
+  if (!RULES_FILES.includes(dest)) throw new Unsupported(file, line, `{{rules: ${dest}}} names a file this generator has no header for (${RULES_FILES.join(', ')})`, dest);
+  // The front matter's description is a double-quoted scalar; read it as one
+  // (for its escapes, YAML's and JSON's agree), so a \" in it is a quote here.
+  const quoted = /^---\n[\s\S]*?^description: ("(?:[^"\\]|\\.)*")$[\s\S]*?^---$/m.exec(skill)?.[1];
+  let desc = null;
+  try { desc = quoted && JSON.parse(quoted); } catch {}
+  if (!desc) throw new Unsupported(file, line, `${A1_SKILL} has no description in its front matter`, dest);
+  const lines = skill.split('\n');
+  const start = lines.indexOf('## Rules');
+  if (start < 0) throw new Unsupported(file, line, `${A1_SKILL} has no "## Rules" section`, dest);
+  let end = lines.findIndex((l, i) => i > start && /^#{1,2} /.test(l));
+  if (end < 0) end = lines.length;
+  const rules = lines.slice(start + 1, end).join('\n').trim();
+  if (!rules || rules.split('\n').some((l) => !l.startsWith('- '))) throw new Unsupported(file, line, `${A1_SKILL}: the Rules section is not one list of "- " lines`, dest);
+  const stamp = `These are the rules of filelayer@${A1.version}'s Agent Skill. Copy them again when you upgrade.`;
+  const body = dest.endsWith('.mdc')
+    ? `---\ndescription: ${JSON.stringify(desc)}\nalwaysApply: false\n---\n\n# Filelayer\n\n${stamp}\n\n${rules}`
+    : `## Filelayer\n\n${desc} ${stamp}\n\n${rules}`;
+  return `\`${dest}\`\n\n${fence('md', body)}`;
+}
+
 function a1Readme(section, file, line) {
   const readme = readFileSync(join(A1_DIR, 'vendor', 'README.md'), 'utf8');
   const lines = readme.split('\n');
@@ -261,19 +295,35 @@ function a1Vendor(name, file, line) {
   return readFileSync(path, 'utf8').trim();
 }
 
+// A 1.0 page names the version it describes as filelayer@<version>, written by
+// hand in its prose. Every such mention must be the pinned version, or the
+// prose stays behind when the pin moves while the generated blocks move on
+// (06, 30 Dec 2026). Other spellings ("1.0.0-alpha.3.1 or later", a tag in a
+// source list) are left alone: they name another version on purpose.
+export function a1VersionProblem(md, version = A1?.version) {
+  for (const m of md.matchAll(/filelayer@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/g)) {
+    const v = m[1].replace(/\.$/, '');
+    if (v !== version) return `names filelayer@${v}, and the pages describe filelayer@${version}`;
+  }
+  return null;
+}
+
 export function a1Expand(md, file, spec = A1?.spec) {
+  const stale = a1VersionProblem(md);
+  if (stale) throw new Unsupported(file, 1, stale, 'filelayer@');
   return md
     .split('\n')
     .map((l, i) => {
-      const m = /^\{\{(example|readme|vendor|init): ([^}]+)\}\}\s*$/.exec(l);
+      const m = /^\{\{(example|readme|vendor|init|rules): ([^}]+)\}\}\s*$/.exec(l);
       if (m) {
         if (!spec) throw new Unsupported(file, i + 1, `${A1_SPEC_FILE} is missing`, l);
         const arg = m[2].trim();
         if (m[1] === 'init') return a1Init(arg, file, i + 1);
+        if (m[1] === 'rules') return a1Rules(arg, file, i + 1);
         return m[1] === 'example' ? a1Example(spec, arg, file, i + 1) : m[1] === 'readme' ? a1Readme(arg, file, i + 1) : a1Vendor(arg, file, i + 1);
       }
       if (/\{\{/.test(l)) {
-        throw new Unsupported(file, i + 1, 'a {{...}} that is not a whole line {{example: <ref>}}, {{readme: <section>}}, {{vendor: <file>}} or {{init: <framework>.<auth>}}; an example is a block, so it stands on its own line', l);
+        throw new Unsupported(file, i + 1, 'a {{...}} that is not a whole line {{example: <ref>}}, {{readme: <section>}}, {{vendor: <file>}}, {{init: <framework>.<auth>}} or {{rules: <file>}}; an example is a block, so it stands on its own line', l);
       }
       return l;
     })
@@ -780,6 +830,9 @@ const A1_QUICKSTART = { href: '/guides/add-file-uploads', title: 'Add file uploa
 const EARLIER_COUNTERPART = {}; // filled from the 1.0 pages' `replaces:`, below
 // TRUST.md is not in the list: it opens with filelayer 1.0 and gives the earlier
 // library its own section, so the line would contradict the page (20 December 2026).
+// web/skill.html is written by hand and teaches the earlier library's skill; it
+// is named here so a 1.0 page can say it `replaces:` it (30 Dec 2026), and its
+// line then links that page. No source is built to that name.
 // A blog post says which library it is about, in its front matter:
 // `library: filelayer` or `library: core` (see THE BLOG below). Until 30 Dec
 // 2026 every post was taken to be about the earlier library, so the first posts
@@ -792,7 +845,7 @@ const SAMPLE_FILES = new Set(docSampleFiles(ROOT).files);
 export const samplesRun = (source) => SAMPLE_FILES.has(source);
 const postLibrary = (src) => frontMatter(readFileSync(join(ROOT, src), 'utf8'), src).fields.library;
 const teachesEarlier = (src, isIndex = false) =>
-  ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md'].includes(src) ||
+  ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md', 'web/skill.html'].includes(src) ||
   (src === 'blog/' && postFiles.every((f) => postLibrary(`blog/${f}`) === 'core')) ||
   (src.startsWith('blog/') && src.endsWith('.md') && postLibrary(src) === 'core') ||
   (src.startsWith('docs/guides/') && !isIndex);
@@ -1355,6 +1408,7 @@ if (process.argv.includes('--a1-self-test')) {
     'buildTools.prove_isolation',
   ].map((r) => [`{{example: ${r}}}`, true]);
   ok.push(['{{init: next.clerk}}', true], ['{{init: express.custom}}', true]);
+  for (const f of RULES_FILES) ok.push([`{{rules: ${f}}}`, true]);
   const bad = [
     ['{{example: guides.examples.setup.hono.clerk}}', false],
     ['{{example: guides.examples.nosuchtask.next.clerk}}', false],
@@ -1372,6 +1426,9 @@ if (process.argv.includes('--a1-self-test')) {
     ['{{init: hono.clerk}}', false],
     ['{{init: next.clerk --apply}}', false],
     ['{{init: ../spec/filelayer}}', false],
+    ['{{rules: .cursorrules}}', false],
+    ['{{rules: ../CLAUDE.md}}', false],
+    ['This page is written against `filelayer@1.0.0-alpha.0`, an old one.', false],
   ];
   let failed = 0;
   for (const [line, good] of [...ok, ...bad]) {
@@ -1385,6 +1442,59 @@ if (process.argv.includes('--a1-self-test')) {
     if (expanded !== good) {
       failed++;
       console.error(`  a1 self-test FAILED: ${line} was ${expanded ? 'expanded' : 'refused'}`);
+    }
+  }
+  // {{rules: <file>}} shows the skill's Rules exactly, every line, and refuses
+  // a SKILL.md it cannot read as a description and one list.
+  {
+    const skill = readFileSync(join(ROOT, A1_SKILL), 'utf8');
+    const want = skill.split('\n').filter((l, i, a) => i > a.indexOf('## Rules') && l.startsWith('- ') && i < a.findIndex((x, j) => j > a.indexOf('## Rules') && /^#{1,2} /.test(x)));
+    for (const f of RULES_FILES) {
+      const got = a1Rules(f, 'self-test.md', 1).split('\n').filter((l) => l.startsWith('- '));
+      if (!want.length || got.join('\n') !== want.join('\n')) {
+        failed++;
+        console.error(`  a1 self-test FAILED: {{rules: ${f}}} does not show the ${want.length} rules of ${A1_SKILL} as they are`);
+      }
+    }
+    // The Cursor block's front matter is YAML, and the description is written
+    // as a JSON string, which YAML reads as a double-quoted scalar: a colon in
+    // the description broke the first version unquoted (30 Dec 2026).
+    {
+      const fm = /```md\n---\n([\s\S]*?)\n---\n/.exec(a1Rules('.cursor/rules/filelayer.mdc', 'self-test.md', 1))?.[1] ?? '';
+      const line = /^description: (.*)$/m.exec(fm)?.[1] ?? '';
+      let read = null;
+      try { read = JSON.parse(line); } catch {}
+      const desc = /^description: "(.*)"$/m.exec(skill)?.[1];
+      if (!line.startsWith('"') || read !== desc || !/^alwaysApply: false$/m.test(fm)) { failed++; console.error('  a1 self-test FAILED: the Cursor rule\'s front matter does not give the skill\'s description as a quoted string and alwaysApply: false'); }
+    }
+    // N1: the stamp names the pinned version, whatever it is.
+    for (const f of RULES_FILES) {
+      if (!a1Rules(f, 'self-test.md', 1).includes(`These are the rules of filelayer@${A1.version}'s Agent Skill.`)) { failed++; console.error(`  a1 self-test FAILED: {{rules: ${f}}} does not name filelayer@${A1.version} in its stamp`); }
+    }
+    // N2: an escaped quote in the description is a quote in every block.
+    {
+      const d = /^description: (".*")$/m.exec(skill)[1];
+      const odd = skill.replace(d, JSON.stringify('Say "hi" to C:\\files'));
+      const cursor = a1Rules('.cursor/rules/filelayer.mdc', 'self-test.md', 1, odd);
+      const agents = a1Rules('AGENTS.md', 'self-test.md', 1, odd);
+      const line = /^description: (.*)$/m.exec(cursor)?.[1] ?? '';
+      let back = null;
+      try { back = JSON.parse(line); } catch {}
+      if (back !== 'Say "hi" to C:\\files' || !agents.includes('Say "hi" to C:\\files')) { failed++; console.error('  a1 self-test FAILED: a description with an escaped quote or backslash is not shown as the skill says it'); }
+    }
+    // The prose version check: the pinned version passes, any other is refused.
+    if (a1VersionProblem(`Written against filelayer@${A1.version}.`)) { failed++; console.error('  a1 self-test FAILED: a page naming the pinned version is refused'); }
+    if (!a1VersionProblem('Written against `filelayer@1.0.0-alpha.0`.')) { failed++; console.error('  a1 self-test FAILED: a page naming another filelayer version is accepted'); }
+    if (a1VersionProblem('Use 1.0.0-alpha.3.1 or later; tag filelayer-v1.0.0-alpha.3.1.')) { failed++; console.error('  a1 self-test FAILED: a version named on purpose in another spelling is refused'); }
+    const broken = [
+      ['no description', skill.replace(/^description: .*$/m, 'summary: x')],
+      ['no Rules section', skill.replace('## Rules', '## Rulez')],
+      ['a line in Rules that is not a rule', skill.replace('## Rules\n\n', '## Rules\n\nSome prose.\n\n')],
+    ];
+    for (const [why, text] of broken) {
+      let refused = false;
+      try { a1Rules('AGENTS.md', 'self-test.md', 1, text); } catch { refused = true; }
+      if (!refused) { failed++; console.error(`  a1 self-test FAILED: {{rules: AGENTS.md}} accepted a SKILL.md with ${why}`); }
     }
   }
   // The footer may say a page's TypeScript is executed only for a file check:docs runs.
