@@ -1414,8 +1414,10 @@ jobs:
   s3-live-aws:
     name: the storage adapter against live AWS S3
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Are the live-storage credentials configured?
         id: creds
@@ -1467,7 +1469,7 @@ jobs:
             echo "correct and is not a failure."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.creds.outputs.have == 'true'
         with:
           node-version: '24.x'
@@ -1540,6 +1542,66 @@ jobs:
           fi
           echo "live AWS S3 suite: $passed assertion group(s) ran against a real bucket"
           echo "Live AWS S3 suite ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install packages/a1
+        if: steps.creds.outputs.have == 'true'
+        working-directory: packages/a1
+        run: npm ci
+
+      # The A1 battery on AWS S3 itself, as the job above runs it on R2: uploads straight to the store
+      # with signed URLs, downloads as redirects to signed URLs, the store's own list of parts, and the
+      # copy-source check (N323) asked by hand with its control. Under a prefix of its own
+      # (a1-battery/<run>/ under FILELAYER_TEST_AWS_S3_PREFIX), which the run aborts and deletes, also
+      # when a test fails. It deletes nothing outside that prefix (FILELAYER_A1_LIVE_SWEEP=0): what an
+      # earlier run left is counted, not swept.
+      #
+      # Only the battery file: it is the one that reads FILELAYER_A1_STORAGE, and the rest of the suite
+      # is the a1-runtimes job's. With credentials present, a run that asserted nothing, failed, skipped
+      # a test, left something under its prefix or did not report the copy-source answer fails here.
+      - name: A1 battery against live AWS S3
+        if: steps.creds.outputs.have == 'true'
+        working-directory: packages/a1
+        env:
+          FILELAYER_A1_STORAGE: live
+          FILELAYER_A1_LIVE_SWEEP: '0'
+          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_AWS_S3_ENDPOINT }}
+          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_AWS_S3_BUCKET }}
+          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_AWS_S3_REGION }}
+          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_AWS_S3_ACCESS_KEY_ID }}
+          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_AWS_S3_SECRET_ACCESS_KEY }}
+          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_AWS_S3_SESSION_TOKEN }}
+          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_AWS_S3_PATH_STYLE }}
+          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_AWS_S3_PREFIX }}
+        run: |
+          set -o pipefail
+          node --test test/conformance.test.ts 2>&1 | tee "$RUNNER_TEMP/a1-live-aws.log"
+          log="$RUNNER_TEMP/a1-live-aws.log"
+          tally() { awk -v k="$1" 'NF >= 2 && $(NF-1) == k && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$log"; }
+          passed=$(tally pass); failed=$(tally fail); skipped=$(tally skipped)
+          if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
+            echo "::error title=A1 AWS battery asserted nothing::no 'pass <n>' tally in the runner output."
+            exit 1
+          fi
+          if [ -n "$failed" ] && [ "$failed" -gt 0 ]; then
+            echo "::error title=A1 AWS battery had failures::the runner reported 'fail ${failed}'"
+            exit 1
+          fi
+          if [ -z "$skipped" ] || [ "$skipped" -gt 0 ]; then
+            echo "::error title=A1 AWS battery skipped tests::credentials are present and the runner reported 'skipped ${skipped:-?}'; skipped is not passed."
+            exit 1
+          fi
+          if ! grep -q "\[a1-live\] left under this run's prefix: 0 object(s), 0 open upload(s)" "$log"; then
+            echo "::error title=A1 AWS battery left something in the bucket::no clean-prefix line in the runner output."
+            exit 1
+          fi
+          copy=$(grep -o "\[a1-live\] copy header (N323): .*" "$log" || true)
+          if [ -z "$copy" ]; then
+            echo "::error title=A1 AWS battery did not report the copy-source answer::no N323 line in the runner output."
+            exit 1
+          fi
+          echo "A1 battery ran on AWS S3: **$passed** test(s) passed, 0 skipped; it left 0 objects and 0 open uploads under its prefix." >> "$GITHUB_STEP_SUMMARY"
+          echo "$copy" >> "$GITHUB_STEP_SUMMARY"
+          grep -o "\[a1-live\] not swept.*" "$log" >> "$GITHUB_STEP_SUMMARY" || true
 
   a1-template:
     name: the A1 template, installed, typechecked and built
