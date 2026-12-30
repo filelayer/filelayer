@@ -1318,10 +1318,9 @@ const sources = [
 //     ---
 //     date: 2026-11-30
 //     authorNote: One or two sentences, written by the author, in markdown.
+//     library: filelayer
 //     ---
 //     # The title
-//
-//     library: filelayer
 //
 // `library:` is `filelayer` for a post about filelayer 1.0 and `core` for one
 // about the earlier library, @filelayer/core 0.38, which then opens with the
@@ -1501,6 +1500,18 @@ if (process.argv.includes('--a1-self-test')) {
   if (!samplesRun('docs/QUICKSTART.md') || !samplesRun('docs/guides/private-file-uploads.md') || samplesRun('blog/404-not-403-when-someone-loses-access.md') || samplesRun('docs/guides/README.md')) {
     failed++;
     console.error('  a1 self-test FAILED: the footer claim about executed TypeScript is not limited to the files check:docs runs');
+  }
+  // And through the page a post really gets: a filelayer post with a ts block
+  // opens without the earlier library's line and says nothing about CI running
+  // its code; a core post opens with the line.
+  {
+    const post = (library) => postPage('blog/self-test-post.md', `---\ntitle: "A self-test post"\ndate: 2027-01-01\nauthorNote: "A note."\nlibrary: ${library}\n---\n\nRun against filelayer@1.0.0-alpha.6.\n\n\`\`\`ts\nconst a = 1;\n\`\`\`\n`).text;
+    const fl = post('filelayer');
+    const core = post('core');
+    if (/class="earlier"/.test(fl) || /TypeScript on this page is executed/.test(fl) || !/lang-ts/.test(fl) || !/class="earlier"/.test(core)) {
+      failed++;
+      console.error('  a1 self-test FAILED: a rendered post carries the wrong library line or a footer claim about CI');
+    }
   }
   // A blog post declares its library; a missing or unknown one is refused, and
   // a filelayer post must name the version it was run against.
@@ -1765,22 +1776,23 @@ for (const s of [...sources, ...a1Sources]) {
   });
 }
 
-for (const f of postFiles) {
-  const slug = f.replace(/\.md$/, '');
-  const src = `blog/${f}`;
-  const md = readFileSync(join(ROOT, src), 'utf8');
+// One post's page, from its source. The self-test renders a post through this
+// same function, so what it checks is what the blog gets.
+function postPage(src, md) {
+  const slug = src.replace(/^blog\//, '').replace(/\.md$/, '');
   const { fields, body } = frontMatter(md, src);
   const { html, title, lede, ids } = render(body, src);
   const url = `${SITE}/blog/${slug}`;
-  built.push({
+  return {
     src, out: `blog/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isPost: true,
     date: fields.date, title, lede, ids,
     text: page({
-      url, source: src, title, tabTitle: fields.pageTitle ?? null, lede, body: html, earlier: teachesEarlier(src),
+      url, source: src, title, tabTitle: fields.pageTitle ?? null, lede, body: html, earlier: fields.library === 'core',
       post: { date: fields.date, authorNote: inline(fields.authorNote, src, 1) },
     }),
-  });
+  };
 }
+for (const f of postFiles) built.push(postPage(`blog/${f}`, readFileSync(join(ROOT, `blog/${f}`), 'utf8')));
 const posts = built.filter((b) => b.isPost).sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
 if (posts.length) {
   const list = posts
