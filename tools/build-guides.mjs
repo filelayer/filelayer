@@ -258,7 +258,11 @@ const A1_SKILL = 'packages/a1/skills/filelayer/SKILL.md';
 export const RULES_FILES = ['.cursor/rules/filelayer.mdc', 'CLAUDE.md', 'AGENTS.md'];
 export function a1Rules(dest, file, line, skill = readFileSync(join(ROOT, A1_SKILL), 'utf8')) {
   if (!RULES_FILES.includes(dest)) throw new Unsupported(file, line, `{{rules: ${dest}}} names a file this generator has no header for (${RULES_FILES.join(', ')})`, dest);
-  const desc = /^---\n[\s\S]*?^description: "(.*)"$[\s\S]*?^---$/m.exec(skill)?.[1];
+  // The front matter's description is a double-quoted scalar; read it as one
+  // (for its escapes, YAML's and JSON's agree), so a \" in it is a quote here.
+  const quoted = /^---\n[\s\S]*?^description: ("(?:[^"\\]|\\.)*")$[\s\S]*?^---$/m.exec(skill)?.[1];
+  let desc = null;
+  try { desc = quoted && JSON.parse(quoted); } catch {}
   if (!desc) throw new Unsupported(file, line, `${A1_SKILL} has no description in its front matter`, dest);
   const lines = skill.split('\n');
   const start = lines.indexOf('## Rules');
@@ -290,7 +294,22 @@ function a1Vendor(name, file, line) {
   return readFileSync(path, 'utf8').trim();
 }
 
+// A 1.0 page names the version it describes as filelayer@<version>, written by
+// hand in its prose. Every such mention must be the pinned version, or the
+// prose stays behind when the pin moves while the generated blocks move on
+// (06, 30 Dec 2026). Other spellings ("1.0.0-alpha.3.1 or later", a tag in a
+// source list) are left alone: they name another version on purpose.
+export function a1VersionProblem(md, version = A1?.version) {
+  for (const m of md.matchAll(/filelayer@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/g)) {
+    const v = m[1].replace(/\.$/, '');
+    if (v !== version) return `names filelayer@${v}, and the pages describe filelayer@${version}`;
+  }
+  return null;
+}
+
 export function a1Expand(md, file, spec = A1?.spec) {
+  const stale = a1VersionProblem(md);
+  if (stale) throw new Unsupported(file, 1, stale, 'filelayer@');
   return md
     .split('\n')
     .map((l, i) => {
@@ -1374,6 +1393,7 @@ if (process.argv.includes('--a1-self-test')) {
     ['{{init: ../spec/filelayer}}', false],
     ['{{rules: .cursorrules}}', false],
     ['{{rules: ../CLAUDE.md}}', false],
+    ['This page is written against `filelayer@1.0.0-alpha.0`, an old one.', false],
   ];
   let failed = 0;
   for (const [line, good] of [...ok, ...bad]) {
@@ -1412,6 +1432,25 @@ if (process.argv.includes('--a1-self-test')) {
       const desc = /^description: "(.*)"$/m.exec(skill)?.[1];
       if (!line.startsWith('"') || read !== desc || !/^alwaysApply: false$/m.test(fm)) { failed++; console.error('  a1 self-test FAILED: the Cursor rule\'s front matter does not give the skill\'s description as a quoted string and alwaysApply: false'); }
     }
+    // N1: the stamp names the pinned version, whatever it is.
+    for (const f of RULES_FILES) {
+      if (!a1Rules(f, 'self-test.md', 1).includes(`These are the rules of filelayer@${A1.version}'s Agent Skill.`)) { failed++; console.error(`  a1 self-test FAILED: {{rules: ${f}}} does not name filelayer@${A1.version} in its stamp`); }
+    }
+    // N2: an escaped quote in the description is a quote in every block.
+    {
+      const d = /^description: (".*")$/m.exec(skill)[1];
+      const odd = skill.replace(d, JSON.stringify('Say "hi" to C:\\files'));
+      const cursor = a1Rules('.cursor/rules/filelayer.mdc', 'self-test.md', 1, odd);
+      const agents = a1Rules('AGENTS.md', 'self-test.md', 1, odd);
+      const line = /^description: (.*)$/m.exec(cursor)?.[1] ?? '';
+      let back = null;
+      try { back = JSON.parse(line); } catch {}
+      if (back !== 'Say "hi" to C:\\files' || !agents.includes('Say "hi" to C:\\files')) { failed++; console.error('  a1 self-test FAILED: a description with an escaped quote or backslash is not shown as the skill says it'); }
+    }
+    // The prose version check: the pinned version passes, any other is refused.
+    if (a1VersionProblem(`Written against filelayer@${A1.version}.`)) { failed++; console.error('  a1 self-test FAILED: a page naming the pinned version is refused'); }
+    if (!a1VersionProblem('Written against `filelayer@1.0.0-alpha.0`.')) { failed++; console.error('  a1 self-test FAILED: a page naming another filelayer version is accepted'); }
+    if (a1VersionProblem('Use 1.0.0-alpha.3.1 or later; tag filelayer-v1.0.0-alpha.3.1.')) { failed++; console.error('  a1 self-test FAILED: a version named on purpose in another spelling is refused'); }
     const broken = [
       ['no description', skill.replace(/^description: .*$/m, 'summary: x')],
       ['no Rules section', skill.replace('## Rules', '## Rulez')],
