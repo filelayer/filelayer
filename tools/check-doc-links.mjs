@@ -17,6 +17,13 @@
  *   2. An in-page anchor (`#section`) with no matching heading.
  *   3. `npm run <script>` in a fenced block naming a script that no longer
  *      exists in the package.json it is being run against.
+ *
+ * A path in backticks is resolved the same way for a file and for a directory:
+ * from the repository root, from the document's own folder, and from
+ * packages/core, because a document the package ships names paths inside the
+ * tarball. Until 30 December 2026 the directory rule read the root only, so it
+ * was right about package documents only while the root kept a copy of the
+ * directory they named (D217 removed the root copy of the skill).
  */
 
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';

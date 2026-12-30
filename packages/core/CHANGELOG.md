@@ -19,6 +19,15 @@ library is entitled to know what has already moved underneath it.
 
 ---
 
+## Unreleased
+
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. Nothing in this package's code changes here: the repository stopped keeping a second copy of this package's Agent Skill at its root, so the skills directories install the skill of `filelayer`, the package that replaces this one.
+
+- **The skill is where it always shipped.** In the tarball it is still `skills/filelayer-integration/`, and copying it out of `node_modules` works as before. In the repository it lives in `packages/core/skills/filelayer-integration/` only.
+- **`npx skills add filelayer/filelayer` no longer installs it.** The skill carries `metadata.internal: true`, which that CLI reads as "do not list". To install it from the repository: `npx skills add filelayer/filelayer --skill filelayer-integration`.
+- **If you installed it with `npx skills add` before**, `npx skills check` and `npx skills update` now say it "appears to have been deleted upstream" and offer the `filelayer` skill. They delete nothing in non-interactive mode and leave your installed copy as it was. Run the command above to keep this skill.
+- **Two links in 0.38.2's `llms.txt` stop resolving** when this reaches the default branch: `https://github.com/filelayer/filelayer/blob/main/skills/filelayer-integration/SKILL.md` and `https://github.com/filelayer/filelayer/blob/main/skills/filelayer-integration/evals/MEASUREMENT.md`. The same files are at [`https://github.com/filelayer/filelayer/blob/main/packages/core/skills/filelayer-integration/SKILL.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/skills/filelayer-integration/SKILL.md) and [`https://github.com/filelayer/filelayer/blob/main/packages/core/skills/filelayer-integration/evals/MEASUREMENT.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/skills/filelayer-integration/evals/MEASUREMENT.md), and the next 0.38.x ships them.
+
 ## [0.38.2] - 2026-12-21
 
 Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security problem for apps that use direct upload (`createUpload()`) with a self-hosted S3-compatible server that has the flaw known as PickBucket, such as the last open-source MinIO release. There, a user who could upload a file could get a copy of any object your storage key can read, if they knew its name and exact size. Apps that only use `upload()` are not affected. There is no schema change.
