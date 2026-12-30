@@ -4,6 +4,22 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
+## Unreleased
+
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release makes `npx filelayer check` warn of a bucket that people without keys can read.
+
+- `npx filelayer check` warns (it does not fail) when the bucket serves an
+  object or a listing to a request with no credentials
+  (`bucket_public_read`, `bucket_public_list`), when its CORS rule allows
+  every origin (`bucket_cors_any_origin`), when its AWS public access block
+  is off or missing (`bucket_public_access_block_off`), and when it keeps
+  older versions with no rule that expires them, so a purged file's bytes
+  stay (`bucket_versions_kept`). A setting the keys may not read is
+  `bucket_settings_unchecked`, never a pass. It writes one object under
+  `filelayer-probe/` and removes it. What it cannot see is in LIMITATIONS.
+- The skill's description no longer says "direct uploads" for every store:
+  uploads go straight to the bucket with `s3()` or Managed.
+
 ## 1.0.0-alpha.6 (29 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release lets a self-hosted app add its own rule for each file, adds `npx filelayer export` to copy an app's files and records out of Filelayer, and describes Managed's Pro plan: the spend limit, the account's usage, and what stops at a plan limit. It also changes a default: making a file private now revokes its links, unless `files.setAccess` is called with `revokeLinks: false`.

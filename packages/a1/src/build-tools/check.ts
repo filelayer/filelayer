@@ -135,7 +135,10 @@ export async function check(input: CheckInput = {}, options: { cwd?: string; env
       } else {
         findings.push(...(await bucketCors(env['S3_ENDPOINT']!, env['S3_BUCKET']!, baseUrl)));
         if (!findings.some((f) => f.id === 'bucket_unreachable')) findings.push(...(await bucketAccess(env)));
-        if (!findings.some((f) => f.id.startsWith('bucket_'))) findings.push(...(await bucketCopies(env)));
+        // A warning (the CORS rule below lets any site in) does not stop the checks after it; an error does.
+        const bucketBroken = () => findings.some((f) => f.id.startsWith('bucket_') && f.severity === 'error');
+        if (!bucketBroken()) findings.push(...(await bucketCopies(env)));
+        if (!bucketBroken() && !findings.some((f) => f.id === 'storage_unsafe')) findings.push(...(await bucketExposure(env)));
       }
     }
   }
@@ -334,6 +337,13 @@ async function bucketCors(endpoint: string, bucket: string, origin: string): Pro
     if (!allowed || (allowed !== '*' && allowed !== origin) || !methods.includes('PUT')) {
       return [{ id: 'bucket_cors', severity: 'error', message: `The bucket does not allow PUT from ${origin} (CORS). Browser uploads will fail.`, fix: `Add a CORS rule to the bucket: AllowedOrigins ["${origin}"], AllowedMethods ["PUT", "GET", "HEAD"], AllowedHeaders ["content-type"], ExposeHeaders ["etag"].` }];
     }
+    // D194 C01: the same question from an origin nobody owns. A rule that says "*" or repeats it lets any
+    // site's pages use the bucket from a visitor's browser, which uploads never need.
+    const stranger = 'https://filelayer-check.invalid';
+    const other = allowed === '*' ? '*' : (await fetch(url, { method: 'OPTIONS', headers: { origin: stranger, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type' } }).then((r) => { void r.body?.cancel(); return r.headers.get('access-control-allow-origin'); }).catch(() => null));
+    if (other === '*' || other === stranger) {
+      return [{ id: 'bucket_cors_any_origin', severity: 'warning', message: other === '*' ? 'The bucket\'s CORS rule allows every origin ("*").' : `The bucket's CORS rule allowed ${stranger}, an origin made up for this check: it allows every origin.`, fix: `Name the app's origins in the rule instead: AllowedOrigins ["${origin}"]. Uploads need no other.` }];
+    }
     return [];
   } catch {
     return [{ id: 'bucket_unreachable', severity: 'error', message: 'The S3 endpoint did not answer.', fix: 'Check S3_ENDPOINT, and that this machine can reach it.' }];
@@ -379,6 +389,54 @@ async function bucketCopies(env: Record<string, string | undefined>): Promise<Fi
     const said = e instanceof Error && e.message ? e.message.slice(0, 400) : 'no answer.';
     return [{ id: 'bucket_copy_check_failed', severity: 'error', message: `The bucket answered the check for unsigned copy headers, but not as a copy or a refusal: ${said} Whether uploads are safe on it is unknown; filelayer refuses uploads until it can tell.`, fix: 'Read the answer above. A 403 without an S3 error code is often a proxy: make it remove unsigned x-amz-* headers, or answer 403 with an S3 AccessDenied error in XML. Also check that the keys may write, read and delete under filelayer-probe/, then run check again.' }];
   }
+}
+
+/**
+ * D194: whether the bucket is open to people with no keys, and whether deleting a file removes its bytes.
+ * Read with the app's own keys and with none, and nothing else: an answer the keys may not read is said
+ * to be unchecked, never counted as a pass, and a setting the service does not have (R2, MinIO and
+ * Supabase answer such a request with an error) is left out, because there is nothing to set.
+ *  - B01: a canary object fetched with no credentials. B04/B06: the bucket listed with none.
+ *  - B02: the bucket's public access block (AWS S3), all four settings on.
+ *  - B08: versioning on with no lifecycle rule that expires older versions, so a purged file's bytes stay.
+ * Not readable with these keys at all, and not checked: an R2 bucket's r2.dev URL or custom domain, the
+ * AWS account's own public access block, and a bucket policy.
+ */
+async function bucketExposure(env: Record<string, string | undefined>): Promise<Finding[]> {
+  const store = new S3Storage({ endpoint: env['S3_ENDPOINT']!, bucket: env['S3_BUCKET']!, region: env['S3_REGION'] || 'auto', accessKeyId: env['S3_ACCESS_KEY_ID']!, secretAccessKey: env['S3_SECRET_ACCESS_KEY']! });
+  const out: Finding[] = [];
+  const unchecked: string[] = [];
+  try {
+    const open = await store.anonymousAccess();
+    if (open.read === 200) out.push({ id: 'bucket_public_read', severity: 'warning', message: 'The bucket served an object to a request with no credentials: anyone with a file\'s key can download it, whatever filelayer decides.', fix: 'Make the bucket private (no public-read ACL or policy, no anonymous access). filelayer serves files through signed URLs and the handler; it never needs the bucket public.' });
+    if (open.list === 200) out.push({ id: 'bucket_public_list', severity: 'warning', message: 'The bucket listed its objects to a request with no credentials: anyone can read every file\'s key, and with public reads, every file.', fix: 'Remove anonymous ListBucket from the bucket\'s policy or ACL.' });
+  } catch {
+    unchecked.push('whether the bucket answers requests with no credentials (the canary under filelayer-probe/ could not be written or read)');
+  }
+  const setting = async (name: 'publicAccessBlock' | 'versioning' | 'lifecycle') => {
+    try { return await store.bucketSetting(name); } catch { return null; }
+  };
+  const denied = (a: { status: number; code: string | null }) => a.status === 403 || a.code === 'AccessDenied';
+  const block = await setting('publicAccessBlock');
+  if (!block) unchecked.push('the public access block (no answer)');
+  else if (block.status === 200 && /<PublicAccessBlockConfiguration/.test(block.xml)) {
+    const off = ['BlockPublicAcls', 'IgnorePublicAcls', 'BlockPublicPolicy', 'RestrictPublicBuckets'].filter((t) => !new RegExp(`<${t}>\\s*true\\s*</${t}>`, 'i').test(block.xml));
+    if (off.length) out.push({ id: 'bucket_public_access_block_off', severity: 'warning', message: `The bucket's public access block has ${off.join(', ')} off.`, fix: 'Turn all four settings on, in the bucket\'s Permissions. filelayer needs none of them off.' });
+  } else if (block.code === 'NoSuchPublicAccessBlockConfiguration') {
+    out.push({ id: 'bucket_public_access_block_off', severity: 'warning', message: 'The bucket has no public access block of its own. The AWS account may have one, which this check cannot read.', fix: 'Turn on Block all public access in the bucket\'s Permissions, or check that the account\'s is on.' });
+  } else if (denied(block)) unchecked.push('the public access block (these keys may not read it: s3:GetBucketPublicAccessBlock)');
+  const versions = await setting('versioning');
+  if (!versions) unchecked.push('versioning (no answer)');
+  else if (denied(versions)) unchecked.push('versioning (these keys may not read it: s3:GetBucketVersioning)');
+  else if (versions.status === 200 && /<Status>\s*(Enabled|Suspended)\s*<\/Status>/.test(versions.xml)) {
+    const rules = await setting('lifecycle');
+    const expires = rules?.status === 200 && rules.xml.split(/<Rule>/).slice(1).some((r) => /<Status>\s*Enabled\s*<\/Status>/.test(r) && /<NoncurrentVersionExpiration>/.test(r));
+    if (!rules) unchecked.push('the lifecycle rules (no answer)');
+    else if (denied(rules)) unchecked.push('the lifecycle rules (these keys may not read them: s3:GetLifecycleConfiguration)');
+    else if (!expires) out.push({ id: 'bucket_versions_kept', severity: 'warning', message: 'The bucket keeps older versions and no lifecycle rule expires them: a file filelayer purges stays in the bucket as an older version, readable by anyone with access to the bucket.', fix: 'Add a lifecycle rule with NoncurrentVersionExpiration (a few days), or turn versioning off.' });
+  }
+  if (unchecked.length) out.push({ id: 'bucket_settings_unchecked', severity: 'warning', message: `Could not check ${unchecked.join('; nor ')}: this is not a pass.`, fix: 'Give the key read access to those bucket settings and run check again, or check them in the storage console.' });
+  return out;
 }
 
 function wrongRegion(answer: string): Finding[] {

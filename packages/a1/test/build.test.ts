@@ -656,7 +656,7 @@ test('check calls the bucket with the app\'s keys: wrong keys and a missing buck
   await s3.listen(0);
   // In front: the CORS preflight the bucket would answer, then everything else to the signing store.
   const front = createServer((req, res) => {
-    if (req.method === 'OPTIONS') { res.writeHead(200, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT, GET, HEAD' }); res.end(); return; }
+    if (req.method === 'OPTIONS') { res.writeHead(200, { ...(req.headers.origin === base ? { 'access-control-allow-origin': base } : {}), 'access-control-allow-methods': 'PUT, GET, HEAD' }); res.end(); return; }
     s3.server.emit('request', req, res);
   });
   await new Promise<void>((r) => front.listen(0, '127.0.0.1', () => r()));
@@ -699,6 +699,85 @@ test('check calls the bucket with the app\'s keys: wrong keys and a missing buck
   s3.injectFault({ key: '', method: 'GET', status: 401, code: 'Unauthorized' });
   assert.match((await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_access_denied')!.message, /401 Unauthorized/);
   s3.clearFaults();
+});
+
+test('check warns of a bucket open to anyone, a CORS rule for any origin and kept versions, and says what it could not read (D194)', async () => {
+  const base = await serve(goodApp);
+  const fresh = new PGlite();
+  await migrate(fresh as never);
+  (globalThis as Record<string, unknown>)['__fl_check_db3'] = fresh;
+  const s3 = createLocalS3({ accessKeyId: 'AKCHECK', secretAccessKey: 'right-secret-value', bucket: 'files' });
+  await s3.listen(0);
+  // The rule the app should have: its own origin, and nothing for any other.
+  const appOnly = (origin: string) => (origin === base ? origin : null);
+  let cors: (origin: string) => string | null = appOnly;
+  const front = createServer((req, res) => {
+    if (req.method === 'OPTIONS') { const o = cors(String(req.headers.origin)); res.writeHead(200, { ...(o ? { 'access-control-allow-origin': o } : {}), 'access-control-allow-methods': 'PUT, GET, HEAD' }); res.end(); return; }
+    s3.server.emit('request', req, res);
+  });
+  await new Promise<void>((r) => front.listen(0, '127.0.0.1', () => r()));
+  servers.push(front, s3.server);
+  const endpoint = `http://127.0.0.1:${(front.address() as { port: number }).port}`;
+  const dir = project(withPg({ 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),') }, '__fl_check_db3'));
+  const env = { DATABASE_URL: 'postgres://h/db', S3_ENDPOINT: endpoint, S3_BUCKET: 'files', S3_ACCESS_KEY_ID: 'AKCHECK', S3_SECRET_ACCESS_KEY: 'right-secret-value', FILELAYER_PUBLIC_URL: base };
+  const ids = async () => (await check({ baseUrl: base }, { cwd: dir, env })).findings.filter((x) => x.id.startsWith('bucket_')).map((x) => `${x.id}:${x.severity}`).sort();
+  const PAB = (v: boolean[]) => ({ body: `<PublicAccessBlockConfiguration><BlockPublicAcls>${v[0]}</BlockPublicAcls><IgnorePublicAcls>${v[1]}</IgnorePublicAcls><BlockPublicPolicy>${v[2]}</BlockPublicPolicy><RestrictPublicBuckets>${v[3]}</RestrictPublicBuckets></PublicAccessBlockConfiguration>` });
+  const VERSIONED = { body: '<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>' };
+  const EXPIRES = { body: '<LifecycleConfiguration><Rule><ID>old</ID><Status>Enabled</Status><NoncurrentVersionExpiration><NoncurrentDays>7</NoncurrentDays></NoncurrentVersionExpiration></Rule></LifecycleConfiguration>' };
+
+  // A private bucket with a CORS rule for the app only, on a service without those settings (501): nothing.
+  assert.deepEqual(await ids(), []);
+  // The same with every setting right, as AWS answers them: nothing.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: EXPIRES });
+  assert.deepEqual(await ids(), []);
+
+  // C01: "*", and a rule that repeats whatever origin asks, are warnings; the checks after it still run.
+  cors = () => '*';
+  assert.deepEqual(await ids(), ['bucket_cors_any_origin:warning']);
+  cors = (o) => o;
+  const echo = (await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_cors_any_origin');
+  assert.match(echo?.message ?? '', /filelayer-check\.invalid/);
+  cors = appOnly;
+
+  // B01 and B04/B06: with no credentials, a read and a listing.
+  s3.setAnonymous({ read: true });
+  assert.deepEqual(await ids(), ['bucket_public_read:warning']);
+  s3.setAnonymous({ list: true });
+  assert.deepEqual(await ids(), ['bucket_public_list:warning']);
+  s3.setAnonymous({});
+
+  // B02: one setting off, or no block on the bucket at all.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, false, true]), versioning: VERSIONED, lifecycle: EXPIRES });
+  const off = (await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_public_access_block_off');
+  assert.match(off?.message ?? '', /BlockPublicPolicy off/);
+  s3.setBucketSettings({ publicAccessBlock: { status: 404, code: 'NoSuchPublicAccessBlockConfiguration' }, versioning: VERSIONED, lifecycle: EXPIRES });
+  assert.deepEqual(await ids(), ['bucket_public_access_block_off:warning']);
+
+  // B08: versions kept with no rule expiring them, a rule that is disabled, and no rules at all.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>Enabled</Status>', '<Status>Disabled</Status>') } });
+  assert.deepEqual(await ids(), ['bucket_versions_kept:warning']);
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { status: 404, code: 'NoSuchLifecycleConfiguration' } });
+  assert.deepEqual(await ids(), ['bucket_versions_kept:warning']);
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: { body: '<VersioningConfiguration/>' } });
+  assert.deepEqual(await ids(), [], 'never versioned: no lifecycle needed');
+
+  // A setting these keys may not read is said, never a pass.
+  s3.setBucketSettings({ publicAccessBlock: { status: 403, code: 'AccessDenied' }, versioning: { status: 403, code: 'AccessDenied' } });
+  const denied = (await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_settings_unchecked');
+  assert.equal(denied?.severity, 'warning');
+  assert.match(denied!.message, /public access block .*GetBucketPublicAccessBlock.*versioning .*GetBucketVersioning.*not a pass/);
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { status: 403, code: 'AccessDenied' } });
+  assert.match((await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_settings_unchecked')?.message ?? '', /GetLifecycleConfiguration/);
+  s3.setBucketSettings({});
+
+  // Nothing is left in the bucket, and the warnings do not make check fail.
+  assert.deepEqual([...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')), []);
+  s3.setAnonymous({ read: true, list: true });
+  cors = () => '*';
+  const all = await check({ baseUrl: base }, { cwd: dir, env });
+  assert.deepEqual(all.findings.filter((x) => x.id.startsWith('bucket_')).map((x) => x.id).sort(), ['bucket_cors_any_origin', 'bucket_public_list', 'bucket_public_read']);
+  assert.ok(all.findings.every((x) => !x.id.startsWith('bucket_') || x.severity === 'warning'));
+  assert.ok(!JSON.stringify(all).includes('right-secret-value') && !JSON.stringify(all).includes('AKCHECK'));
 });
 
 test('a refused S3 call says "failed with <status> <code>": the text check reads the answer from', async () => {
