@@ -95,9 +95,10 @@
 
 # `skills/` SHIPS THE SKILL AND NOT THE EVIDENCE BEHIND IT.
 #
-# `skills/filelayer-integration/` is a product surface: an Agent Skill that
-# tells a coding agent how to integrate this library in somebody else's
-# codebase, including when not to.
+# `skills/filelayer/` is a product surface: the Agent Skill that
+# `npx skills add filelayer/filelayer` installs, a copy of the `filelayer`
+# package's own (tools/package-copies.mjs, ROOT_COPIES). 0.38's skill,
+# `filelayer-integration`, lives in packages/core/skills/ since D217.
 #
 # `skills/*-workspace/` is the opposite: a hundred-odd files of generated
 # answers from the evaluation runs that produced the skill, with and without

@@ -48,7 +48,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { COPIES, PKG_DIR, ROOT } from './package-copies.mjs';
+import { COPIES, PKG_DIR, ROOT, ROOT_COPIES } from './package-copies.mjs';
 
 const CHECK_ONLY = process.argv.includes('--check');
 
@@ -110,6 +110,30 @@ for (const { file, rewrite } of COPIES) {
   written++;
 }
 
+// ROOT_COPIES: the package is the source, the root holds the copy.
+for (const { file, from } of ROOT_COPIES) {
+  const srcAbs = join(ROOT, from, file);
+  const rootAbs = join(ROOT, file);
+  if (!existsSync(srcAbs)) {
+    problems.push(`${from}/${file}\n    is declared in ROOT_COPIES as the source and does not exist. Not guessed at, and not written.`);
+    continue;
+  }
+  const text = readFileSync(srcAbs, 'utf8');
+  const current = existsSync(rootAbs) ? readFileSync(rootAbs, 'utf8') : null;
+  if (current === text) {
+    already++;
+    continue;
+  }
+  if (CHECK_ONLY) {
+    console.log(`  would write  ${file} (from ${from}/${file})`);
+  } else {
+    mkdirSync(dirname(rootAbs), { recursive: true });
+    writeFileSync(rootAbs, text);
+    console.log(`  wrote  ${file} (from ${from}/${file})`);
+  }
+  written++;
+}
+
 if (problems.length > 0) {
   console.error(`\nsync-package-copies: ${problems.length} problem(s)\n`);
   for (const p of problems) console.error(`  ${p}\n`);
@@ -118,7 +142,7 @@ if (problems.length > 0) {
 
 const verb = CHECK_ONLY ? 'would update' : 'updated';
 console.log(
-  `sync-package-copies: ${verb} ${written} of ${COPIES.length} declared copy(s); ` +
+  `sync-package-copies: ${verb} ${written} of ${COPIES.length + ROOT_COPIES.length} declared copy(s); ` +
     `${already} already current.` +
     (written > 0 && !CHECK_ONLY
       ? '\n  Stage them and run `npm run check:copies` -- this wrote files, it did not verify them.'

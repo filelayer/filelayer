@@ -139,22 +139,16 @@
   ],
   "exceptions": [
     {
-      "file": "skills/filelayer-integration/evals/evals.json",
-      "term": "ambiguous-auditor",
-      "lineContains": "share a specific document with an external auditor",
-      "why": "A developer's own words, quoted verbatim as a test scenario. The whole value of the file is that the prompts are what somebody would actually type, and 'share this with an external auditor' is what an accounting firm says. Rewriting it to satisfy a rule about OUR register would change the eval and invalidate two rounds of grading that were run against this exact text. The rule is about how we write; this line is somebody else writing."
-    },
-    {
       "file": "packages/core/skills/filelayer-integration/evals/evals.json",
       "term": "ambiguous-auditor",
       "lineContains": "share a specific document with an external auditor",
-      "why": "The shipped copy of the line above; check:copies keeps the two byte-identical."
+      "why": "A developer's own words, quoted verbatim as a test scenario. The whole value of the file is that the prompts are what somebody would actually type, and 'share this with an external auditor' is what an accounting firm says. Rewriting it to satisfy a rule about OUR register would change the eval and invalidate two rounds of grading that were run against this exact text. This is the skill's only source since D217 (30 Dec 2026), when the root copy was removed."
     },
     {
       "file": "claude-plugin/skills/filelayer-integration/evals/evals.json",
       "term": "ambiguous-auditor",
       "lineContains": "share a specific document with an external auditor",
-      "why": "The Claude plugin directory's copy of the line above; check:plugin-folder keeps it byte-identical."
+      "why": "The Claude plugin directory's copy of packages/core's line above; check:plugin-folder keeps it byte-identical."
     },
     {
       "file": "web/subencargados.html",
