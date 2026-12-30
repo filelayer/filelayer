@@ -70,6 +70,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAll as compareFacts, selfTest as compareFactsSelfTest } from './check-compare-facts.mjs';
 import { DOCS, fileOf, openingProblems, publicList, readRegister } from './legal-versions.mjs';
+import { docSampleFiles } from './doc-sample-files.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 
@@ -779,18 +780,21 @@ const A1_QUICKSTART = { href: '/guides/add-file-uploads', title: 'Add file uploa
 const EARLIER_COUNTERPART = {}; // filled from the 1.0 pages' `replaces:`, below
 // TRUST.md is not in the list: it opens with filelayer 1.0 and gives the earlier
 // library its own section, so the line would contradict the page (20 December 2026).
-// A blog post is about the earlier library unless it names filelayer 1.0
-// (filelayer@1.), as every post written against 1.0 does where it says which
-// version its claims were run against (30 Dec 2026: the first three such posts
-// would otherwise have opened with "This page is about @filelayer/core").
-// Read from the post, so a new post needs no list. The blog index carries the
-// line only while every post does.
-export const postTeachesEarlier = (text) => !/filelayer@1\./.test(text);
-const blogPosts = () => (existsSync(join(ROOT, 'blog')) ? readdirSync(join(ROOT, 'blog')).filter((f) => f.endsWith('.md')) : []);
+// A blog post says which library it is about, in its front matter:
+// `library: filelayer` or `library: core` (see THE BLOG below). Until 30 Dec
+// 2026 every post was taken to be about the earlier library, so the first posts
+// written against filelayer 1.0 would have opened with "This page is about
+// @filelayer/core"; guessing from the text instead was one rewording away from
+// the same false line, silently. The blog index carries the line only while
+// every post is about the earlier library.
+// Read once: the files whose `ts` blocks check:docs executes.
+const SAMPLE_FILES = new Set(docSampleFiles(ROOT).files);
+export const samplesRun = (source) => SAMPLE_FILES.has(source);
+const postLibrary = (src) => frontMatter(readFileSync(join(ROOT, src), 'utf8'), src).fields.library;
 const teachesEarlier = (src, isIndex = false) =>
   ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md'].includes(src) ||
-  (src === 'blog/' && blogPosts().every((f) => postTeachesEarlier(readFileSync(join(ROOT, 'blog', f), 'utf8')))) ||
-  (src.startsWith('blog/') && src.endsWith('.md') && existsSync(join(ROOT, src)) && postTeachesEarlier(readFileSync(join(ROOT, src), 'utf8'))) ||
+  (src === 'blog/' && postFiles.every((f) => postLibrary(`blog/${f}`) === 'core')) ||
+  (src.startsWith('blog/') && src.endsWith('.md') && postLibrary(src) === 'core') ||
   (src.startsWith('docs/guides/') && !isIndex);
 // The line itself. /skill is written by hand and carries the same line, which
 // the check below holds it to.
@@ -849,8 +853,12 @@ function page({ url, source, title, tabTitle = null, lede, body, post = null, bl
   // verified. A false claim about verification, on the verification page, is
   // the worst place this project could have put one.
   //
-  // `lang-ts` is exactly what `check:docs` extracts and runs, so this is the
-  // same question the gate asks rather than a second opinion about it.
+  // `lang-ts` is exactly what `check:docs` extracts, and the page's source must
+  // be one of the files it runs (./doc-sample-files.mjs, read by both), so this
+  // is the same question the gate asks rather than a second opinion about it.
+  // A blog post is not among them (30 Dec 2026: the first post with a `ts`
+  // block would have said its code was executed while nothing ran it), so a
+  // post with code says nothing about it.
   // An A1 page says what is true of its code: it comes from the specification
   // of the version it names, not from a sample this repository runs.
   const samples = software
@@ -860,7 +868,7 @@ function page({ url, source, title, tabTitle = null, lede, body, post = null, bl
         (software.http ? ` Every HTTP request is sent to that version from npm, self-hosted, on every commit, and must get the answer shown.` : '') +
         (software.redirect ? ` A redirect to a signed URL is checked as the bytes the handler streams instead, because the store in that run does not sign.` : '')
       : ''
-    : /<code class="lang-ts">/.test(body)
+    : /<code class="lang-ts">/.test(body) && samplesRun(source)
       ? ' The TypeScript on this page is executed by CI on every commit; a sample that' +
         ' stops working fails the build.'
       : '';
@@ -1260,19 +1268,35 @@ const sources = [
 //     ---
 //     # The title
 //
+//     library: filelayer
+//
+// `library:` is `filelayer` for a post about filelayer 1.0 and `core` for one
+// about the earlier library, @filelayer/core 0.38, which then opens with the
+// line saying so. A `filelayer` post names the version its claims were run
+// against, as filelayer@1.x, and the build fails if it does not: a post about
+// 1.0 that never says which 1.0 is one nobody can re-check. Any 1.x version
+// passes, not only the one packages/a1 carries today, because a post says what
+// it was run against on the day it was written and is not rewritten at each
+// release.
+//
 // Optional: `pageTitle:`, a shorter title for the browser tab and search
 // results only, when the article's own title is over the 70 characters check:web
 // allows there (26 Dec 2026: an 85-character title). The h1, the Open Graph and
 // JSON-LD titles and the blog index keep the article's title as written, so the
 // text the author approved is not cut; the short one is reviewed like any text.
 //
-// Both fields are required; nothing is defaulted, so no page goes out with an
+// date, authorNote and library are required; nothing is defaulted, so no page goes out with an
 // invented date or a note nobody wrote. The index exists only when there is at
 // least one post: an empty blog is not a page worth publishing.
 const BLOG = join(ROOT, 'blog');
 const postFiles = existsSync(BLOG)
   ? readdirSync(BLOG).filter((f) => f.endsWith('.md') && f !== 'README.md').sort()
   : [];
+export function postLibraryProblem(fields, md) {
+  if (!['filelayer', 'core'].includes(fields.library)) return 'library is required: `library: filelayer` for a post about filelayer 1.0, `library: core` for one about @filelayer/core 0.38';
+  if (fields.library === 'filelayer' && !/filelayer@1\.\d+\.\d+/.test(md)) return 'a post with library: filelayer names the filelayer@1.x.y version its claims were run against';
+  return null;
+}
 function frontMatter(md, file) {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(md);
   if (!m) throw new Unsupported(file, 1, 'a post needs front matter with date and authorNote', md.split('\n')[0]);
@@ -1286,8 +1310,10 @@ function frontMatter(md, file) {
     fields[kv[1]] = /^".*"$/.test(v) ? v.slice(1, -1) : v;
   }
   for (const k of Object.keys(fields)) {
-    if (!['title', 'date', 'authorNote', 'pageTitle'].includes(k)) throw new Unsupported(file, 1, `front matter field ${k} is not one this generator reads (title, date, authorNote, pageTitle)`, k);
+    if (!['title', 'date', 'authorNote', 'pageTitle', 'library'].includes(k)) throw new Unsupported(file, 1, `front matter field ${k} is not one this generator reads (title, date, authorNote, pageTitle, library)`, k);
   }
+  const libraryProblem = postLibraryProblem(fields, md);
+  if (libraryProblem) throw new Unsupported(file, 1, libraryProblem, fields.library ?? '(missing)');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.date ?? '') || Number.isNaN(Date.parse(fields.date))) {
     throw new Unsupported(file, 1, 'date must be YYYY-MM-DD', fields.date ?? '(missing)');
   }
@@ -1361,11 +1387,27 @@ if (process.argv.includes('--a1-self-test')) {
       console.error(`  a1 self-test FAILED: ${line} was ${expanded ? 'expanded' : 'refused'}`);
     }
   }
-  // A blog post about filelayer 1.0 does not open with the earlier library's
-  // line; one that never names filelayer@1. does.
-  if (!postTeachesEarlier('Presigned URLs in S3 cannot be revoked one by one.') || postTeachesEarlier('Run against filelayer@1.0.0-alpha.6 from npm.')) {
+  // The footer may say a page's TypeScript is executed only for a file check:docs runs.
+  if (!samplesRun('docs/QUICKSTART.md') || !samplesRun('docs/guides/private-file-uploads.md') || samplesRun('blog/404-not-403-when-someone-loses-access.md') || samplesRun('docs/guides/README.md')) {
     failed++;
-    console.error('  a1 self-test FAILED: a blog post is not told apart by whether it names filelayer@1.');
+    console.error('  a1 self-test FAILED: the footer claim about executed TypeScript is not limited to the files check:docs runs');
+  }
+  // A blog post declares its library; a missing or unknown one is refused, and
+  // a filelayer post must name the version it was run against.
+  for (const [fields, md, ok, what] of [
+    [{ library: 'core' }, 'S3 presigned URLs cannot be revoked one by one.', true, 'a core post'],
+    [{ library: 'core' }, 'This arrives in filelayer@1.0.0.', true, 'a core post naming 1.0'],
+    [{ library: 'filelayer' }, 'Run against filelayer@1.0.0-alpha.6 from npm.', true, 'a filelayer post naming its version'],
+    [{ library: 'filelayer' }, 'Run against filelayer@1.9.0.', true, 'a filelayer post naming another 1.x version'],
+    [{}, 'Run against filelayer@1.0.0-alpha.6 from npm.', false, 'a post with no library'],
+    [{ library: 'Filelayer' }, 'Run against filelayer@1.0.0-alpha.6 from npm.', false, 'a post with an unknown library'],
+    [{ library: 'filelayer' }, 'Run against filelayer at 1.0 from npm.', false, 'a filelayer post naming no version'],
+    [{ library: 'filelayer' }, 'Run against filelayer@1. from npm.', false, 'a filelayer post naming half a version'],
+  ]) {
+    if ((postLibraryProblem(fields, md) === null) !== ok) {
+      failed++;
+      console.error(`  a1 self-test FAILED: ${what} was ${ok ? 'refused' : 'accepted'}`);
+    }
   }
   // A list inside a list item, after a blank line, stays inside that item,
   // and the prose after it and the next item stay where they are (the Managed

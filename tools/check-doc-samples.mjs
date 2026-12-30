@@ -42,7 +42,8 @@
  *       already in the documents; this makes it load-bearing.
  */
 
-import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { docSampleFiles } from './doc-sample-files.mjs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -120,10 +121,9 @@ if (PUBLISHED) {
 //
 // `README.md` is excluded from the guides directory because it is the index, and
 // an index of guides contains no samples of its own.
-const GUIDES = readdirSync(join(ROOT, 'docs/guides'))
-  .filter((f) => f.endsWith('.md') && f !== 'README.md')
-  .sort()
-  .map((f) => `docs/guides/${f}`);
+// The list itself is in ./doc-sample-files.mjs, which the site generator also
+// reads to decide whether a page may say its TypeScript is executed by CI.
+const { guides: GUIDES, files: DOCS } = docSampleFiles(ROOT, { published: PUBLISHED });
 
 if (GUIDES.length === 0) {
   console.error('check-doc-samples: found no guides, which cannot be right');
@@ -139,15 +139,8 @@ if (GUIDES.length === 0) {
 // list would have quietly stopped looking at them, which is the exact trade
 // the thinning was not supposed to make.
 //
-// Discovered, therefore, with the same shape as the guides above.
-const TOP_DOCS = readdirSync(join(ROOT, 'docs'))
-  .filter((f) => f.endsWith('.md'))
-  .sort()
-  .map((f) => `docs/${f}`);
-
-// packages/core/README.md as well since it stopped being a copy of README.md (24 December 2026):
-// before, running the root one ran both.
-const DOCS = PUBLISHED ? GUIDES : ['README.md', 'packages/core/README.md', ...TOP_DOCS, ...GUIDES];
+// Discovered, therefore, with the same shape as the guides above (both are read
+// in ./doc-sample-files.mjs).
 
 // -----------------------------------------------------------------------------
 // Parse
