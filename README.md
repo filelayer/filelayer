@@ -39,9 +39,10 @@ export async function takeItBack(shareId: string) {
 
 ![A share link to q3.pdf answers 200; Alice revokes it; the next request to the same link answers 404 not_found](docs/revoke-a-link.svg)
 
-The package has no runtime dependencies (`pg` is yours) and no install
-scripts, and every 1.0.0 version is published from CI with signed provenance
-to the commit it was built from.
+The package has no runtime dependencies, not even peer ones (`pg` is yours),
+and no install scripts: npm lists none for `filelayer@1.0.0-alpha.6`. Every
+1.0.0 version is published from CI with signed provenance to the commit it was
+built from.
 
 Why a signed URL cannot do this, and what can:
 [How do I make a file link that expires, and that I can take back?](https://filelayer.dev/guides/expiring-and-revocable-file-links).
@@ -150,6 +151,14 @@ npx filelayer init --managed --apply --region eu
 Choose `eu` or `us`: it is where the project's files are stored, and there is
 no default. [filelayer.dev/pricing](https://filelayer.dev/pricing) says what
 the plan includes.
+
+To start from a working app instead, two starters are Next.js apps where each
+workspace has its own private files, on `filelayer@1.0.0-alpha.6`:
+[nextjs-clerk-starter](https://github.com/filelayer/nextjs-clerk-starter) signs
+in with Clerk, and
+[nextjs-supabase-starter](https://github.com/filelayer/nextjs-supabase-starter)
+with Supabase Auth, keeping the files in Supabase Storage. The Supabase one has
+been tried against a local `supabase start`, not a hosted project.
 
 The package is [`filelayer`](https://www.npmjs.com/package/filelayer), a
 pre-release of 1.0. Its alphas are published under the `next` dist-tag, and
