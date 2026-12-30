@@ -36,7 +36,7 @@ export const SABOTAGE = {
   'audit: clear the old list on new filters': ['audit-log', '        setEvents([])\n        setCursor(null)\n', ''],
   'share: no action error in another file': ['share-dialog', 'if (stillHere(forFile)) setError(message(err))', 'setError(message(err))'],
   'audit: drop an error of older filters': ['audit-log', 'if (mine === generation.current) setError(message(err))', 'setError(message(err))'],
-  // A name a stranger typed (a guest's upload, D216) is shown as text, never as markup.
+  // A name someone else typed is shown as text, never as markup.
   'share: the file name is text': ['share-dialog', '<DialogTitle>{fileName ? `Share ${fileName}` : "Share file"}</DialogTitle>', '<DialogTitle dangerouslySetInnerHTML={{ __html: fileName ? `Share ${fileName}` : "Share file" }} />'],
   'audit: a user id is text': ['audit-log', 'return renderUser ? renderUser(ev.actor) : ev.actor', 'return renderUser ? renderUser(ev.actor) : <span dangerouslySetInnerHTML={{ __html: ev.actor }} />'],
   'audit: a file id is text': ['audit-log', 'return renderFile ? renderFile(ev.fileId) : ev.fileId', 'return renderFile ? renderFile(ev.fileId) : <span dangerouslySetInnerHTML={{ __html: ev.fileId }} />'],
