@@ -66,6 +66,10 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 - you want a test that proves isolation in your own app;
 - you accept an alpha.
 
+## Both together
+
+[nextjs-supabase-starter](https://github.com/filelayer/nextjs-supabase-starter) is a Next.js app on Supabase that keeps the files in Supabase Storage, and the workspaces and roles in its own Supabase tables. Filelayer decides who may open each file from the workspace and role the app gives it, and adds share links you can revoke one by one and the record of access. Sign-in is Supabase Auth, and Filelayer's records live in the same Supabase Postgres. It uses `filelayer@1.0.0-alpha.6`, and has been tried against a local `supabase start`, not against a hosted Supabase project.
+
 ## Access record, self-hosting and licence
 
 **Supabase Storage.**

@@ -94,6 +94,7 @@
 </table></div>
 <p>Filelayer keeps no member list of its own. On every request it asks Clerk's <code>auth()</code> through your <code>resolveActor</code>.</p>
 <h2 id="set-it-up">Set it up</h2>
+<p><strong>Start from a working app instead.</strong> <a href="https://github.com/filelayer/nextjs-clerk-starter" rel="noopener">nextjs-clerk-starter</a> is a Next.js app where each Clerk organization has its own private files: upload, download, share links you can revoke one by one, and a record of access for admins. It uses <code>filelayer@1.0.0-alpha.6</code>.</p>
 <p>This is the self-hosted setup. On Filelayer Managed there is no database, bucket, migration or cleanup route to set up, and the Clerk part is the same: <a href="/guides/add-file-uploads#on-filelayer-managed">On Filelayer Managed</a>.</p>
 <pre><code class="lang-sh">npx filelayer init --mode selfHosted --apply</code></pre>
 <p><code>lib/filelayer.ts</code></p>

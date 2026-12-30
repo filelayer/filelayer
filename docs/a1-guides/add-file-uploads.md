@@ -25,6 +25,13 @@ This guide adds file uploads to a Next.js App Router app that already has sign-i
 | Your app already runs on Supabase | Supabase Storage keeps files next to your database and auth |
 | Customer documents that must stay inside each customer's workspace | This guide |
 
+## Start from a working app
+
+Two starters are Next.js apps where each workspace has its own private files: members upload and download, share a file through a link they can take back, and admins read who opened what. Both use `filelayer@1.0.0-alpha.6`.
+
+- [nextjs-clerk-starter](https://github.com/filelayer/nextjs-clerk-starter) signs in with Clerk, and each Clerk organization is a workspace.
+- [nextjs-supabase-starter](https://github.com/filelayer/nextjs-supabase-starter) signs in with Supabase Auth, keeps Filelayer's records in your Supabase Postgres and the files in Supabase Storage. It has been tried against a local `supabase start`, not against a hosted Supabase project.
+
 ## What you need
 
 Node.js and a Next.js App Router app with sign-in, and one of these two:

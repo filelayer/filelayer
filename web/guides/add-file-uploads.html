@@ -97,6 +97,10 @@
 <tr><td>Your app already runs on Supabase</td><td>Supabase Storage keeps files next to your database and auth</td></tr>
 <tr><td>Customer documents that must stay inside each customer's workspace</td><td>This guide</td></tr></tbody>
 </table></div>
+<h2 id="start-from-a-working-app">Start from a working app</h2>
+<p>Two starters are Next.js apps where each workspace has its own private files: members upload and download, share a file through a link they can take back, and admins read who opened what. Both use <code>filelayer@1.0.0-alpha.6</code>.</p>
+<ul><li><a href="https://github.com/filelayer/nextjs-clerk-starter" rel="noopener">nextjs-clerk-starter</a> signs in with Clerk, and each Clerk organization is a workspace.</li>
+<li><a href="https://github.com/filelayer/nextjs-supabase-starter" rel="noopener">nextjs-supabase-starter</a> signs in with Supabase Auth, keeps Filelayer's records in your Supabase Postgres and the files in Supabase Storage. It has been tried against a local <code>supabase start</code>, not against a hosted Supabase project.</li></ul>
 <h2 id="what-you-need">What you need</h2>
 <p>Node.js and a Next.js App Router app with sign-in, and one of these two:</p>
 <div class="table-scroll"><table>
