@@ -2,6 +2,7 @@
 title: "Presigned URLs pass the demo and fail the security review"
 date: 2027-01-06
 authorNote: "Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log)."
+library: filelayer
 ---
 
 Presigned URLs are a good answer to "how do users download files without the bytes going through my server". Your server checks the user, signs a URL for a minute, and the browser fetches straight from S3, which is fast, cheap and demos well.
@@ -20,7 +21,7 @@ When the app hands out a download URL, the decision is recorded when the URL is 
 
 The customer will want to read their own trail without asking you, which means the log is separated by tenant and readable by the right people in that tenant and no one else.
 
-In Filelayer the trail is per workspace. An admin or owner reads their workspace's events with `audit.list`. A member who tries gets `403 forbidden` with `role_too_low`, and the refused attempt is itself in the trail. For the vendor side there is `audit.export`, the whole project as NDJSON, oldest first, for shipping to Datadog, Splunk or whatever the customer's SIEM is.
+In Filelayer the trail is per workspace. An admin or owner reads their workspace's events with `audit.list`. Run against filelayer@1.0.0-alpha.6 from npm, a member who tries gets `403 forbidden` with `role_too_low`, and the refused attempt is itself in the trail. For the vendor side there is `audit.export`, the whole project as NDJSON, oldest first, for shipping to Datadog, Splunk or whatever the customer's SIEM is.
 
 ## "How long is it kept, and can it be changed?"
 

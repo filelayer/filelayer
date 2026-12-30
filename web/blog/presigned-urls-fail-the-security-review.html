@@ -83,7 +83,6 @@
 </div>
 
 <main id="main" class="wrap">
-<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.2, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
 <article class="guide">
 <h1>Presigned URLs pass the demo and fail the security review</h1>
 <p class="byline">By Jorge Urios · <time datetime="2027-01-06">6 January 2027</time></p>
@@ -95,7 +94,7 @@
 <p>When the app hands out a download URL, the decision is recorded when the URL is issued, not when the bytes are fetched. If the questionnaire asks whether a download completed, the honest answer is no: the trail says who was given access and when.</p>
 <h2 id="who-can-see-that-log">&quot;Who can see that log?&quot;</h2>
 <p>The customer will want to read their own trail without asking you, which means the log is separated by tenant and readable by the right people in that tenant and no one else.</p>
-<p>In Filelayer the trail is per workspace. An admin or owner reads their workspace's events with <code>audit.list</code>. A member who tries gets <code>403 forbidden</code> with <code>role_too_low</code>, and the refused attempt is itself in the trail. For the vendor side there is <code>audit.export</code>, the whole project as NDJSON, oldest first, for shipping to Datadog, Splunk or whatever the customer's SIEM is.</p>
+<p>In Filelayer the trail is per workspace. An admin or owner reads their workspace's events with <code>audit.list</code>. Run against filelayer@1.0.0-alpha.6 from npm, a member who tries gets <code>403 forbidden</code> with <code>role_too_low</code>, and the refused attempt is itself in the trail. For the vendor side there is <code>audit.export</code>, the whole project as NDJSON, oldest first, for shipping to Datadog, Splunk or whatever the customer's SIEM is.</p>
 <h2 id="how-long-is-it-kept-and-can-it-be-changed">&quot;How long is it kept, and can it be changed?&quot;</h2>
 <p>Retention and tampering come up in almost every review, and answers about them are often vague.</p>
 <p>Retention is a setting, <code>auditRetention</code>, at least 30 days, or no limit at all. Shortening it does not take effect for seven days, so a changed setting cannot empty the trail in one go, and the change is itself an event.</p>
