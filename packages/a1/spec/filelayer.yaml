@@ -21,7 +21,7 @@ info:
     assets and trash, with the access check and the audit record built in. It runs in your app, on your
     Postgres and an S3-compatible bucket. Filelayer Managed runs the database and the storage for you, behind one API key: https://filelayer.dev/pricing says whether sign-ups are open.
   install: "Install: `npm i {{install}} pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. For Managed, `npm i {{install}}` and `npx filelayer init --managed --apply` with `--region eu` or `--region us`, where the project's files are stored: it signs you in, creates a test project and writes its key to .env. https://filelayer.dev/pricing says whether sign-ups are open."
-  skillDescription: "Add user files to a SaaS app with {{package}}: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
+  skillDescription: "Add user files to a SaaS app with {{package}}: uploads straight to the bucket with s3() or Managed, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
   apiVersion: v1
   # The package name is not final. Every generated sample takes it from this one field.
   package: "filelayer"     # every {{package}} in this file is replaced by this value
