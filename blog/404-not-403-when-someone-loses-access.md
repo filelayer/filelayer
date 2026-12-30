@@ -2,6 +2,7 @@
 title: "404, Not 403: What Happens When Someone Loses Access to a File?"
 date: 2026-11-25
 authorNote: "Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log)."
+library: core
 ---
 
 Returning 404 Not Found instead of 403 Forbidden is not a new security idea.
