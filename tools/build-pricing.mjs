@@ -6,7 +6,7 @@
  *     node tools/build-pricing.mjs --write            write web/pricing.html
  *     node tools/build-pricing.mjs --self-test        every refusal, seen failing on its own
  *
- * web/pricing.json is the pricing definition billing reads, served as it is at
+ * web/pricing.json is the frozen pricing definition, served as it is at
  * filelayer.dev/pricing.json and pinned here by its sha256 and version: a
  * change to a price is a new version, approved, with a new pin. The page's
  * words are docs/pricing/pricing.json; every price, allowance, unit weight and
@@ -24,6 +24,7 @@
  *   - words in docs/pricing/pricing.json that carry a figure of their own;
  *   - the page saying charges are on while charging is false (until chg1);
  *   - web/pricing.html that is not exactly what the two files render;
+ *   - an amount of money in llms.txt, or no line there that says where the prices are;
  *   - a cell of either comparison table that its /compare page does not
  *     give word for word (below, at the checks).
  * A question whose answer rests on one of the four words of D094 ("proof":
@@ -34,6 +35,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { factBlocks } from './check-compare-facts.mjs';
+import * as scen from './pricing-scenarios.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PRICING = 'web/pricing.json';
@@ -125,31 +127,56 @@ const vendorQuotes = (copy, pages) => (copy.compare?.facts?.rows ?? []).filter((
   return [x.text, ...caveats(x)].filter((q) => isText(q) && given.includes(same(q)));
 }));
 
+/**
+ * The cells of the access table with a quote that is not text, or is empty, as
+ * sentences. Asked before anything searches for a quote or renders it, by the
+ * check and by --write: --write used to render first and crash on one.
+ */
+const notTextCells = (copy) => (copy.compare?.facts?.rows ?? []).flatMap((r) => r.cells.flatMap((x, i) => {
+  const bad = [x.text, ...caveats(x)].filter((q) => !isText(q));
+  return bad.length ? [`${COPY}: the access cell of ${r.name} under "${FACT_LABELS[i]}" has a quote that is not text, or is empty (${JSON.stringify(bad[0])}); the cell's text and each caveat are a sentence`] : [];
+}));
+
+/**
+ * What the service does at a plan's limit, which is not a price and so is not
+ * in web/pricing.json: visitors (share links and public files) stop at this
+ * share of the month's units, and with the units used up the account can still
+ * list, delete and download this much more. The words say {visitors},
+ * {visitorsFree}, {allowance} and {download}; the figures are written here.
+ */
+const VISITOR_SHARE = 0.8;
+const ALLOWANCE_SHARE = 0.1;
+const visitorUnits = (p) => Math.round(p.plans.free.included_units * VISITOR_SHARE);
+const fill = (p, text) => {
+  const said = { visitors: `${VISITOR_SHARE * 100}%`, allowance: `${ALLOWANCE_SHARE * 100}%`, visitorsFree: `${num(visitorUnits(p))} units`, download: num(p.units.download) };
+  return text.replace(/\{(\w+)\}/g, (whole, k) => said[k] ?? whole);
+};
+
 /** The page: the plans as cards above the article, the rest of it below. */
-export function render(p, c, proofs, pages = compareSources()) {
+export function render(p, c, proofs, pages = compareSources(), sc = scen.readScenarios(ROOT)) {
   const plans = Object.entries(p.plans);
   const top = [];
-  top.push('<section class="pr-hero"><div class="wrap">', `<h1 id="pricing">${esc(c.page.title)}</h1>`, `<p>${esc(c.page.intro)}</p>`, '</div></section>', '');
+  top.push('<div class="pr-top">', '<section class="wrap pr-hero">', `<h1 id="pricing">${esc(c.page.title)}</h1>`, `<p>${esc(c.page.intro)}</p>`, '</section>', '');
   top.push('<div class="wrap">', '<div class="pr-cards">');
   top.push('  <section class="pr-card" aria-labelledby="self-hosted">',
     `    <span class="pr-badge">${esc(c.selfHosted.badge)} · ${esc(c.selfHosted.license)}</span>`,
     `    <h2 id="self-hosted">${esc(c.selfHosted.name)}</h2>`, `    <p class="for">${esc(c.selfHosted.for)}</p>`,
-    `    <p class="pr-price">${esc(c.selfHosted.price)}</p>`,
+    `    <p class="pr-price"><b>${esc(c.selfHosted.price)}</b></p>`,
     '    <ul class="pr-list">', ...c.selfHosted.points.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
     `    <a class="pr-cta" href="${esc(c.selfHosted.cta.href)}">${esc(c.selfHosted.cta.label)}</a>`, '  </section>');
   for (const [id, plan] of plans) {
     const w = c.managed.plans[id];
     const items = [`${num(plan.included_units)} units included a month`, `${num(plan.included_storage_gb)} GB of storage included`];
     if (plan.overage) items.push(`Past it: ${usd(p, p.overage.per_million_units)} per million units, ${usd(p, p.overage.per_gb_month)} per GB-month`);
-    items.push(w.over);
+    items.push(fill(p, w.over), ...(w.notes ?? []));
     top.push(`  <section class="pr-card${id === plans[plans.length - 1][0] ? ' featured' : ''}" aria-labelledby="plan-${id}">`,
-      `    <span class="pr-badge soon">${esc(c.managed.preview)}</span>`,
+      w.open ? `    <span class="pr-badge">${esc(w.open.badge)}</span>` : `    <span class="pr-badge soon">${esc(c.managed.preview)}</span>`,
       `    <h2 id="plan-${id}">${esc(c.managed.name.replace(/^Filelayer /, ''))} ${esc(w.name)}</h2>`, `    <p class="for">${esc(w.for)}</p>`,
-      `    <p class="pr-price">${usd(p, plan.price_month)}<small> a month</small></p>`,
+      `    <p class="pr-price">${usd(p, plan.price_month).replace(/^[\d.,]+/, '<b>$&</b>')}<small> a month</small></p>`,
       '    <ul class="pr-list">', ...items.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
-      `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`, '  </section>');
+      w.open ? `    <a class="pr-cta" href="${esc(w.open.href)}">${esc(w.open.label)}</a>` : `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`, '  </section>');
   }
-  top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.previewLine)}</strong> ${esc(c.managed.statusNotCharging)}</p>`, '</div>', '');
+  top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.previewLine)}</strong> ${esc(c.managed.statusNotCharging)}</p>`, '</div>', '</div>', '');
 
   const h = [];
   h.push(`<h2 id="managed">${esc(c.managed.name)}, past what is included</h2>`, '<ul>',
@@ -158,28 +185,29 @@ export function render(p, c, proofs, pages = compareSources()) {
     '</ul>', `<p>${esc(c.managed.orderText)}</p>`, `<p>${esc(c.managed.limitText)}</p>`, '');
   h.push(`<h3 id="units">What a unit is</h3>`, `<p>${esc(c.units.intro)}</p>`, '<ul>',
     `  <li>${esc(c.units.downloadText)}: ${num(p.units.download)} unit.</li>`,
+    `  <li>${esc(fill(p, c.units.linkText))}</li>`,
     `  <li>${esc(c.units.metadataText)}: ${num(p.units.metadata_call)} unit.</li>`,
     `  <li>${esc(c.units.uploadText)} of ${num(p.units.upload.block_bytes / MIB)} MiB: ${num(p.units.upload.units_per_block)} units. A file smaller than a block counts as one block.</li>`,
-    '</ul>', `<p>${esc(c.units.countsText)}</p>`, '');
+    '</ul>', `<p>${esc(c.units.countsText)}</p>`, `<p>${esc(fill(p, c.units.visitorsText))}</p>`, '');
   h.push('<div class="table-scroll">', '<table>', '  <thead>', '    <tr><th>An upload of</th><th>Units</th></tr>', '  </thead>', '  <tbody>');
   for (const e of p.examples) h.push(`    <tr><td>${esc(e.file)}</td><td>${num(e.upload_units)}</td></tr>`);
   h.push('  </tbody>', '</table>', '</div>', '');
+  if (c.scenarios) h.push(scenarioSection(p, c, sc));
   h.push('<section class="pr-calc">', `<h3 id="calculator-heading">Estimate a month</h3>`, `<p>${esc(c.calculator.intro)}</p>`,
     `<noscript><p>${esc(c.calculator.noscript)}</p></noscript>`,
     '<form id="calculator" hidden>',
     `  <p><label>Plan <select name="plan">${plans.map(([id]) => `<option value="${id}"${id === plans[plans.length - 1][0] ? ' selected' : ''}>${esc(c.managed.plans[id].name)}</option>`).join('')}</select></label></p>`,
-    '  <p><label>Uploads a month <input name="uploads" type="number" min="0" step="1" value="0"></label></p>',
-    '  <p><label>Typical upload size, MiB <input name="size" type="number" min="0" step="any" value="1"></label></p>',
-    '  <p><label>Downloads a month <input name="downloads" type="number" min="0" step="1" value="0"></label></p>',
-    '  <p><label>Metadata calls a month <input name="metadata" type="number" min="0" step="1" value="0"></label></p>',
-    '  <p><label>Storage, GB <input name="storage" type="number" min="0" step="any" value="0"></label></p>',
-    `  <p><label>Spending limit a month, ${esc(p.currency)} (Pro; empty for none) <input name="limit" type="number" min="0" step="any"></label></p>`,
+    // Each figure has a slider beside its box (logarithmic: data-exp is the power of ten at its end), used by the script.
+    ...[['uploads', 'Uploads a month', 'step="1" value="0"', 8], ['size', 'Typical upload size, MiB', 'step="any" value="1"', 4], ['downloads', 'Downloads a month', 'step="1" value="0"', 9],
+      ['metadata', 'Metadata calls a month', 'step="1" value="0"', 9], ['storage', 'Storage, GB', 'step="any" value="0"', 6]].map(([name, label, attrs, exp]) =>
+      `  <p><label>${label} <input name="${name}" type="number" min="0" ${attrs}><input class="pr-range" type="range" data-for="${name}" data-exp="${exp}" min="0" max="1000" step="1" value="0" aria-label="${label}" tabindex="-1"></label></p>`),
+    `  <p><label>Spending limit a month, ${esc(p.currency)} (Pro; required, and 0 means never more than the plan's price) <input name="limit" type="number" min="0" step="any" value="0" required></label></p>`,
     '</form>', '<p id="calculator-result" aria-live="polite"></p>', '</section>', '');
   const faq = c.faq.filter((f) => !f.proof || proven(proofs, f.proof));
   h.push('<h2 id="questions">Questions</h2>', '<div class="pr-faq">');
-  for (const f of faq) h.push(`<h3>${esc(f.q)}</h3>`, `<p>${prose(f.a)}</p>`);
+  for (const f of faq) h.push(`<h3>${esc(f.q)}</h3>`, `<p>${prose(fill(p, f.a))}</p>`);
   h.push('</div>', '');
-  h.push(`<p class="fine">Prices: version <code>${esc(p.version)}</code>, approved ${esc(p.approved.slice(0, 10))}. The same file, as billing reads it: <a href="/pricing.json">filelayer.dev/pricing.json</a>. The calculator's formulas: <a href="https://github.com/filelayer/filelayer/blob/main/web/pricing-calculator.js">web/pricing-calculator.js</a>.</p>`);
+  h.push(`<p class="fine">Prices: version <code>${esc(p.version)}</code>, approved ${esc(p.approved.slice(0, 10))}. The same prices as a file: <a href="/pricing.json">filelayer.dev/pricing.json</a>. The calculator's formulas: <a href="https://github.com/filelayer/filelayer/blob/main/web/pricing-calculator.js">web/pricing-calculator.js</a>.</p>`);
 
   // THE COMPARISON, every cell quoted from the comparison page it links to.
   const k = c.compare;
@@ -212,6 +240,52 @@ export function render(p, c, proofs, pages = compareSources()) {
   return page(c, top.join('\n'), h.join('\n'), after.join('\n'));
 }
 
+/**
+ * The growth scenarios (tools/pricing-scenarios.mjs): a table that is the whole
+ * answer without JavaScript, and a slider over the same rows that loads the
+ * calculator. Each month is estimate() on the scenario's assumptions; no
+ * amount is written anywhere else.
+ */
+function scenarioSection(p, c, sc) {
+  const w = c.scenarios;
+  // In MiB, as the calculator asks for the typical upload, so a scenario's figure is the one it loads there.
+  const size = (b) => (b >= MIB ? `${num(+(b / MIB).toFixed(1))} MiB` : `${num(+(b / 1024).toFixed(1))} KiB`);
+  const shown = { ...Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, (a) => num(a[k])])), avgUploadBytes: (a) => size(a.avgUploadBytes), storedGb: (a) => `${num(a.storedGb)} GB` };
+  const rows = sc.scenarios.map(({ s }) => {
+    const a = scen.current(s);
+    const e = scen.planFor(p, calc.estimate, a);
+    const label = scen.loadLabel(a, sc.evidence).label;
+    const needsClosed = !c.managed.plans[e.plan]?.open;
+    return { s, a, e, label, needsClosed };
+  });
+  const out = ['<section class="pr-scen" aria-labelledby="scenarios">', `<h3 id="scenarios">${esc(w.title)}</h3>`, `<p>${esc(w.intro)}</p>`,
+    `<p class="pr-scen-note"><strong>${esc(w.note)}</strong> ${esc(w.estimates)} ${esc(w.usersAreContext)}</p>`,
+    `<p class="pr-scen-note">${esc(w.noBackup)}</p>`];
+  // With JavaScript: the slider and the scenario it points at. Hidden until the script shows it.
+  out.push('<div id="scenario-pick" hidden>', `  <label for="scenario-slider">${esc(w.slider)}</label>`,
+    `  <input id="scenario-slider" type="range" min="0" max="${rows.length - 1}" step="1" value="0" list="scenario-ticks">`,
+    `  <datalist id="scenario-ticks">${rows.map((r, i) => `<option value="${i}" label="${esc(r.s.product)}"></option>`).join('')}</datalist>`,
+    '  <div id="scenario-card" aria-live="polite"></div>', '</div>');
+  // Without it, and for every reader: the table.
+  out.push('<div class="table-scroll">', '<table class="pr-scen-table">', '  <thead>',
+    `    <tr><th scope="col">Scenario</th>${scen.ASSUMPTIONS.map((k) => `<th scope="col">${esc(w.assumptionNames[k])}</th>`).join('')}<th scope="col">Plan</th><th scope="col">Estimated month</th></tr>`,
+    '  </thead>', '  <tbody>');
+  // A scenario without the label says what it is under, and when, and that this is not a production ceiling.
+  const underLoad = sc.evidence ? w.underLoad.replace('{date}', new Date(sc.evidence.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })) : '';
+  rows.forEach((r, i) => {
+    const flags = [r.needsClosed ? w.proNotOpen : '', r.label ? w.loadLabel : underLoad].filter(Boolean);
+    const data = { size: r.s.size, product: r.s.product, label: r.label, assumptions: Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, r.a[k]])) };
+    out.push(`    <tr data-scenario="${esc(r.s.id)}" data-values="${esc(JSON.stringify(data))}"><th scope="row">${esc(r.s.size)}<span class="pr-scen-kind">${esc(r.s.product)}</span></th>${scen.ASSUMPTIONS.map((k) => `<td>${shown[k](r.a)}</td>`).join('')}<td>${esc(c.managed.plans[r.e.plan].name)}</td><td>${usd(p, Math.round(r.e.total * 100) / 100)}${flags.map((f) => `<span class="pr-scen-flag">${esc(f)}</span>`).join('')}</td></tr>`);
+  });
+  // After the last row, where "Past the last one" reads true.
+  out.push(`    <tr class="pr-scen-more"><td colspan="${scen.ASSUMPTIONS.length + 3}">${esc(w.sameFormula)}</td></tr>`);
+  out.push('  </tbody>', '</table>', '</div>', `<p class="fine">${esc(w.baseline)}</p>`);
+  // What the script reads is on the elements above: each row's data-values (no brand, no amount) and these words.
+  out[out.findIndex((x) => x === '<div id="scenario-pick" hidden>')] = `<div id="scenario-pick" hidden data-load-label="${esc(w.loadLabel)}" data-under-load="${esc(underLoad)}" data-pro-not-open="${esc(w.proNotOpen)}" data-closed="${esc(Object.keys(p.plans).filter((id) => !c.managed.plans[id]?.open).join(' '))}">`;
+  out.push('</section>', '');
+  return out.join('\n');
+}
+
 function page(c, top, body, after) {
   return `<!doctype html>
 <html lang="en">
@@ -222,8 +296,9 @@ ${MARK}
 <title>${esc(c.page.title)} · Filelayer</title>
 <meta name="description" content="${esc(c.page.description)}">
 <link rel="canonical" href="${SITE}/pricing">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0a0f0c">
 <meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${SITE}/pricing">
@@ -235,31 +310,26 @@ ${MARK}
 <meta name="twitter:title" content="${esc(c.page.title)} · Filelayer">
 <meta name="twitter:description" content="${esc(c.page.description)}">
 <meta name="twitter:image" content="${SITE}/og.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
 <script type="application/ld+json">
 ${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: 'Filelayer pricing', description: c.page.description, url: `${SITE}/pricing`, inLanguage: 'en', isPartOf: { '@type': 'WebSite', name: 'Filelayer', url: SITE } }, null, 2)}
 </script>
 <script type="module" src="/pricing-calculator.js"></script>
 </head>
-<body>
+<body class="pricing">
 
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="wrap">
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b1020"/>
-        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -284,7 +354,7 @@ ${after}
   <p>
     <a href="/">Filelayer</a> ·
     <a href="/guides/">Guides</a> ·
-    <a href="/trust">Should you depend on this?</a>
+    <a href="/trust">What is tested</a>
   </p>
   <p class="fine">
     Copyright 2026 Technology Pro Bono S.L. ·
@@ -305,6 +375,27 @@ ${siteFooter()}
 `;
 }
 
+/**
+ * NO PRICE IN llms.txt, AND WHERE THE PRICES ARE.
+ *
+ * On 20 December 2026 llms.txt, which is what a coding agent reads at
+ * filelayer.dev/llms.txt, gave the two support plans as "the pricing", sent
+ * the reader to /pricing for them, where they no longer are, and did not
+ * mention Managed. Every gate passed: nothing compared the two. A copy of a
+ * price is what goes stale, so the file has none: one line names the page and
+ * the file with them, and says whether Managed is open as /pricing does.
+ */
+const LLMS = 'llms.txt';
+function llmsProblems(llms, c) {
+  const out = [];
+  const lines = llms.match(/^Pricing: .*$/gm) ?? [];
+  if (lines.length !== 1) out.push(`${LLMS} has ${lines.length} lines that start with "Pricing: "; it has one`);
+  for (const to of ['https://filelayer.dev/pricing,', 'https://filelayer.dev/pricing.json']) if (!lines[0]?.includes(to)) out.push(`${LLMS}: the pricing line does not point at ${to.replace(/,$/, '')}`);
+  if (/Filelayer Managed[^.]{0,40}not open yet/.test(llms) === Boolean(c.managed.plans.free.open)) out.push(`${LLMS} and ${COPY} do not agree on whether Managed is open`);
+  for (const m of llms.matchAll(/(?:US)?\$\s?\d[\d,.]*|\b\d[\d,.]*\s?(?:USD|EUR)\b|€\s?\d/g)) out.push(`${LLMS} gives an amount of money ("${m[0]}"); prices are in ${PRICING} only`);
+  return out;
+}
+
 /** The figures a page may show: every number in the pricing file, as the page writes them. */
 function allowedFigures(p) {
   const out = new Set();
@@ -315,11 +406,12 @@ function allowedFigures(p) {
   };
   walk(p);
   out.add(p.units.upload.block_bytes / MIB);
+  out.add(visitorUnits(p));
   return out;
 }
 
 /** What is wrong, as sentences. Empty when the page, the files and the calculator agree. */
-export function problems({ pricingText, copy, calcSource, html, proofs, compareSources }) {
+export function problems({ pricingText, copy, calcSource, html, proofs, compareSources, llms, scenarios }) {
   const out = [];
   if (sha(pricingText) !== PRICING_SHA) out.push(`${PRICING} is not the approved pricing file (sha256 ${sha(pricingText).slice(0, 12)}, pinned ${PRICING_SHA.slice(0, 12)}): a new price is a new version, approved, with a new pin in tools/build-pricing.mjs`);
   let p;
@@ -337,6 +429,14 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   const allowed = allowedFigures(p);
   const harmless = new Set([0, 1, 2, 1000, 1024]);
   const code = calcSource.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/'[^'\n]*'|"[^"\n]*"|`[^`\n]*`/g, '""');
+  // On Pro the spending limit is required, and 0 is a limit (never more than
+  // the plan's price). A calculator that offers "none" estimates a month the
+  // service will not run, so the field must be required and have a value, and
+  // the browser code must not read an empty field as no limit.
+  if (!/<input name="limit"[^>]*\bvalue="\d+"[^>]*\brequired\b/.test(html) || /empty for none/i.test(html))
+    out.push(`${OUT}: the calculator's spending limit is optional; on Pro it is required, and 0 is a limit`);
+  if (/limit\.value\s*===\s*""\s*\?\s*NaN/.test(code))
+    out.push(`${CALC}: reads an empty spending limit as no limit; on Pro the limit is required`);
   for (const m of code.matchAll(/(?<![\w.])\d[\d_]*(?:\.\d+)?(?![\w.])/g)) {
     const n = Number(m[0].replace(/_/g, ''));
     if (allowed.has(n) && !harmless.has(n)) out.push(`${CALC} writes ${m[0]}, a number from ${PRICING}; read it from the file`);
@@ -346,9 +446,20 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   const vendor = vendorQuotes(copy, compareSources ?? {});
   for (const q of vendor) words = words.replace(JSON.stringify(q), '""');
   for (const m of words.matchAll(/\$\s?\d|\d[\d,.]*\s*(?:USD|EUR|units?\b|GB\b|MiB\b|KB\b|per cent|%)/g)) out.push(`${COPY} carries a figure of its own ("${m[0]}"); figures come from ${PRICING}`);
+  out.push(...llmsProblems(llms, copy));
   // Which operations count is said in the open, beside the units (D105).
   const counts = copy.units?.countsText ?? '';
   for (const code of ['400', '403', '404', '401', '429', '5xx']) if (!counts.includes(code)) out.push(`${COPY}: units.countsText does not say how a ${code} answer counts`);
+  // The words and the switch say the same: the switch alone also decides what the legal pages say.
+  const saysOpen = /Free plan(?: of Filelayer Managed)?(?: is open|, open now)/.test(words);
+  if (saysOpen !== Boolean(copy.managed?.plans?.free?.open)) out.push(`${COPY}: its words say the Free plan is ${saysOpen ? '' : 'not '}open and managed.plans.free.open says ${saysOpen ? 'it is not' : 'it is'}`);
+  // A plan that is open has somewhere to go, and Pro charges, so it is not open while nothing can be charged.
+  for (const [id, w] of Object.entries(copy.managed?.plans ?? {})) {
+    if (w.open && !(w.open.badge && w.open.label && /^\/[a-z]/.test(w.open.href ?? ''))) out.push(`${COPY}: the plan ${id} is open without a badge, a label and an address on this site`);
+    if (w.open && p.plans?.[id]?.price_month > 0 && copy.charging === false) out.push(`${COPY}: the plan ${id} has a price and is marked open, while charging is false`);
+  }
+  // Every {name} in the words is one the builder fills.
+  for (const t of [...Object.values(copy.managed?.plans ?? {}).map((w) => w.over), copy.units?.linkText, copy.units?.visitorsText, ...(copy.faq ?? []).map((f) => f.a)]) for (const m of fill(p, t ?? '').matchAll(/\{\w+\}/g)) out.push(`${COPY}: ${m[0]} is not a figure the page can fill`);
   if (copy.charging !== false) out.push(`${COPY}: charging is ${JSON.stringify(copy.charging)}; it stays false until card payments are switched on (chg1), and this page has no words for after that yet`);
   // EVERY CELL OF THE COMPARISON IS QUOTED FROM THE COMPARISON PAGE IT CITES
   // (18 December 2026). The table sets Filelayer against seven alternatives,
@@ -415,7 +526,8 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   // Each quote is text and not empty, checked before anything searches for it
   // (N211, 19 December 2026: a number or null crashed the check, and an empty
   // string ran it out of memory).
-  let malformed = false;
+  const malformed = notTextCells(copy);
+  out.push(...malformed);
   const f = k?.facts;
   if (k && !f) out.push(`${COPY}: the comparison has no table of access record, self-hosting and licence`);
   if (f) {
@@ -431,11 +543,7 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
       r.cells.forEach((x, i) => {
         const label = FACT_LABELS[i];
         const where = `the access cell of ${r.name} under "${label}"`;
-        const notText = [x.text, ...caveats(x)].filter((q) => !isText(q));
-        if (notText.length) {
-          malformed = true;
-          return out.push(`${COPY}: ${where} has a quote that is not text, or is empty (${JSON.stringify(notText[0])}); the cell's text and each caveat are a sentence`);
-        }
+        if ([x.text, ...caveats(x)].some((q) => !isText(q))) return; // refused above
         const fact = factOf(pages, r, label);
         if (!fact) return out.push(`${COPY}: ${where}: ${r.page} gives ${r.name} no "${label}"`);
         if (x.text === NOT_STATED && !x.sources && !x.checked && !x.caveat && !x.omitted) {
@@ -471,17 +579,25 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
       for (const b of factBlocks(md)) if (!f.rows.some((r) => r.name === b.name)) out.push(`${COPY}: ${b.name}, on ${href}, has no row in the access table`);
   }
   // Every figure on the page comes from the pricing file.
-  if (malformed) return out; // a cell that is not text cannot be rendered, and is refused above
+  if (malformed.length) return out; // a cell that is not text cannot be rendered, and is refused above
   const want = render(p, copy, proofs, pages);
   let ours = html;
   for (const q of vendor) ours = ours.replace(`>${sentence(q)}<`, '><');
-  const text = ours.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+  // The scenarios' amounts are estimate() on their assumptions (scenarioSection), checked by html === render.
+  const text = ours.replace(/<section class="pr-scen"[\s\S]*?<\/section>/, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
   for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(USD|units?|GB-month|GB|MiB|KB)\b|per million units/g)) {
     if (!m[1]) continue;
     const n = Number(m[1].replace(/,/g, ''));
     if (!allowed.has(n)) out.push(`${OUT} shows "${m[0]}", which is not a value of ${PRICING}`);
   }
   if (html !== want) out.push(`${OUT} is not what ${PRICING} and ${COPY} render; run node tools/build-pricing.mjs --write`);
+  // The growth scenarios, and the file their brand references are served from.
+  if (scenarios) {
+    out.push(...scen.scenarioProblems({ ...scenarios, words: copy.scenarios }, scenarios.main ?? null));
+    if (scenarios.referencesOut !== `${JSON.stringify(scenarios.references, null, 2)}\n`) out.push(`${scen.REFERENCES_OUT} is not ${scen.REFERENCES}; run node tools/build-pricing.mjs --write`);
+    const day = scenarios.commitDay;
+    for (const { s } of scenarios.scenarios) if (day && s.baseline?.date > day) out.push(`${scen.DIR}/${s.id}.json: its baseline says ${s.baseline.date}, after the commit that recorded it (${day})`);
+  }
   return out;
 }
 
@@ -497,12 +613,20 @@ function compareSources() {
   return out;
 }
 
+function scenarioState() {
+  const sc = scen.readScenarios(ROOT);
+  let referencesOut = '';
+  try { referencesOut = read(scen.REFERENCES_OUT); } catch { /* not written yet */ }
+  return { ...sc, published: scen.publishedTexts(ROOT), referencesOut, commitDay: scen.baselineCommitDay(ROOT) };
+}
+
 function current() {
-  return { pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
+  return { scenarios: scenarioState(), pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), llms: read(LLMS), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
 }
 
 function selfTest() {
   const base = current();
+  base.scenarios = undefined; // the scenarios have their own self-test, below, on synthetic files
   const p = JSON.parse(base.pricingText);
   const bad = [];
   const first = problems(base);
@@ -515,12 +639,23 @@ function selfTest() {
   const free = calc.estimate(p, 'free', { uploads: 0, uploadBytes: 0, downloads: p.plans.free.included_units * 3, metadataCalls: 0, storageGb: 0, spendingLimit: NaN });
   if (free.total !== 0 || !free.refused) bad.push('Free past its limit is charged, or not refused');
   const cases = [
-    ['a price edited by hand in the page', (b) => { b.html = b.html.replace(/>49 USD</, '>39 USD<'); }],
+    ['a price edited by hand in the page', (b) => { b.html = b.html.replace('<b>49</b> USD<', '<b>39</b> USD<'); }],
     ['a figure written into the page that is not in the pricing file', (b) => { b.html = b.html.replace('</article>', '<p>Pay 99 USD.</p></article>'); }],
     ['a pricing file with a unit changed', (b) => { b.pricingText = b.pricingText.replace('"units_per_block": 12', '"units_per_block": 13'); }],
     ['a pricing file with another version', (b) => { b.pricingText = b.pricingText.replace(PRICING_VERSION, 'pricing-2026-12-16'); }],
     ['a pricing file with another rounding', (b) => { b.pricingText = b.pricingText.replace('ceil, minimum 1 block', 'nearest block'); }],
     ['a price written into the calculator', (b) => { b.calcSource += '\nexport const PRO = 49;\n'; }],
+    ['a paid plan marked open while nothing can be charged', (b) => { b.copy.managed.plans.pro.open = { ...b.copy.managed.plans.free.open }; }, 'marked open, while charging is false'],
+    ['the Free plan closed while the words say it is open', (b) => { delete b.copy.managed.plans.free.open; }, 'its words say the Free plan is open'],
+    ['the Free plan open while the words do not say so', (b) => { b.copy = JSON.parse(JSON.stringify(b.copy).replace(/Free plan( of Filelayer Managed)? is open/g, 'Free plan$1 is planned').replace('a Free plan, open now,', 'a Free plan')); b.copy.managed.plans.free.open ??= { badge: 'Open', label: 'Create an account', href: '/guides/add-file-uploads' }; }, 'its words say the Free plan is not open'],
+    ['an open plan with nowhere to go', (b) => { b.copy.managed.plans.free.open = { badge: 'Open', label: 'Create an account' }; }, 'is open without'],
+    ['a calculator that offers no spending limit', (b) => { b.html = b.html.replace(' value="0" required>', '>'); }, 'spending limit is optional'],
+    ['a calculator that reads an empty limit as none', (b) => { b.calcSource = b.calcSource.replace("const limit = ", "const limit = form.elements.limit.value === '' ? NaN : "); }, 'reads an empty spending limit'],
+    ['a {name} nobody fills', (b) => { b.copy.units.visitorsText += ' {nobody}'; }, 'is not a figure the page can fill'],
+    ['llms.txt with a price', (b) => { b.llms += '\nTeam is $99 a month.\n'; }, 'gives an amount of money'],
+    ['llms.txt with no pricing line', (b) => { b.llms = b.llms.replace(/^Pricing: .*$/m, ''); }, '0 lines that start with'],
+    ['llms.txt that does not name pricing.json', (b) => { b.llms = b.llms.replace('https://filelayer.dev/pricing.json', 'the site'); }, 'does not point at'],
+    ['llms.txt and /pricing apart on whether Managed is open', (b) => { const f = b.copy.managed.plans.free; f.open = f.open ? undefined : { badge: 'Open', label: 'Create an account', href: '/guides/add-file-uploads' }; }, 'do not agree'],
     ['a figure in the words', (b) => { b.copy = { ...b.copy, managed: { ...b.copy.managed, orderText: 'The first 5 GB are free.' } }; }],
     ['the line on which answers count, without 429', (b) => { b.copy.units.countsText = b.copy.units.countsText.replace('429', 'rate-limited'); }],
     ['charging switched on with no words for it', (b) => { b.copy = { ...b.copy, charging: true }; }],
@@ -547,7 +682,7 @@ function selfTest() {
     ['an access table with a column renamed', (b) => { b.copy.compare.facts.columns[2] = 'License'; }],
     ['the access table removed', (b) => { delete b.copy.compare.facts; }],
     ['a Filelayer access cell without its caveat', (b) => { delete b.copy.compare.facts.rows[0].cells[0].caveat; }],
-    ['a Filelayer access cell cut before "downloads of a public file are not recorded"', (b) => { const x = b.copy.compare.facts.rows[0].cells[0]; x.text = x.text.replace(/; downloads of a public file are not recorded$/, ''); }],
+    ['a Filelayer access cell cut before "downloads of a public file are not"', (b) => { const x = b.copy.compare.facts.rows[0].cells[0]; x.text = x.text.replace(/; downloads of a public file are not$/, ''); }],
     ['an Egnyte access cell without its caveat', (b) => { delete b.copy.compare.facts.rows.find((r) => r.name === 'Egnyte').cells[0].caveat; }],
     ['a Cloudinary access cell cut before ", not who asked"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Cloudinary').cells[0]; x.text = x.text.replace(/, not who asked$/, ''); }],
     ['a WorkOS FGA access cell lifted from inside "does not state a record of access checks"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'WorkOS FGA').cells[0]; x.text = 'a record of access checks'; delete x.caveat; }],
@@ -569,6 +704,7 @@ function selfTest() {
     ['an S3 caveat cut before its second quotation', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Building it yourself on S3').cells[0]; x.caveat[0] = x.caveat[0].replace(/, and "server logging.*$/, ''); }, 'is not a whole sentence'],
     ['an omission declared in the Filelayer row', (b) => { const x = b.copy.compare.facts.rows[0].cells[0]; x.omitted = [{ text: x.caveat, why: 'long' }]; delete x.caveat; }, 'the Filelayer row omits nothing'],
     ['a caveat that is null', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Egnyte').cells[0].caveat = null; }, 'is not text'],
+    ['a caveat that is null in a row whose page does not exist', (b) => { const r = b.copy.compare.facts.rows.find((x) => x.name === 'Egnyte'); r.page = '/compare/nope'; r.cells[0].caveat = null; }, 'is not text'],
     ['a caveat that is a number', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.push(7); }, 'is not text'],
     ['a caveat that is a nested list', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0]; x.caveat = [x.caveat]; }, 'is not text'],
     ['a caveat that is empty', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Vercel Blob').cells[0].caveat.push(''); }, 'is not text'],
@@ -601,19 +737,30 @@ function selfTest() {
     if (got.length !== n) bad.push(`the fact ${label} of ${name} is cut into ${got.length} sentences, not ${n}`);
   }
   if (bad.length) { for (const b of bad) console.error(`  self-test FAILED: ${b}`); process.exit(1); }
-  console.log(`build-pricing --self-test: the page, the calculator and ${PRICING} agree; every comparison cell is quoted from its page, and every access, self-hosting and licence cell from its product's fact, with that fact's sources and date; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
+  const st = scen.selfTest();
+  for (const b of st.bad) console.error(`  self-test FAILED (scenarios): ${b}`);
+  if (st.bad.length) process.exit(1);
+  console.log(`build-pricing --self-test: ${st.count} departures of the growth scenarios are refused; the page, the calculator and ${PRICING} agree; every comparison cell is quoted from its page, and every access, self-hosting and licence cell from its product's fact, with that fact's sources and date; the calculator's estimates follow the file (overage, spending limit, Free refused); ${cases.length} departures are each refused; a question resting on Portable shows only with its proof.`);
 }
 
 const args = process.argv.slice(2);
 if (args.includes('--self-test')) selfTest();
 else if (args.includes('--write')) {
   const b = current();
+  const unreadable = notTextCells(b.copy);
+  if (unreadable.length) { for (const l of unreadable) console.error(`build-pricing: ${l}`); process.exit(1); }
   writeFileSync(join(ROOT, OUT), render(JSON.parse(b.pricingText), b.copy, b.proofs));
+  writeFileSync(join(ROOT, scen.REFERENCES_OUT), `${JSON.stringify(b.scenarios.references, null, 2)}\n`);
   const left = problems(current());
   if (left.length) { for (const l of left) console.error(`build-pricing: ${l}`); process.exit(1); }
   console.log(`build-pricing: ${OUT} written from ${PRICING} (${PRICING_VERSION}) and ${COPY}.`);
 } else {
-  const left = problems(current());
+  // main's history of each scenario is read here, where a network answer can be waited for.
+  const b = current();
+  const read = args.includes('--offline') ? { main: null, why: '--offline' } : await scen.readMain(b.scenarios.scenarios.map((x) => x.file));
+  b.scenarios.main = read.main;
+  const left = problems(b);
   if (left.length) { for (const l of left) console.error(`build-pricing: ${l}`); process.exit(1); }
+  if (read.why) console.log(`build-pricing: UNVERIFIED: that main's scenario histories are still where they were (${read.why}).`);
   console.log(`build-pricing: clean. ${OUT} is what ${PRICING} (${PRICING_VERSION}, pinned) and ${COPY} render; every figure on it and in the calculator comes from the pricing file.`);
 }

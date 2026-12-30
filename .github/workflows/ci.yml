@@ -246,6 +246,9 @@ jobs:
       - name: No internal-process language on the shipped surface
         run: npm run check:language
 
+      - name: Where upload bytes go is stated with the signing store it depends on
+        run: npm run check:upload-path
+
       - name: An error code is never confused with its denial reason
         run: npm run check:error-wording
 
@@ -307,6 +310,13 @@ jobs:
       # that signs; on disk the handler streams the bytes, which are checked.
       - name: Every A1 HTTP example answers as its page shows, against the published package
         run: npm run check:a1-operations
+
+      # D165: the two A1 guides on your own access rules and on leaving
+      # Filelayer, every claim run against filelayer@VERSION from npm,
+      # self-hosted on disk and on a local S3, with no request leaving the
+      # machine. A test step only: no secret, no new permission.
+      - name: Every claim of the A1 guides on own rules and on leaving holds against the published package
+        run: npm run check:a1-guide-proofs
 
       - name: Every documented code sample runs
         run: npm run check:docs
@@ -414,6 +424,8 @@ jobs:
       - name: The website's claims and references hold
         run: |
           npm run check:web
+          npm run check:live-self-test
+          npm run check:ui-registry
           npm run check:web-samples
 
       # The guide pages under web/guides/ are GENERATED from docs/guides/*.md.

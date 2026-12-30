@@ -49,6 +49,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
+import { NOT_IN_CI } from './not-in-ci.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8'));
@@ -77,12 +78,12 @@ const CLAIMS = [
   { file: 'SECURITY.md', kind: 'version',
     re: /pre-1\.0 \(`([\d.]+)`\)/g },
   { file: 'llms.txt', kind: 'version',
-    re: /developer preview, version ([\d.]+), Apache-2\.0/g },
+    re: /Status of `@filelayer\/core`: alpha, version ([\d.]+), security fixes only/g },
   // TRUST.md is the page the README's alpha banner and the website both send a
   // sceptic to, and it is the surface this gate was NOT watching when it was
   // written -- so it sat at 0.4.3 through the whole of 0.4.4. Added 0.5.0.
   { file: 'TRUST.md', kind: 'version',
-    re: /\|\s*Version\s*\|\s*([\d.]+) — alpha\s*\|/g },
+    re: /Everything in this section is about it, at\s+version ([\d.]+)\./g },
   // /stability, the 1.0 page's answer to "should you depend on this?", names
   // the version of the earlier library (17 December 2026).
   { file: 'docs/a1-guides/stability.md', kind: 'version',
@@ -96,12 +97,14 @@ const CLAIMS = [
     re: /\|\s*Tests\s*\|\s*(\d+) across \d+ suites, every commit/g },
   { file: 'TRUST.md', kind: 'suites',
     re: /\|\s*Tests\s*\|\s*\d+ across (\d+) suites, every commit/g },
-  { file: 'README.md', kind: 'tests',
+  // packages/core/README.md, not README.md, since the two stopped being one text (24 Dec 2026,
+  // tools/package-copies.mjs): the counts describe @filelayer/core's suite.
+  { file: 'packages/core/README.md', kind: 'tests',
     re: /\| The suite \| \*\*(\d+) tests across \d+ suites\*\*/g },
-  { file: 'README.md', kind: 'suites',
+  { file: 'packages/core/README.md', kind: 'suites',
     re: /\| The suite \| \*\*\d+ tests across (\d+) suites\*\*/g },
   { file: 'packages/core/llms.txt', kind: 'version',
-    re: /developer preview, version ([\d.]+), Apache-2\.0/g },
+    re: /Status of `@filelayer\/core`: alpha, version ([\d.]+), security fixes only/g },
   { file: 'ARCHITECTURE-PROGRESSIVE.md', kind: 'version',
     re: /every item below was re-checked\s*\n?against `([\d.]+)`/g },
   // The Limitations stamp. check-package-copies.mjs also enforces this one, from
@@ -171,14 +174,14 @@ const CLAIMS = [
   // afford: the whole argument for reading our numbers is that we do not round
   // them in our favour.
   { file: 'TRUST.md', kind: 'livetests',
-    re: /live Cloudflare R2 \| (\d+) tests every commit/g },
+    re: /\| Live Cloudflare R2 \| (\d+) tests every commit/g },
   { file: 'TRUST.md', kind: 'livetests',
-    re: /live AWS S3 \| (\d+) tests every commit/g },
+    re: /\| Live AWS S3 \| (\d+) tests every commit/g },
   // The README's R2 sentence moved into the evidence table on 5 October 2026,
   // when the three places that said this became one. The phrase-based sweep
   // further down checks whatever wording it has, wherever it sits, so this
   // registered pattern is not replaced with another one that can go stale.
-  { file: 'README.md', kind: 'livetests',
+  { file: 'packages/core/README.md', kind: 'livetests',
     re: /\*\*(\d+) tests against live Cloudflare R2/g },
   { file: 'llms.txt', kind: 'livetests',
     re: /in CI on every commit \((\d+) tests each/g },
@@ -198,6 +201,16 @@ const CLAIMS = [
   // reporting twenty violations about `nanoid`.
   { file: 'packages/core/package-lock.json', kind: 'version',
     re: /"name":\s*"@filelayer\/core",\s*\n\s*"version":\s*"(\d+\.\d+\.\d+)"/g },
+
+  // HOW MANY CHECKS OF `npm run verify` CI RUNS. TRUST.md says it to a
+  // stranger deciding whether to depend on a project kept by one person and AI
+  // agents (24 December 2026). It is measured from package.json, the same way
+  // tools/verify-stepwise.mjs discovers the steps, minus the steps CI
+  // deliberately does not run (tools/not-in-ci.mjs, the list check-ci-coverage
+  // reads), and never typed by hand. The first version counted every step and
+  // so counted the local release stamp as a check CI runs.
+  { file: 'TRUST.md', kind: 'cichecks',
+    re: /every check of `npm run verify` except a local release stamp \((\d+) checks\)/g },
 
   // HOW MANY CHECKS THE STARTER'S `verify.mjs` RUNS.
   //
@@ -286,6 +299,20 @@ for (const c of claims.filter((c) => c.kind === 'minor')) {
         `${VERSION}, so the supported line is \`${MAJOR}.${MINOR}.x\`. As written, the security ` +
         `policy declares the current release unsupported.\n      > ${c.text}`,
     );
+}
+
+{
+  const verifyScript = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts?.verify ?? '';
+  const verifySteps = verifyScript.split('&&').map((x) => x.trim().replace(/^npm run /, '')).filter(Boolean);
+  const ciChecks = verifySteps.filter((g) => !NOT_IN_CI[g]).length;
+  for (const c of claims.filter((x) => x.kind === 'cichecks')) {
+    if (Number(c.value) !== ciChecks)
+      violations.push(
+        `${c.file}:${c.line} says CI runs ${c.value} checks of \`npm run verify\`; package.json's ` +
+          `verify script has ${verifySteps.length} steps, of which tools/not-in-ci.mjs keeps ` +
+          `${verifySteps.length - ciChecks} out of CI, so CI runs ${ciChecks}.\n      > ${c.text}`,
+      );
+  }
 }
 
 for (const kind of ['tests', 'suites']) {
@@ -731,10 +758,13 @@ if (recorded) {
       while ((m = re.exec(text)) !== null) {
         const n = asNumber(m[1]);
         if (n === undefined || n === perCommit) continue;
-        // `thirteen` is the nightly figure and legitimately appears beside the
-        // per-commit one; only flag it when the sentence does not say nightly.
+        // The full count is the scheduled run's figure and legitimately appears
+        // beside the per-commit one; only flag it when the sentence does not say
+        // which run. That run is once a day, not at night: GitHub starts the
+        // 04:17 UTC schedule hours late (10:13 UTC on 20 December 2026), so the
+        // pages say "daily" since then, and "nightly" is still accepted.
         const line = text.split('\n')[text.slice(0, m.index).split('\n').length - 1] ?? '';
-        if (n === totalLive && /nightly/i.test(line)) continue;
+        if (n === totalLive && /nightly|daily|once a day/i.test(line)) continue;
         violations.push(
           `${file}:${text.slice(0, m.index).split('\n').length} says ${m[1]} live-storage ` +
             `test(s) per commit; test/s3-live.test.ts has ${totalLive} with ${gatedLive} behind ` +
@@ -859,6 +889,56 @@ if (recorded) {
   }
 }
 
+// --- HOW MANY LIMITATIONS ---------------------------------------------------
+//
+// The README, TRUST.md and the trust page each say how many entries
+// LIMITATIONS.md has, spelled out ("nineteen entries"), and nothing counted
+// them: the twentieth entry, on 17 December 2026, would have left all three
+// saying nineteen with every gate green. So the numbered entries are counted
+// here, and every surface that names LIMITATIONS.md and then, in the same
+// sentence, a number of entries is held to that count.
+{
+  const LIMIT_NUM = {
+    ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+    sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+    'twenty-one': 21, 'twenty-two': 22, 'twenty-three': 23, 'twenty-four': 24,
+    'twenty-five': 25, 'twenty-six': 26, 'twenty-seven': 27, 'twenty-eight': 28,
+    'twenty-nine': 29, thirty: 30,
+  };
+  const limitations = readFileSync(join(ROOT, 'LIMITATIONS.md'), 'utf8');
+  const count = (limitations.match(/^\d+\. \*\*/gm) ?? []).length;
+  for (const file of SWEEP_SURFACES) {
+    if (/(^|\/)LIMITATIONS\.md$/.test(file)) continue;
+    let text;
+    try {
+      text = readFileSync(join(ROOT, file), 'utf8');
+    } catch {
+      continue;
+    }
+    const reported = new Set();
+    let at = text.indexOf('LIMITATIONS.md');
+    while (at >= 0) {
+      const after = text.slice(at + 'LIMITATIONS.md'.length, at + 600)
+        .replace(/<[^>]+>/g, '')
+        .replace(/\]\([^)]*\)/g, ']');
+      const sentence = after.split(/[.;]\s/)[0];
+      const m = /(?:^|[\s(])([A-Za-z-]+|\d+)\s+entries\b/.exec(sentence);
+      if (m) {
+        const n = /^\d+$/.test(m[1]) ? Number(m[1]) : LIMIT_NUM[m[1].toLowerCase()];
+        const lineNo = text.slice(0, at).split('\n').length;
+        if (n !== undefined && n !== count && !reported.has(lineNo)) {
+          reported.add(lineNo);
+          violations.push(
+            `${file}:${lineNo} says LIMITATIONS.md has ${m[1]} entries; it has ${count} ` +
+              'numbered entries.',
+          );
+        }
+      }
+      at = text.indexOf('LIMITATIONS.md', at + 1);
+    }
+  }
+}
+
 // --- the same inversion, for the VERSION claims -----------------------------
 //
 // THE FIFTH INSTANCE, and the first one a stranger could see. On 5 October 2026
@@ -945,6 +1025,18 @@ const VERSION_SWEEP_EXCEPTIONS = [
     why: 'a HISTORICAL statement in a dated blog article (blog/404-not-403-when-someone-loses-access.md), '
       + 'written by its author: the date follows the version instead of preceding it. It matches '
       + 'SEMANTICS.md §12, measured against 0.8.0 on 3 October 2026.',
+  },
+  {
+    match: /npm page of @filelayer\/core with 0\.37\.3 on 16 December/,
+    why: 'a HISTORICAL statement in a dated climb dispatch (climb/001): the release the change went out '
+      + 'with, on its date. `with` is not a dating word, so the sweep read it as current and two '
+      + 'version bumps moved it to 0.38.0 and then 0.38.1, which made it false.',
+  },
+  {
+    match: /from schema version 17, `0\.38\.0`\)/,
+    why: 'a HISTORICAL statement in SEMANTICS.md: the release that brought schema version 17. The '
+      + 'schema number sits between the dating word and the version, so the sweep read it as current '
+      + 'and the 0.38.1 bump moved it.',
   },
 ];
 
@@ -1059,6 +1151,50 @@ function sweepVersions(entries) {
           `(${DATING.slice(0, 6).join(', ')}, …)\n      so it reads as one and stays true. ` +
           'If it is neither ours nor historical, it needs an entry in\n' +
           '      VERSION_SWEEP_EXCEPTIONS with a reason.',
+      );
+    }
+
+    // THE MINOR, WRITTEN WITHOUT ITS PATCH (19 December 2026). Both
+    // READMEs said "`@filelayer/core` 0.37 receives security fixes only" and the
+    // site footer "@filelayer/core 0.37" while 0.38.0 was being prepared. The
+    // shape above needs three numbers, so it never read them, and
+    // `bump:version` rewrites x.y.z only, so nothing moved them either: they
+    // were caught by reading. A package name followed by a two-number version
+    // is a claim about the current line, and it must be this one -- unless a
+    // dating word in front of the package name makes it history ("fixed in
+    // @filelayer/core 0.36").
+    //
+    // A `>` right after a line break is read as space: the README notice is a
+    // blockquote, and a reflow that put the number on the next line ("`@filelayer/core`\n> 0.37")
+    // would otherwise hide it (found in review, 19 December 2026).
+    const MINOR = VERSION.split('.').slice(0, 2).join('.');
+    const MINOR_SHAPE = /@filelayer\/core`?(?:<\/[a-z0-9]+>)?(?:\s|&nbsp;|(?<=\n[ \t]*)>)+(?:<[a-z0-9]+[^>]*>)?`?v?(0\.\d+)(?![\d.]*\d|\.\d)/g;
+    const mre = new RegExp(MINOR_SHAPE.source, MINOR_SHAPE.flags);
+    let mm;
+    while ((mm = mre.exec(text)) !== null) {
+      const value = mm[1];
+      if (value === MINOR) continue;
+      const lineNo = text.slice(0, mm.index).split('\n').length;
+      const line = text.split('\n')[lineNo - 1] ?? '';
+      const ahead = newerThan(`${value}.0`, `${MINOR}.0`);
+      if (!ahead) {
+        const lead = text
+          .slice(Math.max(0, mm.index - 40), mm.index)
+          .replace(/<[^>]*>/g, ' ')
+          .replace(/&[a-z]+;/g, ' ')
+          .replace(/[`"'*’]/g, '')
+          .trimEnd();
+        const word = (lead.match(/([A-Za-z]+)[\s:,(\[]*$/) ?? [])[1]?.toLowerCase();
+        if (word && DATING.includes(word)) continue;
+        if (VERSION_SWEEP_EXCEPTIONS.find((e) => e.match.test(line))) continue;
+      }
+      out.push(
+        `${file}:${lineNo} names @filelayer/core \`${value}\`; packages/core/package.json is ` +
+          `${VERSION}, so the current line is ${MINOR}.\n      > ${line.trim().slice(0, 150)}\n` +
+          (ahead
+            ? '      A line that has not shipped cannot be named as the current one.'
+            : '      `bump:version` rewrites x.y.z only: write the current minor here, or put a dating ' +
+              'word in front of the package name if this is history.'),
       );
     }
   }
@@ -1177,6 +1313,25 @@ const SWEEP_CONTROLS = [
     text: 'The current release is 0.13.0 and the schema may change.',
     why: 'plain prose stating a stale version as the present state.',
   },
+  {
+    hits: true,
+    file: 'fixture.md',
+    text: '> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.13 receives security fixes only.',
+    why: 'the README line that said 0.37 while 0.38.0 was prepared: a minor with no patch, '
+      + 'which the three-number shape cannot read.',
+  },
+  {
+    hits: true,
+    file: 'fixture.html',
+    text: '      <div>\n        <h2>@filelayer/core 0.13</h2>',
+    why: 'the site footer heading, the same defect on fifty-four pages.',
+  },
+  {
+    hits: true,
+    file: 'fixture.md',
+    text: '> released. `@filelayer/core`\n> 0.13 receives security fixes only.',
+    why: 'the README notice reflowed so the minor starts the next quoted line.',
+  },
   // --- must be ACCEPTED -----------------------------------------------------
   {
     hits: false,
@@ -1224,6 +1379,24 @@ const SWEEP_CONTROLS = [
     text: `The current release is ${VERSION}.`,
     why: 'a current-state claim that is correct. The sweep must pass it without '
       + 'needing a dating word.',
+  },
+  {
+    hits: false,
+    file: 'fixture.md',
+    text: `\`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')} receives security fixes only.`,
+    why: 'the current minor, which is what the README must say.',
+  },
+  {
+    hits: false,
+    file: 'fixture.md',
+    text: 'The group revocation was fixed in @filelayer/core 0.13, and nothing else moved.',
+    why: 'a minor dated by the word in front of the package name: history, never rewritten.',
+  },
+  {
+    hits: false,
+    file: 'fixture.md',
+    text: `Install \`@filelayer/core\` ${VERSION} from npm.`,
+    why: 'a full version is the other shape\'s to judge; the minor shape must not read its first two numbers.',
   },
 ];
 

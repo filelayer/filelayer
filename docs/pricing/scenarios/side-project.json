@@ -1,0 +1,34 @@
+{
+  "id": "side-project",
+  "order": 1,
+  "placeholder": false,
+  "size": "Side project, 50 active users",
+  "product": "a side project",
+  "baseline": {
+    "date": "2026-12-20",
+    "assumptions": {
+      "activeUsers": 50,
+      "uploadsPerMonth": 300,
+      "avgUploadBytes": 1048576,
+      "downloadsPerMonth": 1800,
+      "metadataCallsPerMonth": 10000,
+      "storedGb": 4
+    },
+    "why": {
+      "activeUsers": "The size of the example.",
+      "uploadsPerMonth": "6 uploads per active user a month.",
+      "avgUploadBytes": "A typical file of 1 MiB.",
+      "downloadsPerMonth": "Each file is downloaded 6 times.",
+      "metadataCallsPerMonth": "200 listings and lookups per active user a month.",
+      "storedGb": "12 months of uploads kept."
+    }
+  },
+  "history": [
+    {
+      "date": "2026-12-20",
+      "field": "peakFactor",
+      "to": 20,
+      "reason": "The busiest second carries 20 times the average second of the month, because use concentrates in working hours and in bursts."
+    }
+  ]
+}

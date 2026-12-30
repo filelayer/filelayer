@@ -1,12 +1,15 @@
 # Limitations
 
-The complete list. The five most likely to make you decline are in the
-[README](README.md#the-five-that-make-people-decline); this is everything,
+This package receives security fixes only, so these limits stay. For
+filelayer, the current package, see https://filelayer.dev/stability.
+
+The complete list. The five to check first are in the
+[README](README.md#know-these-before-you-start); this is everything,
 because a limitations list that lives only in a README gets trimmed for length
 and the trimming is always in our favour.
 
 Each one is current as of
-`0.37.3`; where a limitation has been lifted since an earlier release, the
+`0.38.2`; where a limitation has been lifted since an earlier release, the
 [changelog](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md) says so.
 
 1. **`Range` is answered, with three documented edges.** The shipped routes
@@ -109,6 +112,9 @@ Each one is current as of
    runs it alongside the other three if you would rather schedule one thing. Plain `upload()` is
    unchanged and still the default: bytes through your server, no
    acknowledgement, every adapter.
+
+   On some S3-compatible servers it is refused: see 21.
+
 5. **Org admins and owners can read `private` files.** Deliberate, since retention
    and legal hold are their responsibility. But if you need to exclude the
    operator, you need envelope encryption and we do not have it.
@@ -117,8 +123,8 @@ Each one is current as of
    orgs inside one project cannot both have a user called `alice` meaning
    different people.
 7. **The storage adapter has run against AWS S3 since 3 October 2026, and only
-   in one region.** Twelve tests against a real bucket in `eu-north-1` on every
-   commit and a thirteenth on the nightly run, alongside the same against
+   in one region.** Fourteen tests against a real bucket in `eu-north-1` on every
+   commit and a fifteenth on the daily run, alongside the same against
    Cloudflare R2. What that does not
    cover: other regions and their endpoint quirks, S3 Express One Zone, requester
    pays, object lock, cross-region replication, and any bucket policy more
@@ -156,6 +162,12 @@ Each one is current as of
    it satisfies a request where you operate is a question for your counsel.
    And the audit half is the only half: files, grants, memberships and your own
    tables are yours to remove, and the bytes in your bucket are a separate job.
+   **To remove a person, keep their `actor` row:** call `softDeleteActor()`,
+   then replace its `external_id`. Before `0.38.0`, deleting the row left the
+   grants that person had issued live, including the ones a soft delete had
+   stopped (`MIGRATIONS.md`, entry 17, finds them); from `0.38.0`, with
+   migration 017 applied, it deletes them, and the row is still worth keeping,
+   because their audit events point to it.
    **The erasure itself is not audited.** The event that recorded it would name
    the person we were asked to remove. The `note` on each checkpoint is the
    record, which is why it is required and why a blank one is refused.
@@ -269,6 +281,59 @@ Each one is current as of
    parameters in `params`. Do not pass request input to them directly, and do
    not return a caught error's fields to the caller: log them, and answer with
    `code` when it is a `FilelayerError` and a plain 500 when it is not.
+20. **Changes reach `main` only through a pull request, but GitHub does not
+   check who merges it.** The rule on `main` requires a pull request and
+   every required CI check, and refuses force-pushes and deletion. It requires
+   no approving review. The AI coding agents that work in this repository use
+   the maintainer's GitHub account, so to GitHub a merge by the maintainer and
+   a merge by an agent are the same thing. That only the maintainer merges is
+   enforced by the configuration the agents run under, which refuses them the
+   merge, and not by GitHub. What would close it: a GitHub account of their
+   own for the agents, and one required approving review on `main`, so that a
+   merge needs the maintainer's account.
+21. **On some S3-compatible servers, direct upload is refused, and only one
+   header is tested.** Servers with the flaw known as
+   [PickBucket](https://act.security/resources/pickbucket-s3-vulnerability)
+   act on an `x-amz-copy-source` header that was not signed, so a user with an
+   upload URL could copy any object your storage key can read. Since 0.38.2,
+   `createUpload()` tests the storage and answers `storage_unsafe` on such a
+   server; `upload()` still works. `filelayer` does the same since
+   1.0.0-alpha.3.1, where every upload with `s3()` is direct, so there all
+   uploads stop. What this does not cover:
+
+   - Other unsigned `x-amz-*` headers. We have not tested what they do on
+     these servers.
+   - A server that changes while your app is running. The answer is kept until
+     the process restarts.
+   - A storage adapter you wrote yourself, unless it has the method
+     `copiesOnUnsignedHeader()`.
+   - Copies made before you upgraded. They look like any other upload.
+
+   The test can also refuse a safe server. It accepts a refusal only with the
+   code `AccessDenied` or `SignatureDoesNotMatch`; with any other answer,
+   direct upload stays refused. The error gives the status and the code: if
+   this happens to you, open an issue with both.
+
+   To close it, upgrade the server, or put a proxy in front that removes any
+   `x-amz-*` header that is not signed, or refuses the request with a 403 and
+   an S3 error body whose code is `AccessDenied`. Give Filelayer a storage key that can
+   reach only its own bucket. Tested: MinIO
+   `RELEASE.2025-10-15T17-29-55Z` and silo `RELEASE.2026-09-03` copy; silo
+   `RELEASE.2026-09-16` and Cloudflare R2 refuse. Backblaze B2
+   is untested.
+22. **A call to an S3 store has no time limit, except the copy check.** A
+   store that stops answering, before its headers or in the middle of a body,
+   holds the request, and the database connection it may have open, until
+   Node's HTTP client gives up: about 300 seconds, measured on Node 22.23 and
+   26.13 against a server that sent no headers, and against one that stopped
+   in the middle of a body. The test of item 21 is the exception: it answers
+   within 15 seconds (`COPY_CHECK_LIMIT_MS`). `filelayer`, the package that is
+   to become 1.0 and is in pre-release now, limits each control call to the
+   store to 10 seconds (completing an upload from your own code, to 120) and
+   all of them in a request to its handler to 20, though not the transfer of
+   a file's bytes, and on Node 22 only from 1.0.0-alpha.6, its next
+   pre-release. In this package, put a time limit in front of the app, such
+   as a proxy's or a platform's request timeout.
 
 ---
 

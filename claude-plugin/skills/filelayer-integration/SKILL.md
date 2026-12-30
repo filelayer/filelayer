@@ -5,7 +5,7 @@ description: "Add user-file infrastructure to a SaaS application with @filelayer
 
 # Adding user files to somebody else's SaaS
 
-> This copy describes `@filelayer/core` version 0.37.3. It ships inside the
+> This copy describes `@filelayer/core` version 0.38.2. It ships inside the
 > package, so the intended way to get it is to copy it out of your own
 > `node_modules` rather than from a repository: a skill taken from `main`
 > describes whatever is newest, which may be API your installed version does
@@ -108,7 +108,7 @@ them is a developer who should hear that before anyone installs anything.
 
 `@filelayer/core` is below `1.0`, published under the `alpha` tag, and its
 version number is the honest description of its maturity. Breaking changes
-happen on minor versions. There has been no independent security review.
+happen on minor versions.
 
 **Tell the developer this in your own first message, unprompted, and tell them
 in the same breath what it means for them specifically.** For a side project it

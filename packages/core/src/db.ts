@@ -286,7 +286,7 @@ export const MIGRATIONS_PATH = join(HERE, '..', 'migrations');
  * them. `tools/check-migrations.mjs` fails the build if this disagrees with
  * `migrations/manifest.json`.
  */
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 export interface MigrationRef {
   /** The entry number in MIGRATIONS.md. */

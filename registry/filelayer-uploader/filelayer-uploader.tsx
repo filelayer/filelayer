@@ -1,10 +1,11 @@
 "use client";
 
-// Uploads straight to storage through Filelayer's mounted handler. The server
+// Uploads with Filelayer's mounted handler, which starts and completes each upload: the bytes go
+// straight to the bucket when your store signs URLs, and through the handler otherwise. The server
 // decides who is uploading and into which workspace (resolveActor); nothing in
 // this component names a user or a workspace.
 import * as React from "react";
-import { createClient } from "@filelayer/core/client";
+import { createClient } from "filelayer/client";
 import { Button } from "@/components/ui/button";
 
 type Uploaded = { id: string; name: string };

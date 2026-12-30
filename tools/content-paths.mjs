@@ -542,7 +542,7 @@ function selfTest() {
     ['N126: a javascript: link', pass([f('web/guides/x.html', { text: '<a href="javascript:alert(1)">x</a>' })]), false],
     ['N126: a javascript: link in Markdown', pass([f('blog/x.md', { text: '[x](javascript:alert(1))' })]), false],
     ['N126: a data: source', pass([f('web/blog/x.html', { text: '<img alt="" src="data:image/svg+xml,x">' })]), false],
-    ['the generated favicon', pass([f('web/guides/x.html', { text: '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'%3E%3C/svg%3E">' })]), true],
+    ['the generated favicon', pass([f('web/guides/x.html', { text: '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 32 32\'%3E%3Crect width=\'32\' height=\'32\' fill=\'%231fd37c\'/%3E%3Cpath d=\'M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z\' fill=\'%230a0f0c\'/%3E%3C/svg%3E">' })]), true],
     ['N126: a data: link dressed as a favicon in the body', pass([f('web/guides/x.html', { text: '<a href="data:text/html,x">favicon</a>' })]), false],
     ['N130: a scheme written with an entity', pass([f('blog/x.md', { text: '<a href="java&#115;cript:alert(1)">x</a>' })]), false],
     ['N130: a scheme written with a hex entity', pass([f('blog/x.md', { text: '<a href="javascript&#x3A;alert(1)">x</a>' })]), false],

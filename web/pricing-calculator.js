@@ -1,10 +1,10 @@
 // The Filelayer Managed price calculator on filelayer.dev/pricing.
 //
 // Every price, allowance and unit weight comes from /pricing.json, the frozen
-// pricing definition that billing reads too. This file holds the formulas and
+// pricing definition. This file holds the formulas and
 // no figure: tools/build-pricing.mjs refuses it if a number from the pricing
 // file appears here, and it computes the unit examples on the page with these
-// same functions, so the page, the calculator and billing cannot disagree.
+// same functions, so the page and the calculator cannot disagree.
 //
 // The result is an estimate from the assumptions the reader enters. It is
 // never a bill.
@@ -63,6 +63,52 @@ export function estimate(pricing, planId, usage) {
 
 // --- the form on the page (only in a browser) --------------------------------
 
+/**
+ * The growth scenarios above the calculator: a slider over the rows of the
+ * table, and the chosen one loaded into the calculator. The rows come from
+ * the table's rows (data-values) and the brand references, shown only here, from
+ * /pricing-references.json. The month is estimate(), as everywhere else.
+ */
+function scenarios(pricing, form, money, syncRanges, show) {
+  const pick = document.getElementById('scenario-pick');
+  const slider = document.getElementById('scenario-slider');
+  const card = document.getElementById('scenario-card');
+  if (!pick || !slider || !card) return;
+  const rows = [...document.querySelectorAll('tr[data-scenario]')].map((tr) => ({ id: tr.dataset.scenario, ...JSON.parse(tr.dataset.values) }));
+  const words = { loadLabel: pick.dataset.loadLabel, underLoad: pick.dataset.underLoad, proNotOpen: pick.dataset.proNotOpen, closed: (pick.dataset.closed ?? '').split(' ') };
+  let refs = {};
+  const plans = Object.keys(pricing.plans);
+  const planOf = (u) => plans.find((id) => !estimate(pricing, id, u).refused) ?? plans[plans.length - 1];
+  const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+  const render = () => {
+    const s = rows[Number(slider.value)];
+    const a = s.assumptions;
+    const usage = { uploads: a.uploadsPerMonth, uploadBytes: a.avgUploadBytes, downloads: a.downloadsPerMonth, metadataCalls: a.metadataCallsPerMonth, storageGb: a.storedGb, spendingLimit: NaN };
+    const plan = planOf(usage);
+    const e = estimate(pricing, plan, usage);
+    const name = form.elements.plan.querySelector(`option[value="${plan}"]`)?.textContent ?? plan;
+    card.replaceChildren(el('h4', s.size), el('p', refs[s.id] ? `${s.product} (${refs[s.id]})` : s.product, 'kind'), el('p', `${money(e.total)} a month on ${name}`, 'month'));
+    if (words.closed.includes(plan)) card.append(el('p', words.proNotOpen, 'flag'));
+    if (s.label) card.append(el('p', words.loadLabel, 'flag'));
+    else if (words.underLoad) card.append(el('p', words.underLoad, 'flag'));
+    form.elements.plan.value = plan;
+    form.elements.uploads.value = String(a.uploadsPerMonth);
+    form.elements.size.value = String(Number((a.avgUploadBytes / MIB).toFixed(2)));
+    form.elements.downloads.value = String(a.downloadsPerMonth);
+    form.elements.metadata.value = String(a.metadataCallsPerMonth);
+    form.elements.storage.value = String(a.storedGb);
+    // On Pro the limit is required. A scenario shows its month uncapped, so it loads a limit that covers its extra:
+    // the calculator then gives the same month as the card, and says what limit that month needs.
+    form.elements.limit.value = String(pricing.plans[plan].overage ? Math.ceil(e.extra) : 0);
+    syncRanges();
+    show();
+  };
+  fetch('/pricing-references.json').then((r) => r.json()).then((x) => { refs = x; render(); }).catch(() => {});
+  slider.addEventListener('input', render);
+  pick.hidden = false;
+  render();
+}
+
 if (typeof document !== 'undefined') {
   const form = document.getElementById('calculator');
   const result = document.getElementById('calculator-result');
@@ -74,26 +120,40 @@ if (typeof document !== 'undefined') {
         const num = (n) => n.toLocaleString('en-US');
         const read = () => {
           const v = (id) => Number(form.elements[id].value || 0);
-          const limit = form.elements.limit.value === '' ? NaN : Number(form.elements.limit.value);
+          // On Pro the spending limit is required; 0 is a limit, not "none".
+          const limit = Number(form.elements.limit.value || 0);
           return {
             plan: form.elements.plan.value,
+            limitMissing: form.elements.limit.value === '',
             usage: { uploads: v('uploads'), uploadBytes: v('size') * MIB, downloads: v('downloads'), metadataCalls: v('metadata'), storageGb: v('storage'), spendingLimit: limit },
           };
         };
         const show = () => {
-          const { plan, usage } = read();
+          const { plan, usage, limitMissing } = read();
+          if (pricing.plans[plan].overage && limitMissing) {
+            result.textContent = 'On Pro a spending limit is required: enter 0 or more. With 0, a month never costs more than the plan.';
+            return;
+          }
           const e = estimate(pricing, plan, usage);
           const lines = [`${num(e.units)} units a month, ${num(e.includedUnits)} included.`];
-          if (e.refused) lines.push('Over what Free includes. Free never charges: requests past the limit are refused until the next month, or until you move to Pro.');
+          if (e.refused) lines.push('Over what Free includes. Free never charges: past the units, requests are refused until the next month; past the storage, uploads are refused until there is room. Or you can move to Pro.');
           else if (pricing.plans[plan].overage) {
             lines.push(`Extra: ${num(e.extraUnits)} units and ${num(e.extraGb)} GB of storage, ${money(e.extra)}${e.capped ? ', stopped at your spending limit; requests past it are refused' : ''}.`);
           }
           lines.push(`Estimated month: ${money(e.total)}. An estimate from the figures above, with prices ${pricing.version}. Not a bill.`);
           result.textContent = lines.join(' ');
         };
-        form.addEventListener('input', show);
+        // A slider beside each figure, on a logarithmic scale: its position p of 1000 is ten to the power (p/1000 * data-exp), minus one.
+        const ranges = [...form.querySelectorAll('input[type=range][data-for]')];
+        const toValue = (r) => Math.round(Math.exp((Number(r.value) / 1000) * Number(r.dataset.exp) * Math.LN10)) - 1;
+        const toPos = (r, v) => Math.round((Math.log10(Math.max(0, v) + 1) / Number(r.dataset.exp)) * 1000);
+        const syncRanges = () => { for (const r of ranges) r.value = String(toPos(r, Number(form.elements[r.dataset.for].value || 0))); };
+        for (const r of ranges) r.addEventListener('input', () => { form.elements[r.dataset.for].value = String(toValue(r)); });
+        form.addEventListener('input', (ev) => { if (!ranges.includes(ev.target)) syncRanges(); show(); });
         form.hidden = false;
+        syncRanges();
         show();
+        scenarios(pricing, form, money, syncRanges, show);
       })
       .catch(() => {
         result.textContent = 'The calculator could not load /pricing.json. The prices above are complete without it.';

@@ -1,0 +1,40 @@
+{
+  "id": "docs-workspace",
+  "order": 4,
+  "placeholder": false,
+  "size": "Docs workspace, 50,000 active users",
+  "product": "a docs workspace",
+  "baseline": {
+    "date": "2026-12-20",
+    "assumptions": {
+      "activeUsers": 50000,
+      "uploadsPerMonth": 150000,
+      "avgUploadBytes": 3145728,
+      "downloadsPerMonth": 750000,
+      "metadataCallsPerMonth": 10000000,
+      "storedGb": 8100
+    },
+    "why": {
+      "activeUsers": "The size of the example.",
+      "uploadsPerMonth": "3 uploads per active user a month.",
+      "avgUploadBytes": "A typical file of 3 MiB.",
+      "downloadsPerMonth": "Each file is downloaded 5 times.",
+      "metadataCallsPerMonth": "200 listings and lookups per active user a month.",
+      "storedGb": "18 months of uploads kept."
+    }
+  },
+  "history": [
+    {
+      "date": "2026-12-20",
+      "field": "storedGb",
+      "to": 8493,
+      "reason": "Computed from the same bytes as the file size: uploads x file size x months kept, in decimal GB. The first version mixed decimal MB with MiB."
+    },
+    {
+      "date": "2026-12-20",
+      "field": "peakFactor",
+      "to": 20,
+      "reason": "The busiest second carries 20 times the average second of the month, because use concentrates in working hours and in bursts."
+    }
+  ]
+}

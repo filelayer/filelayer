@@ -94,7 +94,7 @@ const NOT_SCANNED = [
   {
     path: 'docs/a1-guides/vendor/README.md',
     why:
-      'the README of filelayer@1.0.0-alpha.2 exactly as npm ships it, pinned by sha256 in ' +
+      'the README of filelayer@1.0.0-alpha.6 exactly as npm ships it, pinned by sha256 in ' +
       'tools/a1-spec.mjs and compared byte for byte with the package. Its relative links ' +
       '(docs/REFERENCE.md, skills/filelayer/SKILL.md) are paths inside that package, which ' +
       'resolve for anyone reading it on npm and not in this repository. Only its Stability ' +
@@ -103,7 +103,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/README.md',
     why:
-      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.6 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -111,7 +111,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/docs/REFERENCE.md',
     why:
-      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.6 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -119,7 +119,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/llms-full.txt',
     why:
-      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.6 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -127,7 +127,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/llms.txt',
     why:
-      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.6 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -135,7 +135,7 @@ const NOT_SCANNED = [
   {
     path: 'packages/a1/skills/filelayer/SKILL.md',
     why:
-      'the published filelayer@1.0.0-alpha.2 text, generated from the pinned specification and ' +
+      'the published filelayer@1.0.0-alpha.6 text, generated from the pinned specification and ' +
       'compared byte for byte with the package by tools/a1-spec.mjs --published (MIRRORED). Its ' +
       'paths are inside that package and its npm scripts are the reader\'s app\'s (npm run migrate), ' +
       'not this repository\'s.',
@@ -257,7 +257,8 @@ for (const doc of DOCS) {
   const md = readFileSync(abs, 'utf8');
   const lines = md.split('\n');
   const anchors = headingAnchors(md);
-  const shipsFromTarball = doc === 'README.md' || doc.startsWith('packages/core/');
+  // The root README.md no longer ships (packages/core/README.md is its own file since 24 December 2026).
+  const shipsFromTarball = doc.startsWith('packages/core/');
 
   lines.forEach((rawLine, i) => {
     const n = i + 1;
@@ -319,7 +320,7 @@ for (const doc of DOCS) {
       if (shipsFromTarball) {
         // Relative to packages/core for a shipped doc; README lives at the repo
         // root but is copied into the tarball, so it must not reach upward.
-        const fromCore = doc === 'README.md' ? rel : relative(join(ROOT, 'packages/core'), resolved);
+        const fromCore = relative(join(ROOT, 'packages/core'), resolved);
         const top = String(fromCore).split('/')[0];
         if (!TARBALL_ROOTS.has(top)) {
           fail(
@@ -553,6 +554,7 @@ for (const entry of corePkg.files ?? []) {
 // -----------------------------------------------------------------------------
 const COHERENCE_FILES = [
   'README.md',
+  'packages/core/README.md',
   'llms.txt',
   'packages/core/CHANGELOG.md',
   'packages/core/MIGRATIONS.md',

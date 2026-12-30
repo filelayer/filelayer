@@ -19,6 +19,105 @@ library is entitled to know what has already moved underneath it.
 
 ---
 
+## [0.38.2] - 2026-12-21
+
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security problem for apps that use direct upload (`createUpload()`) with a self-hosted S3-compatible server that has the flaw known as PickBucket, such as the last open-source MinIO release. There, a user who could upload a file could get a copy of any object your storage key can read, if they knew its name and exact size. Apps that only use `upload()` are not affected. There is no schema change.
+
+### Security: a direct upload could copy another object on some S3-compatible servers
+
+- `createUpload()` gives the browser a signed URL for one object. Some S3-compatible servers act on an `x-amz-copy-source` header added to that request, although it is not signed, and store a copy of another object instead: another organization's file, an object Filelayer did not store, or one in another bucket. Every version from 0.10.0 to 0.38.1 has the problem.
+- Before the first `createUpload()` in each process, Filelayer now tests the storage, with two small objects under `filelayer-probe/` that it removes. If the storage copies, the call is refused with the new error `storage_unsafe`. If the test gets no clear answer, that call fails and the next one tests again. `completeUpload()` checks too, so an upload opened before you upgraded is covered.
+- `upload()` is unchanged, and works on an affected server.
+- The storage key needs permission to write, read and delete under `filelayer-probe/`. `npx filelayer doctor` runs the same test and reports it as "unsigned copy headers".
+- Only `x-amz-copy-source` is tested. Fix the server as well: upgrade it, or put a proxy in front, as the advisory explains.
+- Upgrading does not find or remove copies already made: they look like any other upload. The [security advisory](https://github.com/filelayer/filelayer/security/advisories/GHSA-42rm-gr8p-fwh8) says what to look for in your storage logs.
+- The same release of `filelayer`, 1.0.0-alpha.3.1, fixes this there, where it affects every upload with `s3()`.
+
+## [0.38.1] - 2026-12-20
+
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug with a narrow condition: if your app passes Filelayer user ids that contain malformed text, two different users could be treated as one, and one could read, share and delete the other's private files. Ids from an auth provider, UUIDs and ordinary names, emoji included, are not affected. There is no schema change.
+
+### Security: two malformed user ids could be read as the same user
+
+- A user id with half of an emoji in it (an unpaired UTF-16 surrogate, which
+  JavaScript's `slice()` can leave when it cuts a name) was stored with the
+  character U+FFFD in its place. Two ids that differed only there became one
+  user. Such an id is now refused with `invalid_argument`. Every version from
+  0.3.0 to 0.38.0 has it.
+- Organizations were not exposed in the same way: creating a second one whose
+  id was stored the same was refused with `org_exists`. Those ids are now
+  refused too.
+- Upgrading does not separate ids that were already stored as one. To find
+  them:
+
+  ```sql
+  SELECT id, external_id FROM actor WHERE position(chr(65533) in external_id) > 0;
+  SELECT id, external_id FROM org   WHERE position(chr(65533) in external_id) > 0;
+  ```
+
+  No rows means nothing to do. A row means an id with that character was
+  stored: check which of your users used it, and whose files they are.
+
+- The audit log cuts a long user or organization id at 128 characters. If
+  the cut fell in the middle of an emoji, a call that should have been refused
+  with `not_found` failed with `invalid_argument` and was not recorded. This
+  happened when the call named a user or an organization that does not exist,
+  or stored a file for a user who is not a member of the organization. Those
+  calls now answer `not_found` and are recorded.
+
+## [0.38.0] - 2026-12-19
+
+Filelayer is a TypeScript library that stores your app's user files in your own bucket and decides, on your own Postgres, who may open each one. This release fixes a security bug: if your app deleted a user's row from the `actor` table with SQL, the share links and permissions that user had given kept working, and the ones you had already stopped by soft-deleting the user worked again. Upgrading the package is not enough: every existing database needs migration 017, or the bug is still there. If your app has ever deleted such a row, also run the query below to find the access that came back.
+
+`npm update` does not move a `^0.37` range to 0.38: install it with `npm install @filelayer/core@0.38.0`.
+
+### Security: deleting an actor's row left the access they had given alive, or brought it back
+
+- `file_grant.created_by` was `ON DELETE SET NULL`. A grant with no issuer is
+  read as one your server issued, so `DELETE FROM actor` left every grant that
+  person had issued live -- share links, public links, grants to people, orgs
+  and roles, and what was delegated below them -- including the ones
+  `softDeleteActor()` had suspended. A grant carrying `delete` let its holder
+  delete the file, for good. Every version from 0.3.0 to 0.37.3 has it.
+- The key is now `ON DELETE CASCADE`: deleting the row deletes the grants that
+  actor issued, and the delegated grants below them. The fix is in the schema
+  (version 17), not in the code: on an existing database it starts when you
+  apply `migrations/017-grant-issuer-cascade.sql` (`MIGRATIONS.md` entry 17).
+- **The migration does not repair a database where an actor row was already
+  deleted.** Those grants stay live. If your application ever ran
+  `DELETE FROM actor`, list the live grants with no issuer:
+
+  ```sql
+  SELECT g.id, g.org_id, g.file_id, g.subject_type, g.created_at, g.expires_at,
+         EXISTS (SELECT 1 FROM audit_event e
+                  WHERE e.grant_id = g.id AND e.action = 'grant.create'
+                    AND e.decision = 'allow' AND e.actor_id IS NOT NULL) AS made_by_a_person
+    FROM file_grant g
+   WHERE g.created_by IS NULL AND grant_is_live(g.id)
+   ORDER BY made_by_a_person DESC, g.created_at;
+  ```
+
+  Rows with `made_by_a_person` true were issued by a user whose row is gone. To
+  stop one:
+
+  ```sql
+  UPDATE file_grant SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
+  ```
+
+  That also stops whatever was delegated below it. Rows with `made_by_a_person`
+  false are normally grants your own server issued. If you also removed that
+  user's audit events, for example with `eraseActorFromAuditChain()`, their
+  grants show as false too, so read those by hand.
+
+### Documentation: how to remove a person
+
+- The guide on erasing a user now gives the sequence for removing a person:
+  `softDeleteActor()`, which stops their access and everything they shared,
+  then replace the row's `external_id`, keeping the `actor` row, because their
+  grants and links refer to it. It used to say to delete the rows. If you
+  followed that, see Security above.
+  `LIMITATIONS.md` (entry 11), `SEMANTICS.md` and `llms.txt` say the same.
+
 ## [0.37.3] - 2026-12-15
 
 The README only, plus what the documentation on `main` already said since

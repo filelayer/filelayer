@@ -46,6 +46,7 @@ import { S3Storage, bytesToStream, collectStream } from '../src/storage.ts';
 import { createTestDb } from '../src/db.ts';
 import { Filelayer } from '../src/filelayer.ts';
 import { REDIRECT_ACKNOWLEDGEMENT } from '../src/delivery.ts';
+import { createHash, createHmac } from 'node:crypto';
 
 const env = process.env;
 const REQUIRED = [
@@ -68,6 +69,34 @@ const skip = enabled
 const PREFIX = (env['FILELAYER_TEST_S3_PREFIX'] || 'filelayer-ci/').replace(/\/*$/, '/');
 const RUN = `${PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 8)}/`;
 const MULTIPART = env['FILELAYER_TEST_S3_MULTIPART'] === '1';
+
+/**
+ * N323. A presigned UploadPart URL, signed as `filelayer` signs its parts (SigV4 in the query, only `host`
+ * signed, UNSIGNED-PAYLOAD), so this suite can measure what the store answers on the request `filelayer`
+ * uses. Written here rather than exported from S3Storage, which presigns no parts.
+ */
+function presignPart(key: string, uploadId: string, partNumber: number): string {
+  const enc3986 = (v: string) => encodeURIComponent(v).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const base = new URL(env['FILELAYER_TEST_S3_ENDPOINT']!);
+  const bucket = env['FILELAYER_TEST_S3_BUCKET']!, region = env['FILELAYER_TEST_S3_REGION']!;
+  const pathStyle = env['FILELAYER_TEST_S3_PATH_STYLE'] !== 'false';
+  const host = pathStyle ? base.host : `${bucket}.${base.host}`;
+  const path = '/' + (pathStyle ? [bucket, ...key.split('/')] : key.split('/')).map(enc3986).join('/');
+  const amzDate = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const day = amzDate.slice(0, 8), scope = `${day}/${region}/s3/aws4_request`;
+  const query: Record<string, string> = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${env['FILELAYER_TEST_S3_ACCESS_KEY_ID']}/${scope}`,
+    'X-Amz-Date': amzDate, 'X-Amz-Expires': '60', 'X-Amz-SignedHeaders': 'host', partNumber: String(partNumber), uploadId,
+  };
+  if (env['FILELAYER_TEST_S3_SESSION_TOKEN']) query['X-Amz-Security-Token'] = env['FILELAYER_TEST_S3_SESSION_TOKEN'];
+  const qs = Object.keys(query).sort().map((k) => `${enc3986(k)}=${enc3986(query[k]!)}`).join('&');
+  const canonical = ['PUT', path, qs, `host:${host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const toSign = ['AWS4-HMAC-SHA256', amzDate, scope, createHash('sha256').update(canonical).digest('hex')].join('\n');
+  let k: Buffer = createHmac('sha256', `AWS4${env['FILELAYER_TEST_S3_SECRET_ACCESS_KEY']}`).update(day).digest();
+  for (const part of [region, 's3', 'aws4_request']) k = createHmac('sha256', k).update(part).digest();
+  const signature = createHmac('sha256', k).update(toSign).digest('hex');
+  return `${base.protocol}//${host}${path}?${qs}&X-Amz-Signature=${signature}`;
+}
 
 function makeStorage(): S3Storage {
   return new S3Storage({
@@ -296,6 +325,66 @@ describe('S3Storage against LIVE object storage', { skip }, () => {
     });
     assert.equal(asHtml.status, 403);
     assert.equal((await store.head(k))?.contentType, 'application/octet-stream');
+  });
+
+  // N323/N325. On a store that acts on an UNSIGNED x-amz-copy-source sent with a presigned PUT, an upload URL
+  // could copy another file into the upload, and createUpload() refuses such a store. What R2 and AWS answer
+  // was not measured here before: R2 refused with 403 SignatureDoesNotMatch in staging, and AWS documents
+  // 403 AccessDenied with HeadersNotSigned. This logs the store's answer (status and S3 code only: an error
+  // body can carry the signed request) and fails if the store copies, or if the check cannot read its answer
+  // -- which would leave every createUpload() on this store refused.
+  it('refuses an unsigned x-amz-copy-source on a presigned PUT, and the copy check reads that as a refusal (N323)', async () => {
+    const src = key('copy-canary.txt'), dst = key('copy-target.txt');
+    const canary = enc('copy-check canary');
+    await store.put(src, canary, 'text/plain');
+    try {
+      const up = await store.presignPut(dst, { contentLength: canary.length, contentType: 'text/plain', expiresInSeconds: 60 });
+      const answer = await fetch(up.url, {
+        method: 'PUT',
+        headers: { ...(up.headers ?? {}), 'x-amz-copy-source': `/${env['FILELAYER_TEST_S3_BUCKET']}/${src}` },
+        body: new Uint8Array(canary.length),
+      });
+      const code = /<Code>([A-Za-z]{1,40})<\/Code>/.exec(await answer.text())?.[1] ?? '-';
+      console.log(`[s3-live] ${store.provider}: a presigned PUT with an unsigned x-amz-copy-source answered ${answer.status} ${code}`);
+      const got = await store.get(dst);
+      assert.ok(!(got && got.length === canary.length && got.every((b, i) => b === canary[i])), `${store.provider} copied the canary into the upload`);
+      assert.equal(await store.copiesOnUnsignedHeader(), false, 'the copy check reads this store as one that does not copy');
+    } finally {
+      await store.delete(dst).catch(() => undefined);
+      await store.delete(src).catch(() => undefined);
+    }
+  });
+
+  // N323. The same question on UploadPart, which is what `filelayer` (packages/a1) signs for every upload,
+  // with a range as the attack uses. `filelayer` reads a refusal only with AccessDenied or
+  // SignatureDoesNotMatch; any other answer would leave every upload of a safe store refused, so this fails
+  // on one. A store that accepts the part fails it too: that answer has not been measured on it.
+  it('refuses an unsigned x-amz-copy-source on a presigned UploadPart, with a code filelayer reads as a refusal (N323)', async () => {
+    const src = key('part-canary.txt'), dst = key('part-target.bin');
+    const canary = enc('copy-check canary, part');
+    await store.put(src, canary, 'text/plain');
+    const internals = store as unknown as {
+      createMultipartUpload(key: string, contentType: string): Promise<string>;
+      abortMultipartUpload(key: string, uploadId: string): Promise<void>;
+    };
+    const uploadId = await internals.createMultipartUpload(dst, 'application/octet-stream');
+    try {
+      const answer = await fetch(presignPart(dst, uploadId, 1), {
+        method: 'PUT',
+        headers: { 'x-amz-copy-source': `/${env['FILELAYER_TEST_S3_BUCKET']}/${src}`, 'x-amz-copy-source-range': `bytes=0-${canary.length - 1}` },
+        body: new Uint8Array(canary.length),
+      });
+      const code = /<Code>([A-Za-z]{1,40})<\/Code>/.exec(await answer.text())?.[1] ?? null;
+      console.log(`[s3-live] ${store.provider}: a presigned UploadPart with an unsigned x-amz-copy-source answered ${answer.status} ${code ?? '-'}`);
+      assert.ok([400, 403].includes(answer.status) && code !== null && ['AccessDenied', 'SignatureDoesNotMatch'].includes(code), `${store.provider} answered ${answer.status} ${code ?? 'with no S3 code'}, which filelayer does not read as a refusal`);
+      // The same part without the header is stored: the refusal is about the header, not the URL.
+      const control = await fetch(presignPart(dst, uploadId, 1), { method: 'PUT', body: new Uint8Array(canary.length) });
+      await control.arrayBuffer();
+      assert.ok(control.ok, `the same part without the header answered ${control.status}`);
+    } finally {
+      await internals.abortMultipartUpload(dst, uploadId).catch(() => undefined);
+      await store.delete(src).catch(() => undefined);
+    }
   });
 
   it('surfaces a real error code rather than a bare status', async () => {

@@ -1,13 +1,13 @@
 ---
 path: /guides/private-files-per-workspace
 title: Private files per customer workspace
-description: Keep each customer's files inside their workspace. Private to the uploader by default, opened to the workspace on purpose, with every refused attempt recorded.
+description: Keep each customer's files inside their workspace. Private to the uploader by default, opened to the workspace on purpose, with refused attempts by signed-in users recorded.
 replaces: docs/guides/multi-tenant-file-access.md, blog/404-not-403-when-someone-loses-access.md
 ---
 
 # Private files per customer workspace
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.2`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed is not open yet.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
 
 In a B2B SaaS app, each customer has a workspace, and a file uploaded in one workspace must never be readable, listable or downloadable from another. This page explains how Filelayer decides who sees a file, and how to check it in your own app.
 
@@ -54,8 +54,8 @@ You give it two real sessions, user A in workspace A and user B in workspace B. 
 
 - **Sharing a file with a specific person outside the workspace** is next. Today, use a link that expires ([guide](/guides/expiring-and-revocable-file-links)) or give that person the role `viewer` in a workspace made for them.
 - **Collections with inherited permissions** come in a later release.
+- **Removing someone from a workspace doesn't revoke the links they made.** Their own access ends on the first request where your `resolveActor` returns `role: null` for them. Their links keep opening until they expire (7 days by default, 30 at most), reach their download limit or are revoked. An admin can revoke links to files with access `workspace`, but by default can't see another member's private files, or list or revoke the links to them. A lower `linkLifetimeDefault` and `linkLifetimeMax` shorten that time for new links.
 - **The audit trail is written but cannot be read** through the API yet.
-- **Managed** is not open yet.
 
 ## Where another option wins
 
@@ -63,7 +63,7 @@ You give it two real sessions, user A in workspace A and user B in workspace B. 
   - Done carefully, this is correct.
   - The cost is that the check lives in every route that touches files, and a new route can forget it.
 - **Supabase Storage with row level security.**
-  - The policy lives in the database: without a policy, uploads are refused, so a new route cannot forget it ([Storage access control](https://supabase.com/docs/guides/storage/security/access-control)).
+  - The policy lives in the database. In a private bucket, Storage refuses every file operation until a policy allows it, so a new route that sends the user's own token is still checked. A server route that uses a secret key is not: those requests skip every policy ([Storage access control](https://supabase.com/docs/guides/storage/security/access-control), updated 9 Dec 2026, checked 19 Dec 2026).
   - The cost: the tenant model is written as path conventions and SQL policies that you maintain, and a policy that covers a whole bucket, such as `using (bucket_id = 'avatars')`, lets any client list every file in it.
 - **UploadThing.**
   - Private files with short-lived signed URLs on paid plans, with nothing to run ([Regions and ACL](https://docs.uploadthing.com/regions-and-acl)).
@@ -71,7 +71,7 @@ You give it two real sessions, user A in workspace A and user B in workspace B. 
 
 ## Sources
 
-- Filelayer 1.0.0-alpha.2 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/spec/filelayer.yaml
-- Filelayer 1.0.0-alpha.2, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/src/core.ts
+- Filelayer 1.0.0-alpha.6 specification: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/spec/filelayer.yaml
+- Filelayer 1.0.0-alpha.6, where refusals are recorded: https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/src/core.ts
 - UploadThing, Regions and ACL: https://docs.uploadthing.com/regions-and-acl (read 10 Dec 2026)
-- Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026)
+- Supabase, Storage access control: https://supabase.com/docs/guides/storage/security/access-control (updated 9 Dec 2026, checked 19 Dec 2026)

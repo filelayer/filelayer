@@ -54,6 +54,7 @@ const ORIGIN = 'http://localhost:3000';
 const MOUNT = '/api/filelayer';
 const ACTOR = { user: 'user_ana', workspace: 'org_acme', role: 'member' };
 const ID = new RegExp(A1.spec.conventions.ids.pattern.slice(1, -1), 'g');
+const OPAQUE = /\.(nextCursor|requestId)$/;
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 
 const MiB = 1024 * 1024;
@@ -86,6 +87,15 @@ const SCENARIOS = {
   'shares.list#none yet': async (t) => t.file('contract.pdf', 48213, 'application/pdf'),
   'shares.revoke#revoke': async (t) => t.share(),
   'links.content#redirect': async (t) => t.share(),
+  // Someone signed in who is not a member (role null) asks for the file twice and gets 404 twice; an
+  // admin reads the trail. Two, so the page of one has a next cursor.
+  'audit.list#refusals of one file': async (t) => {
+    const m = await t.file('contract.pdf', 48213, 'application/pdf');
+    t.as({ user: 'user_9', workspace: 'org_acme', role: null });
+    for (let i = 0; i < 2; i++) await t.call(new Request(`${ORIGIN}${MOUNT}/files/${m.ids.file}/download-url`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
+    t.as({ user: 'user_ana', workspace: 'org_acme', role: 'admin' });
+    return m;
+  },
 };
 
 async function multipart(t, sent) {
@@ -138,6 +148,8 @@ export function differences(expected, actual, path = 'body', fresh = new Map()) 
     }
     if (typeof expected === 'string' && typeof actual === 'string') {
       if (TIME.test(expected) && TIME.test(actual)) return [];
+      // A cursor and a request id are opaque: any the server makes stands for the example's, but not null or empty.
+      if (OPAQUE.test(path) && actual.length) return [];
       if (/^https?:\/\//.test(expected) && /^https?:\/\//.test(actual)) {
         const ids = (expected.match(ID) ?? []).map((id) => [id, fresh.has(id) ? fresh.get(id) : id]);
         const missing = ids.filter(([, real]) => real === null || !actual.includes(real));
@@ -174,12 +186,13 @@ async function bench(mod, settings) {
   const { PGlite } = await import(pathToFileURL(mod.pglite));
   const bucket = mkdtempSync(join(tmpdir(), 'a1-bucket-'));
   const database = new PGlite();
+  let who = null;
   const fl = filelayer({
     database,
     storage: disk(bucket),
     publicUrl: ORIGIN,
     signingSecret: 'ci-only-signing-secret',
-    resolveActor: () => ACTOR,
+    resolveActor: () => who ?? ACTOR,
     settings,
   });
   await fl.ready();
@@ -190,6 +203,8 @@ async function bench(mod, settings) {
   };
   const t = {
     fl, call, put,
+    /** The next requests are this actor's (the default is ACTOR). */
+    as(actor) { who = actor; },
     async upload(name, size, contentType, { send }) {
       const up = await fl.uploads.create({ actor: ACTOR, name, size, contentType });
       if (send) await put(up.put, bytesOf(size));
@@ -295,6 +310,7 @@ async function main() {
         ['an id the URL must carry', (s) => { const b = s.operations['files.setAccess'].examples[0].response.body; b.publicUrl = b.publicUrl.replace(/file_[0-9a-z]+/, 'file_01jdz3v8k5r3y8n0d6v7x1c2bf'); }],
         ['a redirect the specification does not let the handler stream', (s) => { s.operations['links.content'].http.success = [302, 206]; }],
         ['a fresh id that is not the same everywhere', (s) => { s.operations['uploads.create'].examples[0].response.body.fileId = 'upl_01jdz3v8k4q2x7m9c5t6w0b1ae'; }],
+        ['a page of two events, where the example shows one and a next cursor', (s) => { s.operations['audit.list'].examples[0].request.query.limit = 2; }],
         ['an example with no scenario', (s) => { s.operations['files.get'].examples.push({ ...clone(s.operations['files.get'].examples[0]), name: 'unknown' }); }],
       ];
       for (const [what, change] of breaks) {

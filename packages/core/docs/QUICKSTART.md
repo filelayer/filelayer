@@ -1,5 +1,10 @@
 # Filelayer quickstart: add user files to a Node and Postgres app
 
+This quickstart is for `@filelayer/core`. @filelayer/core 0.38 is the previous
+library, with a different API. It gets security fixes only, and new projects
+should not start on it. Starting today? Use `filelayer`:
+[its README](https://github.com/filelayer/filelayer#readme).
+
 Install `@filelayer/core`, store a file, and give one user access to it, on
 your own PostgreSQL and your own bucket, with no service to sign up for. Then
 ownership, organizations and roles, share links that expire and can be revoked,
@@ -766,7 +771,7 @@ console.log(response.status, response.headers.get('content-range')); // 206 byte
 
 ### Next.js App Router, Hono and other `Request` frameworks on Node
 
-Cloudflare Workers is not supported yet (the library does not bundle for workerd), and Deno and Bun are not run in CI, so neither is claimed; both are tracked in [ROADMAP](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md).
+Cloudflare Workers is not supported (the library does not bundle for workerd), and Deno and Bun are not run in CI, so neither is claimed; both are tracked in [ROADMAP](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md).
 
 **`deliveryHandler(fl)` cannot be mounted on them.** It is a
 `node:http` handler: it takes `(req, res)` and writes to a `ServerResponse`.

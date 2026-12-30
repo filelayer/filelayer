@@ -16,9 +16,9 @@
 <meta name="description" content="These are the 10 questions we use as the public, reproducible part of each discovery reading. Anyone can give them to a coding agent and compare. Discovery gates are decided on a…">
 
 <link rel="canonical" href="https://filelayer.dev/climb/prompts-2026-11-19">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0f0c">
 <meta name="color-scheme" content="light dark">
 
 <meta property="og:type" content="article">
@@ -32,7 +32,7 @@
 <meta name="twitter:description" content="These are the 10 questions we use as the public, reproducible part of each discovery reading. Anyone can give them to a coding agent and compare. Discovery gates are decided on a…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
 
 <script type="application/ld+json">
 {
@@ -59,25 +59,20 @@
 }
 </script>
 </head>
-<body>
+<body class="doc">
 
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="wrap">
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b1020"/>
-        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -140,6 +135,7 @@
 <li>UploadThing alternatives organization roles revocable links; file upload service with organizations and revocable share links</li></ol>
 <p>Limits: the result lists for questions 9 and 10 were partly reconstructed by the agent; the absence of Filelayer holds on what was returned. Our first guides had been live 4 to 7 days, and indexing lags.</p>
 <p>Questions our own guides answer directly since 19 November: 2 and 6 (<a href="/guides/expiring-and-revocable-file-links">How do I make a file link that expires, and that I can take back?</a>), 3 (<a href="/guides/multi-tenant-file-access">How do I do multi-tenant file access control?</a>), 4 (<a href="/guides/tamper-evident-file-audit">How do I prove who accessed a file?</a>) and 8 (<a href="/guides/erasing-a-user-with-an-append-only-audit-log">How do I delete a user's data when my audit log is append-only?</a>). On those questions, an appearance through our own page is counted as &quot;own&quot;, never as an external reference.</p>
+<p>Written on 27 December 2026: since 24 December 2026, five of our comparison pages open with one of these questions, word for word, and answer it: 1 (<a href="/compare/vercel-blob">Filelayer vs Vercel Blob: when owner-only is not enough</a>), 2 (<a href="/compare/supabase-storage">Filelayer vs Supabase Storage</a>), 3 (<a href="/compare/build-it-yourself-on-s3">Filelayer vs building it yourself on S3</a>), 9 (<a href="/compare">Private files per customer in a SaaS app: five options compared</a>) and 10 (<a href="/compare/uploadthing">Filelayer vs UploadThing</a>). From then on, our pages answer every question except 5 and 7. An appearance through any of them is counted as &quot;own&quot;, and a reading taken after 24 December 2026 is not comparable with the two above on those five questions.</p>
 <p>Expected before the 1 December reading, written 22 November: &quot;Expected on 1 Dec: Filelayer appears in 0 to 1 of 10 on each set; picked 0 of 10; 0 third-party pages; default answer still build it yourself in most questions.&quot; No expectation was written before the 19 November reading.</p>
 </article>
 
@@ -151,12 +147,12 @@
   </p>
   <p>
     <a href="/guides/add-file-uploads">Quickstart</a> ·
-    <a href="/climb/">The Climb</a> ·
+    <a href="/climb/">Dispatches</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="/trust">Should you depend on this?</a>
+    <a href="/trust">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.37.3</a>. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.6 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -175,7 +171,8 @@
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
-          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
       </div>
@@ -190,7 +187,7 @@
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>
@@ -204,7 +201,7 @@
         </ul>
       </div>
       <div>
-        <h2>@filelayer/core 0.37</h2>
+        <h2>@filelayer/core 0.38 (previous)</h2>
         <ul>
           <li><a href="/skill">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>

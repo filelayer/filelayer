@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "filelayer-uploader",
+  "title": "Filelayer uploader",
+  "description": "A file input that uploads with Filelayer's mounted handler, as the signed-in user (the bytes go straight to the bucket when your store signs URLs, and through the handler otherwise), into their workspace. Private by default.",
+  "dependencies": [
+    "filelayer@1.0.0-alpha.6"
+  ],
+  "registryDependencies": [
+    "button"
+  ],
+  "files": [
+    {
+      "path": "registry/filelayer-uploader/filelayer-uploader.tsx",
+      "content": "\"use client\";\n\n// Uploads with Filelayer's mounted handler, which starts and completes each upload: the bytes go\n// straight to the bucket when your store signs URLs, and through the handler otherwise. The server\n// decides who is uploading and into which workspace (resolveActor); nothing in\n// this component names a user or a workspace.\nimport * as React from \"react\";\nimport { createClient } from \"filelayer/client\";\nimport { Button } from \"@/components/ui/button\";\n\ntype Uploaded = { id: string; name: string };\n\nexport function FilelayerUploader({\n  access,\n  baseUrl,\n  label = \"Upload a file\",\n  onUploaded,\n}: {\n  /**\n   * Default: the project's defaultAccess setting, which is private unless\n   * changed. \"public\" needs allowPublic in the project's settings; without it\n   * the upload is refused with public_access_disabled.\n   */\n  access?: \"private\" | \"workspace\" | \"public\";\n  /** Where the handler is mounted. Default /api/filelayer. */\n  baseUrl?: string;\n  label?: string;\n  onUploaded?: (file: Uploaded) => void;\n}) {\n  const files = React.useMemo(() => createClient(baseUrl ? { baseUrl } : {}), [baseUrl]);\n  const input = React.useRef<HTMLInputElement>(null);\n  const [status, setStatus] = React.useState<{ state: \"idle\" | \"uploading\" | \"done\" | \"error\"; text?: string }>({ state: \"idle\" });\n\n  async function upload(file: File) {\n    setStatus({ state: \"uploading\", text: `Uploading ${file.name}` });\n    try {\n      const uploaded: Uploaded = await files.upload(file, access ? { access } : {});\n      setStatus({ state: \"done\", text: `Uploaded ${uploaded.name}` });\n      onUploaded?.(uploaded);\n    } catch (error) {\n      // Filelayer errors carry a stable code; explain_error and the error\n      // reference say what each one means and how to fix it.\n      const code = (error as { code?: string }).code ?? \"internal\";\n      setStatus({ state: \"error\", text: `Upload failed: ${code}` });\n    } finally {\n      if (input.current) input.current.value = \"\";\n    }\n  }\n\n  return (\n    <div>\n      <input\n        ref={input}\n        type=\"file\"\n        className=\"sr-only\"\n        aria-label={label}\n        onChange={(e) => {\n          const file = e.target.files?.[0];\n          if (file) void upload(file);\n        }}\n      />\n      <Button type=\"button\" disabled={status.state === \"uploading\"} onClick={() => input.current?.click()}>\n        {label}\n      </Button>\n      <p role=\"status\" aria-live=\"polite\">{status.text}</p>\n    </div>\n  );\n}\n",
+      "type": "registry:component"
+    }
+  ],
+  "type": "registry:component"
+}

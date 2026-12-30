@@ -1,10 +1,10 @@
 {
-  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition billing reads; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging stays false until card payments are switched on (chg1).",
+  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging stays false until card payments are switched on (chg1).",
   "charging": false,
   "page": {
     "title": "Pricing",
-    "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with public prices for what goes past it, and a spending limit you set.",
-    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. You always know what you are paying: the prices below are the ones billing reads, and the calculator uses the same file."
+    "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan, open now, that never charges. A Pro plan, with public prices and a spending limit you set, is not open yet.",
+    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. Its Free plan is open; Pro is not open yet. The prices below are the approved prices for Managed, and the calculator uses the same file."
   },
   "selfHosted": {
     "name": "Self-hosted",
@@ -24,12 +24,20 @@
   },
   "managed": {
     "name": "Filelayer Managed",
-    "statusNotCharging": "These are the prices it opens with. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
+    "statusNotCharging": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
     "plans": {
       "free": {
         "name": "Free",
         "for": "Trying it, and small apps",
-        "over": "Never charged. Past what is included, requests that would need more are refused until the next month."
+        "open": {
+          "badge": "Open",
+          "label": "Create an account",
+          "href": "/guides/add-file-uploads#on-filelayer-managed"
+        },
+        "over": "Never charged. Share links and public files stop at {visitors} of the units. Past the included units, requests are refused until the next month, except listing, deleting and a further {allowance} of downloads with your API key. Past the included storage, new uploads are refused until there is room.",
+        "notes": [
+          "For businesses and professionals. Filelayer does not keep a backup copy of your files."
+        ]
       },
       "pro": {
         "name": "Pro",
@@ -39,16 +47,40 @@
     },
     "orderText": "What a plan includes is used first. Only what goes past it is billed, and only on Pro.",
     "limitText": "On Pro you set a monthly spending limit. Past it, requests that would cost more are refused with an error your app can read, and nothing is deleted. Free has no extra charges at all.",
-    "preview": "Preview (not yet open to sign-ups)",
-    "previewLine": "Filelayer Managed is in preview (not yet open to sign-ups).",
+    "preview": "Preview (not open yet)",
+    "previewLine": "The Free plan of Filelayer Managed is open. Pro is not open yet.",
     "notOpen": "Not open yet"
   },
   "units": {
     "intro": "A unit is how operations are counted. Reading costs one; an upload costs more as the file gets bigger, because storing it costs more.",
     "downloadText": "A download",
+    "linkText": "A request to a share link or a public file: {download} unit. If it is refused, such as an expired link: 0.",
     "metadataText": "A metadata call",
     "uploadText": "An upload, for each started block",
-    "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted."
+    "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted. Refused requests to share links and public files are not counted either.",
+    "visitorsText": "On Free, share links and public files stop opening when your account has used {visitors} of the month's units, which is {visitorsFree}, so that visitors cannot use up the units your own app needs. They open again on the first day of the next month, at 00:00 UTC. On Pro, they stop opening at your spending limit, and with a limit of 0, when the month's included units are used. They open again when what the month has cost beyond the plan's price is below your limit again: when a new month starts, at 00:00 UTC, or when you raise the limit."
+  },
+  "scenarios": {
+    "title": "From a side project to a document platform",
+    "intro": "Five kinds of product, each with the usage we assumed for it, priced with the same formula as the calculator below. Move the slider, then change any figure in the calculator.",
+    "note": "Illustrative product archetypes. Not actual customers or estimates of their infrastructure spend.",
+    "estimates": "Estimates, not quotes: the month comes from these assumptions and the prices in /pricing.json.",
+    "loadLabel": "not yet load-tested at this scale",
+    "underLoad": "under what a load test on staging sustained on {date}; not a production ceiling",
+    "proNotOpen": "Needs Pro, which cannot be bought yet.",
+    "noBackup": "None of these is a production setup: Filelayer does not keep a backup copy of your files.",
+    "sameFormula": "Past the last one, the same formula keeps applying.",
+    "slider": "Kind of product",
+    "baseline": "Profiles and prices were written in the same session on 20 December 2026; this is their first version.",
+    "assumptionNames": {
+      "activeUsers": "Active users",
+      "uploadsPerMonth": "Uploads a month",
+      "avgUploadBytes": "Typical upload",
+      "downloadsPerMonth": "Downloads a month",
+      "metadataCallsPerMonth": "Metadata calls a month",
+      "storedGb": "Stored"
+    },
+    "usersAreContext": "Active users are context: the price follows storage and units."
   },
   "calculator": {
     "intro": "An estimate of one month, from the figures you enter and the prices in /pricing.json. It is not a bill.",
@@ -79,11 +111,11 @@
           }
         },
         {
-          "text": "Your app's files, in your bucket, with records in your Postgres",
+          "text": "Your app's files, on Filelayer Managed or in your own bucket and Postgres",
           "source": "/compare/box-egnyte"
         },
         {
-          "text": "The permission, storage, delivery, links and trash in one place on your own infrastructure",
+          "text": "The permission, storage, delivery, links and trash in one place",
           "source": "/compare/workos-fga"
         }
       ]
@@ -150,6 +182,16 @@
         ]
       },
       {
+        "name": "Appwrite Storage",
+        "href": "/compare/appwrite",
+        "cells": [
+          "Permissions on each bucket or file, set by your code when it creates them",
+          "File tokens: expiry optional, deleted one by one, created with a server key or in the Console",
+          "File storage in Appwrite, a platform that also provides auth, databases and functions, hosted or self-hosted",
+          "One platform."
+        ]
+      },
+      {
         "name": "Build it yourself on S3",
         "href": "/compare/build-it-yourself-on-s3",
         "cells": [
@@ -181,15 +223,15 @@
           "page": "/compare/uploadthing",
           "cells": [
             {
-              "text": "each call that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file; downloads of a public file are not recorded",
-              "caveat": "In this release the trail is written but there is no operation to read it",
+              "text": "each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not",
+              "caveat": "Admins and owners read their workspace's trail with audit.list",
               "sources": [
                 "/guides/who-accessed-this-file"
               ]
             },
             {
-              "text": "it runs inside your app, on your own Postgres and S3-compatible bucket",
-              "caveat": "Filelayer Managed is not open yet",
+              "text": "yes, inside your app, on your own Postgres and S3-compatible bucket",
+              "caveat": "Filelayer Managed runs the same API for you, and its Free plan is open",
               "sources": [
                 "/guides/add-file-uploads"
               ]
@@ -455,6 +497,33 @@
           ]
         },
         {
+          "name": "Appwrite Storage",
+          "page": "/compare/appwrite",
+          "cells": [
+            {
+              "text": "its documentation says all Appwrite products, Storage among them, provide audit logs, each with the event, the actor (a user, an API key or another actor), the resource, the IP address and the time; they are kept 7 days on Pro and 1 hour on Free",
+              "sources": [
+                "https://appwrite.io/docs/advanced/security/audit-logs"
+              ],
+              "checked": "29 Dec 2026"
+            },
+            {
+              "text": "yes, with Docker or on Kubernetes with its Helm chart, with the same APIs and SDKs as the hosted service",
+              "sources": [
+                "https://appwrite.io/docs/advanced/self-hosting"
+              ],
+              "checked": "29 Dec 2026"
+            },
+            {
+              "text": "the Appwrite server is BSD-3-Clause",
+              "sources": [
+                "https://github.com/appwrite/appwrite/blob/main/LICENSE"
+              ],
+              "checked": "29 Dec 2026"
+            }
+          ]
+        },
+        {
           "name": "Building it yourself on S3",
           "page": "/compare/build-it-yourself-on-s3",
           "cells": [
@@ -500,7 +569,7 @@
   "faq": [
     {
       "q": "What happens if I go over what my plan includes?",
-      "a": "On Free, nothing is charged: requests that would need more than the plan includes are refused until the next month, or until you move to Pro. On Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
+      "a": "On Free, nothing is charged. Share links and public files stop at {visitors} of the month's units. Past the included units, requests are refused until the next month. You can still list and delete files, and download them with your API key up to a further {allowance}. Past the included storage, new uploads are refused until files leave the trash for good and make room. A file in the trash counts until its trash period ends: 30 days, unless your app sets another, and never less than 1 day. Pro is not open yet; on Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
     },
     {
       "q": "How am I billed?",
@@ -510,6 +579,10 @@
       "q": "Can I move between self-hosted and Managed?",
       "a": "The two modes share one API and one export format, so the same app moves either way by changing its configuration.",
       "proof": "Portable"
+    },
+    {
+      "q": "Where is my data stored in Managed?",
+      "a": "In the region you choose when you create the project, EU or US. You cannot change it later. [Data in the EU](/managed/data-in-the-eu) says what an EU project stores in the EU, and what is processed or kept elsewhere."
     },
     {
       "q": "Where are the terms?",

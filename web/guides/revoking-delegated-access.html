@@ -16,9 +16,9 @@
 <meta name="description" content="Most writing about file sharing stops at the first hop. You share a file with Bob, you revoke Bob, Bob is out. That design is correct and it answers a question almost nobody has,…">
 
 <link rel="canonical" href="https://filelayer.dev/guides/revoking-delegated-access">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0f0c">
 <meta name="color-scheme" content="light dark">
 
 <meta property="og:type" content="article">
@@ -32,7 +32,7 @@
 <meta name="twitter:description" content="Most writing about file sharing stops at the first hop. You share a file with Bob, you revoke Bob, Bob is out. That design is correct and it answers a question almost nobody has,…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
 
 <script type="application/ld+json">
 {
@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "@filelayer/core",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "0.37.3"
+    "softwareVersion": "0.38.2"
   },
   "author": {
     "@type": "Organization",
@@ -62,32 +62,27 @@
 }
 </script>
 </head>
-<body>
+<body class="doc">
 
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="wrap">
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b1020"/>
-        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
 </div>
 
 <main id="main" class="wrap">
-<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.37.3, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.2, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
 <article class="guide">
 <h1>How do I revoke a share after the recipient has shared it onwards?</h1>
 <p>Most writing about file sharing stops at the first hop. You share a file with Bob, you revoke Bob, Bob is out. That design is correct and it answers a question almost nobody has, because the moment a share feature is useful people start forwarding access — to a colleague, to a contractor, to a tool.</p>
@@ -266,7 +261,7 @@ END IF;</code></pre>
 <p>The question to ask is not &quot;might someone forward a link&quot; — they will, and a forwarded link is still one grant. It is &quot;<strong>can a recipient mint a new grant?</strong>&quot; If no, stop here.</p>
 <hr>
 <h2 id="if-you-would-rather-not-build-it">If you would rather not build it</h2>
-<p><a href="https://filelayer.dev" rel="noopener">Filelayer</a> is this shape, packaged. <code>parent_grant_id</code>, the recursive liveness function, the attenuation trigger with its <code>UPDATE OF</code> list, chain-wide budget consumption and the two bounds are in its schema rather than in application code, so they bind a migration and a psql session as well as the library, unless triggers are kept from firing: a superuser, or a role granted SET on <a href="https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-SESSION-REPLICATION-ROLE" rel="noopener"><code>session_replication_role</code></a>, can do that for its own session, and the table's owner can disable the trigger with <a href="https://www.postgresql.org/docs/current/sql-altertable.html" rel="noopener"><code>ALTER TABLE</code></a>, for every session until it is enabled again. In Filelayer's documented install, which applies <code>schema.sql</code> with the application's own <code>DATABASE_URL</code>, the application's role is that owner.</p>
+<p><a href="https://github.com/filelayer/filelayer" rel="noopener"><code>@filelayer/core</code></a>, the previous Filelayer package, is this shape, packaged. <code>parent_grant_id</code>, the recursive liveness function, the attenuation trigger with its <code>UPDATE OF</code> list, chain-wide budget consumption and the two bounds are in its schema rather than in application code, so they bind a migration and a psql session as well as the library, unless triggers are kept from firing: a superuser, or a role granted SET on <a href="https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-SESSION-REPLICATION-ROLE" rel="noopener"><code>session_replication_role</code></a>, can do that for its own session, and the table's owner can disable the trigger with <a href="https://www.postgresql.org/docs/current/sql-altertable.html" rel="noopener"><code>ALTER TABLE</code></a>, for every session until it is enabled again. In its documented install, which applies <code>schema.sql</code> with the application's own <code>DATABASE_URL</code>, the application's role is that owner.</p>
 <pre><code class="lang-ts">await fl.orgs.create('acme', { owner: 'alice' });
 const { id } = await fl.files.put(new TextEncoder().encode('REPORT'), {
   org: 'acme', owner: 'alice', name: 'report.pdf',
@@ -293,7 +288,8 @@ await assert.rejects(
   (e: { status?: number }) =&gt; e.status === 404,
 );</code></pre>
 <p>That block is executed by <code>npm run check:docs</code> on every commit.</p>
-<p>It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha — <a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md" rel="noopener">the trust page</a> has the numbers, including the ones sitting at zero.</p>
+<p><code>@filelayer/core</code> is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>. For <code>filelayer</code>, the current package: <a href="https://filelayer.dev/stability" rel="noopener">Stability</a>.</p>
+<p>Its successor, <code>filelayer</code> 1.0, in alpha, does not do this: it has no chains of grants and no revocation that cascades down them. A share there is a link to a file, which <code>fl.shares.revoke</code> takes back on the next request. Sharing with specific people is not in this version. <a href="https://filelayer.dev/guides/add-file-uploads" rel="noopener">Add file uploads</a>.</p>
 <hr>
 <h2 id="related">Related</h2>
 <ul><li><a href="/guides/expiring-and-revocable-file-links">How do I make a file link that expires, and that I can take back?</a> — why a presigned URL cannot be taken back, and the one query that is hard.</li>
@@ -317,10 +313,10 @@ await assert.rejects(
     <a href="/guides/add-file-uploads">Quickstart</a> ·
     <a href="/guides/">All guides</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="/trust">Should you depend on this?</a>
+    <a href="/trust">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.37.3</a>. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.6 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -339,7 +335,8 @@ await assert.rejects(
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
-          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
       </div>
@@ -354,7 +351,7 @@ await assert.rejects(
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>
@@ -368,7 +365,7 @@ await assert.rejects(
         </ul>
       </div>
       <div>
-        <h2>@filelayer/core 0.37</h2>
+        <h2>@filelayer/core 0.38 (previous)</h2>
         <ul>
           <li><a href="/skill">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>

@@ -7,11 +7,44 @@
       "name": "filelayer-uploader",
       "type": "registry:component",
       "title": "Filelayer uploader",
-      "description": "A file input that uploads straight to storage through Filelayer's mounted handler, as the signed-in user, into their workspace. Private by default.",
-      "dependencies": ["@filelayer/core"],
+      "description": "A file input that uploads with Filelayer's mounted handler, as the signed-in user (the bytes go straight to the bucket when your store signs URLs, and through the handler otherwise), into their workspace. Private by default.",
+      "dependencies": ["filelayer@1.0.0-alpha.6"],
       "registryDependencies": ["button"],
       "files": [
         { "path": "registry/filelayer-uploader/filelayer-uploader.tsx", "type": "registry:component" }
+      ]
+    },
+    {
+      "name": "share-dialog",
+      "type": "registry:component",
+      "title": "Filelayer share dialog",
+      "description": "Share a file by link: pick an expiry and a download limit, copy the link (shown once), see the file's links and revoke any of them. Calls Filelayer's mounted handler as the signed-in user.",
+      "dependencies": ["filelayer@1.0.0-alpha.6"],
+      "registryDependencies": ["button", "dialog", "input", "label"],
+      "files": [
+        { "path": "registry/share-dialog/share-dialog.tsx", "type": "registry:component" }
+      ]
+    },
+    {
+      "name": "audit-log",
+      "type": "registry:component",
+      "title": "Filelayer audit log",
+      "description": "The workspace's audit trail, newest first: who did what to which file and what was refused, with filters and paging. For admins and owners; for anyone else the server refuses it, and the component shows the refusal.",
+      "dependencies": ["filelayer@1.0.0-alpha.6"],
+      "registryDependencies": ["button", "input", "label", "table"],
+      "files": [
+        { "path": "registry/audit-log/audit-log.tsx", "type": "registry:component" }
+      ]
+    },
+    {
+      "name": "file-upload",
+      "type": "registry:component",
+      "title": "Filelayer file upload",
+      "description": "Pick or drop several files and upload them as the signed-in user, through the handler your app mounts: progress per file, cancel, and retry from where an upload stopped. Private by default.",
+      "dependencies": ["filelayer@1.0.0-alpha.6"],
+      "registryDependencies": ["button", "progress"],
+      "files": [
+        { "path": "registry/file-upload/file-upload.tsx", "type": "registry:component" }
       ]
     }
   ]

@@ -8,19 +8,28 @@ rather hear about one from you than from a customer.
 
 Read this before you decide how much to trust us.
 
-- Filelayer is **pre-1.0 (`0.37.3`) and has never been run in production by
-  anyone**, including us.
+This policy covers both Filelayer packages.
+
+- `filelayer` 1.0 is in alpha: until 1.0.0, any alpha release may change an
+  operation, a setting, an error code or a format. New projects start here.
+- `@filelayer/core` is **pre-1.0 (`0.38.2`)**: the previous library, with a
+  different API. It gets security fixes only, and new projects should not
+  start on it.
+
+For `@filelayer/core`:
+
 - The authorization core is covered by a property suite and an adversarial
   suite, both of which run in CI on every change.
 - The S3/R2 storage adapter **runs against live Cloudflare R2 and live AWS S3 in
-  CI on every commit**: 12 tests each, a thirteenth on the nightly run, in
+  CI on every commit**: 14 tests each, a fifteenth on the daily run, in
   addition to a local, signature-verifying S3 implementation. What is still
   unmeasured is load, and anything outside one region and one bucket
   configuration per provider.
-- The database schema may still change before 1.0.
 
 The complete, current list of things we know are missing or weak is
-[`LIMITATIONS.md`](LIMITATIONS.md). It is maintained as part of the release and
+[`LIMITATIONS.md`](LIMITATIONS.md) for `@filelayer/core`, and
+[packages/a1/LIMITATIONS.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/LIMITATIONS.md)
+for `filelayer`. It is maintained as part of the release and
 is deliberately not duplicated here: a second copy would be a second thing to
 forget to update. If you are assessing risk, read that list
 first: several items there are design trade-offs we made deliberately and would
@@ -39,8 +48,8 @@ Report it privately, by either route:
 - **Email:** `security@filelayer.dev`. GitHub Security Advisories remain the
   preferred route.
 
-Filelayer has one maintainer, Jorge Urios; [`TRUST.md`](TRUST.md#who-maintains-this)
-says who he is and what happens if he stops. Reports reach him directly.
+Reports go directly to Jorge Urios, who maintains Filelayer.
+[`TRUST.md`](TRUST.md#who-builds-and-maintains-filelayer) says who he is.
 
 We do not currently run a bug bounty and have no budget for one. We will say so
 plainly rather than imply a reward that does not exist.
@@ -107,12 +116,14 @@ Advisories. No plan, paid or not, receives them earlier.
 We will:
 
 - keep your report private until an advisory is published;
-- publish a GitHub Security Advisory for every confirmed vulnerability, even if
-  the affected version had no known users. A quietly patched auth bug is how a
+- publish a GitHub Security Advisory for every confirmed vulnerability. A quietly patched auth bug is how a
   project teaches people not to trust its changelog;
-- record the finding in
-  [`packages/core/CHANGELOG.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md), which already
-  contains the security defects we found in ourselves;
+- record the finding in the changelog of the package it affects:
+  [`packages/core/CHANGELOG.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md)
+  for `@filelayer/core`, which already contains the security defects we found
+  in ourselves, and
+  [packages/a1/CHANGELOG.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md)
+  for `filelayer`;
 - credit you by whatever name and link you ask for, or not at all if you prefer.
 
 We ask that you give us the 90-day window before disclosing publicly, and that
@@ -122,18 +133,27 @@ failure on our side, and we will say so in the advisory.
 
 ## Supported versions
 
-Pre-1.0, only the latest minor release receives fixes, today `0.37.x`. Every
-earlier version is unsupported, and there is no long-term support branch and no
-backporting. See [Versioning](README.md#versioning) in the README.
+Two release lines receive fixes today. Every other version is unsupported, and
+there is no long-term support branch and no backporting.
 
-| Version | Supported |
-|---|---|
-| `0.37.x` | Yes |
-| `0.35.x` and earlier | No |
+| Package | Version | Supported | |
+|---|---|---|---|
+| `filelayer` | the latest `1.0.0-alpha` release | Yes | fixes ship in a new alpha release |
+| `filelayer` | earlier `1.0.0-alpha` releases | No | |
+| `@filelayer/core` | `0.38.x` | Yes | security fixes only |
+| `@filelayer/core` | `0.37.x` and earlier | No | |
 
-Earlier versions with known defects, so you know to upgrade rather than patch:
+How each package is versioned:
+[`@filelayer/core`](https://github.com/filelayer/filelayer/blob/main/packages/core/README.md#versioning),
+[`filelayer`](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/README.md#stability).
 
-- Every version with `org` or `role` grant subjects, before `0.36.1`: a holder of a grant to a group with `share` could revoke the links a colleague had issued through it, and the group grant itself. Denial of service inside one group; nothing disclosed. Fixed in `0.36.1`, see its [changelog entry](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md).
+Earlier versions of `@filelayer/core` with known defects, so you know to upgrade rather than patch:
+
+- In `0.10.0` through `0.38.1`, with `directUpload` on and a self-hosted S3-compatible server that has the flaw known as PickBucket: a user who can upload could get a copy of any object your storage key can read. Uploads that go through your server with `upload()` are not affected. `0.38.2` refuses direct uploads on such a server; the server itself still needs the fix. See [GHSA-42rm-gr8p-fwh8](https://github.com/filelayer/filelayer/security/advisories/GHSA-42rm-gr8p-fwh8).
+- Every version before `0.38.1`: two users whose ids differed only in malformed text (an unpaired UTF-16 surrogate) were treated as one, and one could read, share and delete the other's private files. Ids from an auth provider, UUIDs and ordinary names are not affected. Fixed in `0.38.1`. See [GHSA-2wf3-8wxr-f63j](https://github.com/filelayer/filelayer/security/advisories/GHSA-2wf3-8wxr-f63j).
+- Every version before `0.38.0`: deleting a user's `actor` row with your own SQL left the links and grants that user created working, and brought back the ones `softDeleteActor` had stopped. Fixed in `0.38.0`; an existing database also needs migration 017, and neither closes access that already came back. See [GHSA-wq83-6m55-r2qv](https://github.com/filelayer/filelayer/security/advisories/GHSA-wq83-6m55-r2qv) and the [changelog entry](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md).
+- Every version with `org` or `role` grant subjects, before `0.36.1`: a holder of a grant to a group with `share` could revoke the links a colleague had issued through it, and the group grant itself. Denial of service inside one group; nothing disclosed. Fixed in `0.36.1`, see [GHSA-g924-7xrj-g493](https://github.com/filelayer/filelayer/security/advisories/GHSA-g924-7xrj-g493) and the [changelog entry](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md).
 - `0.10.x` and earlier: `shares.revoke(grantId)` could report success and leave a named user's access working. Fixed in `0.11.0`, see its [changelog entry](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md).
 - `0.11.x` and earlier: `FsStorage` wrote world-readable bytes. Fixed in `0.12.0`.
 - `0.3.0` through `0.5.3`: a remote unauthenticated denial of service and a tenant takeover, both fixed in `0.6.0`. See GHSA-835c-wg3v-pv7q and the [changelog entry](https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md).
+- `0.3.0` through `0.4.4`: a `password` passed to `share()` for a subject other than a link was stored and never checked, so a file shared with the `anonymous` subject could be opened without it. Share links were not affected. Fixed in `0.5.0`. See [GHSA-3w85-9hp5-cxrh](https://github.com/filelayer/filelayer/security/advisories/GHSA-3w85-9hp5-cxrh).

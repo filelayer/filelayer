@@ -1,0 +1,20 @@
+{
+  "run": "ec1-50481460089",
+  "date": "2026-12-19T11:24:57.986Z",
+  "environment": "staging",
+  "regions": [
+    "eu",
+    "us"
+  ],
+  "sustained_ops_per_second": {
+    "upload": 5,
+    "download": 10,
+    "metadata": 10
+  },
+  "stored_bytes_per_project": 5473080960,
+  "limits_note": "Staging on the Neon free plan and under the ec1 load ceiling; not a production ceiling.",
+  "source": {
+    "file": "ops/evidence/staging-load-2026-12-19.json",
+    "sha256": "c12780fd444f782b3a924cf7ae7fba1f036be44a3af50f5b550336e5f010c97d"
+  }
+}

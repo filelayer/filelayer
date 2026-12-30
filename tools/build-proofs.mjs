@@ -39,7 +39,8 @@ export const SITE = 'https://filelayer.dev';
 export const GH = 'https://github.com/filelayer/filelayer/blob/main/';
 export const TARGETS = [
   { file: 'web/index.html', kind: 'html' },
-  { file: 'README.md', kind: 'md' },
+  // Not README.md since 24 December 2026: the proofs line is @filelayer/core's, and the root README
+  // stopped being the same text as packages/core/README.md (tools/package-copies.mjs).
   { file: 'packages/core/README.md', kind: 'md' },
 ];
 const START = '<!-- proofs:start -->';
@@ -201,9 +202,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ['a proof somewhere else', w(3, { href: 'https://example.com/p', evidence: [{ label: 'x', url: 'https://example.com/p' }] }), repo(w(3, { href: 'https://example.com/p', evidence: [{ label: 'x', url: 'https://example.com/p' }] })), false],
       ['a repository file that does not exist', w(3, { href: `${GH}nope.md`, evidence: [{ label: 'x', url: `${GH}nope.md` }] }), repo(w(3, { href: `${GH}nope.md`, evidence: [{ label: 'x', url: `${GH}nope.md` }] })), false],
       ['a line written by hand with no data', empty, repo(empty, { 'web/index.html': `${START}\n<p class="proofs"><a href="/trust">Secure.</a></p>\n${END}` }), false],
-      ['a generated line missing from a README', empty, repo(empty, { 'README.md': 'The file layer for SaaS applications.' }), false],
-      ['two generated lines in one file', empty, repo(empty, { 'README.md': `${region(empty, 'md')}\n${region(empty, 'md')}` }), false],
-      ['the words outside the generated line', empty, repo(empty, { 'README.md': `${region(empty, 'md')}\n**[Easy.](/x) Secure.**` }), false],
+      ['a generated line missing from a README', empty, repo(empty, { 'packages/core/README.md': 'The file layer for SaaS applications.' }), false],
+      ['two generated lines in one file', empty, repo(empty, { 'packages/core/README.md': `${region(empty, 'md')}\n${region(empty, 'md')}` }), false],
+      ['the words outside the generated line', empty, repo(empty, { 'packages/core/README.md': `${region(empty, 'md')}\n**[Easy.](/x) Secure.**` }), false],
       ['the words in a guide', empty, repo(empty, { 'docs/guides/a.md': '# Files\n\nEasy. Secure. Reliable.' }), false],
     ];
     let bad = 0;

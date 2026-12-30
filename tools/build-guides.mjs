@@ -64,12 +64,55 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAll as compareFacts, selfTest as compareFactsSelfTest } from './check-compare-facts.mjs';
+import { DOCS, fileOf, openingProblems, publicList, readRegister } from './legal-versions.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
+
+// WHAT FILELAYER DOES NOT DO HAS ONE SOURCE: the LIMITATIONS.md the package ships. The package is
+// found, not named: the one directory under packages/ that holds filelayer's specification,
+// spec/filelayer.yaml (on main its package.json is private, so nothing is
+// published from here; it is mirrored from the tag and compared with npm by check:a1-spec). /trust and /stability carry the list where
+// their markdown has the marker line, from its first "## " section on, one heading level down.
+// Until alpha.4 each page kept its own list, and the two said different things.
+export function limitsSource(root = ROOT) {
+  const found = readdirSync(join(root, 'packages')).filter((d) => existsSync(join(root, 'packages', d, 'spec', 'filelayer.yaml')));
+  if (found.length !== 1) throw new Error(`one package under packages/ holds spec/filelayer.yaml and is the source of filelayer's limits; found ${found.length}`);
+  if (!existsSync(join(root, 'packages', found[0], 'LIMITATIONS.md'))) throw new Error(`packages/${found[0]} has no LIMITATIONS.md`);
+  return `packages/${found[0]}/LIMITATIONS.md`;
+}
+export const LIMITS_MARKER = '<!-- the list in the package LIMITATIONS.md -->';
+export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
+// A CORRECTION, NOT A SECOND LIST. The package on npm cannot change until its next release, and
+// Managed can change before that. When a sentence in the published LIMITATIONS.md stops being
+// true, the pages print the corrected sentence in its place, and only that sentence: each entry
+// must match the package text exactly once, so the build fails the day a release fixes or
+// rewords it, and the entry is then deleted. Until 23 December 2026 the list said the app's
+// role could never remove audit events; Managed then let it remove expired ones.
+// filelayer 1.0.0-alpha.5 says so itself, so that correction is gone.
+// 27 December 2026: alpha.5 said every download is sent with nosniff, which was
+// not so with delivery "redirect"; filelayer 1.0.0-alpha.6 says so itself, so
+// that correction is gone too.
+export const LIMITS_CORRECTIONS = [];
+export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8'), corrections = LIMITS_CORRECTIONS) {
+  for (const { was, now } of corrections) {
+    const n = text.split(was).length - 1;
+    if (n !== 1) throw new Error(`the package LIMITATIONS.md says ${JSON.stringify(was)} ${n} times, not once: a release changed it, so delete its entry in LIMITS_CORRECTIONS`);
+    text = text.replace(was, now);
+  }
+  const from = text.search(/^## /m);
+  if (from < 0) throw new Error('the package LIMITATIONS.md has no "## " section');
+  return text.slice(from).replace(/^## /gm, '### ').replace(/\n*$/, '\n');
+}
+function withLimits(md, src, text, corrections) {
+  const n = md.split(LIMITS_MARKER).length - 1;
+  if (LIMITS_PAGES.includes(src) !== (n === 1)) throw new Error(`${src}: the marker ${LIMITS_MARKER} must be in ${LIMITS_PAGES.join(' and ')}, once each, and nowhere else (found ${n})`);
+  return n ? md.replace(LIMITS_MARKER, limitsBlock(text, corrections).trimEnd()) : md;
+}
 const SRC = join(ROOT, 'docs', 'guides');
 const OUT = join(ROOT, 'web', 'guides');
 const SITE = 'https://filelayer.dev';
@@ -79,7 +122,7 @@ const VERSION = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json')
 
 // ---- THE A1 GUIDES (D099) ---------------------------------------------------
 //
-// Pages for filelayer@1.0.0-alpha.2 live in docs/a1-guides/ and are served
+// Pages for filelayer@1.0.0-alpha.6 live in docs/a1-guides/ and are served
 // beside the 0.37 guides, under /guides/ and in the same index. Their code is
 // not written in the page: a line `{{example: <ref>}}` is replaced by what the
 // specification of that version says, from docs/a1-guides/spec/filelayer.json
@@ -264,7 +307,6 @@ const AUTHOR = { name: 'Jorge Urios', url: 'https://github.com/jorgeurios' };
 const CLIMB_BYLINE = 'Jorge • Filelayer';
 const CLIMB_BYLINE_AUTHOR = 'Jorge';
 const CLIMB_NOTE = "Written by Filelayer's AI agents from the project's records, reviewed and approved by Jorge.";
-const CLIMB_HELDOUT = 'The discovery gate uses a held-out prompt set that is never published. Our own Dispatches never count as an external reference.';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const longDate = (iso) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -735,8 +777,10 @@ function render(md, file) {
 // `replaces:` names the 0.37 sources it covers, and nothing here lists them.
 const A1_QUICKSTART = { href: '/guides/add-file-uploads', title: 'Add file uploads to a Next.js app' };
 const EARLIER_COUNTERPART = {}; // filled from the 1.0 pages' `replaces:`, below
+// TRUST.md is not in the list: it opens with filelayer 1.0 and gives the earlier
+// library its own section, so the line would contradict the page (20 December 2026).
 const teachesEarlier = (src, isIndex = false) =>
-  ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md', 'TRUST.md'].includes(src) ||
+  ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md'].includes(src) ||
   src.startsWith('blog/') ||
   (src.startsWith('docs/guides/') && !isIndex);
 // The line itself. /skill is written by hand and carries the same line, which
@@ -774,12 +818,11 @@ const clip = (s, n) => {
 // A PAGE IN ANOTHER LANGUAGE (the Spanish legal notice, 4 Dec 2026) says so in
 // <html lang> and in the JSON-LD; the header and footer stay in English and
 // carry lang="en" themselves, so a screen reader switches voice correctly.
-function page({ url, source, title, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null, earlier = false }) {
+function page({ url, source, title, tabTitle = null, lede, body, post = null, blogIndex = false, climb = null, lang = 'en', software = null, earlier = false, noindex = false }) {
   const chromeLang = lang === 'en' ? '' : ' lang="en"';
   // Every page's Quickstart is filelayer 1.0's, as the header's is (17 December
-  // 2026). A page about the 1.0 package answers "should you depend on this?"
-  // with the stability policy of 1.0, not with the trust page (TRUST.md
-  // describes 0.x).
+  // 2026). A page about the 1.0 package links its stability policy; the others
+  // link the trust page, which covers both packages.
   const quickstart = A1_QUICKSTART.href;
   // With the Quickstart links on 1.0, a page that is not about 1.0 links the
   // 0.37 quickstart from the name of its library, so /quickstart stays
@@ -823,7 +866,7 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
   // pages at all. They had been live, and in Google's indexing queue, with
   // titles that would have been cut mid-sentence.
   const withBrand = `${title} · Filelayer`;
-  const pageTitle = withBrand.length <= 70 ? withBrand : title;
+  const pageTitle = tabTitle ?? (withBrand.length <= 70 ? withBrand : title);
   const ld = {
     '@context': 'https://schema.org',
     '@type': 'TechArticle',
@@ -897,10 +940,10 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
 <title>${esc(pageTitle)}</title>
 <meta name="description" content="${esc(desc)}">
 
-<link rel="canonical" href="${url}">
+<link rel="canonical" href="${url}">${noindex ? '\n<meta name="robots" content="noindex">' : ''}
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0f0c">
 <meta name="color-scheme" content="light dark">
 
 <meta property="og:type" content="article">
@@ -914,31 +957,26 @@ function page({ url, source, title, lede, body, post = null, blogIndex = false, 
 <meta name="twitter:description" content="${esc(desc)}">
 <meta name="twitter:image" content="${SITE}/og.png">
 
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
 
 <script type="application/ld+json">
 ${JSON.stringify(ld, null, 2)}
 </script>
 </head>
-<body>
+<body class="doc">
 
 <a class="skip" href="#main"${chromeLang}>Skip to content</a>
 
 <div class="wrap"${chromeLang}>
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b1020"/>
-        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
@@ -957,9 +995,9 @@ ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
   </p>
   <p>
     <a href="${quickstart}">Quickstart</a> ·
-    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : '/guides/'}">${climb ? 'The Climb' : post || blogIndex ? 'All articles' : 'All guides'}</a> ·
+    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : url.includes('/compare/') ? '/compare' : '/guides/'}">${climb ? 'Dispatches' : post || blogIndex ? 'All articles' : url.includes('/compare/') ? 'All comparisons' : 'All guides'}</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="${trust}">Should you depend on this?</a>
+    <a href="${trust}">What is tested</a>
   </p>
   <p class="fine">
     ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · ${core037}`}` : core037}. Apache-2.0, with a patent grant.
@@ -996,18 +1034,89 @@ ${siteFooter()}
 // The markdown stays the single source: this renders it, `npm run check:guides`
 // re-renders in memory and fails on a one-byte difference, and there is no
 // second copy to drift.
-// THE LINE ABOVE EVERY MANAGED LEGAL TEXT, outside it: the texts are approved
+// THE LINE UNDER THE TITLE OF EVERY MANAGED LEGAL TEXT, not part of it: the texts are approved
 // as they are and pinned, so when they apply is said by the page, not by them.
-// Every Managed legal page and its index must carry it (checked below).
+// Every Managed legal page and its index must carry it (checked below) while MANAGED_OPEN is
+// false, and none may once it is true. It is not a switch of its own: it is whether /pricing
+// opens the Free plan (docs/pricing/pricing.json, managed.plans.free.open), because with two
+// switches /pricing could say "Create an account" while the terms said "not open yet", and
+// every check passed. Open only when sign-up works in production, and then each text needs a
+// version in force that somebody approved (openingProblems): nobody accepts a text that can
+// still change.
+const MANAGED_OPEN = Boolean(JSON.parse(readFileSync(join(ROOT, 'docs/pricing/pricing.json'), 'utf8')).managed.plans.free.open);
 const MANAGED_NOT_OPEN = {
-  en: 'Filelayer Managed is not open yet. These terms apply from the day it opens.',
-  es: 'Filelayer Managed todavía no está abierto. Estas condiciones se aplican desde el día en que abra.',
+  en: 'Filelayer Managed is not open yet.',
+  es: 'Filelayer Managed todavía no está abierto.',
 };
-const managedNotice = (lang) => `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}</strong></p>`;
+// Under the title, where every other page has its note: above it, the line sat
+// squeezed between the header's band and the title's.
+const underTitle = (html, note, file) => {
+  const at = html.indexOf('</h1>\n');
+  if (at < 0) throw new Error(`build-guides: ${file}: no title to put the Managed notice under`);
+  return html.slice(0, at + 6) + note + html.slice(at + 6);
+};
+const managedNotice = (lang, version = '') => MANAGED_OPEN ? '' : `<p class="alpha-line" role="note"><strong>${esc(MANAGED_NOT_OPEN[lang] ?? MANAGED_NOT_OPEN.en)}${version && ` ${version}`}</strong></p>`;
 // The Filelayer Managed legal pages (tools/managed-legal.mjs), from their manifest.
 const MANAGED_LEGAL = existsSync(join(ROOT, 'legal/managed/manifest.json'))
   ? JSON.parse(readFileSync(join(ROOT, 'legal/managed/manifest.json'), 'utf8')).pages.map((p) => ({ ...p, route: p.route ?? `/managed/${p.slug}` }))
   : [];
+
+// THEIR PUBLISHED VERSIONS (tools/legal-versions.mjs). Each has a page at an
+// address that never changes and, beside it, its exact text: the bytes whose
+// sha256 a sign-up records. The document's own page says which version it
+// shows, links the others, and announces one that does not apply yet.
+const LEGAL = readRegister(ROOT);
+const LEGAL_VERSIONS = (LEGAL.register?.versions ?? []).flatMap((v) => Object.entries(DOCS[v.doc]).map(([lang, slug]) => {
+  const file = fileOf(slug, v.version);
+  return { ...v, lang, slug, file, route: `/managed/${file}`, textRoute: `/managed/${file}.txt`, text: LEGAL.texts[`${file}.md`], sha: v.texts[lang] };
+}));
+const legalDate = (iso, lang) => `<time datetime="${iso}">${new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time>`;
+const LEGAL_WORDS = {
+  en: {
+    shown: (v) => `This is version ${v.version}, which applies from ${legalDate(v.effective, 'en')}.`,
+    shows: (v) => `The permanent address of version ${v.version}: <a href="${v.route}">${SITE}${v.route}</a>.`,
+    next: (v) => `<a href="${v.route}">Version ${v.version}</a> applies from ${legalDate(v.effective, 'en')}.`,
+    earlier: (l) => `Earlier versions: ${l}.`,
+    fixed: (v, after) => `Version ${v.version}, at its permanent address. It applies from ${legalDate(v.effective, 'en')}${after ? ` until <a href="${after.route}">version ${after.version}</a> does, on ${legalDate(after.effective, 'en')}` : ''}.`,
+    exact: (v) => `<a href="${v.textRoute}">Exact text</a>, SHA-256 <code>${v.sha}</code>. <a href="/managed/${v.slug}">The version shown today</a>.`,
+    title: (t, n) => `${t}, version ${n}`,
+  },
+  es: {
+    shown: (v) => `Esta es la versión ${v.version}, que se aplica desde el ${legalDate(v.effective, 'es')}.`,
+    shows: (v) => `La dirección permanente de la versión ${v.version}: <a href="${v.route}">${SITE}${v.route}</a>.`,
+    next: (v) => `La <a href="${v.route}">versión ${v.version}</a> se aplica desde el ${legalDate(v.effective, 'es')}.`,
+    earlier: (l) => `Versiones anteriores: ${l}.`,
+    fixed: (v, after) => `Versión ${v.version}, en su dirección permanente. Se aplica desde el ${legalDate(v.effective, 'es')}${after ? ` hasta que se aplique la <a href="${after.route}">versión ${after.version}</a>, el ${legalDate(after.effective, 'es')}` : ''}.`,
+    exact: (v) => `<a href="${v.textRoute}">Texto exacto</a>, SHA-256 <code>${v.sha}</code>. <a href="/managed/${v.slug}">La versión que se muestra hoy</a>.`,
+    title: (t, n) => `${t}, versión ${n}`,
+  },
+};
+/** The lines under a legal text's title about its versions: none for a text that has none. */
+/** The version a document's own page shows, or undefined. */
+function legalShown(s) {
+  const all = s.legalVersion ? [] : LEGAL_VERSIONS.filter((v) => v.slug === s.src.replace(/^legal\/managed\//, '').replace(/\.md$/, ''));
+  return all.find((v) => v.version === LEGAL.register.inForce[v.doc]);
+}
+/** The line under a legal page's title: that Managed is not open, and which version the page shows. */
+function legalLine(s) {
+  const v = legalShown(s);
+  if (MANAGED_OPEN) return v ? `<p class="fine">${LEGAL_WORDS[v.lang].shown(v)}</p>` : '';
+  return managedNotice(s.lang ?? 'en', v && LEGAL_WORDS[v.lang].shown(v));
+}
+function legalVersionNote(s) {
+  const p = (x) => `<p class="fine">${x}</p>\n`;
+  const of = (slug) => LEGAL_VERSIONS.filter((v) => v.slug === slug);
+  if (s.legalVersion) {
+    const v = s.legalVersion;
+    return p(LEGAL_WORDS[v.lang].fixed(v, of(v.slug).find((x) => x.version === v.version + 1))) + p(LEGAL_WORDS[v.lang].exact(v));
+  }
+  const all = of(s.src.replace(/^legal\/managed\//, '').replace(/\.md$/, ''));
+  if (!all.length) return '';
+  const W = LEGAL_WORDS[all[0].lang];
+  const n = LEGAL.register.inForce[all[0].doc];
+  const before = all.filter((v) => v.version < n).map((v) => `<a href="${v.route}">${v.version}</a>`).join(', ');
+  return p(W.shows(all[n - 1])) + all.filter((v) => v.version > n).map((v) => p(W.next(v))).join('') + (before ? p(W.earlier(before)) : '');
+}
 
 const sources = [
   ...readdirSync(SRC)
@@ -1033,14 +1142,6 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
-  // AND THE PAGE THAT ARGUES AGAINST ADOPTING IT.
-  //
-  // `TRUST.md` is the honest answer to "should you depend on this?", zeros
-  // included, and until now it was only on GitHub -- so every page on this site
-  // linked to it and none of them could be read without leaving the site. A
-  // reader deciding whether to adopt is looking for exactly the disqualifying
-  // information, and a vendor that supplies it is more useful than one that
-  // makes them go and find it.
   // THE USAGE REPORT, because an adopter deciding whether to share one reads
   // what it contains first, and that page should not need GitHub.
   {
@@ -1064,9 +1165,10 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
-  // THE PRIVACY POLICY FOR BUYERS, linked from the pricing page and the terms.
+  // THE PRIVACY POLICY, linked from the pricing page and the terms. Once Managed is open it is
+  // the one in force there, which also covers people who buy a plan or write to us.
   {
-    src: 'legal/PRIVACY.md',
+    src: MANAGED_OPEN ? 'legal/managed/privacy.md' : 'legal/PRIVACY.md',
     out: 'privacy.html',
     url: `${SITE}/privacy`,
     slug: null,
@@ -1100,6 +1202,16 @@ const sources = [
     isGuide: false,
     isIndex: false,
   },
+  // Where an EU project's data is stored and where it is not, from the
+  // data processing agreement (clauses 6 and 10, Annex III).
+  {
+    src: 'docs/managed/data-in-the-eu.md',
+    out: 'managed/data-in-the-eu.html',
+    url: `${SITE}/managed/data-in-the-eu`,
+    slug: null,
+    isGuide: false,
+    isIndex: false,
+  },
   // THE FILELAYER MANAGED LEGAL PAGES, written by tools/managed-legal.mjs from
   // the reviewed texts (legal/managed/manifest.json lists them). None until
   // their fills are approved.
@@ -1114,6 +1226,16 @@ const sources = [
         ...(p.lang === 'en' ? {} : { lang: p.lang }),
       }))
     : []),
+  ...LEGAL_VERSIONS.map((v) => ({
+    src: `legal/managed/versions/${v.file}.md`,
+    out: `managed/${v.file}.html`,
+    url: `${SITE}${v.route}`,
+    slug: null,
+    isGuide: false,
+    isIndex: false,
+    legalVersion: v,
+    ...(v.lang === 'en' ? {} : { lang: v.lang }),
+  })),
 ];
 
 // THE BLOG (D070, 21 Nov 2026): filelayer.dev/blog is the original home of the
@@ -1128,6 +1250,12 @@ const sources = [
 //     authorNote: One or two sentences, written by the author, in markdown.
 //     ---
 //     # The title
+//
+// Optional: `pageTitle:`, a shorter title for the browser tab and search
+// results only, when the article's own title is over the 70 characters check:web
+// allows there (26 Dec 2026: an 85-character title). The h1, the Open Graph and
+// JSON-LD titles and the blog index keep the article's title as written, so the
+// text the author approved is not cut; the short one is reviewed like any text.
 //
 // Both fields are required; nothing is defaulted, so no page goes out with an
 // invented date or a note nobody wrote. The index exists only when there is at
@@ -1149,12 +1277,13 @@ function frontMatter(md, file) {
     fields[kv[1]] = /^".*"$/.test(v) ? v.slice(1, -1) : v;
   }
   for (const k of Object.keys(fields)) {
-    if (!['title', 'date', 'authorNote'].includes(k)) throw new Unsupported(file, 1, `front matter field ${k} is not one this generator reads (title, date, authorNote)`, k);
+    if (!['title', 'date', 'authorNote', 'pageTitle'].includes(k)) throw new Unsupported(file, 1, `front matter field ${k} is not one this generator reads (title, date, authorNote, pageTitle)`, k);
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.date ?? '') || Number.isNaN(Date.parse(fields.date))) {
     throw new Unsupported(file, 1, 'date must be YYYY-MM-DD', fields.date ?? '(missing)');
   }
   if (!fields.authorNote) throw new Unsupported(file, 1, 'authorNote is required; it is written by the author', '(missing)');
+  if (fields.pageTitle !== undefined && !fields.pageTitle.trim()) throw new Unsupported(file, 1, 'pageTitle, when given, is the text of the browser tab and cannot be empty', '(empty)');
   let body = md.slice(m[0].length);
   // The title may be given in the front matter instead of as an h1, never both.
   const hasH1 = /^# /m.test(body);
@@ -1262,12 +1391,36 @@ if (process.argv.includes('--a1-self-test')) {
       }
     }
   }
+  // The limits list: one source, on the two pages and nowhere else (N343).
+  {
+    const src = '## Know these first\n\n**A.** a.\n\n## Files\n\n- b.\n';
+    const page = `# T\n\nList:\n\n${LIMITS_MARKER}\n\nEnd.\n`;
+    const out = withLimits(page, 'TRUST.md', src, []);
+    if (!out.includes('### Know these first') || !out.includes('### Files') || out.includes(LIMITS_MARKER)) { console.error('  a1 self-test FAILED: the limits list was not put in /trust one level down'); failed++; }
+    const refused = [
+      ['/stability without the list', () => withLimits('# S\n', 'docs/a1-guides/stability.md', src, [])],
+      ['the list on a third page', () => withLimits(page, 'docs/a1-guides/compare.md', src, [])],
+      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'TRUST.md', src, [])],
+      ['a LIMITATIONS.md with no section', () => limitsBlock('# Only a title\n', [])],
+      ['a correction whose sentence the package no longer has', () => limitsBlock(src, [{ was: 'gone.', now: 'x.' }])],
+      ['a correction whose sentence the package has twice', () => limitsBlock(src + '\n- b.\n', [{ was: '- b.', now: 'x.' }])],
+    ];
+    if (!limitsBlock(src, [{ was: '- b.', now: '- c.' }]).includes('- c.')) { console.error('  a1 self-test FAILED: a correction was not applied'); failed++; }
+    for (const [what, f] of refused) { try { f(); console.error(`  a1 self-test FAILED: ${what} was accepted`); failed++; } catch {} }
+    const fake = mkdtempSync(join(tmpdir(), 'limits-'));
+    for (const d of ['a', 'b']) { mkdirSync(join(fake, 'packages', d, 'spec'), { recursive: true }); writeFileSync(join(fake, 'packages', d, 'spec', 'filelayer.yaml'), ''); writeFileSync(join(fake, 'packages', d, 'LIMITATIONS.md'), src); }
+    try { limitsSource(fake); console.error('  a1 self-test FAILED: two packages with the filelayer specification were accepted as the source'); failed++; } catch {}
+    rmSync(join(fake, 'packages', 'b'), { recursive: true }); rmSync(join(fake, 'packages', 'a', 'LIMITATIONS.md'));
+    try { limitsSource(fake); console.error('  a1 self-test FAILED: a package with no LIMITATIONS.md was accepted as the source'); failed++; } catch {}
+    rmSync(fake, { recursive: true, force: true });
+    if (limitsSource() !== 'packages/a1/LIMITATIONS.md') { console.error(`  a1 self-test FAILED: the source of the limits is ${limitsSource()}`); failed++; }
+  }
   // The /compare facts gate (tools/check-compare-facts.mjs), sabotaged here
   // too, so check:guides proves it still catches each case.
   const cf = compareFactsSelfTest();
   for (const f of cf.failed) { console.error(`  a1 self-test FAILED: check-compare-facts: ${f}`); failed++; }
   if (failed) process.exit(1);
-  console.log(`build-guides --a1-self-test: ${cf.count} sabotaged /compare facts are refused; init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
+  console.log(`build-guides --a1-self-test: the filelayer limits list comes from one package and is refused in 6 wrong places; ${cf.count} sabotaged /compare facts are refused; init's text with <...> renders as text; a nested list stays inside its item; ${ok.length} kinds of reference expand; ${bad.length} ways of naming nothing are refused, each on its own.`);
   process.exit(0);
 }
 
@@ -1294,13 +1447,14 @@ export function a1Body(raw, file) {
     return { body: raw.slice(m[0].length).replace(/^\n+/, ''), fm: null, replaces: fm.replaces };
   }
   for (const k of ['path', 'title', 'description']) if (!fm[k]) throw new Unsupported(file, 1, `front matter needs ${k}`, '---');
-  if (!/^\/(guides|integrations|compare)\/[a-z0-9-]+$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug> or /compare/<slug>', fm.path);
+  if (!/^\/(?:(?:guides|integrations|compare)\/[a-z0-9-]+|compare)$/.test(fm.path)) throw new Unsupported(file, 1, 'path must be /guides/<slug>, /integrations/<slug>, /compare/<slug> or /compare', fm.path);
   const body = raw.slice(m[0].length).replace(/^\n+/, '');
   const h1 = /^# (.*)$/m.exec(body)?.[1];
   if (h1 !== fm.title) throw new Unsupported(file, 1, `title is not the page's h1 (${h1 ?? 'none'})`, fm.title);
   return { body, fm, replaces: fm.replaces };
 }
 
+const compareRank = (url) => (url.includes('/compare/') ? 2 : url.endsWith('/compare') ? 1 : 0);
 const a1Sources = A1 && existsSync(A1_DIR)
   ? readdirSync(A1_DIR)
       .filter((f) => f.endsWith('.md') && f !== 'README.md')
@@ -1325,8 +1479,8 @@ const a1Sources = A1 && existsSync(A1_DIR)
         };
       })
       // The comparisons come after the guides and integrations, in every list
-      // that names them (the guides index, llms.txt).
-      .sort((a, b) => Number(a.url.includes('/compare/')) - Number(b.url.includes('/compare/')))
+      // that names them (the guides index, llms.txt), and /compare opens them.
+      .sort((a, b) => compareRank(a.url) - compareRank(b.url))
   : [];
 for (const s of a1Sources) {
   const clash = sources.find((x) => x.out === s.out);
@@ -1349,14 +1503,21 @@ for (const s of a1Sources) {
 // section for the 1.0.0-alpha pages, from their own titles.
 function a1IndexSection() {
   if (!a1Sources.length) return '';
-  const titleOf = (s) => /^# (.*)$/m.exec(a1Body(readFileSync(join(ROOT, s.src), 'utf8'), s.src).body)?.[1] ?? s.src;
+  // The title of the page as served: a page whose body is a {{vendor: ...}} line
+  // (/prove-isolation) has its H1 only once expanded. Reading the raw body put
+  // the source's file name in the guides index, and nothing failed.
+  const titleOf = (s) => {
+    const t = s.a1Title ?? /^# (.*)$/m.exec(a1Expand(a1Body(readFileSync(join(ROOT, s.src), 'utf8'), s.src).body, s.src))?.[1];
+    if (!t) throw new Unsupported(s.src, 1, 'has no title: no title in its front matter and no # heading once expanded', s.src);
+    return t;
+  };
   const guides = a1Sources.filter((s) => s.isGuide).map((s) => `- [${titleOf(s)}](${s.slug}.md)`);
   const others = a1Sources.filter((s) => !s.isGuide).map((s) => `- [${titleOf(s)}](${new URL(s.url).pathname})`);
   return [
     '',
     `## The ${A1.version} API`,
     '',
-    `These pages are for \`${A1.spec.info.package}@${A1.version}\`, installed with \`npm i ${A1.spec.info.package}@next\`, which you run on your own Postgres and bucket. Managed is not open yet.`,
+    `These pages are for \`${A1.spec.info.package}@${A1.version}\`, installed with \`npm i ${A1.spec.info.package}@next\`, with Filelayer Managed or on your own Postgres and bucket.`,
     '',
     ...guides,
     ...others,
@@ -1364,6 +1525,7 @@ function a1IndexSection() {
   ].join('\n');
 }
 const indexMd = (raw, s) => (s.isIndex ? raw.replace(/\n*$/, '\n') + a1IndexSection() : raw);
+
 
 // THE GUIDES INDEX IN CARDS (18 December 2026): each guide on the index, its
 // h3 and what follows it up to the next heading or rule, is one card, and the
@@ -1393,10 +1555,15 @@ function cardify(html) {
 const built = [];
 for (const s of [...sources, ...a1Sources]) {
   const raw = readFileSync(join(ROOT, s.src), 'utf8');
-  const md = s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s);
+  const md = withLimits(s.a1 ? a1Expand(a1Body(raw, s.src).body, s.src) : indexMd(raw, s), s.src);
   const rendered = render(md, s.src);
-  const { title, lede, ids } = rendered;
-  const html = s.src.startsWith('legal/managed/') ? `${managedNotice(s.lang ?? 'en')}\n${rendered.html}` : s.isIndex ? cardify(rendered.html) : rendered.html;
+  const { ids } = rendered;
+  // A list with no paragraph before or after it (the sub-processors) has no first sentence to describe it.
+  const lede = rendered.lede ?? (/\/(subprocessors|subencargados)\.md$/.test(s.src) ? (s.lang === 'es'
+    ? 'Los subencargados de Filelayer Managed: qué hace cada uno, dónde están los datos y en qué se basa la transferencia.'
+    : 'The sub-processors of Filelayer Managed: what each one does, where the data is and the basis for any transfer.') : null);
+  const title = s.legalVersion ? LEGAL_WORDS[s.legalVersion.lang].title(rendered.title, s.legalVersion.version) : rendered.title;
+  const html = s.src.startsWith('legal/managed/') ? underTitle(rendered.html, `${legalLine(s)}\n${legalVersionNote(s)}`, s.src) : s.isIndex ? cardify(rendered.html) : rendered.html;
   built.push({
     ...s,
     title,
@@ -1410,6 +1577,8 @@ for (const s of [...sources, ...a1Sources]) {
       body: html,
       lang: s.lang,
       earlier: !s.a1 && teachesEarlier(s.src, s.isIndex),
+      // A fixed version would compete in a search with the text in force.
+      noindex: Boolean(s.legalVersion),
       // Only a page that puts in examples from the specification says its code comes from there.
       software: s.a1
         ? {
@@ -1440,7 +1609,7 @@ for (const f of postFiles) {
     src, out: `blog/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isPost: true,
     date: fields.date, title, lede, ids,
     text: page({
-      url, source: src, title, lede, body: html, earlier: teachesEarlier(src),
+      url, source: src, title, tabTitle: fields.pageTitle ?? null, lede, body: html, earlier: teachesEarlier(src),
       post: { date: fields.date, authorNote: inline(fields.authorNote, src, 1) },
     }),
   });
@@ -1471,7 +1640,7 @@ if (MANAGED_LEGAL.length) {
   const body = [
     '<h1 id="filelayer-managed-legal">Filelayer Managed legal</h1>',
     // Not part of any approved text: a line about when the texts apply.
-    managedNotice('en'),
+    ...(MANAGED_OPEN ? [] : [managedNotice('en')]),
     `<p>${esc(lede)}</p>`,
     '<h2 id="english">English</h2>',
     '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'en').map(item), '</ul>',
@@ -1485,15 +1654,10 @@ if (MANAGED_LEGAL.length) {
   });
 }
 
-// THE CLIMB (D079): filelayer.dev/climb, a public weekly account of whether
-// the project is reaching its users, camp by camp, each with a pass criterion
-// written before it was climbed. Its data is climb/climb.json, edited by the
-// Director at each reading; its pages are climb/<slug>.md with a `date:`.
-//
-// The map is drawn HERE, as static SVG. The site serves no script of its own
-// (check:web), so "updates with the readings" means this build, not client
-// code. Black and white only: --allow and --deny mean allowed and refused
-// paths on this site, and nothing else.
+// THE CLIMB (D079): filelayer.dev/climb, the Dispatches and the records behind
+// them. Its pages are climb/<slug>.md with a `date:`; climb/climb.json has the
+// date the feed falls back to. Until 20 December 2026 the index also drew a map
+// of six camps with a reading each; that scoreboard is no longer published.
 //
 // A `{{...}}` placeholder is a hole the Director fills before publication. The
 // build refuses one unless CLIMB_DRAFT=1, so a page with a hole can be read on
@@ -1518,8 +1682,8 @@ function climbFront(md, file) {
   for (const line of m[1].split('\n')) {
     const kv = /^([A-Za-z_]+):\s*(.*?)\s*(#.*)?$/.exec(line);
     if (!kv) throw new Unsupported(file, 1, 'front matter lines are `key: value`', line);
-    if (!['date', 'title', 'camp', 'readings_as_of', 'byline'].includes(kv[1])) {
-      throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads for the Climb (date, title, camp, readings_as_of, byline)`, kv[1]);
+    if (!['date', 'title', 'camp', 'readings_as_of', 'byline', 'summary'].includes(kv[1])) {
+      throw new Unsupported(file, 1, `front matter field ${kv[1]} is not one this generator reads for the Climb (date, title, camp, readings_as_of, byline, summary)`, kv[1]);
     }
     fields[kv[1]] = /^".*"$/.test(kv[2]) ? kv[2].slice(1, -1) : kv[2];
   }
@@ -1565,120 +1729,42 @@ for (const f of climbFiles) {
   const url = `${SITE}/climb/${slug}`;
   built.push({
     src, out: `climb/${slug}.html`, url, slug: null, isGuide: false, isIndex: false, isClimbPage: true, climbSlug: slug,
-    isDispatch: fields.camp !== undefined, date: fields.date, title, lede, ids,
-    text: page({ url, source: src, title, lede, body: html, climb: { kind: 'page', date: fields.date } }),
+    isDispatch: fields.camp !== undefined, date: fields.date, summary: fields.summary, title, lede, ids,
+    // A search result shows the article's summary when it has one: it is written to say what the piece is in one
+    // sentence, where the first paragraph opens the story and is cut at 185 characters. Without a summary, the
+    // first paragraph. (Until 25 December 2026 the summary was used only when the first paragraph was a correction.)
+    text: page({ url, source: src, title, lede: fields.summary ?? lede, body: html, climb: { kind: 'page', date: fields.date } }),
   });
 }
 
-const CLIMB_STATES = ['passed', 'climbing', 'ahead'];
 function climbData() {
   const file = 'climb/climb.json';
   if (!existsSync(join(ROOT, file))) return null;
-  const raw = readFileSync(join(ROOT, file), 'utf8');
-  const d = JSON.parse(raw);
-  const bad = (why) => { throw new Error(`build-guides: ${file}: ${why}`); };
-  // A value not known until the release (base camp until A1) is a {{hole}},
-  // as in a Dispatch: shown as a hole in draft, and a failed build otherwise.
-  if (!CLIMB_DRAFT && /\{\{/.test(raw)) bad('a {{hole}} is still in the map; fill it, or build with CLIMB_DRAFT=1 to read it on a branch');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.asOf ?? '')) bad('asOf must be YYYY-MM-DD');
-  if (!Array.isArray(d.camps) || d.camps.length !== 6) bad('there are exactly six camps');
-  if (!Number.isInteger(d.current) || d.current < 0 || d.current >= d.camps.length) bad('current must index a camp');
-  d.camps.forEach((c, i) => {
-    for (const k of ['id', 'name', 'tag', 'criterion', 'state', 'reading']) if (typeof c[k] !== 'string' || !c[k]) bad(`camp ${i}: ${k} is required`);
-    // ONE VOCABULARY. The private page tested state === "superado" while its
-    // data said "passed", so base camp was never drawn as passed.
-    if (!CLIMB_STATES.includes(c.state)) bad(`camp ${c.id}: state "${c.state}" is not one of ${CLIMB_STATES.join(', ')}`);
-    // Every reading of a camp we have reached carries a source.
-    if (c.state !== 'ahead' && !(c.sources ?? []).length && !/\{\{/.test(c.reading)) bad(`camp ${c.id}: a ${c.state} camp needs at least one source for its reading`);
-    if ((c.state === 'passed') !== (i < d.current)) bad(`camp ${c.id}: camps before "current" are passed, and only those`);
-  });
-  if (d.camps[d.current].state !== 'climbing') bad('the current camp is the one being climbed');
+  const d = JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.asOf ?? '')) throw new Error(`build-guides: ${file}: asOf must be YYYY-MM-DD`);
   return d;
 }
 const climbJson = climbData();
 
-// Camp positions: the same zigzag as the Director's page, base to summit.
-const CLIMB_P = [[300, 392], [565, 348], [385, 290], [600, 228], [470, 168], [600, 60]];
-const CLIMB_SIDE = ['left', 'right', 'left', 'right', 'left', 'right'];
-function climbSvg(d) {
-  const cur = d.current;
-  const P = CLIMB_P;
-  const out = [];
-  out.push(`<svg class="climb-map" viewBox="0 0 900 430" role="img" aria-label="${esc(`A mountain with a zigzag trail and six camps; we are climbing to ${d.camps[cur].name}`)}">`);
-  out.push('<path class="mtn" d="M20 410 L180 333 L262 302 L340 232 L382 216 L460 130 L522 104 L600 54 L655 104 L700 96 L780 206 L832 258 L900 410"/>');
-  for (const t of ['M600 54 L575 120 L540 150', 'M600 54 L640 140 L690 170', 'M460 130 L430 200', 'M700 96 L730 190', 'M340 232 L320 300', 'M780 206 L790 300', 'M522 104 L548 112 L560 96 L584 104 L600 92 L618 106 L640 98 L655 104']) {
-    out.push(`<path class="ridge" d="${t}"/>`);
-  }
-  out.push(`<path class="trail" d="M${P.map((p) => p.join(' ')).join(' L')}"/>`);
-  if (cur > 0) {
-    const a = P[cur - 1];
-    const b = P[cur];
-    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    out.push(`<path class="trail-done" d="M${P.slice(0, cur).concat([mid]).map((p) => p.join(' ')).join(' L')}"/>`);
-    out.push(`<circle class="here" cx="${mid[0]}" cy="${mid[1]}" r="6"/>`);
-    out.push(`<text class="you" x="${mid[0]}" y="${mid[1] + 24}" text-anchor="middle">we are here</text>`);
-  }
-  d.camps.forEach((c, i) => {
-    const [x, y] = P[i];
-    const top = i === P.length - 1;
-    out.push(top
-      ? `<path class="flag" d="M${x} ${y} L${x} ${y - 36} L${x + 24} ${y - 29} L${x} ${y - 22}"/>`
-      : `<path class="flag" d="M${x - 7} ${y + 3} L${x} ${y - 9} L${x + 7} ${y + 3} Z"/>`);
-    out.push(`<circle class="camp${c.state === 'passed' ? ' done' : ''}" cx="${x}" cy="${y}" r="${top ? 5 : 4}"/>`);
-    const right = CLIMB_SIDE[i] === 'right';
-    const lx = top ? x + 32 : right ? x + 16 : x - 16;
-    const anchor = top || right ? 'start' : 'end';
-    const ly = top ? y - 22 : y - 4;
-    out.push(`<text class="lbl" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(c.name)}</text>`);
-    out.push(`<text class="lbl2" x="${lx}" y="${ly + 15}" text-anchor="${anchor}">${esc(`${c.tag} · ${c.reading}`)}</text>`);
-  });
-  out.push('</svg>');
-  return out.join('\n');
-}
-
 const climbPages = built.filter((b) => b.isClimbPage);
 if (climbJson) {
   const d = climbJson;
-  const title = 'The Filelayer Climb';
-  const lede = 'We are building file infrastructure that a coding agent can discover, evaluate and implement without us, and we publish whether it works. Six camps, each with a pass criterion written before we climb it. Updated every Monday and at each gate.';
-  // In draft a {{hole}} in the map reads as what it is.
-  const hole = (s) => (s ?? '').replace(/\{\{([\s\S]*?)\}\}/g, (_, x) => `[hole: ${x}]`);
-  for (const c of d.camps) for (const k of ['criterion', 'why', 'reading', 'detail']) if (c[k]) c[k] = hole(c[k]);
-  const srcLink = (s) => `<a href="${esc(s.url)}">${esc(s.label)}</a>`;
-  const cards = d.camps.map((c, i) => ({ c, i })).reverse().map(({ c, i }) => [
-    `<section class="climb-card${i === d.current ? ' now' : ''}" id="${esc(c.id)}">`,
-    `<h3>${esc(c.name)}</h3>`,
-    `<p class="climb-state">${esc(c.tag)} · ${esc(c.state)}</p>`,
-    `<p class="climb-crit">${esc(c.criterion)}</p>`,
-    c.why ? `<p class="climb-why">${esc(c.why)}</p>` : '',
-    `<p class="climb-read"><b>${esc(c.reading)}</b>${c.detail ? ` <span>${esc(c.detail)}</span>` : ''}</p>`,
-    (c.sources ?? []).length ? `<p class="climb-src">Source: ${c.sources.map(srcLink).join(' · ')}</p>` : '',
-    '</section>',
-  ].filter(Boolean).join('\n')).join('\n');
-  const next = d.next.map(([when, what]) => `<li><b>${esc(when)}</b>: ${esc(what)}</li>`).join('\n');
+  const title = 'Dispatches';
+  const lede = 'Notes from building Filelayer: releases, security fixes, measurements and corrections.';
   const dispatchPages = climbPages.filter((b) => b.isDispatch).sort((a, b) => b.date.localeCompare(a.date) || b.climbSlug.localeCompare(a.climbSlug));
   const dispatches = dispatchPages.length
-    ? `<ul>\n${dispatchPages.map((x) => `<li><a href="${x.url.replace(SITE, '')}">${esc(x.title)}</a> · <time datetime="${x.date}">${longDate(x.date)}</time></li>`).join('\n')}\n</ul>`
+    ? `<ul>\n${dispatchPages.map((x) => `<li><a href="${x.url.replace(SITE, '')}">${esc(x.title)}</a> · <time datetime="${x.date}">${longDate(x.date)}</time>${x.summary ? `<br>${esc(x.summary)}` : ''}</li>`).join('\n')}\n</ul>`
     : '<p>The first Dispatch has not been published yet.</p>';
-  const others = climbPages.filter((b) => !b.isDispatch);
-  const pages = others.length
-    ? `<h2 id="records">Records</h2>\n<ul>\n${others.map((b) => `<li><a href="${b.url.replace(SITE, '')}">${esc(b.title)}</a></li>`).join('\n')}\n</ul>\n`
-    : '';
   const body = [
-    `<h1 id="the-filelayer-climb">${esc(title)}</h1>`,
+    `<h1 id="dispatches">${esc(title)}</h1>`,
     `<p>${esc(lede)}</p>`,
-    `<p class="climb-note">Reading of <time datetime="${d.asOf}">${longDate(d.asOf)}</time>. ${esc(CLIMB_NOTE)}</p>`,
-    climbSvg(d),
-    `<p class="climb-note">${esc(CLIMB_HELDOUT)}</p>`,
-    `<h2 id="camps">The camps, summit first</h2>`,
-    cards,
-    `<h2 id="next">Next readings</h2>\n<ul>\n${next}\n</ul>`,
-    `<h2 id="dispatches">Dispatches</h2>\n${dispatches}\n<p><a href="/climb/feed.xml">Follow the Dispatches with a feed reader</a>; no account needed.</p>`,
-    pages,
+    `<p class="climb-note">${esc(CLIMB_NOTE)}</p>`,
+    dispatches,
+    `<p><a href="/climb/feed.xml">Follow the Dispatches with a feed reader</a>; no account needed. Release notes are in the <a href="https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md">changelog</a>.</p>`,
   ].join('\n');
   built.push({
     src: 'climb/climb.json', out: 'climb/index.html', url: `${SITE}/climb/`, slug: null, isGuide: false, isIndex: false,
-    isClimbIndex: true, title, lede, ids: ['the-filelayer-climb', 'camps', 'next', 'dispatches', ...d.camps.map((c) => c.id), ...(pages ? ['records'] : [])],
+    isClimbIndex: true, title, lede, ids: ['dispatches'],
     text: page({ url: `${SITE}/climb/`, source: 'climb/climb.json', title, lede, body, climb: { kind: 'index' } }),
   });
   // The feed: Atom, one entry per Dispatch, newest first. A valid feed with no
@@ -1688,7 +1774,7 @@ if (climbJson) {
     <link href="${x.url}"/>
     <id>${x.url}</id>
     <updated>${x.date}T00:00:00Z</updated>
-    <summary>${esc(x.lede ?? '')}</summary>
+    <summary>${esc(x.summary ?? x.lede ?? '')}</summary>
   </entry>`).join('\n');
   const updated = dispatchPages.map((x) => x.date).sort().pop() ?? d.asOf;
   built.push({
@@ -1696,7 +1782,7 @@ if (climbJson) {
     isClimbFeed: true, title: 'feed', lede: '', ids: [],
     text: `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>The Filelayer Climb</title>
+  <title>Filelayer Dispatches</title>
   <subtitle>${esc(lede)}</subtitle>
   <link href="${SITE}/climb/"/>
   <link rel="self" href="${SITE}/climb/feed.xml"/>
@@ -1723,24 +1809,12 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
 // coarse and it catches the failure that matters: content that is simply gone.
 {
   const problems = [];
+  // Open means somebody can accept these texts today, so each has a version in force that cannot change.
+  if (MANAGED_OPEN) problems.push(...openingProblems(LEGAL.register, new Date().toISOString().slice(0, 10)));
   for (const b of built) {
-    // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN).
-    if (b.src.startsWith('legal/managed/') && !b.text.includes(managedNotice(b.lang ?? 'en'))) {
-      problems.push(`web/${b.out}: a Filelayer Managed legal page without the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
-    }
-    // /stability answers "should you depend on this?" for 1.0 with the
-    // project's own figures, the ones TRUST.md gives. The rows it shares
-    // with TRUST.md must say the same thing, and it must share all of them,
-    // so neither page can move without the other.
-    if (b.src === 'docs/a1-guides/stability.md') {
-      const rows = (md) => new Map([...md.matchAll(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$/gm)].map((m) => [m[1], m[2]]));
-      const trust = rows(readFileSync(join(ROOT, 'TRUST.md'), 'utf8'));
-      const here = rows(readFileSync(join(ROOT, b.src), 'utf8'));
-      for (const key of ['Known production deployments', 'Maintainers with commit rights', 'Independent security review']) {
-        if (!trust.has(key)) problems.push(`TRUST.md: no row "${key}", which /stability quotes`);
-        else if (!here.has(key)) problems.push(`${b.src}: no row "${key}", which TRUST.md has`);
-        else if (here.get(key) !== trust.get(key)) problems.push(`${b.src}: "${key}" is ${here.get(key)}, and TRUST.md says ${trust.get(key)}`);
-      }
+    // Every Managed legal page, and their index, says Managed is not open yet (MANAGED_NOT_OPEN) until it is, and then none does.
+    if (b.src.startsWith('legal/managed/') && b.text.includes(`role="note"><strong>${esc(MANAGED_NOT_OPEN[b.lang ?? 'en'])}`) === MANAGED_OPEN) {
+      problems.push(`web/${b.out}: a Filelayer Managed legal page ${MANAGED_OPEN ? 'that still has' : 'without'} the line that says Managed is not open yet ("${MANAGED_NOT_OPEN[b.lang ?? 'en']}")`);
     }
     // A page about filelayer 1.0 never sends its reader to a page about
     // @filelayer/core 0.37 as if it were the next step: the template sent
@@ -1757,7 +1831,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
     const f = b.src;
     const raw = readFileSync(join(ROOT, f), 'utf8');
     // An A1 page is checked against its markdown with the examples put in.
-    const md = b.isPost ? frontMatter(raw, f).body : b.isClimbPage ? climbFront(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b);
+    const md = withLimits(b.isPost ? frontMatter(raw, f).body : b.isClimbPage ? climbFront(raw, f).body : b.a1 ? a1Expand(a1Body(raw, f).body, f) : indexMd(raw, b), f);
     const body = b.text.slice(b.text.indexOf('<article'), b.text.indexOf('</article>'));
 
     // Fenced blocks come in pairs, so the opening count is half the fences.
@@ -1824,10 +1898,11 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
         continue;
       }
       if (/^(https?:|mailto:)/.test(href)) continue;
-      if (['/', '/styles.css', '/quickstart', '/trust'].includes(href)) continue;
+      if (['/', '/styles.css', '/quickstart', '/trust', '/pricing'].includes(href)) continue;
       // A page this generator builds is served at its url (the legal notices
       // link each other this way).
       if (built.some((x) => new URL(x.url).pathname === href.split('#')[0])) continue;
+      if (LEGAL_VERSIONS.some((v) => v.textRoute === href)) continue;
       if (href === '/blog/' && posts.length) continue;
       if ((href === '/climb/' || href === '/climb/feed.xml') && climbJson) continue;
       if (href.startsWith('/climb/') && built.some((x) => x.isClimbPage && href.split('#')[0] === `/climb/${x.climbSlug}`)) continue;
@@ -1853,7 +1928,7 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
   // Every class the template and the renderer emit must exist in the stylesheet,
   // because an unstyled table on a published page looks like a broken page.
   const css = readFileSync(join(ROOT, 'web', 'styles.css'), 'utf8');
-  for (const cls of ['guide', 'table-scroll', 'guide-foot', 'fine', 'wrap', 'masthead', 'brand', 'nav', 'skip', ...(posts.length ? ['byline', 'author-note'] : []), ...(climbJson || climbPages.length ? ['byline', 'climb-note', 'climb-map', 'climb-card', 'climb-state', 'climb-crit', 'climb-why', 'climb-read', 'climb-src'] : [])]) {
+  for (const cls of ['guide', 'table-scroll', 'guide-foot', 'fine', 'wrap', 'masthead', 'brand', 'nav', 'skip', ...(posts.length ? ['byline', 'author-note'] : []), ...(climbJson || climbPages.length ? ['byline', 'climb-note'] : [])]) {
     if (!new RegExp(`\\.${cls}\\b`).test(css)) {
       problems.push(`web/styles.css has no rule for .${cls}, which these pages use.`);
     }
@@ -1926,8 +2001,9 @@ if (!CLIMB_DRAFT) {
   // page naming the package is reported, so the list cannot outlive its pages.
   const NAMES_WITHOUT_TEACHING = [
     [/^web\/stability\.html$/, "filelayer 1.0's stability policy, which names the earlier library as such"],
+    [/^web\/trust\.html$/, 'the trust page, which covers both packages and gives the earlier one its own section'],
     [/^web\/(terms|privacy|legal|aviso-legal|subprocessors|subencargados)\.html$/, 'a legal notice, which names what it covers'],
-    [/^web\/climb\//, 'The Climb, a record of the project, not a guide to an API'],
+    [/^web\/climb\//, 'the Dispatches, a record of the project, not a guide to an API'],
   ];
   const used = new Set();
   const QS = /<a\b[^>]*\bhref="([^"]*)"[^>]*>\s*Quickstart\s*<\/a>/g;
@@ -1963,6 +2039,30 @@ if (!CLIMB_DRAFT) {
   }
 }
 
+// THE START PAGES, /start/<channel>: one per place a post links to, so the
+// site can tell which post brought a reader without a tracking parameter or a
+// script. Each is the Managed start guide byte for byte, with the guide's own
+// canonical URL and one line more, which asks not to be indexed; none is in
+// the sitemap. A channel with no page, a page that differs from the guide by
+// anything else, or a tracked page under web/start/ for a channel not listed
+// here fails --check.
+export const START_CHANNELS = ['linkedin', 'dev', 'x', 'reddit', 'review', 'hello'];
+const START_GUIDE = `${SITE}${A1_QUICKSTART.href}`;
+const startGuide = built.find((b) => b.url === START_GUIDE);
+if (!startGuide) {
+  console.error(`build-guides: the start pages copy ${START_GUIDE}, which this generator does not build.`);
+  process.exit(1);
+}
+const START_CANONICAL = `<link rel="canonical" href="${START_GUIDE}">\n`;
+if (startGuide.text.split(START_CANONICAL).length !== 2 || startGuide.text.includes('name="robots"')) {
+  console.error(`build-guides: ${START_GUIDE} does not have exactly one canonical line and no robots line, so its start pages cannot be built from it.`);
+  process.exit(1);
+}
+const startPages = START_CHANNELS.map((c) => ({
+  path: join('web', 'start', `${c}.html`),
+  text: startGuide.text.replace(START_CANONICAL, `${START_CANONICAL}<meta name="robots" content="noindex">\n`),
+}));
+
 const sitemapEntries = execFileSync('git', ['ls-files', '-z', '--', 'web'], {
   cwd: ROOT,
   encoding: 'utf8',
@@ -1971,6 +2071,10 @@ const sitemapEntries = execFileSync('git', ['ls-files', '-z', '--', 'web'], {
   .filter((f) => f.endsWith('.html'))
   // The not-found page is not content and asks not to be indexed.
   .filter((f) => f !== 'web/404.html')
+  // A fixed version of a legal text asks not to be indexed either: the page in force is the one to find.
+  .filter((f) => !LEGAL_VERSIONS.some((v) => f === `web/managed/${v.file}.html`))
+  // A start page is the start guide again, under another address: the guide is the one to find.
+  .filter((f) => !f.startsWith('web/start/'))
   .map(pageUrl)
   // Root first, then alphabetically, which is what the previous ordering
   // produced and what keeps the diff on this file readable.
@@ -2021,9 +2125,9 @@ function a1LlmsSection() {
     .map((b) => `- [${b.title}](${b.url}): ${b.description}`);
   const others = built.filter((b) => b.a1 && !b.description).map((b) => `- [${b.title}](${b.url})`);
   return [
-    `## Pages for the next version: ${A1.spec.info.package} ${A1.version}`,
+    `## Pages for ${A1.spec.info.package} ${A1.version}`,
     '',
-    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` 0.37, which the rest of this file describes. It runs on your own Postgres and bucket; Filelayer Managed is not open yet. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
+    `These pages are for the package \`${A1.spec.info.package}\` (\`npm i ${A1.spec.info.package}@next\`), version ${A1.version}: a new API, not \`@filelayer/core\` ${VERSION.split('.').slice(0, 2).join('.')}, which the rest of this file describes. It runs on Filelayer Managed, with one API key, or on your own Postgres and bucket. The code on them is generated from that version's specification and checked against the package on npm on every commit.`,
     '',
     ...items,
     ...others,
@@ -2042,7 +2146,10 @@ const artifacts = [
   ...built.map((b) => ({ path: join('web', b.out), text: b.text })),
   ...(A1 ? ['llms.txt', 'packages/core/llms.txt'].map((p) => ({ path: p, text: withA1Section(p) })) : []),
   { path: join('web', 'sitemap.xml'), text: sitemap },
+  ...LEGAL_VERSIONS.map((v) => ({ path: join('web', 'managed', `${v.file}.txt`), text: v.text })),
+  ...(LEGAL.register ? [{ path: join('web', 'managed', 'versions.json'), text: `${JSON.stringify(publicList(LEGAL.register, SITE), null, 2)}\n` }] : []),
   ...verbatim.map((v) => ({ path: v.path, text: readFileSync(join(ROOT, v.from), 'utf8') })),
+  ...startPages,
 ];
 
 if (CHECK) {
@@ -2050,6 +2157,12 @@ if (CHECK) {
   const builtPaths = new Set(artifacts.map((a) => a.path.split('\\').join('/')));
   for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web/blog'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)) {
     if (!builtPaths.has(f)) stale.push(`${f}: tracked, but no post under blog/ renders to it. Remove it with the post.`);
+  }
+  for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web/managed'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)) {
+    if (!builtPaths.has(f)) stale.push(`${f}: tracked, and nothing under legal/managed/ renders to it.`);
+  }
+  for (const f of execFileSync('git', ['ls-files', '-z', '--', 'web/start'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)) {
+    if (!builtPaths.has(f)) stale.push(`${f}: tracked, and its channel is not in START_CHANNELS. Remove it, or add the channel.`);
   }
   for (const a of artifacts) {
     const full = join(ROOT, a.path);

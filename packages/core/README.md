@@ -13,8 +13,9 @@
 
 > **New projects: `npm install filelayer`.** [`filelayer`](https://www.npmjs.com/package/filelayer)
 > is the next version of Filelayer, in alpha, with a new API, documented at
-> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.37 receives security
-> fixes only.
+> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.38 receives security
+> fixes only. New work, including the limits listed below, is done in
+> filelayer, not here.
 
 Per-file permissions, links you can take back, and an audit trail of every
 allowed and denied access, for the files your users upload. A Node library on
@@ -85,12 +86,10 @@ own.
 > Free and open source, with no usage limits. You pay for support and reviews, see
 > [pricing](https://filelayer.dev/pricing). The core library is and will remain
 > Apache-2.0.
-> Alpha, and the numbers behind that word are all on one page:
-> [should you depend on this?](https://github.com/filelayer/filelayer/blob/main/TRUST.md) ·
+> Alpha. On one page each:
+> [what is tested, and how to check it](https://github.com/filelayer/filelayer/blob/main/TRUST.md) ·
 > [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md) ·
-> [roadmap to 1.0](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md)
-> Whether it is reaching the developers it is for, measured every week:
-> [The Filelayer Climb](https://filelayer.dev/climb/).
+> [roadmap](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md)
 
 <!-- doccheck-setup
 import { Filelayer } from '@filelayer/core';
@@ -242,25 +241,23 @@ build when a public surface and the run disagree:
 
 | | |
 |---|---|
-| The suite | **868 tests across 170 suites**, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17 |
+| The suite | **907 tests across 179 suites**, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17 |
 | Concurrency | **8 tests** on a real PostgreSQL with two backends: races staged, not reasoned about. Three carry a control that removes the protection and asserts the bad outcome *does* happen |
-| Adversarial | **26 attacks, 0 breaches.** Also run against `filelayer-prerebuild`, the example application before its delivery and authorization were rebuilt, known to be vulnerable, which scores 3. A suite that only ever passes proves nothing about itself |
-| Live object storage | **12 tests against live Cloudflare R2 and 12 against live AWS S3, every commit**, plus a thirteenth each on the nightly run: an 11 MB multipart upload reassembled byte-exactly. R2 is S3-compatible, not S3, which is why both run |
+| Adversarial | **Our own suite of 26 attacks finds no breach in the current version** ([advisories](https://github.com/filelayer/filelayer/security/advisories)). Also run against `filelayer-prerebuild`, the example application before its delivery and authorization were rebuilt, known to be vulnerable, which scores 3. A suite that only ever passes proves nothing about itself |
+| Live object storage | **14 tests against live Cloudflare R2 and 14 against live AWS S3, every commit**, plus a fifteenth each on the daily run: an 11 MB multipart upload reassembled byte-exactly. R2 is S3-compatible, not S3, which is why both run |
 | Schema migrations | every migration file applied to the **previous release's** `schema.sql` and the result compared against the next one, on real PostgreSQL |
 | The published artifact | the tarball installed into an empty directory and driven through the whole lifecycle; the starter booted over HTTP and driven through 25 checks; every relative path inside the tarball resolved from inside the tarball |
 
-**What none of that measures is load, or anyone's production.** The complete
-table, including the rows that are zero, is on
-[the trust page](https://github.com/filelayer/filelayer/blob/main/TRUST.md).
+**What that does not measure is load.** The limits are in
+[`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md).
 
 ---
 
-## The five that make people decline
+## Know these before you start
 
-The complete list is [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md) -- nineteen
+The complete list is [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md) -- twenty-two
 entries, each with its reasoning, shipped in the npm tarball so an install has
-it on disk. These five are the ones that should make you close the tab if they
-apply to you:
+it on disk. These five are the ones to check first:
 
 1. **No CDN on the private delivery path.** Bytes proxy through your
    application, and authenticated responses carry `Cache-Control: no-store`.
@@ -295,12 +292,11 @@ apply to you:
    and legal hold are useless if the people accountable for them cannot see
    what they are holding. But it is a policy decision, and if you need to
    exclude the operator you need envelope encryption, which we do not have.
-5. **Alpha, and the schema has changed thirteen times.** Any `0.x` → `0.(x+1)` may
+5. **Alpha, and the schema has changed fourteen times.** Any `0.x` → `0.(x+1)` may
    break the API, the schema or both. Every break has a numbered entry in
    [`MIGRATIONS.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md) and a runnable file
    under `migrations/` that CI applies to the previous release's schema and
-   checks produces the next one -- but there is no LTS branch, no backporting,
-   and **no independent security review**.
+   checks produces the next one -- but there is no LTS branch and no backporting.
 
 ---
 
@@ -356,7 +352,7 @@ They are the same two routes with the same behaviour. `deliveryFetch` returns
 `null` for a request it does not own, so a catch-all route can fall through to
 the rest of your application instead of swallowing it.
 
-Cloudflare Workers is not supported yet (the library does not bundle for workerd), and Deno and Bun are not run in CI, so neither is claimed; both are tracked in [ROADMAP](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md).
+Cloudflare Workers is not supported (the library does not bundle for workerd), and Deno and Bun are not run in CI, so neither is claimed; both are tracked in [ROADMAP](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md).
 
 **Mounting the wrong one is the easiest integration mistake to make.** A
 `node:http` handler in an App Router route exports a function with the wrong
@@ -495,8 +491,8 @@ Pre-1.0. The version is `0.MINOR.PATCH` and the promise is deliberately narrow:
   action, no signature change.
 - There is no long-term support branch and no backporting before 1.0.
 
-**The schema has changed thirteen times.** `MIGRATIONS.md` has sixteen numbered
-entries, eleven of which carry forward SQL; the other two schema changes predate
+**The schema has changed fourteen times.** `MIGRATIONS.md` has seventeen numbered
+entries, twelve of which carry forward SQL; the other two schema changes predate
 the oldest tag in the repository and cannot be verified against an earlier
 schema. Budget an upgrade against that file rather than against this paragraph.
 Every figure in this paragraph is derived from `migrations/manifest.json` by
@@ -530,8 +526,8 @@ application owns the migration runner, which is the position
 ## Documents
 
 - [`docs/QUICKSTART.md`](https://github.com/filelayer/filelayer/blob/main/docs/QUICKSTART.md): install → first file → the advanced capabilities
-- [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md): the complete list of what this does not do, nineteen entries with their reasoning
-- [`ROADMAP.md`](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md): the nine things an outside evaluator said would change its answer, eight of them done, and what is deliberately not coming
+- [`LIMITATIONS.md`](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md): the complete list of what this does not do, twenty-two entries with their reasoning
+- [`ROADMAP.md`](https://github.com/filelayer/filelayer/blob/main/ROADMAP.md): where `filelayer` is going, and what `@filelayer/core` will not get
 - [`docs/guides/`](https://github.com/filelayer/filelayer/blob/main/docs/guides/README.md): nine answers to questions people actually ask, useful whether or not you use this library; the code in them is executed in CI
 - [`SEMANTICS.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md): the exact behaviour of every edge: liveness, delegation, deletion, the audit chain
 - [`MIGRATIONS.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md): how schema changes are delivered and what the pre-1.0 compatibility promise is

@@ -5,12 +5,13 @@
  *     node tools/a1-spec.mjs              # check the pinned copy and its JSON
  *     node tools/a1-spec.mjs --write      # regenerate the JSON from the pinned YAML
  *     node tools/a1-spec.mjs --published  # also check against filelayer@VERSION on npm, and that it is npm's latest
+ *     node tools/a1-spec.mjs --downloads  # after editing the downloads on /stability: fails unless npm gives that figure
  *     node tools/a1-spec.mjs --self-test
  *
- * The guides for filelayer@1.0.0-alpha.2 are generated from the specification
+ * The guides for filelayer@1.0.0-alpha.6 are generated from the specification
  * that version was built from (D099), not from whatever packages/a1 holds today.
  * docs/a1-guides/spec/filelayer.yaml is that file, byte for byte, from the tag
- * filelayer-v1.0.0-alpha.2. Its sha256 is pinned below, and it is the hash the
+ * filelayer-v1.0.0-alpha.6. Its sha256 is pinned below, and it is the hash the
  * published package names in the header of dist/generated/examples.js, so the
  * pin ties the guides to what an installer gets, not only to a tag.
  *
@@ -31,9 +32,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '1.0.0-alpha.2';
-export const TAG = 'filelayer-v1.0.0-alpha.2';
-export const PIN = 'a70df1a82bf9d80e';
+export const VERSION = '1.0.0-alpha.6';
+export const TAG = 'filelayer-v1.0.0-alpha.6';
+export const PIN = '948b2716b2eab360';
 export const YAML_PATH = 'docs/a1-guides/spec/filelayer.yaml';
 export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 
@@ -42,7 +43,7 @@ export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 // Pinned by sha256 here, and compared byte for byte with the package on npm by
 // --published.
 export const VENDORED = [
-  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: 'ea31b43fc0a46d54a2ac0ba65978875f674ee16c6b195f24d057819d8ad9223c' },
+  { file: 'docs/a1-guides/vendor/README.md', inPackage: 'README.md', sha256: '37bd719dd030b578d2b72f7769b7b68374b538a061e982a54f6dda579dabfad8' },
   { file: 'docs/a1-guides/vendor/PROVE-ISOLATION.md', inPackage: 'docs/PROVE-ISOLATION.md', sha256: 'e1df0dc0fad573b15e1b60d844be9018ecf8f1afe8210028a69ce659eb05bc5d' },
 ];
 
@@ -50,7 +51,7 @@ export const VENDORED = [
 // (08, 17 Dec: its llms.txt had drifted to @filelayer/core and a Managed that is not open). The
 // specification must be the pinned file, so check:a1 (check:generated) holds every generated file
 // to it; --published also compares these with the files filelayer@VERSION ships.
-export const MIRRORED = ['llms.txt', 'llms-full.txt', 'README.md', 'openapi.yaml', 'skills/filelayer/SKILL.md', 'docs/REFERENCE.md', 'mcp/build-tools.json'];
+export const MIRRORED = ['llms.txt', 'llms-full.txt', 'README.md', 'LIMITATIONS.md', 'openapi.yaml', 'skills/filelayer/SKILL.md', 'docs/REFERENCE.md', 'mcp/build-tools.json'];
 export const A1_SPEC = 'packages/a1/spec/filelayer.yaml';
 
 // The YAML parser packages/a1 already depends on (installed for check:a1).
@@ -63,6 +64,41 @@ function substitute(value, pkg, install) {
   if (Array.isArray(value)) return value.map((v) => substitute(v, pkg, install));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, pkg, install)]));
   return value;
+}
+
+export const STABILITY = 'docs/a1-guides/stability.md';
+const DAY = (s) => new Date(`${s}T00:00:00Z`);
+const long = (s, opts) => DAY(s).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', ...opts });
+/** The two figures /stability gives about the package on npm, or what is wrong with them. */
+export function stabilityFigures(md) {
+  const deps = md.match(/^\| Runtime dependencies \| \*\*(\d+)\*\* \|$/m);
+  const row = md.match(/^\| npm downloads, (.+?) \| ([\d,]+), from \[npm\]\((https:\/\/api\.npmjs\.org\/downloads\/point\/(\d{4}-\d\d-\d\d):(\d{4}-\d\d-\d\d)\/filelayer)\) \|$/m);
+  if (!deps) return { problem: 'no row "Runtime dependencies"' };
+  if (!row) return { problem: 'no row "npm downloads, <dates>" with the figure and the link to npm for those days' };
+  const [, said, n, url, from, to] = row;
+  if ((DAY(to) - DAY(from)) / 864e5 !== 6) return { problem: `the downloads are of ${from} to ${to}, which is not 7 days` };
+  const same = from.slice(0, 7) === to.slice(0, 7);
+  const dates = `${long(from, same ? {} : { month: 'long' })} to ${long(to, { month: 'long', year: 'numeric' })}`;
+  if (said !== dates) return { problem: `the downloads are dated "${said}", and the link asks npm for ${dates}` };
+  return { dependencies: Number(deps[1]), downloads: Number(n.replaceAll(',', '')), url };
+}
+/**
+ * Whether npm gives the downloads /stability gives. `differs` is null when npm did not answer.
+ * npm being down, refusing us or revising a figure says nothing about the change under test, so
+ * --published prints this and passes; --downloads, run when the figure is edited, fails on it.
+ */
+export async function compareDownloads({ downloads, url }, ask = fetch) {
+  try {
+    const res = await ask(url, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`npm answered ${res.status}`);
+    const said = (await res.json()).downloads;
+    if (!Number.isInteger(said)) throw new Error('npm gave no figure');
+    return said === downloads
+      ? { differs: false, text: `npm gives the same ${downloads} downloads` }
+      : { differs: true, text: `WARNING: ${STABILITY} gives ${downloads} downloads, and npm now says ${said} for those days` };
+  } catch (e) {
+    return { differs: null, text: `UNVERIFIED: the ${downloads} downloads ${STABILITY} gives (${e.message})` };
+  }
 }
 
 export const hashOf = (text) => createHash('sha256').update(text).digest('hex');
@@ -132,7 +168,31 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error('  self-test FAILED: a {{package}} or {{install}} was left in the JSON');
     }
     if (bad) process.exit(1);
-    console.log(`a1-spec --self-test: ${cases.length + latestCases.length + 1} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
+    const page = read(STABILITY);
+    const figures = [
+      ['the page as it is', page, true],
+      ['no downloads row', page.replace(/^\| npm downloads.*\n/m, ''), false],
+      ['dates other than the ones the link asks for', page.replace(/(npm downloads, )\d+/, '$11'), false],
+      ['a link for more than seven days', page.replace(/point\/\d{4}/, 'point/2025'), false],
+      ['no row for the dependencies', page.replace('| Runtime dependencies |', '| Dependencies |'), false],
+    ];
+    for (const [name, md, ok] of figures) {
+      if (!stabilityFigures(md).problem !== ok) { bad++; console.error(`  self-test FAILED: ${STABILITY} with ${name} was ${ok ? 'refused' : 'accepted'}`); }
+    }
+    const answer = (status, body) => async () => ({ ok: status === 200, status, json: async () => body });
+    const npm = [
+      ['npm down', async () => { throw new Error('fetch failed'); }, null],
+      ['npm answering 429', answer(429, {}), null],
+      ['npm answering without a figure', answer(200, {}), null],
+      ['another figure', answer(200, { downloads: 471 }), true],
+      ['the same figure', answer(200, { downloads: 468 }), false],
+    ];
+    for (const [name, ask, differs] of npm) {
+      const got = await compareDownloads({ downloads: 468, url: 'https://api.npmjs.org/' }, ask);
+      if (got.differs !== differs) { bad++; console.error(`  self-test FAILED: ${name} gave differs: ${got.differs}`); }
+    }
+    if (bad) process.exit(1);
+    console.log(`a1-spec --self-test: ${cases.length + latestCases.length + figures.length + npm.length + 1} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
     process.exit(0);
   }
 
@@ -145,6 +205,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const problems = problemsOf(read(YAML_PATH), read(JSON_PATH));
   const a1Spec = hashOf(read(A1_SPEC)).slice(0, 16);
   if (a1Spec !== PIN) problems.push(`${A1_SPEC} has sha256 ${a1Spec}; filelayer@${VERSION} was built from ${PIN}. Copy ${YAML_PATH} over it and run npm run --prefix packages/a1 generate.`);
+  // packages/a1/package.json on main said "@filelayer/a1-dev, not published" until 27 Dec 2026, long after
+  // filelayer was published from a1-core. It names the package and the version this folder mirrors now, and stays
+  // private so nothing is published from main; this holds it to VERSION so it moves with each pin.
+  const a1Pkg = JSON.parse(read('packages/a1/package.json'));
+  if (a1Pkg.name !== 'filelayer' || a1Pkg.version !== VERSION || a1Pkg.private !== true) problems.push(`packages/a1/package.json says ${a1Pkg.name}@${a1Pkg.version}${a1Pkg.private === true ? '' : ', not private'}; this folder mirrors filelayer@${VERSION} and must stay private.`);
   for (const v of VENDORED) {
     const got = hashOf(readFileSync(join(ROOT, v.file)));
     if (got !== v.sha256) problems.push(`${v.file} has sha256 ${got.slice(0, 16)}; the one filelayer@${VERSION} ships is ${v.sha256.slice(0, 16)}. It is served verbatim, so it is not edited here.`);
@@ -163,6 +228,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const p = answer ? latestProblem(answer) : null;
     if (p) problems.push(p);
   }
+  // /stability gives two figures npm can be asked for (20 Dec 2026). Until that day it quoted three
+  // rows of TRUST.md, and build-guides compared the two pages; those rows are gone from both.
+  const stability = stabilityFigures(read(STABILITY));
+  if (stability.problem) problems.push(`${STABILITY}: ${stability.problem}`);
+  let downloadsSaid = '';
+  if ((process.argv.includes('--published') || process.argv.includes('--downloads')) && !stability.problem) {
+    const { differs, text } = await compareDownloads(stability);
+    downloadsSaid = ` ${text}.`;
+    if (differs !== false && process.argv.includes('--downloads')) problems.push(text);
+  }
   if (process.argv.includes('--published') && !problems.length) {
     const dir = mkdtempSync(join(tmpdir(), 'fl-a1-spec-'));
     try {
@@ -177,6 +252,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       for (const f of MIRRORED) {
         if (!readFileSync(join(dir, 'package', f)).equals(readFileSync(join(ROOT, 'packages/a1', f)))) problems.push(`packages/a1/${f} is not byte for byte the ${f} that filelayer@${VERSION} ships`);
       }
+      const deps = Object.keys(JSON.parse(readFileSync(join(dir, 'package/package.json'), 'utf8')).dependencies ?? {});
+      if (deps.length !== stability.dependencies) problems.push(`${STABILITY}: says ${stability.dependencies} runtime dependencies, and filelayer@${VERSION} has ${deps.length}`);
       const { EXAMPLES } = await import(pathToFileURL(file).href);
       const { guides } = JSON.parse(read(JSON_PATH)).spec;
       // The generator expands "*" (any auth library) to each one A1 lists.
@@ -194,5 +271,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`a1-spec: FAILED\n${problems.map((x) => `  - ${x}`).join('\n')}`);
     process.exit(1);
   }
-  console.log(`a1-spec: clean. ${YAML_PATH} is the specification of filelayer@${VERSION} (sha256 ${PIN})${process.argv.includes('--published') ? ', the package on npm ships its examples and the documents served verbatim' : ''}; the JSON matches it, and ${VENDORED.length} vendored documents match their pins.`);
+  console.log(`a1-spec: clean. ${YAML_PATH} is the specification of filelayer@${VERSION} (sha256 ${PIN})${process.argv.includes('--published') ? ', the package on npm ships its examples and the documents served verbatim' : ''}; the JSON matches it, and ${VENDORED.length} vendored documents match their pins.${downloadsSaid}`);
 }

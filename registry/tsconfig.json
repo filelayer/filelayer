@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "paths": {
+      "@/components/ui/button": ["./types/button.d.ts"],
+      "@/components/ui/dialog": ["./types/dialog.d.ts"],
+      "@/components/ui/input": ["./types/input.d.ts"],
+      "@/components/ui/label": ["./types/label.d.ts"],
+      "@/components/ui/progress": ["./types/progress.d.ts"],
+      "@/components/ui/table": ["./types/table.d.ts"]
+    }
+  },
+  "include": ["**/*.tsx", "types/*.d.ts"],
+  "exclude": ["node_modules"]
+}

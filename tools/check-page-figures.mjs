@@ -183,7 +183,7 @@ function expectations(f) {
   // D091 (5 December 2026): the comparison measures the 0.37 library, so the
   // README and the homepage state none of its figures until A1; absent() keeps
   // them off. benchmark/PAGE.md, no longer published, keeps them with the run.
-  return { 'benchmark/PAGE.md': page, 'README.md': [], 'web/index.html': [] };
+  return { 'benchmark/PAGE.md': page, 'packages/core/README.md': [], 'web/index.html': [] };
 }
 
 // Wording a run no longer supports. Supabase's 30-second window was a property
@@ -212,7 +212,7 @@ function absent(f) {
   ];
   const thirty = f.thirtySeconds ? [] : [['30 seconds', "Supabase's 30-second window, which RESULTS.md no longer names"], ['30-second', "Supabase's 30-second window, which RESULTS.md no longer names"]];
   const page = [...always, ...thirty];
-  return { 'benchmark/PAGE.md': page, 'README.md': [...page, ...ratios], 'web/index.html': [...page, ...ratios] };
+  return { 'benchmark/PAGE.md': page, 'packages/core/README.md': [...page, ...ratios], 'web/index.html': [...page, ...ratios] };
 }
 
 /** How far the page's seconds may be from the run's, as a factor either way. */
@@ -237,7 +237,7 @@ function check(texts, f) {
     }
   }
   if (Object.values(f.rev).some((r) => r.rounds !== 1)) {
-    for (const file of ['benchmark/PAGE.md', 'README.md', 'web/index.html']) {
+    for (const file of ['benchmark/PAGE.md', 'packages/core/README.md', 'web/index.html']) {
       if (/\bone revision round\b|\bhad one revision round\b|After one revision round/i.test(norm(texts[file]))) {
         problems.push(`${file}: says "one revision round", and benchmark/revisions/README.md records ${Object.entries(f.rev).map(([l, r]) => `${l} ${r.rounds}`).join(', ')}.`);
       }
@@ -275,7 +275,7 @@ const f = figures(results);
   f.prodS3 = s3;
   f.prodSup = sup;
 }
-const texts = { 'benchmark/PAGE.md': read('benchmark/PAGE.md'), 'README.md': read('README.md'), 'web/index.html': read('web/index.html') };
+const texts = { 'benchmark/PAGE.md': read('benchmark/PAGE.md'), 'packages/core/README.md': read('packages/core/README.md'), 'web/index.html': read('web/index.html') };
 
 if (process.argv.includes('--self-test')) {
   let bad = 0;
@@ -334,5 +334,5 @@ if (problems.length) {
   process.exit(1);
 }
 const n = Object.values(expectations(f)).reduce((a, l) => a + l.length, 0);
-const kept = absent(f)['README.md'].length;
+const kept = absent(f)['packages/core/README.md'].length;
 console.log(`check-page-figures: clean. ${n} figure phrase(s) on PAGE.md match benchmark/RESULTS.md (measured on ${f.version}); none of ${kept} comparison phrase(s) on the README or the homepage.`);

@@ -252,10 +252,17 @@ is re-issued.
 
 ### Hard deletes
 
-Not part of the model, and not reachable either. `audit_event.org_id` is
-`ON DELETE CASCADE`, but the `audit_no_delete` rule rewrites the cascade to
-nothing, so `DELETE FROM org` fails its own referential-integrity check and the
-org row survives with its chain intact. Use soft delete.
+Not part of the model. `DELETE FROM org` does succeed: it removes the org, its
+files' rows and their grants, leaves the bytes in your bucket, and keeps the
+audit events. Use soft delete.
+
+For an actor, use soft delete as well and keep the row. `DELETE FROM actor`
+deletes the grants that actor issued (`file_grant.created_by` is
+`ON DELETE CASCADE` from schema version 17, `0.38.0`). Before that it was
+`ON DELETE SET NULL`, and a grant with no issuer reads as one your server
+issued, so the delete made those grants live again, including the ones
+`softDeleteActor` had suspended. To remove a person's identifier,
+`softDeleteActor`, then replace the row's `external_id`.
 
 ---
 
@@ -723,7 +730,7 @@ skipped unless credentials are present and runs automatically when they are:
 | `FILELAYER_TEST_S3_SESSION_TOKEN` | no | STS / temporary credentials |
 | `FILELAYER_TEST_S3_PATH_STYLE` | no | `false` for virtual-hosted addressing |
 | `FILELAYER_TEST_S3_PREFIX` | no | default `filelayer-ci/`; everything written is deleted after |
-| `FILELAYER_TEST_S3_MULTIPART` | no | `1` to run the ~11 MB multipart test; enable in the nightly job |
+| `FILELAYER_TEST_S3_MULTIPART` | no | `1` to run the ~11 MB multipart test; enable in the daily scheduled run |
 
 Bucket permissions: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`,
 `s3:ListBucket`, `s3:AbortMultipartUpload` (+
@@ -736,9 +743,9 @@ than *proven*: a harness that recomputes every signature cannot tell you what
 the counterparty does with it.
 
 **What that still does not cover**, because "proven" is a word worth spending
-carefully: one AWS region, one bucket configuration, and no load. Eleven of the
-twelve tests run on a commit; the twelfth uploads ~11 MB and runs only on the
-nightly schedule and on manual dispatch. Other regions
+carefully: one AWS region, one bucket configuration, and no load. Fourteen of the
+fifteen tests run on a commit; the fifteenth uploads ~11 MB and runs only on the
+daily scheduled run and on manual dispatch. Other regions
 and their endpoint quirks, S3 Express One Zone, requester pays, object lock,
 cross-region replication, throttling under real traffic, and any bucket policy
 more restrictive than the IAM user these tests use are all unexercised.

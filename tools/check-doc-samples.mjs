@@ -145,7 +145,9 @@ const TOP_DOCS = readdirSync(join(ROOT, 'docs'))
   .sort()
   .map((f) => `docs/${f}`);
 
-const DOCS = PUBLISHED ? GUIDES : ['README.md', ...TOP_DOCS, ...GUIDES];
+// packages/core/README.md as well since it stopped being a copy of README.md (24 December 2026):
+// before, running the root one ran both.
+const DOCS = PUBLISHED ? GUIDES : ['README.md', 'packages/core/README.md', ...TOP_DOCS, ...GUIDES];
 
 // -----------------------------------------------------------------------------
 // Parse

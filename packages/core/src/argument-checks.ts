@@ -140,6 +140,27 @@ export function inputError(err: unknown): unknown {
   return mapped;
 }
 
+const LONE_SURROGATE = /\p{Cs}/u;
+
+/**
+ * True if `s` holds a lone (unpaired) surrogate (0.38.1). That is malformed
+ * UTF-16, and encoding it as UTF-8 for the database writes U+FFFD in its place,
+ * so "x\udc00" and "x\ufffd" reach Postgres as the same bytes: as external ids
+ * they were one actor, and the second user could open the first one's private
+ * files. A whole emoji is a surrogate pair, one code point under /u, and does
+ * not match. Every guard on an external id refuses it.
+ */
+export function hasLoneSurrogate(s: string): boolean {
+  return LONE_SURROGATE.test(s);
+}
+
+/** Throws `invalid_argument` naming `field`, never the value, if `value` holds a lone surrogate. */
+export function refuseLoneSurrogate(field: string, value: string): void {
+  if (hasLoneSurrogate(value)) {
+    throw new FilelayerError('invalid_argument', `${field} is not well-formed text: it contains an unpaired surrogate.`);
+  }
+}
+
 /**
  * An external id (a user, an owner, an org, an `as`): a non-empty string with
  * no NUL byte. The facade checks every one a call takes BEFORE it looks the org
@@ -147,10 +168,23 @@ export function inputError(err: unknown): unknown {
  * exists or not; checked only on the path that runs for a real org, it was a
  * 400 there and a 404 on a missing one.
  */
+/**
+ * The first `n` UTF-16 units of `s`, for an audit event's context, without
+ * splitting a character: a cut that falls between the two halves of a
+ * surrogate pair drops the first half. Half of an emoji is a lone surrogate,
+ * which the database refuses, and the refusal's event was then lost and the
+ * call answered invalid_argument instead of its own refusal.
+ */
+export function clip(s: string, n = 128): string {
+  const c = s.slice(0, n);
+  return /[\ud800-\udbff]$/.test(c) ? c.slice(0, -1) : c;
+}
+
 export function checkExternalId(field: string, value: unknown): string {
   if (typeof value !== 'string' || value === '' || value.includes('\u0000')) {
     throw new FilelayerError('invalid_argument', `${field} must be a non-empty string with no NUL byte.`);
   }
+  refuseLoneSurrogate(field, value);
   return value;
 }
 

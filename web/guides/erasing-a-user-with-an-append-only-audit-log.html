@@ -13,33 +13,33 @@
 -->
 
 <title>How do I delete a user's data when my audit log is append-only?</title>
-<meta name="description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file…">
+<meta name="description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard…">
 
 <link rel="canonical" href="https://filelayer.dev/guides/erasing-a-user-with-an-append-only-audit-log">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0f0c">
 <meta name="color-scheme" content="light dark">
 
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/guides/erasing-a-user-with-an-append-only-audit-log">
 <meta property="og:title" content="How do I delete a user's data when my audit log is append-only?">
-<meta property="og:description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file…">
+<meta property="og:description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="How do I delete a user's data when my audit log is append-only?">
-<meta name="twitter:description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file…">
+<meta name="twitter:description" content="A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161a'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h18' stroke='%23fbfaf8' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M7 16h18' stroke='%230f766e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
 
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "How do I delete a user's data when my audit log is append-only?",
-  "description": "A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file…",
+  "description": "A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard…",
   "url": "https://filelayer.dev/guides/erasing-a-user-with-an-append-only-audit-log",
   "inLanguage": "en",
   "isPartOf": {
@@ -52,7 +52,7 @@
     "name": "Filelayer",
     "alternateName": "@filelayer/core",
     "codeRepository": "https://github.com/filelayer/filelayer",
-    "softwareVersion": "0.37.3"
+    "softwareVersion": "0.38.2"
   },
   "author": {
     "@type": "Organization",
@@ -62,39 +62,34 @@
 }
 </script>
 </head>
-<body>
+<body class="doc">
 
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="wrap">
   <header class="masthead">
     <a class="brand" href="/" aria-label="Filelayer home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b1020"/>
-        <path d="M7 10h18M7 22h18" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M7 16h18" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
       Filelayer
     </a>
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
       <a href="/pricing">Pricing</a>
-      <a class="opt" href="/climb/">The Climb</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
   </header>
 </div>
 
 <main id="main" class="wrap">
-<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.37.3, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.2, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
 <article class="guide">
 <h1>How do I delete a user's data when my audit log is append-only?</h1>
-<p>A user asks you to delete their data, often citing GDPR's right to erasure. Deleting their rows and their files is ordinary work. The audit log is the hard part: it records every file they ever opened, and you built it so it cannot be changed. This page shows how to remove one person's events from an append-only, hash-chained log and still verify it, and what that does not do: it is not legal erasure, which is a question for your counsel.</p>
+<p>A user asks you to delete their data, often citing GDPR's right to erasure. Removing their rows and their files takes some care with the order, covered below. The audit log is the hard part: it records every file they ever opened, and you built it so it cannot be changed. This page shows how to remove one person's events from an append-only, hash-chained log and still verify it, and what that does not do: it is not legal erasure, which is a question for your counsel.</p>
 <p>The advice you will find is about rows: encrypt each subject's fields under a per-subject key and destroy the key, or blank the personal columns and leave the hashes alone. Both are reasonable and neither is about <strong>files</strong>, which is the harder case, because the bytes live outside the database and the thing you have to reconcile is a log of access to them.</p>
 <p>Everything below is reproduced by <a href="https://github.com/filelayer/filelayer/blob/main/docs/guides/erasing-a-user-with-an-append-only-audit-log.proof.mjs" rel="noopener"><code>erasing-a-user-with-an-append-only-audit-log.proof.mjs</code></a>, which starts a real PostgreSQL. Every output block below is copied from a run of it, and every claim with a number attached is asserted there. Three claims are NOT: that a rule does not stop <code>TRUNCATE</code>, what sealing costs, and the concurrent-append defect, which belongs to <a href="/guides/tamper-evident-file-audit">another page</a> and is proved there.</p>
 <h2 id="the-short-answer">The short answer</h2>
-<ol><li>Delete the rows. Ordinary.</li>
+<ol><li><strong>End the access they gave, then remove their identifier.</strong> Revoke what they shared first, so a link they created does not outlive them, and keep any row that other records point to.</li>
 <li>Delete the objects, and reconcile what the database thinks exists with what the bucket holds — that is <a href="/guides/deleting-files-and-orphaned-objects">a different page</a>, and it is where most erasure scripts actually fail.</li>
 <li><strong>Remove their audit events and attest every hole, in one transaction.</strong> One person's events are scattered, so removing them makes several holes, and a checkpoint attesting one says nothing about the others. The unit is a contiguous run.</li></ol>
 <hr>
@@ -188,9 +183,16 @@ it claims removed_count                1, and 2 were removed</code></pre>
 <p>What this page gives you is the engineering property: the removal is scoped to one person, every hole it makes is recorded, and the log does not read as compromised afterwards. Whether that is the right amount of removal is not a decision a library makes for you.</p>
 <hr>
 <h2 id="if-you-would-rather-not-build-it">If you would rather not build it</h2>
-<p><a href="https://filelayer.dev" rel="noopener">Filelayer</a> ships this shape.</p>
+<p><a href="https://github.com/filelayer/filelayer" rel="noopener"><code>@filelayer/core</code></a>, the previous Filelayer package, ships this shape.</p>
+<p><strong>Keep the person's <code>actor</code> row; do not delete it.</strong> Before <code>0.38.0</code>, deleting it left every grant and link that person had issued with no issuer, which it reads as a grant your server issued: they kept working, and the ones a soft delete had stopped worked again. <strong>This page used to tell you to delete the rows. If you did, upgrading does not close that access:</strong> run the query in <a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md" rel="noopener"><code>MIGRATIONS.md</code>, entry 17</a>. From <code>0.38.0</code>, once its migration 017 is applied, deleting the row deletes what they issued, but the row is still the one to keep: their audit events point to it. Soft-delete them, which stops their access and everything they shared, and then remove the identifier from the row. Removing them from an organization does not cut the links they created: that is a role change, not a departure. First:</p>
 <pre><code class="lang-ts">const org = (await fl.ids.orgId('acme'))!;
 const erika = await fl.ids.ensureActor('erika');
+
+// Their access, and everything they shared, stops. Then the row keeps no
+// identifier. db is the database you gave @filelayer/core.
+await fl.softDeleteActor(erika);
+await db.query(`UPDATE actor SET external_id = 'erased:' || id WHERE id = $1`, [erika]);
+await assert.rejects(fl.shares.redeem(link.secret)); // the link they made is dead
 
 const { removed, checkpoints } = await fl.eraseActorFromAuditChain(org, erika, {
   note: 'erasure request, ticket 4471',
@@ -211,8 +213,10 @@ assert.equal(v.valid, true);
 // so `attestedGaps` comes back lower. See &quot;a run at the end of the chain&quot;.
 assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.length);</code></pre>
 <p>That block is executed by <code>npm run check:docs</code> on every commit.</p>
-<p>It erases nothing else: files, grants, memberships and your own tables are yours. And it is not itself audited, deliberately — the event recording it would name the person you were asked to remove, which is why the <code>note</code> is required and a blank one is refused.</p>
-<p>It is Apache-2.0, it runs on your own Postgres and your own bucket, and it is alpha — <a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md" rel="noopener">the trust page</a> has the numbers, including the ones sitting at zero.</p>
+<p>Do the first two lines before removing their audit events, because <code>softDeleteActor()</code> writes one. Do not call <code>restoreActor()</code> on that row afterwards: it would bring the links back. <code>eraseActorFromAuditChain()</code> works on one organization at a time, so run it for every organization they were in, including the ones they had already left.</p>
+<p><code>eraseActorFromAuditChain()</code> erases nothing else: files, grants, memberships and your own tables are yours, and grants follow the sequence above. Events recorded by other people can still carry their internal id, for example the one that added them as a member; with the identifier gone from the row, @filelayer/core no longer ties that id to a person. If your own tables store it, remove it there too. And it is not itself audited, deliberately — the event recording it would name the person you were asked to remove, which is why the <code>note</code> is required and a blank one is refused.</p>
+<p><code>@filelayer/core</code> is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: <a href="https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md" rel="noopener">what it does not do</a>. For <code>filelayer</code>, the current package: <a href="https://filelayer.dev/stability" rel="noopener">Stability</a>.</p>
+<p>Its successor, <code>filelayer</code> 1.0, in alpha, has no chained log, and no call that removes a person. It does remove people from files it purges: when <code>fl.jobs.run()</code> purges a file, or closes an upload that expired unfinished, the name becomes &quot;purged&quot;, the metadata is emptied, and the owner, who trashed it, who made each version and who made or holds each share are removed. The file's id stays, and the audit trail keeps its events, which hold ids only. The person's actor row is not deleted by this.</p>
 <hr>
 <h2 id="related">Related</h2>
 <ul><li><a href="/guides/tamper-evident-file-audit">How do I prove who accessed a file?</a> — the chain itself, the concurrent-append defect, and the truncation hole in full.</li>
@@ -234,10 +238,10 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
     <a href="/guides/add-file-uploads">Quickstart</a> ·
     <a href="/guides/">All guides</a> ·
     <a href="/">Filelayer</a> ·
-    <a href="/trust">Should you depend on this?</a>
+    <a href="/trust">What is tested</a>
   </p>
   <p class="fine">
-    filelayer 1.0.0-alpha.2 · <a href="/quickstart">@filelayer/core 0.37.3</a>. Apache-2.0, with a patent grant.
+    filelayer 1.0.0-alpha.6 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
     Copyright 2026 Technology Pro Bono S.L. ·
     <a href="/legal">Legal notice</a> ·
     <a href="/privacy">Privacy</a> ·
@@ -256,7 +260,8 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
           <li><a href="/guides/add-file-uploads">Quickstart</a></li>
           <li><a href="/guides/">Guides</a></li>
           <li><a href="/pricing">Pricing</a></li>
-          <li><a href="/climb/">The Climb</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
           <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
         </ul>
       </div>
@@ -271,7 +276,7 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
       <div>
         <h2>For agents</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.2/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/llms.txt">llms.txt</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
         </ul>
@@ -285,7 +290,7 @@ assert.ok(v.attestedGaps &gt; 0 &amp;&amp; v.attestedGaps &lt;= checkpoints.leng
         </ul>
       </div>
       <div>
-        <h2>@filelayer/core 0.37</h2>
+        <h2>@filelayer/core 0.38 (previous)</h2>
         <ul>
           <li><a href="/skill">Agent Skill</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>

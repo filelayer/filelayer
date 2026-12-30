@@ -194,6 +194,16 @@ export const ERROR_CODES = {
     meaning: 'Orphan collection was asked of a storage adapter that cannot list objects.',
     fix: 'Use an adapter that implements `list()`, or do not schedule `collectStorageOrphans()`.',
   },
+  storage_unsafe: {
+    status: 500,
+    meaning: 'The storage acts on an unsigned `x-amz-copy-source` header, so a direct upload URL could be used to copy another object into the upload. `createUpload()` and `completeUpload()` refuse on it.',
+    fix: 'Update the storage server to a version that refuses unsigned x-amz-* headers, or put a proxy in front of it that removes them, or that refuses the request with a 403 and an S3 AccessDenied error in XML. `upload()`, which sends the bytes through your server, is not affected.',
+  },
+  storage_unavailable: {
+    status: 503,
+    meaning: 'The storage gave the check for unsigned copy headers an answer it cannot read as either a copy or a refusal; the answer (status and S3 code) is in the message. Until it can, `createUpload()` and `completeUpload()` refuse.',
+    fix: 'Read the status and code in the message. A 403 without an S3 error code is often a proxy: make it remove unsigned x-amz-* headers, or answer 403 with an S3 AccessDenied error in XML. `npx filelayer doctor` asks again.',
+  },
   internal: {
     status: 500,
     meaning: 'Something failed that is not one of the above. This is the only code here that means a defect rather than a decision.',
