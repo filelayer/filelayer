@@ -38,7 +38,7 @@ that is deliberate.
 and skips itself, loudly, when credentials are absent — so it does nothing on a
 clone and nothing on a fork's CI. If you are a maintainer and want it running,
 [`docs/LIVE-S3-TESTS.md`](docs/LIVE-S3-TESTS.md) is the whole setup: one bucket,
-one scoped token, five repository secrets, about five minutes.
+one scoped token, one environment with five secrets, about five minutes.
 
 ## Before you open a pull request
 

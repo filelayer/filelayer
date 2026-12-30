@@ -283,7 +283,7 @@ Then, in the browser:
   job summary, because the credentials do not exist yet. That is honest, not
   broken — but it means the storage adapter every download goes through has not
   been exercised against a real bucket. Create the bucket and the five
-  repository secrets before you publish: `docs/LIVE-S3-TESTS.md` is the whole
+  secrets of the `live-storage` environment before you publish: `docs/LIVE-S3-TESTS.md` is the whole
   procedure and takes about five minutes. Re-run the workflow and confirm the
   summary flips to RUNNING.
 
