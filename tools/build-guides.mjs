@@ -779,9 +779,18 @@ const A1_QUICKSTART = { href: '/guides/add-file-uploads', title: 'Add file uploa
 const EARLIER_COUNTERPART = {}; // filled from the 1.0 pages' `replaces:`, below
 // TRUST.md is not in the list: it opens with filelayer 1.0 and gives the earlier
 // library its own section, so the line would contradict the page (20 December 2026).
+// A blog post is about the earlier library unless it names filelayer 1.0
+// (filelayer@1.), as every post written against 1.0 does where it says which
+// version its claims were run against (30 Dec 2026: the first three such posts
+// would otherwise have opened with "This page is about @filelayer/core").
+// Read from the post, so a new post needs no list. The blog index carries the
+// line only while every post does.
+export const postTeachesEarlier = (text) => !/filelayer@1\./.test(text);
+const blogPosts = () => (existsSync(join(ROOT, 'blog')) ? readdirSync(join(ROOT, 'blog')).filter((f) => f.endsWith('.md')) : []);
 const teachesEarlier = (src, isIndex = false) =>
   ['docs/QUICKSTART.md', 'docs/USAGE-REPORT.md'].includes(src) ||
-  src.startsWith('blog/') ||
+  (src === 'blog/' && blogPosts().every((f) => postTeachesEarlier(readFileSync(join(ROOT, 'blog', f), 'utf8')))) ||
+  (src.startsWith('blog/') && src.endsWith('.md') && existsSync(join(ROOT, src)) && postTeachesEarlier(readFileSync(join(ROOT, src), 'utf8'))) ||
   (src.startsWith('docs/guides/') && !isIndex);
 // The line itself. /skill is written by hand and carries the same line, which
 // the check below holds it to.
@@ -1351,6 +1360,12 @@ if (process.argv.includes('--a1-self-test')) {
       failed++;
       console.error(`  a1 self-test FAILED: ${line} was ${expanded ? 'expanded' : 'refused'}`);
     }
+  }
+  // A blog post about filelayer 1.0 does not open with the earlier library's
+  // line; one that never names filelayer@1. does.
+  if (!postTeachesEarlier('Presigned URLs in S3 cannot be revoked one by one.') || postTeachesEarlier('Run against filelayer@1.0.0-alpha.6 from npm.')) {
+    failed++;
+    console.error('  a1 self-test FAILED: a blog post is not told apart by whether it names filelayer@1.');
   }
   // A list inside a list item, after a blank line, stays inside that item,
   // and the prose after it and the next item stay where they are (the Managed
