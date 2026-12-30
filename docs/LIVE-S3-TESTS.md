@@ -147,7 +147,16 @@ virtual-hosted addressing and its own error codes. "Storage adapter against live
 "AWS S3: never run" WAS a row on the public trust page; these five secrets are what
 what retires it.
 
-**Repository secrets** — *Settings → Secrets and variables → Actions → Secrets*.
+**Environment secrets** — *Settings → Environments → `live-storage` →
+Environment secrets*. Not repository secrets: a pull request can change the
+workflow it runs, so the only thing that keeps these from it is the
+environment's branch policy. Under *Deployment branches and tags* choose
+*Selected branches and tags* and add one: `main`. Not
+`gh-readonly-queue/main/*`, the merge queue's branches: GitHub does not document
+that prefix as reserved, so a branch of that name could be pushed and given the
+secrets. No required reviewer. Leave no copy at repository
+level, where any workflow on any branch can read it.
+
 All five are required. Set fewer than five and the job skips, names the ones
 that are missing, and stays green.
 
@@ -165,7 +174,8 @@ Optional secret:
 | --- | --- |
 | `FILELAYER_TEST_S3_SESSION_TOKEN` | STS / temporary credentials only |
 
-**Repository variables** — same page, *Variables* tab. These are not secret and
+**Repository variables** — *Settings → Secrets and variables → Actions →
+Variables*. These are not secret and
 are easier to read in a log if they are not.
 
 | Variable | Default | Purpose |
@@ -183,7 +193,7 @@ requires path-style.
 1. A bucket, Block Public Access fully on, nothing else in it.
 2. An IAM user whose only policy is the JSON above, with the bucket name
    substituted in both ARNs.
-3. These five repository secrets:
+3. These five secrets, in the `live-storage` environment:
 
    ```
    FILELAYER_TEST_AWS_S3_ENDPOINT           https://s3.<region>.amazonaws.com
@@ -225,9 +235,9 @@ itself:
   the job summary says, in the run itself, that the storage adapter was not
   exercised and which secrets are missing. The job stays green.
 
-Secrets are not exposed to pull requests from forks, so a contributor's build
-skips this suite. That is correct: a fork must not go red for not having
-credentials it cannot have.
+Neither live job runs on a pull request, from a fork or not: a pull request's CI
+runs code nobody has reviewed yet. The check shows as skipped, which does not
+hold the pull request back, and the suite runs on `main`, after the merge.
 
 `if:` conditions cannot read the `secrets` context, which is why presence is
 computed in the first step and published as a step output.
