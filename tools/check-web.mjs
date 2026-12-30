@@ -571,8 +571,9 @@ function ldClaims(obj) {
   // Properties that carry a rating, a review or a price. Types are read by what
   // they end in, so a subtype (UserReview, CriticReview, AggregateOffer) and a
   // type written as a URL (https://schema.org/Review) are caught without a list
-  // that the next subtype would be missing from. A query or fragment, then any
-  // trailing slash, hash, colon or space, is dropped first:
+  // that the next subtype would be missing from. A query, then any trailing
+  // slash, hash, colon or space, is dropped first (a hash inside is a separator:
+  // goodrelations/v1#Offer is an Offer):
   // "http://schema.org/AggregateRating/" left an empty last segment and passed,
   // and "https://schema.org/Review/?x=1" left "?x=1" (30 December 2026).
   const KEYS = ['aggregaterating', 'review', 'reviews', 'reviewrating', 'ratingvalue', 'offers', 'price', 'pricespecification'];
@@ -585,7 +586,7 @@ function ldClaims(obj) {
       if (KEYS.includes(k.toLowerCase())) found.add(k);
       if (k === '@type')
         for (const t of [x].flat())
-          if (typeof t === 'string' && TYPE_END.test(t.replace(/[?#].*$/s, '').replace(/[/#:\s]+$/, '').split(/[/#:]/).pop().toLowerCase())) found.add(`@type ${t}`);
+          if (typeof t === 'string' && TYPE_END.test(t.replace(/\?.*$/s, '').replace(/[/#:\s]+$/, '').split(/[/#:]/).pop().toLowerCase())) found.add(`@type ${t}`);
       walk(x);
     }
   };
@@ -616,6 +617,8 @@ const controls = [
       { '@type': 'http://schema.org/AggregateRating/' },
       { '@type': 'https://schema.org/Review/?x=1' },
       { '@graph': [{ '@type': 'https://schema.org/Offer?ref=a#b' }] },
+      { '@type': 'http://purl.org/goodrelations/v1#Offer' },
+      { '@graph': [{ '@type': 'https://schema.org/#Review' }] },
       { '@graph': [{ '@type': 'https://schema.org/Review#' }] },
       { '@graph': [{ '@type': 'Thing', price: 0 }] },
       { '@graph': [{ '@type': 'Thing', reviewRating: { ratingValue: 5 } }] },
