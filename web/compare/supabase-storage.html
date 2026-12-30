@@ -128,6 +128,8 @@
 <li>customers share files outside the workspace and need to take one link back without touching the file;</li>
 <li>you want a test that proves isolation in your own app;</li>
 <li>you accept an alpha.</li></ul>
+<h2 id="both-together">Both together</h2>
+<p><a href="https://github.com/filelayer/nextjs-supabase-starter" rel="noopener">nextjs-supabase-starter</a> is a Next.js app on Supabase that keeps the files in Supabase Storage and uses Filelayer for workspaces and roles, share links you can revoke one by one, and the record of access. Sign-in is Supabase Auth, and Filelayer's records live in the same Supabase Postgres. It uses <code>filelayer@1.0.0-alpha.6</code>, and has been tried against a local <code>supabase start</code>, not against a hosted Supabase project.</p>
 <h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
 <p><strong>Supabase Storage.</strong></p>
 <ul><li>Access record: Storage requests appear in the project's logs, with the request URL, method and IP address; the log field reference lists no user field for them. The retention its documentation gives is for &quot;API and database logs&quot;, by plan: 1 day on Free, 7 on Pro, 28 on Team and 90 on Enterprise; a figure for Storage logs is not stated. Platform Audit Logs, on Team and Enterprise, record organization members' dashboard and Platform API actions. (<a href="https://supabase.com/docs/guides/telemetry/logs" rel="noopener">Logs</a>; <a href="https://supabase.com/docs/guides/observability/log-field-reference" rel="noopener">Log field reference</a>; <a href="https://supabase.com/docs/guides/security/platform-audit-logs" rel="noopener">Platform audit logs</a>; checked 18 Dec 2026)</li>

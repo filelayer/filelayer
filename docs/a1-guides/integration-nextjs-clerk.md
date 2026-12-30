@@ -21,6 +21,8 @@ Filelayer keeps no member list of its own. On every request it asks Clerk's `aut
 
 ## Set it up
 
+**Start from a working app instead.** [nextjs-clerk-starter](https://github.com/filelayer/nextjs-clerk-starter) is a Next.js app where each Clerk organization has its own private files: upload, download, share links you can revoke one by one, and a record of access for admins. It uses `filelayer@1.0.0-alpha.6`.
+
 This is the self-hosted setup. On Filelayer Managed there is no database, bucket, migration or cleanup route to set up, and the Clerk part is the same: [On Filelayer Managed](/guides/add-file-uploads#on-filelayer-managed).
 
 {{init: next.clerk}}
