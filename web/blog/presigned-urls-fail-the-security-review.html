@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: blog/presigned-urls-fail-the-security-review.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>Presigned URLs pass the demo and fail the security review · Filelayer</title>
+<meta name="description" content="Presigned URLs are a good answer to &quot;how do users download files without the bytes going through my server&quot;. Your server checks the user, signs a URL for a minute, and the browser…">
+
+<link rel="canonical" href="https://filelayer.dev/blog/presigned-urls-fail-the-security-review">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/blog/presigned-urls-fail-the-security-review">
+<meta property="og:title" content="Presigned URLs pass the demo and fail the security review">
+<meta property="og:description" content="Presigned URLs are a good answer to &quot;how do users download files without the bytes going through my server&quot;. Your server checks the user, signs a URL for a minute, and the browser…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Presigned URLs pass the demo and fail the security review">
+<meta name="twitter:description" content="Presigned URLs are a good answer to &quot;how do users download files without the bytes going through my server&quot;. Your server checks the user, signs a URL for a minute, and the browser…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Presigned URLs pass the demo and fail the security review",
+  "description": "Presigned URLs are a good answer to \"how do users download files without the bytes going through my server\". Your server checks the user, signs a URL for a minute, and the browser…",
+  "url": "https://filelayer.dev/blog/presigned-urls-fail-the-security-review",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "@filelayer/core",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "0.38.2"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Jorge Urios",
+    "url": "https://github.com/jorgeurios"
+  },
+  "datePublished": "2027-01-06"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.2, the earlier library, with a different API. There is no page on this for filelayer 1.0 yet; its quickstart is <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p></aside>
+<article class="guide">
+<h1>Presigned URLs pass the demo and fail the security review</h1>
+<p class="byline">By Jorge Urios · <time datetime="2027-01-06">6 January 2027</time></p>
+<p>Presigned URLs are a good answer to &quot;how do users download files without the bytes going through my server&quot;. Your server checks the user, signs a URL for a minute, and the browser fetches straight from S3, which is fast, cheap and demos well.</p>
+<p>Then a larger customer sends a security questionnaire. Few of its questions are about how the bytes move; most are about what you can show afterwards, and a bucket and a signing key cannot show much.</p>
+<h2 id="who-downloaded-this-file-and-when">&quot;Who downloaded this file, and when?&quot;</h2>
+<p>This usually comes first, and a presigned URL cannot answer it on its own. S3 can log every request, but AWS is explicit about what the log says: it identifies the signer, not who later uses the URL. The signer is your server, so the log says every download was made by your app, which is true and useless.</p>
+<p>The answer has to come from your app, recorded at the moment it decides. In Filelayer every call that reaches an access decision writes an event: the action, allow or deny, the user, the workspace, the file and the request id. A download through a share link has no user, because the person opening it may not have an account, so it records the link instead. Opening a link writes <code>link.download</code> with the share id and the file. A HEAD request, the kind a chat app sends to build a preview, writes nothing.</p>
+<p>When the app hands out a download URL, the decision is recorded when the URL is issued, not when the bytes are fetched. If the questionnaire asks whether a download completed, the honest answer is no: the trail says who was given access and when.</p>
+<h2 id="who-can-see-that-log">&quot;Who can see that log?&quot;</h2>
+<p>The customer will want to read their own trail without asking you, which means the log is separated by tenant and readable by the right people in that tenant and no one else.</p>
+<p>In Filelayer the trail is per workspace. An admin or owner reads their workspace's events with <code>audit.list</code>. A member who tries gets <code>403 forbidden</code> with <code>role_too_low</code>, and the refused attempt is itself in the trail. For the vendor side there is <code>audit.export</code>, the whole project as NDJSON, oldest first, for shipping to Datadog, Splunk or whatever the customer's SIEM is.</p>
+<h2 id="how-long-is-it-kept-and-can-it-be-changed">&quot;How long is it kept, and can it be changed?&quot;</h2>
+<p>Retention and tampering come up in almost every review, and answers about them are often vague.</p>
+<p>Retention is a setting, <code>auditRetention</code>, at least 30 days, or no limit at all. Shortening it does not take effect for seven days, so a changed setting cannot empty the trail in one go, and the change is itself an event.</p>
+<p>Tampering depends on who runs the database. In Filelayer Managed the app's database role can add events and never change them. It can delete only events older than the project's window, which Managed keeps between 30 and 90 days. Self-hosted, the tables are in your Postgres, and whoever has write access to them can change or delete rows. That comes with self-hosting, and the honest answer to the questionnaire says so rather than claiming an immutability the database does not have.</p>
+<h2 id="what-happens-when-someone-leaves-the-customers-company">&quot;What happens when someone leaves the customer's company?&quot;</h2>
+<p>Offboarding catches most teams. The customer removes a person from their workspace in your app; what can that person still open?</p>
+<p>Files their account could read: nothing, as long as every request checks the workspace and role from your own records at request time, which is how Filelayer works. Links they created are different, and Filelayer documents it plainly: removing someone from a workspace does not revoke the links they made. Those links keep opening until they expire, reach their download limit, or someone revokes them: the person who made the link, the file's uploader, an admin or an owner. Links never live forever, 30 days by default at most, but your customer should hear &quot;up to 30 days&quot; from you rather than discover it.</p>
+<p>Presigned URLs have the same gap in a harder form: a URL already issued stays valid until it expires, whoever the person is now, and there is no list of them to revoke from.</p>
+<h2 id="before-the-questionnaire-arrives">Before the questionnaire arrives</h2>
+<p>You can keep your storage as it is and add a layer between your app and the bucket. It should record each decision with the user and the tenant, keep that record per tenant where the tenant's admins can read it, and say exactly what still works after access is taken away. Whether you build it or use a library like Filelayer, write the answers down before the questionnaire comes, weak spots included.</p>
+<aside class="author-note">
+<p>Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log).</p>
+</aside>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/blog/presigned-urls-fail-the-security-review.md" rel="noopener"><code>blog/presigned-urls-fail-the-security-review.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/blog/">All articles</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">What is tested</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.6 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38 (previous)</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
