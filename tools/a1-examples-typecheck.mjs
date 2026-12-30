@@ -50,6 +50,19 @@
  * the word "no" followed by those words, so rewording one of them fails too.
  * (The provenance in the same sentence is the registry's, and is not read here.)
  *
+ * Since 30 Dec 2026 the sentence also says "not even peer ones" and names the
+ * version it was read from ("npm lists none for `filelayer@X`"), because the
+ * figure is only worth stating with its source. So peer and bundled
+ * dependencies are refused too (npm 7 and later install peers). The keys are
+ * discovered, not listed: any top-level key ending in "ependencies" other than
+ * devDependencies, which covers both spellings of bundle(d)Dependencies and a
+ * key npm adds later, and peerDependenciesMeta, whose entries name peers even
+ * with no peerDependencies. The version named must be the one this gate
+ * installed from npm, the version in packages/a1/package.json: a README naming
+ * another one is stale and fails. That phrase is required word for word too.
+ * If npm cannot be reached the install above throws, so the gate is red, never
+ * green.
+ *
  * --self-test breaks an example on purpose (a call the package does not have,
  * an option of the wrong type, an import that does not exist) and checks that
  * each one fails.
@@ -155,7 +168,17 @@ export function packageClaims(md, pkg) {
   for (const m of md.matchAll(/([\w-]+)\s+(runtime\s+dependenc\w*|install\s+scripts?)/gi)) {
     if (m[1].toLowerCase() !== 'no') problems.push(`README.md says "${m[0].replace(/\s+/g, ' ')}"; this gate checks only "no runtime dependencies" and "no install scripts", so a rewording has to be taught to it`);
   }
-  const deps = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.optionalDependencies ?? {})];
+  const deps = [];
+  for (const [key, value] of Object.entries(pkg)) {
+    if (key === 'devDependencies' || !(/ependencies$/i.test(key) || key === 'peerDependenciesMeta')) continue;
+    const names = Array.isArray(value) ? value : value && typeof value === 'object' ? Object.keys(value) : value ? [String(value)] : [];
+    for (const n of names) deps.push(`${n} (${key})`);
+  }
+  const named = [...md.matchAll(/npm\s+lists\s+none\s+for\s+`([^`@\s]+)@([^`\s]+)`/gi)];
+  if (!named.length) problems.push('README.md no longer says "npm lists none for `' + pkg.name + '@<version>`"; this gate reads that phrase, so a rewording has to be taught to it');
+  for (const m of named) {
+    if (m[1] !== pkg.name || m[2] !== pkg.version) problems.push(`README.md says npm lists none for ${m[1]}@${m[2]}, and the package checked here is ${pkg.name}@${pkg.version}: name the version that was read`);
+  }
   if (sayDeps && deps.length) problems.push(`README.md says no runtime dependencies, and ${pkg.name}@${pkg.version} declares ${deps.join(', ')}`);
   const hooks = ['preinstall', 'install', 'postinstall', 'prepare'].filter((k) => pkg.scripts?.[k]);
   if (sayHooks && hooks.length) problems.push(`README.md says no install scripts, and ${pkg.name}@${pkg.version} has ${hooks.join(', ')}`);
@@ -337,7 +360,7 @@ try {
     if (rfile && !check(root, [{ ...rfile, files: rfile.files.map((f) => ({ ...f, code: f.code.replace('files.unshare', 'files.cutLink') })) }]).length) { bad++; console.error('  self-test FAILED: a README file with a call the client does not have compiled'); }
     if (rrun && runAll(root, [rrun]).length) { bad++; console.error('  self-test FAILED: the README program does not print what it says, as published'); }
     if (rrun && !runAll(root, [{ ...rrun, code: rrun.code.replace(/^await fl\.shares\.revoke\(.*$/m, '') }]).length) { bad++; console.error('  self-test FAILED: the README program without its revoke still passed'); }
-    const both = 'no runtime dependencies and no install\nscripts';
+    const both = `no runtime dependencies and no install\nscripts: npm lists none for \`${PKG}@${VERSION}\``;
     const clean = { name: PKG, version: VERSION };
     if (packageClaims(both, clean).length) { bad++; console.error(`  self-test FAILED: a clean package is refused: ${packageClaims(both, clean)[0]}`); }
     if (!packageClaims(both, { ...clean, dependencies: { leftpad: '1' } }).length) { bad++; console.error('  self-test FAILED: a dependency was accepted under "no runtime dependencies"'); }
@@ -346,9 +369,19 @@ try {
     if (!packageClaims('zero runtime dependencies and no install scripts', clean).length) { bad++; console.error('  self-test FAILED: a README without "no runtime dependencies" was accepted'); }
     if (!packageClaims(`${both}. No runtime dependencies, zero runtime dependencies.`, clean).length) { bad++; console.error('  self-test FAILED: a second mention reworded ("zero runtime dependencies") was accepted'); }
     if (!packageClaims('no runtime dependencies', clean).length) { bad++; console.error('  self-test FAILED: a README without "no install scripts" was accepted'); }
+    if (!packageClaims(both, { ...clean, peerDependencies: { react: '19' } }).length) { bad++; console.error('  self-test FAILED: a peer dependency was accepted under "no runtime dependencies"'); }
+    if (!packageClaims(both, { ...clean, bundleDependencies: ['leftpad'] }).length) { bad++; console.error('  self-test FAILED: a bundled dependency was accepted under "no runtime dependencies"'); }
+    if (!packageClaims(both, { ...clean, bundledDependencies: ['leftpad'] }).length) { bad++; console.error('  self-test FAILED: bundledDependencies (the other spelling) was accepted under "no runtime dependencies"'); }
+    if (!packageClaims(both, { ...clean, peerDependenciesMeta: { react: { optional: true } } }).length) { bad++; console.error('  self-test FAILED: peerDependenciesMeta without peerDependencies was accepted under "no runtime dependencies"'); }
+    if (!packageClaims(both, { ...clean, futureDependencies: { leftpad: '1' } }).length) { bad++; console.error('  self-test FAILED: an unknown key ending in "ependencies" was accepted under "no runtime dependencies"'); }
+    if (packageClaims(both, { ...clean, devDependencies: { typescript: '5' }, dependencies: {}, peerDependencies: {} }).length) { bad++; console.error('  self-test FAILED: devDependencies or an empty dependencies object was refused'); }
+    if (!packageClaims(both, { ...clean, bundleDependencies: true }).length) { bad++; console.error('  self-test FAILED: bundleDependencies: true was accepted under "no runtime dependencies"'); }
+    if (!packageClaims('no runtime dependencies and no install scripts', clean).length) { bad++; console.error('  self-test FAILED: a README that does not name the version npm was read for was accepted'); }
+    if (!packageClaims(both, { ...clean, version: VERSION + '.1' }).length) { bad++; console.error('  self-test FAILED: a README naming another version than the one checked was accepted'); }
+    if (!packageClaims(both.replace(`${PKG}@`, 'leftpad@'), clean).length) { bad++; console.error('  self-test FAILED: a README naming another package was accepted'); }
     if (!readmeCode('```ts\nimport { createClient } from "filelayer/client";\n```\n').problems.length) { bad++; console.error('  self-test FAILED: a README block importing filelayer with no marker was accepted'); }
     if (bad) process.exit(1);
-    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused; in the README, a call that does not exist, a program without its revoke and an unmarked block are refused, and the README's package sentence is refused with a dependency, an optional dependency or a postinstall, or when either of its two phrases is missing or any mention of them is reworded.`);
+    console.log(`a1-examples-typecheck --self-test: ${base.name} compiles against ${PKG}@${VERSION} from npm, and ${breaks.length} breaks of it each fail; on the home page, a changed quote, a <pre> with no source and a call that does not exist are refused; in the README, a call that does not exist, a program without its revoke and an unmarked block are refused, and the README's package sentence is refused with a dependency, an optional, peer or bundled dependency (both spellings), a peerDependenciesMeta entry, an unknown "...ependencies" key or a postinstall, while devDependencies pass, when either of its two phrases is missing or any mention of them is reworded, and when it does not name the package and version it was read for.`);
     process.exit(0);
   }
 
