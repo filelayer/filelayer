@@ -19,6 +19,15 @@ name: proof
 # `record` has write access, runs nothing but tools/proof-record.mjs from main,
 # and runs whether `run` passed or failed.
 #
+# The same two jobs run the battery against AWS S3 itself (`run-aws`, `record-aws`,
+# 06's 30 December 2342), under a prefix of their own that the run empties and
+# nothing outside of it deleted (FILELAYER_A1_LIVE_SWEEP=0). That run counts as
+# run as asked only if tools/proof-live-check.mjs finds, in the runner's output,
+# that it left 0 objects and 0 open uploads, that it asked the copy-source
+# question (N323), and that it skipped exactly the tests named in
+# docs/proof-history/a1-expected-skips.txt. Otherwise it is recorded as "error".
+# Only those two lines and a count of differing skips reach the log.
+#
 # A store that does not answer the probe before the battery is recorded as
 # "unavailable": neither a pass nor a fail of Filelayer.
 #
@@ -136,6 +145,118 @@ jobs:
           path: tally.txt
           retention-days: 7
 
+  run-aws:
+    name: A1 battery against live AWS S3
+    # Where the live-storage secrets are, the AWS bucket's among them. They are
+    # mapped to the names the battery reads only in the steps that need them.
+    environment: live-storage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      commit: ${{ steps.what.outputs.commit }}
+      version: ${{ steps.what.outputs.version }}
+      unavailable: ${{ steps.probe.outputs.unavailable }}
+      ran: ${{ (steps.battery.outcome == 'success' || steps.battery.outcome == 'failure') && steps.live.outputs.ok == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: a1-core
+          persist-credentials: false
+
+      - name: What is under test
+        id: what
+        run: |
+          echo "a1-core under test: $(git rev-parse HEAD)"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./packages/a1/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.x'
+          cache: npm
+          cache-dependency-path: packages/a1/package-lock.json
+
+      - name: Install packages/a1
+        working-directory: packages/a1
+        run: npm ci
+
+      # Any HTTP answer, an error status included, means the store is there. Only
+      # no answer at all (DNS, connection, timeout) makes the run "unavailable".
+      # curl stays silent: its error names the host, and the log masks the whole
+      # secret, not the host inside it.
+      - name: Does the store answer
+        id: probe
+        env:
+          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_AWS_S3_ENDPOINT }}
+        run: |
+          if [ -z "$FILELAYER_TEST_S3_ENDPOINT" ]; then
+            echo "::error title=No store configured::FILELAYER_TEST_AWS_S3_ENDPOINT is not set; see docs/LIVE-S3-TESTS.md."
+            exit 1
+          fi
+          if curl -s -o /dev/null --max-time 20 "$FILELAYER_TEST_S3_ENDPOINT" 2>/dev/null; then
+            echo "unavailable=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "unavailable=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Conformance battery
+        id: battery
+        if: steps.probe.outputs.unavailable == 'false'
+        working-directory: packages/a1
+        env:
+          FILELAYER_A1_STORAGE: live
+          FILELAYER_A1_LIVE_SWEEP: '0'
+          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_AWS_S3_ENDPOINT }}
+          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_AWS_S3_BUCKET }}
+          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_AWS_S3_REGION }}
+          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_AWS_S3_ACCESS_KEY_ID }}
+          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_AWS_S3_SECRET_ACCESS_KEY }}
+          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_AWS_S3_SESSION_TOKEN }}
+          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_AWS_S3_PATH_STYLE }}
+          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_AWS_S3_PREFIX }}
+        # The runner's output goes to a file, never to the log: the log of a public
+        # repository is public, and an assertion message can carry a signed URL. The
+        # log gets only the tally.
+        run: |
+          status=0
+          node --test --test-reporter=tap "test/*.test.ts" > "$RUNNER_TEMP/runner.tap" 2>&1 || status=$?
+          grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$' "$RUNNER_TEMP/runner.tap" || true
+          exit $status
+
+      # From main, not from the code under test, and with no secret: what the run
+      # left, whether it asked the copy-source question, and its skips by name.
+      # tools/proof-live-check.mjs copies a line only if all of it matches a fixed
+      # pattern with no room for a URL or a bucket's name; skips leave as a count.
+      - name: main, for the after-run check
+        if: steps.battery.outcome == 'success' || steps.battery.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
+
+      - name: What the run left
+        id: live
+        if: steps.battery.outcome == 'success' || steps.battery.outcome == 'failure'
+        run: node main/tools/proof-live-check.mjs --runner-log "$RUNNER_TEMP/runner.tap" --expected-skips main/docs/proof-history/a1-expected-skips.txt --output "$GITHUB_OUTPUT"
+
+      # Only the tally leaves this job. The artifact of a public repository is public
+      # and is not masked like the log, and an assertion message can carry a signed
+      # URL or the bucket's name. The pattern is TALLY_LINE in tools/proof-record.mjs,
+      # whose self-test holds this step to it.
+      - name: Hand the tally on
+        if: always()
+        run: |
+          touch "$RUNNER_TEMP/runner.tap"
+          grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) [0-9.]+$' "$RUNNER_TEMP/runner.tap" > tally.txt || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tally-aws
+          path: tally.txt
+          retention-days: 7
+
   record:
     name: Append the record
     needs: run
@@ -222,4 +343,93 @@ jobs:
         if: steps.write.outputs.status == 'fail'
         run: |
           echo "::error title=A1 conformance failed on R2::recorded on proof-history; see the run's 'run' job."
+          exit 1
+
+  record-aws:
+    name: Append the AWS record
+    # After record: the two push to proof-history one after the other.
+    needs: [run-aws, record]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        continue-on-error: true
+        with:
+          name: tally-aws
+          path: tally
+
+      # No token is kept in history/.git: proof-record.mjs reads an artifact the
+      # code under test produced, so the write token appears only in the push step.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: history
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The proof-history branch
+        working-directory: history
+        run: |
+          if git ls-remote --exit-code --heads origin proof-history >/dev/null; then
+            git fetch -q origin proof-history:proof-history
+            git checkout -q proof-history
+          else
+            git checkout -q --orphan proof-history
+            git rm -rq --cached . && git clean -fdq
+          fi
+          touch records.ndjson
+
+      - name: Write the record
+        id: write
+        env:
+          COMMIT: ${{ needs.run-aws.outputs.commit }}
+          VERSION: ${{ needs.run-aws.outputs.version }}
+          UNAVAILABLE: ${{ needs.run-aws.outputs.unavailable }}
+          RAN: ${{ needs.run-aws.outputs.ran }}
+          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -o pipefail
+          flags=()
+          # A run that never reached the battery (a missing secret, a failed install, a
+          # cancellation) is an error of ours, not a fail of Filelayer.
+          if [ "$UNAVAILABLE" = "true" ]; then flags+=(--unavailable); elif [ "$RAN" != "true" ]; then flags+=(--not-run); fi
+          [ -n "$COMMIT" ] && flags+=(--commit "$COMMIT")
+          [ -n "$VERSION" ] && flags+=(--version "$VERSION")
+          node main/tools/proof-record.mjs --runner-log tally/tally.txt --history history/records.ndjson \
+            --source a1 --kind conformance --target s3-aws --ref a1-core --log "$LOG" "${flags[@]}" > "$RUNNER_TEMP/new.ndjson"
+          cat "$RUNNER_TEMP/new.ndjson" >> history/records.ndjson
+          node main/tools/proof-record.mjs --check history/records.ndjson
+          cp main/docs/proof-history/record.schema.json history/record.schema.json
+          status=$(head -1 "$RUNNER_TEMP/new.ndjson" | node -e "process.stdin.on('data', d => console.log(JSON.parse(d).status))")
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "A1 conformance on AWS S3: **$status**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Append to proof-history
+        working-directory: history
+        env:
+          STATUS: ${{ steps.write.outputs.status }}
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          git config user.name "filelayer proof"
+          git config user.email "proof@filelayer.dev"
+          git add records.ndjson record.schema.json
+          git commit -q -m "proof: a1 conformance s3-aws $STATUS"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q "https://github.com/$REPO.git" HEAD:refs/heads/proof-history
+
+      # The record is written first, so a failure is published before the job
+      # goes red for it.
+      - name: A failed battery fails the job
+        if: steps.write.outputs.status == 'fail'
+        run: |
+          echo "::error title=A1 conformance failed on AWS S3::recorded on proof-history; see the run's 'run-aws' job."
           exit 1
