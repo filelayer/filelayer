@@ -174,10 +174,8 @@ function checkPage(page, html) {
   else {
   try {
     const obj = JSON.parse(ld[1]);
-    for (const banned of ['aggregateRating', 'review', 'offers']) {
-      if (JSON.stringify(obj).toLowerCase().includes(banned.toLowerCase()))
-        fail(page, `JSON-LD contains "${banned}" — we have no ratings, reviews or price, and inventing them is the one thing that would destroy this page's argument`);
-    }
+    for (const banned of ldClaims(obj))
+      fail(page, `JSON-LD contains "${banned}" — we have no ratings, reviews or price, and inventing them is the one thing that would destroy this page's argument`);
     // A page that describes filelayer (the home, since 17 December 2026, and
     // the A1 guides) names the release the A1 pages are pinned to; one that
     // describes @filelayer/core names that package's version.
@@ -564,10 +562,43 @@ for (const m of html.matchAll(COUNT_CLAIM)) {
     );
 }
 
+// A rating, a review or a price claimed in JSON-LD: a property or a type, at any
+// depth. Until 30 December 2026 this was a substring search of the whole block,
+// so a post titled "Presigned URLs pass the demo and fail the security review"
+// failed the build for the word in its headline while claiming nothing. The
+// claim is a property or a @type, so that is what is read; text is not.
+function ldClaims(obj) {
+  const KEYS = ['aggregaterating', 'review', 'reviews', 'offers'];
+  const TYPES = ['aggregaterating', 'review', 'offer', 'aggregateoffer', 'rating'];
+  const found = new Set();
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== 'object') return;
+    for (const [k, x] of Object.entries(v)) {
+      if (KEYS.includes(k.toLowerCase())) found.add(k);
+      if (k === '@type') for (const t of [x].flat()) if (typeof t === 'string' && TYPES.includes(t.toLowerCase())) found.add(`@type ${t}`);
+      walk(x);
+    }
+  };
+  walk(obj);
+  return [...found];
+}
+
 // -----------------------------------------------------------------------------
 // 6. Negative controls — a gate that cannot fail is not a gate
 // -----------------------------------------------------------------------------
 const controls = [
+  // The JSON-LD claim check: each way of claiming a rating, review or price is
+  // caught, and a headline that only uses the word is not.
+  ['a JSON-LD review, rating or price', () =>
+    [
+      { '@type': 'Article', review: { '@type': 'Review' } },
+      { '@type': 'SoftwareApplication', aggregateRating: { ratingValue: 5 } },
+      { '@type': 'SoftwareApplication', offers: { price: 0 } },
+      { '@graph': [{ '@type': ['Thing', 'Review'] }] },
+      { '@type': 'Product', Reviews: [] },
+    ].every((o) => ldClaims(o).length > 0) &&
+    ldClaims({ '@type': 'BlogPosting', headline: 'Presigned URLs pass the demo and fail the security review', description: 'reviews, offers and ratings' }).length === 0],
   ['a repo link to a file that does not exist', () => !existsSync(join(ROOT, 'docs/THIS-FILE-DOES-NOT-EXIST.md'))],
   ['an anchor with no matching id', () => !ids.has('there-is-no-such-section-on-this-page')],
   ['a relative link to a missing asset', () => !existsSync(join(WEB, 'no-such-asset.css'))],
