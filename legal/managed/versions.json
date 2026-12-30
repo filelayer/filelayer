@@ -3,7 +3,7 @@
   "inForce": {
     "terms": 1,
     "dpa": 1,
-    "privacy": 1,
+    "privacy": 2,
     "acceptable-use": 1
   },
   "versions": [
@@ -45,6 +45,16 @@
       "texts": {
         "en": "7bed94362486f699be25de647a8a1a3d6b624616a0739c745aab46bff7ca6e5a",
         "es": "a2ba7f1c2f751a81a2940bc1d9b9c0f078eea98787d083b28d5f7a4903e0ffbd"
+      }
+    },
+    {
+      "doc": "privacy",
+      "version": 2,
+      "effective": "2026-12-30",
+      "approvedBy": "the maintainer, 2026-12-29",
+      "texts": {
+        "en": "833b11ed3926fd4f139907fe97f9f0f8d391ef4cc18332146d2afbba4f54f63f",
+        "es": "289d25f6b1e3919d2f7f917c47a784edcd34d93df79f3e09744fc04b443982fd"
       }
     }
   ]

@@ -23,7 +23,7 @@ Contact for anything in this policy: privacy@filelayer.dev.
 
 ## 2. What we collect, and why
 
-**When you visit filelayer.dev.** The site sets no cookies. It is served by Cloudflare, which processes the technical data of each request, such as the IP address, to deliver the page and protect the site. To know which pages are read, we use Cloudflare Web Analytics, which counts visits without cookies and does not store the parameters in a page's address.
+**When you visit filelayer.dev.** The site sets no cookies. It is served by Cloudflare, which processes the technical data of each request, such as the IP address, to deliver the page and protect the site. To know which pages are read, we use Cloudflare Web Analytics, which counts visits without cookies and does not store the parameters in a page's address. The same applies when a page on another site, such as another project's README, loads an image from filelayer.dev, like the Filelayer badge: that request also reaches Cloudflare, and Web Analytics does not count it.
 
 **When you buy a support plan.** Checkout is run by Stripe. Stripe collects the card details, and we never see or store a full card number. From Stripe we receive:
 - the buyer's name and email;
@@ -32,6 +32,8 @@ Contact for anything in this policy: privacy@filelayer.dev.
 - the history of payments, invoices and cancellations.
 
 **When you open a Managed account.** It is free, and we do not ask for payment details. We keep the account's email, the names you give its projects and API keys, its sessions (the name each program or device gives itself, and the dates it was used), and usage records: the storage used, measured every hour, and monthly totals of usage units. We use this data to provide the service and apply its limits.
+
+**Where you heard about us.** When you open a Managed account, the page asks where you heard about Filelayer. Answering is optional, and the answers are a fixed list. If you choose one, we do not store it with your account: we add one to the count of that answer for the week (Monday to Sunday, UTC). We keep only the week, the answer and how many chose it, with no email, account, day or time. In a week with very few new accounts, that count could still show what one account chose. If you leave "Prefer not to say", which is the default, nothing is recorded. We use these counts to learn which channels bring new accounts.
 
 **When you sign up for or sign in to Managed.** We send a one-time code to the email address you enter, and keep that address with the code to check it, even if you do not finish signing up. To limit repeated attempts and prevent abuse, we also count them by IP address and by email address. For those counts our database keeps only a keyed hash of each one. Because it is derived from the address, it may be pseudonymised personal data.
 
@@ -53,6 +55,7 @@ Contact for anything in this policy: privacy@filelayer.dev.
 - **Visit counts, the technical data of each request, and security and abuse logs:** our legitimate interest in delivering and protecting the site and the service (article 6(1)(f)). Handling notices of illegal content is also a legal obligation (Regulation (EU) 2022/2065, the Digital Services Act).
 - **The one-time code sent when you sign up or sign in:** steps taken at your request before the contract with your organization, and its performance (article 6(1)(b)), or, for the people who act for that organization, our legitimate interest in checking who opens or uses the account (article 6(1)(f)).
 - **Counting sign-up and sign-in attempts:** our legitimate interest in preventing abuse of the service (article 6(1)(f)).
+- **Counts of where new accounts heard about us:** our legitimate interest in knowing which channels bring us customers (article 6(1)(f)).
 - **The record of an account deletion, the messages that requested it, and the record of your acceptance of the documents:** our legitimate interest in showing that we did what was asked and in answering claims (article 6(1)(f)).
 - **Managed service data:** our legitimate interest in operating, maintaining and improving the service (article 6(1)(f)). These records can relate to a person, for example when the account belongs to an individual professional.
 
@@ -64,6 +67,7 @@ We do not use your data for advertising, we do not sell it, and we do not send m
 - **Managed account data:** while the account is active. When the account is deleted, its email, projects, API keys, sessions and usage totals are deleted from active systems within 30 calendar days of a valid request or, if the service ends without one, within 60 days of its end.
 - **Recovery copies of the Managed database:** deleted account data may remain in them for 7 days at most. The platform backups that Neon manages follow the provider's own policies.
 - **Sign-up and sign-in:** the email address kept with a one-time code, until about a day after the code expires; the hashes used to count attempts, 8 days.
+- **Counts of where new accounts heard about us:** 12 months from the start of each week.
 - **Record of each account deletion:** 12 months. It holds only internal identifiers, dates and counts, and lets us show that the deletion was done and repeat it after a restore. The messages in which the deletion was requested and confirmed, with the email address they came from, are kept for at most 12 months, to show who asked for it and that it was done, and to answer claims. They are kept apart from the service's systems, with restricted access, and are not used for anything else. We delete them earlier if they are no longer needed.
 - **Emails the service sends you, such as one-time codes:** Cloudflare keeps a record of each one, with the address and the subject, for 31 days. If an address rejects our email or reports it as spam, Cloudflare may keep it longer on a list of addresses not to write to.
 - **Support emails:** while your plan or account is active and for one year after it ends.
@@ -102,4 +106,4 @@ If you think we have not handled your data properly, you can complain to the Age
 
 If we change this policy in a way that matters to you, we will update this page and tell customers with an active plan or account by email before the change applies.
 
-*Last updated: 22 December 2026*
+*Last updated: 30 December 2026*

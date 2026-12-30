@@ -23,7 +23,7 @@ Contacto para cualquier cuestión de esta política: privacy@filelayer.dev.
 
 ## 2. Qué datos recogemos y para qué
 
-**Si visita filelayer.dev.** El sitio no instala cookies. Lo sirve Cloudflare, que trata los datos técnicos de cada petición, como la dirección IP, para entregar la página y proteger el sitio. Para saber qué páginas se leen usamos Cloudflare Web Analytics, que cuenta visitas sin cookies y no guarda los parámetros de la dirección de la página.
+**Si visita filelayer.dev.** El sitio no instala cookies. Lo sirve Cloudflare, que trata los datos técnicos de cada petición, como la dirección IP, para entregar la página y proteger el sitio. Para saber qué páginas se leen usamos Cloudflare Web Analytics, que cuenta visitas sin cookies y no guarda los parámetros de la dirección de la página. Lo mismo ocurre cuando una página de otro sitio, como el README de otro proyecto, carga una imagen de filelayer.dev, como el distintivo de Filelayer: esa petición también llega a Cloudflare, y Web Analytics no la cuenta.
 
 **Si compra un plan de soporte.** El pago lo gestiona Stripe. Stripe recoge los datos de la tarjeta, y nosotros nunca vemos ni guardamos el número completo. De Stripe recibimos:
 - el nombre y el correo de quien compra;
@@ -32,6 +32,8 @@ Contacto para cualquier cuestión de esta política: privacy@filelayer.dev.
 - el historial de pagos, facturas y cancelaciones.
 
 **Si abre una cuenta de Managed.** Es gratuita y no le pedimos datos de pago. Guardamos el correo de la cuenta, los nombres que usted da a sus proyectos y claves de API, sus sesiones (el nombre con que se identifica cada programa o dispositivo y las fechas de uso) y los registros de uso: el almacenamiento usado, medido cada hora, y los totales mensuales de unidades de uso. Usamos estos datos para prestar el servicio y aplicar sus límites.
+
+**Dónde nos conoció.** Al abrir una cuenta de Managed, la página le pregunta dónde conoció Filelayer. Responder es opcional, y las respuestas son una lista cerrada. Si elige una, no la guardamos con su cuenta: sumamos uno al recuento de esa respuesta en esa semana (de lunes a domingo, en UTC). Guardamos solo la semana, la respuesta y cuántas cuentas la eligieron, sin correo, cuenta, día ni hora. En una semana con muy pocas cuentas nuevas, ese recuento podría aun así mostrar qué eligió una cuenta. Si deja "Prefiero no decirlo", que es la opción por defecto, no se registra nada. Usamos estos recuentos para saber por qué canales llegan las cuentas nuevas.
 
 **Si se da de alta o entra en Managed.** Enviamos un código de un solo uso al correo que escriba, y guardamos ese correo junto al código para comprobarlo, aunque no termine el alta. Para limitar los intentos repetidos y prevenir abusos, también los contamos por dirección IP y por dirección de correo. Para esos recuentos, nuestra base de datos guarda solo un resumen con clave (hash) de cada una. Como se deriva de la dirección, puede ser un dato personal seudonimizado.
 
@@ -53,6 +55,7 @@ Contacto para cualquier cuestión de esta política: privacy@filelayer.dev.
 - **Recuento de visitas, datos técnicos de cada petición y registros de seguridad y abuso:** nuestro interés legítimo en entregar y proteger el sitio y el servicio (art. 6.1.f). Atender las notificaciones de contenido ilícito es además una obligación legal (Reglamento (UE) 2022/2065, de Servicios Digitales).
 - **El código de un solo uso que enviamos al darse de alta o entrar:** las medidas previas al contrato con su organización que usted pide, y su ejecución (art. 6.1.b), o, para las personas que actúan por esa organización, nuestro interés legítimo en comprobar quién abre o usa la cuenta (art. 6.1.f).
 - **El recuento de intentos de alta y de entrada:** nuestro interés legítimo en prevenir abusos del servicio (art. 6.1.f).
+- **Los recuentos de dónde nos conocieron las cuentas nuevas:** nuestro interés legítimo en saber por qué canales nos llegan clientes (art. 6.1.f).
 - **El registro del borrado de una cuenta y los mensajes en que se pidió, y la aceptación de los documentos:** nuestro interés legítimo en demostrar que hicimos lo que se nos pidió y en atender reclamaciones (art. 6.1.f).
 - **Datos del servicio de Managed:** nuestro interés legítimo en operar, mantener y mejorar el servicio (art. 6.1.f). Estos registros pueden referirse a una persona, por ejemplo cuando la cuenta es de un profesional individual.
 
@@ -64,6 +67,7 @@ No usamos sus datos para publicidad, no los vendemos y no enviamos correos comer
 - **Datos de la cuenta de Managed:** mientras la cuenta esté activa. Al borrar la cuenta, su correo, sus proyectos, sus claves de API, sus sesiones y sus totales de uso se eliminan de los sistemas activos en un plazo máximo de 30 días naturales desde una solicitud válida o, si el servicio termina sin ella, de 60 días desde su fin.
 - **Copias de recuperación de la base de datos de Managed:** los datos de una cuenta borrada pueden permanecer en ellas 7 días como máximo. Las copias de seguridad de la plataforma que gestiona Neon siguen las políticas del proveedor.
 - **Alta y entrada:** el correo guardado junto a un código de un solo uso, hasta aproximadamente un día después de que el código caduque; los resúmenes que sirven para contar intentos, 8 días.
+- **Recuentos de dónde nos conocieron las cuentas nuevas:** 12 meses desde el inicio de cada semana.
 - **Registro de cada borrado de cuenta:** 12 meses. Contiene solo identificadores internos, fechas y recuentos, y sirve para demostrar que se hizo y repetirlo tras una restauración. Los mensajes en que se pidió y confirmó el borrado, con el correo desde el que llegaron, se conservan como máximo 12 meses, para demostrar quién lo pidió y que se hizo, y para atender reclamaciones. Se guardan separados de los sistemas del servicio, con acceso restringido, y no se usan para nada más. Los eliminamos antes si dejan de ser necesarios.
 - **Correos que le envía el servicio, como los códigos de un solo uso:** Cloudflare conserva un registro de cada uno, con la dirección y el asunto, durante 31 días. Si una dirección rechaza nuestro correo o lo marca como no deseado, Cloudflare puede conservarla más tiempo en una lista de direcciones a las que no se escribe.
 - **Correos de soporte:** mientras el plan o la cuenta estén activos y durante un año después.
@@ -102,4 +106,4 @@ Si cree que no hemos tratado bien sus datos, puede reclamar ante la Agencia Espa
 
 Si cambiamos esta política en algo que le afecte, actualizaremos esta página y avisaremos por correo, antes de que se aplique, a los clientes con un plan o una cuenta activos.
 
-*Última actualización: 22 de diciembre de 2026*
+*Última actualización: 30 de diciembre de 2026*
