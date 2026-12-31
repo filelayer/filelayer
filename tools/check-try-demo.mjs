@@ -20,8 +20,8 @@
  *      step 6 must open the file, and no line may say "this would be a bug".
  *
  * It installs from the registry, so it needs the network, like check:published. --self-test
- * plants a wrong pin, a lockfile on another version, an edited README line and a demo that skips
- * the revoke, and requires each to be refused.
+ * plants a wrong pin, a lockfile on another version, an edited README line, a step 4 that finds
+ * bob's two answers different and a demo that skips the revoke (step 7 then gives 200), and requires each to be refused.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -120,14 +120,16 @@ try {
     const real = runDemo(work());
     control('the real demo matches the real README', outputProblems(real, readme).length === 0);
     control('an edited README line is refused', outputProblems(real, readme.replace('2 events', '3 events')).some((p) => p.startsWith('README and demo differ')));
+    const different = real.replace('status, code and message the same as in step 3', 'status, code and message DIFFERENT from step 3: this would be a bug');
+    control('a step 4 that finds the two answers different is refused', outputProblems(different, readme).includes("step 4 did not find bob's two answers the same"));
     const skipped = runDemo(work(), (app) => {
       const p = join(app, 'demo.mjs');
       const s = readFileSync(p, 'utf8');
       if (!s.includes('await files.unshare(share.id);')) throw new Error('self-test: the demo changed shape; update the control');
       writeFileSync(p, s.replace('await files.unshare(share.id);', ''));
     });
-    control('a demo that skips the revoke is refused (step 7 not a 404)', outputProblems(skipped, readme).includes('step 7 is not a 404'));
-    console.log(`check-try-demo --self-test: ${6 - bad}/6 controls behaved`);
+    control('a demo that skips the revoke is refused (step 7 gives 200, not 404)', outputProblems(skipped, readme).includes('step 7 is not a 404'));
+    console.log(`check-try-demo --self-test: ${7 - bad}/7 controls behaved`);
     process.exit(bad ? 1 : 0);
   }
 

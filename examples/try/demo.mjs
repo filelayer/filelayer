@@ -61,11 +61,12 @@ try {
 
 signedIn = 'alice';
 const share = await files.share(file.id, { expiresIn: 3600, maxDownloads: 3 });
-step(5, 'alice creates a share link (1 hour, at most 3 downloads)', share.url);
+// The URL your app would serve the link at. No port is open here, so the demo opens it itself in step 6.
+step(5, 'alice creates a share link (1 hour, at most 3 downloads)', `URL your app would serve: ${share.url}`);
 
 signedIn = null;
 const got = await send(share.url);
-step(6, 'Someone with the link and no session opens it', `${got.status}, "${await got.text()}"`);
+step(6, 'The demo opens that link with no session', `${got.status}, "${await got.text()}"`);
 
 signedIn = 'alice';
 await files.unshare(share.id);
