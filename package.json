@@ -83,7 +83,7 @@
     "check:suite-install": "node tools/check-suite-runs-from-install.mjs",
     "check:ci-coverage": "node tools/check-ci-coverage.mjs",
     "check:a1": "npm run --prefix packages/a1 check:generated && npm run --prefix packages/a1 test:generator && npm run --prefix packages/a1 typecheck && npm run --prefix packages/a1 test",
-    "check:a1-api-frozen": "node tools/check-a1-api-frozen.mjs --self-test && node tools/check-a1-api-frozen.mjs",
+    "check:a1-api-frozen": "npm run -s --prefix packages/a1 build && node tools/check-a1-api-frozen.mjs --self-test && node tools/check-a1-api-frozen.mjs",
     "check:a1-package-docs": "node tools/check-a1-package-docs.mjs --self-test && npm run --prefix packages/a1 build && node tools/check-a1-package-docs.mjs",
     "verify:nextjs": "node tools/drive-nextjs.mjs",
     "check:nextjs-build": "node tools/check-nextjs-build.mjs",
