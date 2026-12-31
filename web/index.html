@@ -181,6 +181,17 @@
   </ul>
 </section>
 
+<!-- ============================ A REAL RUN ============================== -->
+<section class="hd-run hd-sec hd-w" aria-labelledby="real-h">
+  <h2 id="real-h" class="hd-big">Fifteen seconds, from install to 404.</h2>
+  <p class="hd-lede">A real run, recorded on 31 December 2026 in a new Node 22 container, with filelayer@next installed from npm and Postgres 17. The app's server and its upload script were written before recording; npx filelayer init does not write them. Two notes in the video say what else was set up: storage on the local disk instead of a bucket, and a demo session cookie for alice and bob. With filelayer 1.0.0-alpha.6, Node prints an experimental warning when it runs npx filelayer; it was turned off for the recording.</p>
+  <video controls muted playsinline loop preload="none" width="1280" height="720" poster="/demo/run-15s.png">
+    <source src="/demo/run-15s.webm" type="video/webm">
+    <source src="/demo/run-15s.mp4" type="video/mp4">
+  </video>
+  <p class="hd-trans"><a href="/demo/run-15s.txt">The run, line by line, as text</a></p>
+</section>
+
 <!-- ======================= THE CODE ======================================
      Both blocks are checked by tools/a1-examples-typecheck.mjs against the
      package on npm: data-init is quoted from what `init` wrote, data-file is

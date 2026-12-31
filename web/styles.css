@@ -401,6 +401,12 @@ body:is(.home, .pricing, .doc) code { font-family: var(--mono); font-stretch: 85
 body.home .hd-big { margin: 0; font-weight: 800; font-stretch: 108%; font-size: clamp(2.1rem, 5.4vw, 5.25rem); line-height: 0.96; letter-spacing: -0.045em; text-wrap: balance; }
 body.home .hd-sec { padding-block: clamp(64px, 9vw, 150px); }
 
+/* a real run (D225): the video of a recorded run, and its transcript */
+.hd-run video { display: block; width: 100%; max-width: 1280px; height: auto; margin-top: clamp(28px, 4vw, 60px); background: var(--paper-2); border: 2px solid var(--ink); }
+.hd-run .hd-lede { margin-top: 1.4rem; max-width: 60ch; }
+.hd-run .hd-trans { margin-top: 1.2rem; }
+.hd-run .hd-trans a { font-weight: 700; padding-block: 0.6rem; }
+
 /* the code */
 .hd-code { background: var(--paper-2); }
 .hd-code .hd-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem 3vw; margin-top: clamp(28px, 4vw, 60px); }
