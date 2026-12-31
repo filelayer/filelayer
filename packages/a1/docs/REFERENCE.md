@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 94e94f9eecd0dd50). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 7c3c99cde49a01ab). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -1315,7 +1315,7 @@ Example, one period:
 
 ### `account.requestDeletion`
 
-Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. Everything (the account, its projects, their files and their records) is deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves.
+Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. The account and its customer content (its projects, their files and their records) are deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. What the law requires Managed to keep, such as invoices, stays for the periods its privacy notice gives. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves.
 
 - HTTP: `POST /account/deletion`
 - Who: the account token

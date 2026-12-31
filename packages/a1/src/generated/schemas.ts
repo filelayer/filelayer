@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 94e94f9eecd0dd50). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 7c3c99cde49a01ab). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -2191,7 +2191,7 @@ export const SCHEMAS = {
                     "units",
                     "downloadsAfterLimit"
                   ],
-                  "description": "The account's use in that period, in the units of account.plan's usage. A past period has no spend and no storage: Managed keeps neither for a period that has ended.",
+                  "description": "The account's use in that period, in the units of account.plan's usage. A past period shows no spend and no storage.",
                   "properties": {
                     "units": {
                       "type": "integer",

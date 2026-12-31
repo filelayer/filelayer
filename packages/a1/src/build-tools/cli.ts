@@ -73,7 +73,8 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
   account usage_history    Managed: the use of the periods that have ended, newest first
   account request_deletion Managed: ask for the account to be deleted, with --confirm and
                     the account's email; it is valid once confirmed from the link mailed
-                    to that address, and everything is deleted within 30 days of that
+                    to that address; the account and its content are deleted from
+                    active systems within 30 calendar days of that
   sessions          Managed: where this account is signed in; revoke session ses_... ends one
   diagnose          why a call failed: the error's fix and what in this setup causes it
   mcp               serve these tools to an agent over stdio (MCP): npx -y filelayer mcp

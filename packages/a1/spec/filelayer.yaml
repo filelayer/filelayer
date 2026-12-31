@@ -1304,7 +1304,7 @@ operations:
                 type: object
                 additionalProperties: false
                 required: [units, downloadsAfterLimit]
-                description: "The account's use in that period, in the units of account.plan's usage. A past period has no spend and no storage: Managed keeps neither for a period that has ended."
+                description: "The account's use in that period, in the units of account.plan's usage. A past period shows no spend and no storage."
                 properties:
                   units:               {type: integer, minimum: 0}
                   downloadsAfterLimit: {type: integer, minimum: 0}
@@ -1314,7 +1314,7 @@ operations:
       - {name: one period, request: {query: {limit: 1}}, response: {status: 200, body: {periods: [{plan: free, periodStart: "2026-11-01T00:00:00Z", periodEnd: "2026-12-01T00:00:00Z", usage: {units: 1200, downloadsAfterLimit: 0}}], nextCursor: null}}}
 
   account.requestDeletion:
-    summary: Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. Everything (the account, its projects, their files and their records) is deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves.
+    summary: Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. The account and its customer content (its projects, their files and their records) are deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. What the law requires Managed to keep, such as invoices, stays for the periods its privacy notice gives. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves.
     modes: [managed]
     credential: accountToken
     sdk: {server: null, client: null}
