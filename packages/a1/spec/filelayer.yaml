@@ -1328,7 +1328,7 @@ operations:
       body:
         required: [confirm]
         properties:
-          confirm: {type: string, minLength: 3, maxLength: 320, description: "The account's email address, typed by the person who asks. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself."}
+          confirm: {type: string, minLength: 3, maxLength: 320, description: "The account's email address, typed by the person who asks. Case and spaces around it do not count. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself."}
     output:
       type: object
       additionalProperties: false

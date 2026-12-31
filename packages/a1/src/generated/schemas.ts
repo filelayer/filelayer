@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 c7112b6cc98fcbc7). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 c83683d6dd906a4c). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -2239,7 +2239,7 @@ export const SCHEMAS = {
             "type": "string",
             "minLength": 3,
             "maxLength": 320,
-            "description": "The account's email address, typed by the person who asks. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself."
+            "description": "The account's email address, typed by the person who asks. Case and spaces around it do not count. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself."
           }
         }
       },
