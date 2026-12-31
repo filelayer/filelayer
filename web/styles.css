@@ -404,9 +404,8 @@ body.home .hd-sec { padding-block: clamp(64px, 9vw, 150px); }
 /* a real run (D225): the video of a recorded run, and its transcript */
 .hd-run video { display: block; width: 100%; max-width: 1280px; height: auto; margin-top: clamp(28px, 4vw, 60px); background: var(--paper-2); border: 2px solid var(--ink); }
 .hd-run .hd-lede { margin-top: 1.4rem; max-width: 60ch; }
-.hd-run details { margin-top: 1.4rem; max-width: 1280px; }
-.hd-run summary { font-weight: 700; cursor: pointer; padding-block: 0.6rem; }
-.hd-run pre { margin: 0.6rem 0 0; padding: 1.3rem 1.4rem; background: var(--ink); color: #ffffff; border-radius: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: clamp(13px, 0.95vw, 15px); line-height: 1.7; }
+.hd-run .hd-trans { margin-top: 1.2rem; }
+.hd-run .hd-trans a { font-weight: 700; padding-block: 0.6rem; }
 
 /* the code */
 .hd-code { background: var(--paper-2); }
