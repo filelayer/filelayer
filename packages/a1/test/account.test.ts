@@ -253,7 +253,7 @@ test('M4: the CLI and the MCP list name the same tools; every account operation 
   // export is the one CLI-only tool (D167): MCP does not list it.
   assert.ok(TOOLS.includes('export'));
   assert.deepEqual([...mcp.tools.map((t) => t.name)].sort(), TOOLS.filter((t) => t !== 'export').sort());
-  assert.deepEqual(Object.values(ACCOUNT_TOOLS).sort(), ['account.plan', 'account.setSpendLimit', 'auth.revokeSession', 'auth.sessions', 'keys.list', 'keys.revoke', 'projects.create', 'projects.list']);
+  assert.deepEqual(Object.values(ACCOUNT_TOOLS).sort(), ['account.plan', 'account.requestDeletion', 'account.setSpendLimit', 'account.usageHistory', 'auth.revokeSession', 'auth.sessions', 'keys.list', 'keys.revoke', 'projects.create', 'projects.list', 'projects.rename']);
   assert.ok(!JSON.stringify(mcp.tools).includes('$ref'), 'each tool schema stands alone');
 });
 
