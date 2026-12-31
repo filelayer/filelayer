@@ -802,13 +802,21 @@ export class Core {
       // The update decides, not the read above: two deletes at once both read the file as ready. The
       // one whose update finds it already trashed changes nothing and gets the same not_found as a
       // delete sent after it: no second purge job, no second file.trash.
+      // The hold is in the update too, on the database's clock: a hold set after the read above (the app
+      // writes retain_until itself) or a clock on this server ahead of the database's cannot let the file
+      // through (06, 31 Dec 2026). The read above stays, so a file plainly under hold costs no transaction.
       const trashed = await inTransaction(this.db, async (tx) => {
-        const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = $3, updated_at = now() WHERE id = $1 AND state = 'ready' RETURNING id`, [f.id, p.actorId, purgeAfter]);
-        if (r.rows.length === 0) return false;
+        const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = $3, updated_at = now()
+                                   WHERE id = $1 AND state = 'ready' AND (retain_until IS NULL OR retain_until <= now()) RETURNING id`, [f.id, p.actorId, purgeAfter]);
+        if (r.rows.length === 0) {
+          const held = (await tx.query<{ retain_until: Date }>(`SELECT retain_until FROM filelayer.file WHERE id = $1 AND state = 'ready' AND retain_until > now()`, [f.id])).rows[0];
+          return held ? held.retain_until : false;
+        }
         await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_trashed' WHERE file_id = $1 AND subject_type = 'link' AND revoked_at IS NULL`, [f.id]);
         await tx.query(`INSERT INTO filelayer.job (id, project_id, workspace_id, kind, file_id, run_after) VALUES ($1, $2, $3, 'purge_file', $4, $5)`, [uuidv7(), p.projectId, p.workspaceId, f.id, purgeAfter]);
         return true;
       });
+      if (trashed instanceof Date) return this.#deny(p, action, new FilelayerError('retention_hold', undefined, { details: { retainUntil: iso(trashed) } }), { fileId: f.id });
       if (!trashed) return this.#deny(p, action, this.#notFound(), { fileId: f.id });
       await this.audit(p, action, 'allow', { fileId: f.id });
     },
@@ -1502,16 +1510,24 @@ export class Core {
    * request id either, which would lead to the app's logs, which have the address.
    */
   async #writeLinkDenial(workspaceId: string, fileId: string, grantId: string, reason: string, at: Date | null): Promise<void> {
-    await this.db.query(
+    // The lock in a statement of its own, before the insert. In one statement the insert's snapshot is
+    // taken before the lock: a call that started while another was writing, and got the lock once that
+    // one had committed, did not see its row and wrote a second (02, real PostgreSQL, 31 Dec 2026: 2 of
+    // 30 rounds of 12 refused GETs at once). Here the insert starts after the lock, so it sees every
+    // row written by whoever held it.
+    await inTransaction(this.db, async (tx) => {
+      const mine = await tx.query<{ ok: boolean }>(`SELECT pg_try_advisory_xact_lock(hashtextextended($1::uuid::text || $2, 0)) AS ok`, [grantId, reason]);
+      if (!mine.rows[0]?.ok) return;
+      await tx.query(
       `INSERT INTO filelayer.audit_event (project_id, workspace_id, actor_id, action, decision, reason, file_id, grant_id, request_id, occurred_at)
        SELECT $1, $2, NULL, $3, 'deny', $4, $5, $6::uuid, NULL, COALESCE($7::timestamptz, clock_timestamp())
-        WHERE pg_try_advisory_xact_lock(hashtextextended($6::uuid::text || $4, 0))
-          AND NOT EXISTS (
+        WHERE NOT EXISTS (
           SELECT 1 FROM (SELECT grant_id, action, decision, reason, recorded_at FROM filelayer.audit_event
                           WHERE workspace_id = $2 ORDER BY id DESC LIMIT ${LINK_DENIAL_WINDOW}) recent
            WHERE recent.grant_id = $6::uuid AND recent.action = $3 AND recent.decision = 'deny' AND recent.reason = $4
              AND recent.recorded_at > now() - interval '1 hour')`,
       [this.projectId, workspaceId, ROUTES['links.content'].audit, reason, fileId, grantId, at]);
+    });
   }
 
   readonly public = {
