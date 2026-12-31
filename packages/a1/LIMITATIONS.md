@@ -94,10 +94,12 @@ and what to do. `migrate()` updates the schema in place.
 - A file name is a label, kept as the uploader sent it. Uploads refuse
   invisible formatting characters that make a name display as another (the
   list is in the reference, FileName), but a name can still hold characters
-  that look like others (homoglyphs) and joiners (U+200C, U+200D) that make
-  two names look the same. Escape a name when you display it, and decide
-  nothing from how it looks. A file uploaded before 1.0.0-alpha.7 keeps the
-  name it was given, which may hold one of the characters refused now.
+  that look like others (homoglyphs) and characters that most screens do not
+  show and that can make two names look the same: the joiners (U+200C,
+  U+200D), the soft hyphen (U+00AD), U+180E, U+2065 and the variation
+  selectors. Escape a name when you display it, and decide nothing from how
+  it looks. A file uploaded before 1.0.0-alpha.7 keeps the name it was given,
+  which may hold one of the characters refused now.
 - The content type is the one the uploader declares. `allowedContentTypes`
   checks that declaration, not the bytes. Downloads served by the handler
   (delivery `"proxy"`, disk storage and the `r2()` binding) are sent with
