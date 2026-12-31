@@ -1,0 +1,13 @@
+{
+  "name": "filelayer-try",
+  "private": true,
+  "type": "module",
+  "description": "filelayer, as published on npm, on PGlite and in-memory storage: two users of two workspaces, one file, one share link. Runs in StackBlitz or locally.",
+  "scripts": {
+    "start": "node demo.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.3.16",
+    "filelayer": "1.0.0-alpha.6"
+  }
+}
