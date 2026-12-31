@@ -4,7 +4,7 @@
 
 ![A real run: npm install, npx filelayer init, an upload as alice, then the file answers 200 to alice, 404 to bob, and the same 404 for an id that does not exist](https://raw.githubusercontent.com/filelayer/filelayer/main/web/demo/run-15s.gif)
 
-A real run, recorded on 31 December 2026 in a new Node 22 container with filelayer 1.0.0-alpha.6 from npm and Postgres 17. The app's server and its upload script were written before recording; `npx filelayer init` does not write them.
+A real run, recorded on 31 December 2026 in a new Node 22 container with filelayer 1.0.0-alpha.6 from npm and Postgres 17. The app's server and its upload script were written before recording; `npx filelayer init` does not write them. With filelayer 1.0.0-alpha.6, Node prints an experimental warning when it runs `npx filelayer`; it was turned off for the recording.
 
 [![CI](https://github.com/filelayer/filelayer/actions/workflows/ci.yml/badge.svg)](https://github.com/filelayer/filelayer/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/filelayer/next.svg)](https://www.npmjs.com/package/filelayer)
