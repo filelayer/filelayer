@@ -25,7 +25,7 @@ The services that receive API requests (api.filelayer.dev) and deliver file down
 
 A summary. Clause 10 of the data processing agreement has every case.
 
-- **Files have no backup copy.** A trashed file stays in the trash for the period your app sets, 30 days by default; once it leaves the trash, neither you nor Filelayer can recover it.
+- **Files have no backup copy.** A trashed file stays in the trash for at least the period your app sets, 30 days by default; once it leaves the trash, neither you nor Filelayer can recover it.
 - **Audit records:** 90 days at most. You can set a shorter period, of at least 30 days, and export them to keep them longer.
 - **The database** has a restore window of 7 days at most, used to bring the service back after a failure. It is not used to recover data you deleted, except where the law requires it. That window is checked before every production deployment that migrates the database; it passed in the deployment of 30 December 2026. A deleted database project or branch can be recovered for 7 days.
 
@@ -39,7 +39,7 @@ A summary. Clause 10 of the data processing agreement has every case.
 
 - **Our own log lines** have no file contents and no per-request log, and are kept for 7 days at most.
 - **Usage analytics** (project, operation, region, result, units and bytes) are kept for 3 months and are not stored in the project's region.
-- **Cloudflare's network request logs** (IP address, path, query, user agent) are kept for at least 31 days and can be stored outside the project's region. Our URLs carry no file names, no share-link secrets and no ids of your app's users. A download URL carries an encrypted token, valid for 5 minutes at most; its path, with the token, stays in these logs. An upload goes to a signed URL on R2, not through our domains.
+- **Cloudflare's network request logs** (IP address, path, query, user agent) are kept for at least 31 days and can be stored outside the project's region. Our URLs carry no file names, no share-link secrets and no ids of your app's users. A download URL carries an encrypted token, valid for 5 minutes at most; its path, with the token, stays in these logs. An upload's bytes go straight to a signed URL on R2, not through our domains; starting and finishing the upload are calls to our API, whose URLs carry none of the above.
 - Neon keeps its own operational and security logs, for periods Neon sets.
 
 ## Sub-processors

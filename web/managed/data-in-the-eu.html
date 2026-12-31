@@ -97,7 +97,7 @@
 <p>The services that receive API requests (api.filelayer.dev) and deliver file downloads (filelayercontent.com) have no fixed placement: Cloudflare runs them in the data centre nearest to whoever is calling. So file names, metadata and the bytes of a download can pass through data centres outside the EU on the way. They are not stored there.</p>
 <h2 id="backups-and-how-long-things-are-kept">Backups and how long things are kept</h2>
 <p>A summary. Clause 10 of the data processing agreement has every case.</p>
-<ul><li><strong>Files have no backup copy.</strong> A trashed file stays in the trash for the period your app sets, 30 days by default; once it leaves the trash, neither you nor Filelayer can recover it.</li>
+<ul><li><strong>Files have no backup copy.</strong> A trashed file stays in the trash for at least the period your app sets, 30 days by default; once it leaves the trash, neither you nor Filelayer can recover it.</li>
 <li><strong>Audit records:</strong> 90 days at most. You can set a shorter period, of at least 30 days, and export them to keep them longer.</li>
 <li><strong>The database</strong> has a restore window of 7 days at most, used to bring the service back after a failure. It is not used to recover data you deleted, except where the law requires it. That window is checked before every production deployment that migrates the database; it passed in the deployment of 30 December 2026. A deleted database project or branch can be recovered for 7 days.</li></ul>
 <h2 id="caches">Caches</h2>
@@ -107,7 +107,7 @@
 <h2 id="logs">Logs</h2>
 <ul><li><strong>Our own log lines</strong> have no file contents and no per-request log, and are kept for 7 days at most.</li>
 <li><strong>Usage analytics</strong> (project, operation, region, result, units and bytes) are kept for 3 months and are not stored in the project's region.</li>
-<li><strong>Cloudflare's network request logs</strong> (IP address, path, query, user agent) are kept for at least 31 days and can be stored outside the project's region. Our URLs carry no file names, no share-link secrets and no ids of your app's users. A download URL carries an encrypted token, valid for 5 minutes at most; its path, with the token, stays in these logs. An upload goes to a signed URL on R2, not through our domains.</li>
+<li><strong>Cloudflare's network request logs</strong> (IP address, path, query, user agent) are kept for at least 31 days and can be stored outside the project's region. Our URLs carry no file names, no share-link secrets and no ids of your app's users. A download URL carries an encrypted token, valid for 5 minutes at most; its path, with the token, stays in these logs. An upload's bytes go straight to a signed URL on R2, not through our domains; starting and finishing the upload are calls to our API, whose URLs carry none of the above.</li>
 <li>Neon keeps its own operational and security logs, for periods Neon sets.</li></ul>
 <h2 id="sub-processors">Sub-processors</h2>
 <p>The <a href="https://filelayer.dev/subprocessors" rel="noopener">sub-processors</a> and where each keeps data:</p>
