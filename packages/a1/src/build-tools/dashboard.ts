@@ -42,6 +42,8 @@ const ASSETS: Record<string, { file: string; type: string }> = {
   '/': { file: 'index.html', type: 'text/html; charset=utf-8' },
   '/dashboard.css': { file: 'dashboard.css', type: 'text/css; charset=utf-8' },
   '/dashboard.js': { file: 'dashboard.js', type: 'text/javascript; charset=utf-8' },
+  '/fonts/archivo.woff2': { file: 'fonts/archivo.woff2', type: 'font/woff2' },
+  '/fonts/martian-mono.woff2': { file: 'fonts/martian-mono.woff2', type: 'font/woff2' },
 };
 
 export interface DashboardOptions extends AccountOptions {

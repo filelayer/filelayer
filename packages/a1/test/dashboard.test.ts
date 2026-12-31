@@ -60,6 +60,9 @@ async function start(extra: Partial<DashboardOptions> = {}, api?: { url: string 
   return { d, ...h, api: a };
 }
 
+/** A dashboard that should not have started is still closed at the end, so a broken guard fails instead of hanging. */
+const kept = <T extends { close(): Promise<void> }>(p: Promise<T>) => p.then((d) => { servers.push(d); return d; });
+
 interface Answer { status: number; headers: Record<string, string | string[] | undefined>; body: string }
 function raw(port: number, path: string, o: { method?: string; headers?: Record<string, string> } = {}): Promise<Answer> {
   return new Promise((resolve, reject) => {
@@ -162,7 +165,8 @@ test('dashboard T7: /data needs the session in Authorization; the link token, an
   const link = d.link();
   const s = await sessionFor(d.port, link);
   assert.equal((await raw(d.port, '/data', { headers: sameOrigin(d.port) })).status, 401);
-  assert.equal((await data(d.port, tokenOf(link))).status, 401, 'the link token is not a session');
+  assert.equal((await data(d.port, tokenOf(link))).status, 401, 'a spent link token is not a session');
+  assert.equal((await data(d.port, tokenOf(d.link()))).status, 401, 'a live link token is not a session either');
   assert.equal((await data(d.port, 'x'.repeat(43))).status, 401);
   assert.equal((await raw(d.port, '/data', { headers: { cookie: `s=${s}`, ...sameOrigin(d.port) } })).status, 401, 'a cookie is never read');
   for (const r of [await raw(d.port, '/'), await raw(d.port, '/session', { headers: { authorization: `Bearer ${tokenOf(d.link())}`, ...sameOrigin(d.port) } }), await data(d.port, s), await raw(d.port, '/nope')]) {
@@ -198,8 +202,8 @@ test('dashboard T9: /data is the closed list of fields; nothing the API adds, no
 
 test('dashboard T10: every answer carries the page headers, 200, 401, 403, 404 and 405 alike', async () => {
   const { d } = await start();
-  const answers = [await raw(d.port, '/'), await raw(d.port, '/data', { headers: sameOrigin(d.port) }), await raw(d.port, '/', { headers: { host: 'evil.test' } }), await raw(d.port, '/nope'), await raw(d.port, '/', { method: 'POST' })];
-  assert.deepEqual(answers.map((a) => a.status), [200, 401, 403, 404, 405]);
+  const answers = [await raw(d.port, '/'), await raw(d.port, '/fonts/archivo.woff2'), await raw(d.port, '/data', { headers: sameOrigin(d.port) }), await raw(d.port, '/', { headers: { host: 'evil.test' } }), await raw(d.port, '/nope'), await raw(d.port, '/', { method: 'POST' })];
+  assert.deepEqual(answers.map((a) => a.status), [200, 200, 401, 403, 404, 405]);
   for (const a of answers) {
     assert.equal(a.headers['content-security-policy'], "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     assert.equal(a.headers['x-content-type-options'], 'nosniff');
@@ -229,9 +233,9 @@ test('dashboard T13: without a session for this API it refuses before opening an
   const api = await fakeApi();
   const d = mkdtempSync(join(tmpdir(), 'fl-dash-'));
   dirs.push(d);
-  await assert.rejects(startDashboard({ apiUrl: api.url, env: { HOME: d } }), (e: any) => e?.code === 'unauthenticated');
+  await assert.rejects(kept(startDashboard({ apiUrl: api.url, env: { HOME: d } })), (e: any) => e?.code === 'unauthenticated');
   const h = home('https://api.other.example');
-  await assert.rejects(startDashboard({ apiUrl: api.url, env: h.env }), (e: any) => e?.code === 'unauthenticated', 'a session for another API is not one');
+  await assert.rejects(kept(startDashboard({ apiUrl: api.url, env: h.env })), (e: any) => e?.code === 'unauthenticated', 'a session for another API is not one');
 });
 
 test('dashboard T14: it closes by itself after an hour without an authenticated request, and says so', async () => {
@@ -262,7 +266,7 @@ test('dashboard T15: HEAD on /session spends nothing; the GET after it still ope
 
 test('dashboard T16: a port in use is an error, never another port', async () => {
   const { d, env, api } = await start();
-  await assert.rejects(startDashboard({ apiUrl: api.url, env, port: d.port }), (e: any) => e?.code === 'EADDRINUSE');
+  await assert.rejects(kept(startDashboard({ apiUrl: api.url, env, port: d.port })), (e: any) => e?.code === 'EADDRINUSE');
 });
 
 test(`dashboard: at most ${LIVE_LINKS} links are alive; a new one drops the oldest`, async () => {
@@ -274,7 +278,7 @@ test(`dashboard: at most ${LIVE_LINKS} links are alive; a new one drops the olde
 
 test('dashboard: the page files are the ones served, with their types', async () => {
   const { d } = await start();
-  for (const [path, type] of [['/', 'text/html'], ['/dashboard.css', 'text/css'], ['/dashboard.js', 'text/javascript']] as const) {
+  for (const [path, type] of [['/', 'text/html'], ['/dashboard.css', 'text/css'], ['/dashboard.js', 'text/javascript'], ['/fonts/archivo.woff2', 'font/woff2'], ['/fonts/martian-mono.woff2', 'font/woff2']] as const) {
     const r = await raw(d.port, path);
     assert.equal(r.status, 200, path);
     assert.ok(String(r.headers['content-type']).startsWith(type), path);
