@@ -37,6 +37,7 @@ const send = (url, init = {}) => {
 globalThis.fetch = send;
 const files = createClient({ baseUrl: 'http://127.0.0.1:3000/api/filelayer' });
 const status = (e) => `${e.status} ${e.code}`;
+const said = (e) => `\n   message: ${e.message}`;
 
 signedIn = 'alice';
 const file = await files.upload(new Blob(['Q4 board deck'], { type: 'application/pdf' }), { name: 'q4.pdf' });
@@ -49,14 +50,14 @@ try {
   step(3, 'bob, from workspace globex, asks for it by its id', 'ALLOWED: this would be a bug');
 } catch (e) {
   theirs = e;
-  step(3, 'bob, from workspace globex, asks for it by its id', `refused: ${status(e)}`);
+  step(3, 'bob, from workspace globex, asks for it by its id', `refused: ${status(e)}${said(e)}`);
 }
 try {
   await files.get('file_01mb00000000000000000000aa');
   step(4, 'bob asks for an id that does not exist', 'found: this would be a bug');
 } catch (e) {
   const same = theirs && e.status === theirs.status && e.code === theirs.code && e.message === theirs.message;
-  step(4, 'bob asks for an id that does not exist', `refused: ${status(e)}; status, code and message ${same ? 'the same as in step 3' : 'DIFFERENT from step 3: this would be a bug'}`);
+  step(4, 'bob asks for an id that does not exist', `refused: ${status(e)}${said(e)}\n   status, code and message ${same ? 'the same as in step 3' : 'DIFFERENT from step 3: this would be a bug'}`);
 }
 
 signedIn = 'alice';

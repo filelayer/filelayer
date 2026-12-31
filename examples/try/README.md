@@ -31,16 +31,19 @@ clicking it reaches nothing, and the demo opens it itself in step 6.
    -> ready
 
 2. alice (workspace acme) uploads q4.pdf
-   -> file_01mb607cafef8rye0qpfafpsq8, 13 bytes
+   -> file_01mb611mp1e4g9nypcrsmk1yyw, 13 bytes
 
 3. bob, from workspace globex, asks for it by its id
    -> refused: 404 not_found
+   message: It does not exist, or this actor may not see it. The two are not told apart.
 
 4. bob asks for an id that does not exist
-   -> refused: 404 not_found; status, code and message the same as in step 3
+   -> refused: 404 not_found
+   message: It does not exist, or this actor may not see it. The two are not told apart.
+   status, code and message the same as in step 3
 
 5. alice creates a share link (1 hour, at most 3 downloads)
-   -> URL your app would serve: http://127.0.0.1:3000/api/filelayer/l/UEbV2s_fzpf8Lj195BMsLboR924AU-aJPlYIgvE2yBk
+   -> URL your app would serve: http://127.0.0.1:3000/api/filelayer/l/-Tz9mlFMNrs6CzWBn222bYxfqIcJa4WhovxrR9jcnDA
 
 6. The demo opens that link with no session
    -> 200, "Q4 board deck"
