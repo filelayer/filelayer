@@ -486,8 +486,12 @@ if (existsSync(join(WEB, 'og.png'))) {
 // sitemap and robots.txt. A canonical pointing one way and a sitemap another is
 // invisible in a browser and expensive in an index. `tools/set-site-domain.mjs`
 // changes all of them at once; this is what stops a partial edit shipping.
+// Hosts that are not the site's are named below. stackblitz.com joined on
+// 31 December 2026, when the home page linked the in-browser example: without
+// it the link read as a second own domain and the check failed on a correct
+// page, so the list grows by the one host and the rule itself is unchanged.
 const OWN_HOST = /https:\/\/([a-z0-9.-]+\.[a-z]{2,})\//g;
-const thirdParty = /github|npmjs|apache|schema\.org|sitemaps\.org|w3\.org/;
+const thirdParty = /github|npmjs|apache|schema\.org|sitemaps\.org|w3\.org|stackblitz\.com/;
 const hosts = new Set();
 for (const f of ['index.html', 'robots.txt', 'sitemap.xml']) {
   if (!existsSync(join(WEB, f))) continue;
