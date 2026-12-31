@@ -914,11 +914,18 @@ test('uploads: a name with an invisible formatting character is refused before a
   }
   assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
   if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
+  // An Upload carries no name, so each allowed name is uploaded to the end and read back as STORED:
+  // a server that dropped the joiners on the way in would pass a check on the create answer alone.
   for (const [what, name] of ALLOWED_NAMES) {
     const a = await call(fl, 'uploads.create', { as: t.ana, body: { name, size: 10 } });
     assert.equal(a.status, 201, `${what} is accepted (${JSON.stringify(a.json.error ?? null)})`);
-    assert.equal(a.json.file?.name ?? a.json.name ?? name, name, what);
+    const f = await upload(fl, t.ana, name, bytesOf(10));
+    const got = await call(fl, 'files.get', { as: t.ana, path: { fileId: f.id } });
+    assert.equal(got.status, 200, what);
+    assert.equal(got.json.name, name, `${what} is stored as sent`);
   }
+  const listed = (await call(fl, 'files.list', { as: t.ana })).json.files.map((x: { name: string }) => x.name).sort();
+  assert.deepEqual(listed, ALLOWED_NAMES.map(([, name]) => name).sort(), 'every allowed name lists as sent');
 });
 
 test('a file stored before alpha.7 with a name the pattern now refuses still lists, reads and downloads', { skip: !LOCAL }, async () => {
