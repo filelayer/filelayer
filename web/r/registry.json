@@ -37,6 +37,17 @@
       ]
     },
     {
+      "name": "access-list",
+      "type": "registry:component",
+      "title": "Filelayer access list",
+      "description": "The workspace's files with who can read each one (private, the workspace, or anyone at its public URL), and the control to change it. Says who can read a file, not who opened it: that is the audit log. Calls Filelayer's mounted handler as the signed-in user.",
+      "dependencies": ["filelayer@1.0.0-alpha.6"],
+      "registryDependencies": ["button", "label", "table"],
+      "files": [
+        { "path": "registry/access-list/access-list.tsx", "type": "registry:component" }
+      ]
+    },
+    {
       "name": "file-upload",
       "type": "registry:component",
       "title": "Filelayer file upload",

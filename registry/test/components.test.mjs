@@ -6,11 +6,13 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { FilelayerError } from 'filelayer/client';
 import { fakeClient, load } from './harness.mjs';
 
 const { ShareDialog } = await load('share-dialog');
 const { AuditLog } = await load('audit-log');
 const { FileUpload } = await load('file-upload');
+const { AccessList } = await load('access-list');
 
 const share = (id, extra = {}) => ({ id, kind: 'link', fileId: 'f1', expiresAt: '2030-01-01T00:00:00Z', maxDownloads: null, downloadCount: 0, createdBy: 'u1', createdAt: '2026-12-29T00:00:00Z', revokedAt: null, active: true, ...extra });
 const event = (id) => ({ id, at: '2026-12-29T00:00:00Z', action: 'file.download', decision: 'allow', reason: null, actor: 'u1', workspace: 'w1', fileId: 'f1', shareId: null, uploadId: null, private: false, external: false });
@@ -291,4 +293,135 @@ test('upload: leaving the page starts nothing more of the queue', async () => {
   while (mounted.length) await act(async () => mounted.pop().unmount());
   await act(async () => fl.pending('upload')[0].reject(new DOMException('aborted', 'AbortError')));
   assert.equal(fl.pending('upload').length, 1, 'a second upload started after the component was gone');
+});
+
+// The access list: who can read each file, and changing it.
+const fo = (id, extra = {}) => ({ id, name: `${id}.pdf`, size: 2048, contentType: 'application/pdf', state: 'ready', access: 'workspace', workspace: 'w1', uploadedBy: 'u1', version: 1, metadata: {}, createdAt: '2026-12-29T00:00:00.000Z', updatedAt: '2026-12-29T00:00:00.000Z', ...extra });
+const selectOf = (host, id) => host.querySelector(`tr[data-file="${id}"] select`);
+const rowText = (host, id) => host.querySelector(`tr[data-file="${id}"]`)?.textContent ?? '';
+async function choose(host, id, value) {
+  const sel = selectOf(host, id);
+  await act(async () => { sel.value = value; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+}
+async function accessList(props = {}, files = [fo('f1')], nextCursor = null) {
+  const fl = fakeClient();
+  const ui = await mount(createElement(AccessList, { client: fl.client, ...props }));
+  await answer(fl.pending('list')[0], { files, nextCursor });
+  return { fl, ui };
+}
+
+test('access: a second change to the same file is not sent while the first is out', async () => {
+  const { fl, ui } = await accessList();
+  await choose(ui.host, 'f1', 'public');
+  assert.equal(fl.pending('setAccess').length, 1);
+  await choose(ui.host, 'f1', 'workspace');
+  await choose(ui.host, 'f1', 'public');
+  assert.equal(fl.pending('setAccess').length, 1, 'a second setAccess went out while the first was unanswered');
+});
+
+test('access: the control is disabled while its change is out', async () => {
+  const { ui } = await accessList();
+  await choose(ui.host, 'f1', 'public');
+  assert.equal(selectOf(ui.host, 'f1').disabled, true);
+});
+
+test('access: making a file private asks first, and sends nothing until confirmed', async () => {
+  const { fl, ui } = await accessList();
+  await choose(ui.host, 'f1', 'private');
+  assert.equal(fl.pending('setAccess').length, 0, 'private was sent without asking');
+  assert.equal(rowText(ui.host, 'f1').includes("closes the file's share links"), true);
+  await act(async () => byText(ui.host, 'button', 'Make private').click());
+  assert.equal(fl.pending('setAccess').length, 1);
+  await answer(fl.pending('setAccess')[0], fo('f1', { access: 'private', openLinks: 0, updatedAt: '2026-12-30T00:00:00.000Z' }));
+  assert.equal(selectOf(ui.host, 'f1').value, 'private');
+  assert.equal(rowText(ui.host, 'f1').includes('Share links still open: 0.'), true);
+});
+
+test('access: a clear refusal goes back to the value before, and does not read the file again', async () => {
+  const { fl, ui } = await accessList();
+  await choose(ui.host, 'f1', 'public');
+  await act(async () => fl.pending('setAccess')[0].reject(new FilelayerError('public_access_disabled')));
+  assert.equal(selectOf(ui.host, 'f1').value, 'workspace');
+  assert.equal(rowText(ui.host, 'f1').includes('does not allow public files'), true);
+  assert.equal(fl.pending('get').length, 0, 'a refusal with a code was read again as if it might have been applied');
+});
+
+test('access: a change that failed without an answer reads the file again and shows what it says', async () => {
+  const { fl, ui } = await accessList();
+  await choose(ui.host, 'f1', 'public');
+  await act(async () => fl.pending('setAccess')[0].reject(new TypeError('Failed to fetch')));
+  assert.equal(fl.pending('get').length, 1, 'the file was not read again after a failure that may have applied');
+  assert.equal(selectOf(ui.host, 'f1').disabled, true, 'the file took a change while its read was out');
+  await answer(fl.pending('get')[0], fo('f1', { access: 'public', updatedAt: '2026-12-30T00:00:00.000Z' }));
+  assert.equal(selectOf(ui.host, 'f1').value, 'public');
+});
+
+test('access: when the read after a failure fails too, the row says Unknown, not the old value', async () => {
+  const { fl, ui } = await accessList();
+  await choose(ui.host, 'f1', 'public');
+  await act(async () => fl.pending('setAccess')[0].reject(new FilelayerError('internal')));
+  await act(async () => fl.pending('get')[0].reject(new TypeError('Failed to fetch')));
+  assert.equal(selectOf(ui.host, 'f1') === null, true, 'the old value is still offered as the current one');
+  assert.equal(rowText(ui.host, 'f1').includes('Unknown'), true);
+});
+
+test('access: a list read before a change and delivered after it does not undo it', async () => {
+  const { fl, ui } = await accessList({ me: 'u1' });
+  await choose(ui.host, 'f1', 'public');
+  // New filters while the change is out: the new list was read before the change committed.
+  await act(async () => ui.host.querySelector('#fl-access-mine').click());
+  await answer(fl.pending('setAccess')[0], fo('f1', { access: 'public', updatedAt: '2026-12-30T00:00:00.000Z' }));
+  await answer(fl.pending('list')[1], { files: [fo('f1')], nextCursor: null });
+  assert.equal(selectOf(ui.host, 'f1').value, 'public', 'the older list replaced the newer answer of the change');
+});
+
+test('access: on the same updatedAt, the answer of a change wins over a list page', async () => {
+  const { fl, ui } = await accessList({ me: 'u1' });
+  await choose(ui.host, 'f1', 'public');
+  await act(async () => ui.host.querySelector('#fl-access-mine').click());
+  await answer(fl.pending('setAccess')[0], fo('f1', { access: 'public' }));
+  await answer(fl.pending('list')[1], { files: [fo('f1')], nextCursor: null });
+  assert.equal(selectOf(ui.host, 'f1').value, 'public');
+});
+
+test('access: a page of the old filters that answers late is dropped', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(AccessList, { client: fl.client, me: 'u1' }));
+  await act(async () => ui.host.querySelector('#fl-access-mine').click());
+  await answer(fl.pending('list')[1], { files: [fo('mine')], nextCursor: null });
+  await answer(fl.pending('list')[0], { files: [fo('other')], nextCursor: null });
+  assert.equal(selectOf(ui.host, 'other') === null, true, "the old filters' page was added to the new list");
+});
+
+test('access: new filters clear the old list even if their first page fails', async () => {
+  const { fl, ui } = await accessList({ me: 'u1' });
+  await act(async () => ui.host.querySelector('#fl-access-mine').click());
+  await act(async () => fl.pending('list')[1].reject(new TypeError('Failed to fetch')));
+  assert.equal(selectOf(ui.host, 'f1') === null, true, 'a file of the old filters is still listed');
+});
+
+test('access: a change that answers after the list is gone reports nothing', async () => {
+  let reported = 0;
+  const { fl, ui } = await accessList({ onChange: () => { reported++; } });
+  await choose(ui.host, 'f1', 'public');
+  while (mounted.length) await act(async () => mounted.pop().unmount());
+  await act(async () => fl.pending('setAccess')[0].resolve(fo('f1', { access: 'public', updatedAt: '2026-12-30T00:00:00.000Z' })));
+  assert.equal(reported, 0, 'onChange was called after the component was gone');
+});
+
+test('access: a short page with a cursor is not the end', async () => {
+  const { ui } = await accessList({ pageSize: 50 }, [fo('f1')], 'c2');
+  assert.equal(Boolean(byText(ui.host, 'button', 'Load more')), true);
+});
+
+test('access: coming back to the tab reads the list again', async () => {
+  const { fl } = await accessList();
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal(fl.pending('list').length, 2);
+});
+
+test('access: a file name and a user id are shown as text, not markup', async () => {
+  const { ui } = await accessList({}, [fo('f1', { name: '<b id="x">a</b>.pdf', uploadedBy: '<i id="y">u</i>' })]);
+  assert.equal(ui.host.querySelector('#x') === null, true, 'the file name was rendered as markup');
+  assert.equal(ui.host.querySelector('#y') === null, true, 'the user id was rendered as markup');
 });
