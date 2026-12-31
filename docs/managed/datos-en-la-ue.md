@@ -25,7 +25,7 @@ Los servicios que reciben las peticiones a la API (api.filelayer.dev) y entregan
 
 Un resumen. La cláusula 10 del contrato de encargado del tratamiento tiene todos los casos.
 
-- **Los archivos no tienen copia de seguridad.** Un archivo en la papelera se queda en ella el plazo que fija tu app, 30 días por defecto; cuando sale de la papelera, ni tú ni Filelayer podéis recuperarlo.
+- **Los archivos no tienen copia de seguridad.** Un archivo en la papelera se queda en ella al menos el plazo que fija tu app, 30 días por defecto; cuando sale de la papelera, ni tú ni Filelayer podéis recuperarlo.
 - **Registros de auditoría:** 90 días como máximo. Puedes fijar un plazo más corto, de al menos 30 días, y exportarlos para guardarlos más tiempo.
 - **La base de datos** tiene una ventana de restauración de 7 días como máximo, que sirve para devolver el servicio tras un fallo. No se usa para recuperar datos que hayas borrado, salvo cuando la ley lo exige. Esa ventana se comprueba antes de cada despliegue de producción que migra la base de datos; pasó en el despliegue del 30 de diciembre de 2026. Un proyecto o rama de base de datos borrado se puede recuperar durante 7 días.
 
@@ -39,7 +39,7 @@ Un resumen. La cláusula 10 del contrato de encargado del tratamiento tiene todo
 
 - **Nuestras propias líneas de registro** no tienen contenido de archivos ni un registro por petición, y se guardan 7 días como máximo.
 - **La analítica de uso** (proyecto, operación, región, resultado, unidades y bytes) se guarda 3 meses y no se guarda en la región del proyecto.
-- **Los registros de peticiones de la red de Cloudflare** (dirección IP, ruta, query, user agent) se guardan al menos 31 días y pueden guardarse fuera de la región del proyecto. Nuestras URL no llevan nombres de archivo, secretos de enlaces ni ids de los usuarios de tu app. Una URL de descarga lleva un token cifrado que vale como mucho 5 minutos; su ruta, con el token, queda en estos registros. Una subida va a una URL firmada de R2, no por nuestros dominios.
+- **Los registros de peticiones de la red de Cloudflare** (dirección IP, ruta, query, user agent) se guardan al menos 31 días y pueden guardarse fuera de la región del proyecto. Nuestras URL no llevan nombres de archivo, secretos de enlaces ni ids de los usuarios de tu app. Una URL de descarga lleva un token cifrado que vale como mucho 5 minutos; su ruta, con el token, queda en estos registros. Los bytes de una subida van directos a una URL firmada de R2, no por nuestros dominios; empezar y terminar la subida son llamadas a nuestra API, y sus URL no llevan nada de lo anterior.
 - Neon guarda sus propios registros operativos y de seguridad, durante los plazos que fija Neon.
 
 ## Subencargados
