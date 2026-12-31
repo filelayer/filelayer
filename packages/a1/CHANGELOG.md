@@ -41,6 +41,14 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   to the audit trail, as the reference says. In 1.0.0-alpha.6 and earlier,
   refusals of the same link arriving at once could write more than one. Nothing to
   change.
+- `npx filelayer dashboard`: a read-only page of the Managed account, on
+  127.0.0.1, with the CLI's own session. It shows the plan, this period's use,
+  the projects, their keys (the visible part only, never a whole key) and the
+  sessions. The terminal prints a link that works once, within 60 seconds; the
+  page keeps its session in memory and sets no cookie, because Chrome sends
+  a cookie for 127.0.0.1 to every port of 127.0.0.1. It refuses any Host but
+  127.0.0.1 and its port, answers GET and HEAD only, and closes after an hour
+  without use.
 - `npx filelayer init` in a JavaScript app no longer prints Node's
   `ExperimentalWarning: stripTypeScriptTypes is an experimental feature`, on
   Node 22 and 26. In 1.0.0-alpha.6 it was the first line init printed there.

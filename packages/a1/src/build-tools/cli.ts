@@ -31,7 +31,7 @@ export const ACCOUNT_TOOLS: Record<string, OperationName> = Object.fromEntries(
 export const TOOLS: readonly string[] = [...BUILD, ...Object.keys(ACCOUNT_TOOLS)];
 
 /** The commands of the CLI: the tools, and mcp, which serves them to an agent over stdio. */
-export const COMMANDS: readonly string[] = [...TOOLS, 'mcp'];
+export const COMMANDS: readonly string[] = [...TOOLS, 'mcp', 'dashboard'];
 
 /** A Filelayer project key or account token anywhere in a text. */
 const FILELAYER_SECRET = /fl_(?:acct|live|test)_[0-9A-Za-z]/;
@@ -71,6 +71,9 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
   account set_spend_limit  Managed, Pro: the most a period may cost, in cents
   sessions          Managed: where this account is signed in; revoke session ses_... ends one
   diagnose          why a call failed: the error's fix and what in this setup causes it
+  dashboard         Managed: a read-only page of the plan, its use, the projects, their keys
+                    (never the whole key) and the sessions, on 127.0.0.1 with this session.
+                    Prints a link that works once; --port to choose the port
   mcp               serve these tools to an agent over stdio (MCP): npx -y filelayer mcp
 
 Example:

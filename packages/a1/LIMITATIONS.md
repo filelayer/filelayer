@@ -219,3 +219,8 @@ and what to do. `migrate()` updates the schema in place.
   and audit records, are stored there; some data of every project is stored in
   the EU (https://filelayer.dev/managed/dpa, clause 6).
 - https://filelayer.dev/pricing says whether sign-ups are open.
+- `npx filelayer dashboard` only reads. Creating and revoking keys and the
+  spend limit stay in the CLI and in MCP. Its page opens with a link the
+  terminal prints, which works once and within 60 seconds; reloading the page
+  ends its session, and Enter in the terminal prints a new link. It closes
+  after an hour without use.

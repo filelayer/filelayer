@@ -3,6 +3,7 @@
 import { ACCOUNT_TOOLS, parseArgs, render, run, toolHelp, unknownFlag, USAGE } from './build-tools/cli.ts';
 import { apiUrlOf, shownUrl } from './build-tools/account.ts';
 import { serveMcp } from './build-tools/mcp.ts';
+import { runDashboard } from './build-tools/dashboard.ts';
 
 const argv = process.argv.slice(2);
 if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') {
@@ -11,6 +12,11 @@ if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h' || argv[0] ===
 } else if (argv[0] === 'mcp') {
   // An MCP server over stdio, for agents: the same tools, as mcp/build-tools.json lists them.
   serveMcp();
+} else if (argv[0] === 'dashboard' && !argv.includes('--help') && !argv.includes('-h')) {
+  // A read-only page of the Managed account on 127.0.0.1, with this CLI's session. CLI only: it is a
+  // process that stays up, not a tool (build-tools/dashboard.ts says why each guard is there).
+  const { input } = parseArgs(argv);
+  runDashboard(input).then((code) => { process.exitCode = code; }, (e: unknown) => { process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`); process.exitCode = 2; });
 } else if (argv.includes('--help') || argv.includes('-h')) {
   // npx filelayer keys create --help: that tool's help, and nothing runs or goes out (06, 28 Dec 2026).
   const { tool } = parseArgs(argv.filter((a) => a !== '--help' && a !== '-h'));
