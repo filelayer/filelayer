@@ -226,7 +226,7 @@ types:
       projectId:   {$ref: "#/types/ProjectId"}
       name:        {type: [string, "null"], maxLength: 100}
       environment: {$ref: "#/types/Environment"}
-      visible:     {type: string, pattern: "^[0-9A-Za-z]{8}$", description: "The first 8 random characters, to tell keys apart in a list."}
+      visible:     {type: string, pattern: "^[0-9A-Za-z]{8}$", description: "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."}
       createdAt:   {$ref: "#/types/Timestamp"}
       lastUsedAt:  {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
       revokedAt:   {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
@@ -240,8 +240,8 @@ types:
       projectId:   {$ref: "#/types/ProjectId"}
       name:        {type: [string, "null"], maxLength: 100}
       environment: {$ref: "#/types/Environment"}
-      key:         {type: string, pattern: "^fl_(live|test)_[0-9A-Za-z]{38}$", description: "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash."}
-      visible:     {type: string, pattern: "^[0-9A-Za-z]{8}$", description: "The first 8 random characters, to tell keys apart in a list."}
+      key:         {type: string, pattern: "^fl_(live|test)_[0-9A-Za-z]{38}$", description: "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. After the prefix come 32 random characters and 6 of a CRC32 checksum over everything before them, which catches a key copied wrong; it is not a secret and proves nothing."}
+      visible:     {type: string, pattern: "^[0-9A-Za-z]{8}$", description: "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."}
       createdAt:   {$ref: "#/types/Timestamp"}
       lastUsedAt:  {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
       revokedAt:   {oneOf: [{$ref: "#/types/Timestamp"}, {type: "null"}]}
@@ -271,7 +271,22 @@ types:
           without role is refused with actor_role_missing, from the SDK and from the handler alike.
         oneOf: [{$ref: "#/types/Role"}, {type: "null"}]
   FileName:
-    description: A label, not a path. Two files may share a name.
+    description: >-
+      A label, not a path. Two files may share a name. Control characters, slashes and invisible
+      formatting characters that can make a name display as a different one are refused:
+      bidirectional marks and overrides (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069),
+      zero-width and invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear annotation
+      (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). Joiners (U+200C, U+200D) and variation selectors
+      are allowed: scripts and emoji need them.
+    type: string
+    minLength: 1
+    maxLength: 255
+    pattern: "^[^\\u0000-\\u001f\\u007f/\\\\\\u061c\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff\\ufff9-\\ufffb\\u{e0000}-\\u{e007f}]+$"
+  StoredFileName:
+    description: >-
+      A file's name as stored, in an answer. The same as FileName, except that a file uploaded before
+      1.0.0-alpha.7 may hold an invisible formatting character FileName now refuses: it is kept and
+      shown as it was, never changed. Escape a name when you display it.
     type: string
     minLength: 1
     maxLength: 255
@@ -287,7 +302,7 @@ types:
     required: [id, name, size, contentType, state, access, workspace, uploadedBy, version, metadata, createdAt, updatedAt]
     properties:
       id:          {$ref: "#/types/FileId"}
-      name:        {$ref: "#/types/FileName"}
+      name:        {$ref: "#/types/StoredFileName"}
       size:        {type: integer, minimum: 0}
       contentType: {type: string}
       state:       {type: string, enum: [ready, trashed]}
@@ -695,7 +710,7 @@ operations:
       - {name: restore, request: {path: {fileId: file_01jdz3v8k5r3y8n0d6v7x1c2bf}}, response: {status: 200, body: *file_example}}
 
   files.setAccess:
-    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks).
+    summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. When the handler streams the bytes (delivery proxy, disk(), memory(), the r2() binding), a copy cached as public, max-age=300 (without fileAccess) can still be served for up to 5 minutes; with the default redirect on a store that signs, the handler answers 302 private, no-store, and a signed URL already issued keeps working for downloadUrlLifetime. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks).
     sdk: {server: fl.files.setAccess, client: files.setAccess}
     http: {method: PUT, path: "/files/{fileId}/access", success: 200}
     actor: required
@@ -1396,7 +1411,7 @@ sdk:
 # Their behaviour is code; their names, inputs, outputs and descriptions are this file's.
 buildTools:
   init:
-    summary: Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.
+    summary: Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler (in Express, the edit to the file that calls express(), or the two lines to add when init cannot edit it) and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.
     input:
       type: object
       additionalProperties: false

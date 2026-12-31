@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ed6a5f5b2d9b3967). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a37fde733de27bf4). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -236,7 +236,7 @@ export const SCHEMAS = {
         "visible": {
           "type": "string",
           "pattern": "^[0-9A-Za-z]{8}$",
-          "description": "The first 8 random characters, to tell keys apart in a list."
+          "description": "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
         },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
@@ -298,12 +298,12 @@ export const SCHEMAS = {
         "key": {
           "type": "string",
           "pattern": "^fl_(live|test)_[0-9A-Za-z]{38}$",
-          "description": "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash."
+          "description": "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. After the prefix come 32 random characters and 6 of a CRC32 checksum over everything before them, which catches a key copied wrong; it is not a secret and proves nothing."
         },
         "visible": {
           "type": "string",
           "pattern": "^[0-9A-Za-z]{8}$",
-          "description": "The first 8 random characters, to tell keys apart in a list."
+          "description": "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
         },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
@@ -402,7 +402,14 @@ export const SCHEMAS = {
       }
     },
     "FileName": {
-      "description": "A label, not a path. Two files may share a name.",
+      "description": "A label, not a path. Two files may share a name. Control characters, slashes and invisible formatting characters that can make a name display as a different one are refused: bidirectional marks and overrides (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069), zero-width and invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear annotation (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). Joiners (U+200C, U+200D) and variation selectors are allowed: scripts and emoji need them.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[^\\u0000-\\u001f\\u007f/\\\\\\u061c\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff\\ufff9-\\ufffb\\u{e0000}-\\u{e007f}]+$"
+    },
+    "StoredFileName": {
+      "description": "A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0-alpha.7 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it.",
       "type": "string",
       "minLength": 1,
       "maxLength": 255,
@@ -442,7 +449,7 @@ export const SCHEMAS = {
           "$ref": "#/$defs/FileId"
         },
         "name": {
-          "$ref": "#/$defs/FileName"
+          "$ref": "#/$defs/StoredFileName"
         },
         "size": {
           "type": "integer",

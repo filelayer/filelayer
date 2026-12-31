@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 ed6a5f5b2d9b3967). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 a37fde733de27bf4). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -72,7 +72,7 @@ export type ApiKey = {
   projectId: ProjectId;
   name: string | null;
   environment: Environment;
-  /** The first 8 random characters, to tell keys apart in a list. */
+  /** The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate. */
   visible: string;
   createdAt: Timestamp;
   lastUsedAt: Timestamp | null;
@@ -85,9 +85,9 @@ export type NewApiKey = {
   projectId: ProjectId;
   name: string | null;
   environment: Environment;
-  /** The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. */
+  /** The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. After the prefix come 32 random characters and 6 of a CRC32 checksum over everything before them, which catches a key copied wrong; it is not a secret and proves nothing. */
   key: string;
-  /** The first 8 random characters, to tell keys apart in a list. */
+  /** The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate. */
   visible: string;
   createdAt: Timestamp;
   lastUsedAt: Timestamp | null;
@@ -116,8 +116,11 @@ export type ActorContext = {
   role: Role | null;
 };
 
-/** A label, not a path. Two files may share a name. */
+/** A label, not a path. Two files may share a name. Control characters, slashes and invisible formatting characters that can make a name display as a different one are refused: bidirectional marks and overrides (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069), zero-width and invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear annotation (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). Joiners (U+200C, U+200D) and variation selectors are allowed: scripts and emoji need them. */
 export type FileName = string;
+
+/** A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0-alpha.7 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it. */
+export type StoredFileName = string;
 
 /** Free key-value data of the application. At most 16 keys and 2048 bytes as JSON. */
 export type Metadata = {
@@ -126,7 +129,7 @@ export type Metadata = {
 
 export type FileObject = {
   id: FileId;
-  name: FileName;
+  name: StoredFileName;
   size: number;
   contentType: string;
   state: "ready" | "trashed";
@@ -717,7 +720,7 @@ export type FilesRestoreOptions = {
 };
 export type FilesRestoreResult = FileObject;
 
-/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks). */
+/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. When the handler streams the bytes (delivery proxy, disk(), memory(), the r2() binding), a copy cached as public, max-age=300 (without fileAccess) can still be served for up to 5 minutes; with the default redirect on a store that signs, the handler answers 302 private, no-store, and a signed URL already issued keeps working for downloadUrlLifetime. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks). */
 
 export type FilesSetAccessPath = {
   fileId: FileId;
@@ -1628,7 +1631,7 @@ export const ROUTES = {
   }
 } as const satisfies Record<OperationName, unknown>;
 
-/** Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write. */
+/** Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler (in Express, the edit to the file that calls express(), or the two lines to add when init cannot edit it) and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write. */
 
 export type InitInput = {
   /** Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true. */

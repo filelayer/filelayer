@@ -58,6 +58,9 @@ const LIVE = process.env['FILELAYER_A1_STORAGE'] === 'live';
 // Managed stores in R2: uploads go straight to a signing store, as with s3.
 const S3 = process.env['FILELAYER_A1_STORAGE'] === 's3' || LIVE || Boolean(MANAGED);
 let storage: StorageAdapter;
+/** The bucket and key prefix the signing store writes under, for the copy-source source path (N323). */
+let storeBucket = 'a1';
+let storePrefix = '';
 let localS3: LocalS3 | null = null;
 let n = 0;
 const covered = new Map<OperationName, Set<number>>();
@@ -285,11 +288,13 @@ before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'filelayer-a1-'));
   if (LIVE) {
     const env = (k: string) => process.env[`FILELAYER_TEST_S3_${k}`];
+    storeBucket = env('BUCKET')!;
+    storePrefix = `${env('PREFIX') ?? ''}a1-battery/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}/`;
     storage = new S3Storage({
       endpoint: env('ENDPOINT')!, bucket: env('BUCKET')!, region: env('REGION')!, accessKeyId: env('ACCESS_KEY_ID')!, secretAccessKey: env('SECRET_ACCESS_KEY')!,
       ...(env('SESSION_TOKEN') ? { sessionToken: env('SESSION_TOKEN')! } : {}),
       pathStyle: env('PATH_STYLE') !== 'false',
-      prefix: `${env('PREFIX') ?? ''}a1-battery/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}/`,
+      prefix: storePrefix,
     });
   } else if (S3) {
     localS3 = createLocalS3({ accessKeyId: 'AKIDA1TEST', secretAccessKey: 'a1-test-secret', bucket: 'a1' });
@@ -318,14 +323,20 @@ after(async () => {
     assert.deepEqual([left.length, open2.length], [0, 0], 'the run leaves nothing in the bucket');
     // Earlier runs that stopped before their cleanup: anything under a1-battery/ from a run that
     // started more than an hour ago is swept. A run still going (another CI job) is younger and kept.
+    // FILELAYER_A1_LIVE_SWEEP=0 (the AWS job, 06's condition that a run deletes only its own prefix)
+    // counts them and deletes nothing.
+    const sweep = process.env['FILELAYER_A1_LIVE_SWEEP'] !== '0';
     const env = (k: string) => process.env[`FILELAYER_TEST_S3_${k}`];
     const parent = new S3Storage({ endpoint: env('ENDPOINT')!, bucket: env('BUCKET')!, region: env('REGION')!, accessKeyId: env('ACCESS_KEY_ID')!, secretAccessKey: env('SECRET_ACCESS_KEY')!, ...(env('SESSION_TOKEN') ? { sessionToken: env('SESSION_TOKEN')! } : {}), pathStyle: env('PATH_STYLE') !== 'false', prefix: env('PREFIX') ?? '' });
     const stale = (key: string) => { const started = parseInt(key.split('/')[1]?.split('-')[0] ?? '', 36); return Number.isFinite(started) && Date.now() - started > 3600_000; };
     let swept = 0;
-    for (const u of await parent.listOpenUploads('a1-battery/')) if (stale(u.key)) { await parent.abortMultipart(u.key, u.uploadId); swept += 1; }
-    for (const k of await parent.listKeys('a1-battery/')) if (stale(k)) { await parent.delete(k); swept += 1; }
+    if (sweep) {
+      for (const u of await parent.listOpenUploads('a1-battery/')) if (stale(u.key)) { await parent.abortMultipart(u.key, u.uploadId); swept += 1; }
+      for (const k of await parent.listKeys('a1-battery/')) if (stale(k)) { await parent.delete(k); swept += 1; }
+    }
     const everything = (await parent.listKeys('a1-battery/')).length + (await parent.listOpenUploads('a1-battery/')).length;
-    console.log(`[a1-live] swept ${swept} left by earlier runs; under a1-battery/ now: ${everything} (runs still going, if any)`);
+    if (sweep) console.log(`[a1-live] swept ${swept} left by earlier runs; under a1-battery/ now: ${everything} (runs still going, if any)`);
+    else console.log(`[a1-live] not swept: under a1-battery/ now: ${everything} from other runs (still going, or stopped before their cleanup)`);
   }
   await localS3?.close();
   await db.close();
@@ -872,6 +883,65 @@ test('uploads: a name with NUL, a control character or a lone surrogate is refus
   if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
 });
 
+// alpha.7: invisible formatting characters that can make a name display as another are refused, as a
+// slash or a control is (06, 27 Dec: the ranges it signs, joiners and variation selectors allowed). Each
+// range is tried at both ends; a name already stored with one of them still lists and downloads.
+const REFUSED_FORMAT = [
+  ['U+202E, the example', 'invoice\u202efdp.exe'],
+  ['U+061C', 'a\u061cb.pdf'], ['U+200B', 'a\u200bb.pdf'], ['U+200E', 'a\u200eb.pdf'], ['U+200F', 'a\u200fb.pdf'],
+  ['U+202A', 'a\u202ab.pdf'], ['U+202D', 'a\u202db.pdf'], ['U+2060', 'a\u2060b.pdf'], ['U+2064', 'a\u2064b.pdf'],
+  ['U+2066', 'a\u2066b.pdf'], ['U+2069', 'a\u2069b.pdf'], ['U+FEFF', '\ufeffa.pdf'], ['U+FFF9', 'a\ufff9b.pdf'], ['U+FFFB', 'a\ufffbb.pdf'],
+  ['U+E0001, a tag outside the BMP', 'a\u{e0001}b.pdf'], ['U+E007F', 'flag\u{e007f}.png'],
+] as const;
+const ALLOWED_NAMES = [
+  ['Persian with U+200C', '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.pdf'],
+  ['a family emoji with U+200D', '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}.png'],
+  ['an emoji with U+FE0F', '\u2764\ufe0f.txt'],
+  ['accents', 'Caf\u00e9 r\u00e9sum\u00e9.pdf'], ['CJK', '\u5831\u544a\u66f8.pdf'],
+  ['Arabic', '\u062a\u0642\u0631\u064a\u0631.pdf'], ['Hebrew', '\u05d3\u05d5\u05d7.pdf'],
+  ['a soft hyphen', 'co\u00adop.pdf'], ['U+180E', 'a\u180eb.pdf'], ['U+2065, unassigned between two ranges', 'a\u2065b.pdf'],
+] as const;
+
+test('uploads: a name with an invisible formatting character is refused before anything is written; joiners and emoji are not', async () => {
+  const fl = instance();
+  const t = team();
+  const openBefore = localS3 ? localS3.uploads.size : 0;
+  for (const [what, name] of REFUSED_FORMAT) {
+    const a = await call(fl, 'uploads.create', { as: t.ana, body: { name, size: 10 } });
+    assert.equal(a.status, 400, `${what} is refused`);
+    assert.equal(a.json.error.code, 'invalid_argument', what);
+    assert.equal(a.json.error.param, 'body.name', what);
+  }
+  assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
+  if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
+  // An Upload carries no name, so each allowed name is uploaded to the end and read back as STORED:
+  // a server that dropped the joiners on the way in would pass a check on the create answer alone.
+  for (const [what, name] of ALLOWED_NAMES) {
+    const a = await call(fl, 'uploads.create', { as: t.ana, body: { name, size: 10 } });
+    assert.equal(a.status, 201, `${what} is accepted (${JSON.stringify(a.json.error ?? null)})`);
+    const f = await upload(fl, t.ana, name, bytesOf(10));
+    const got = await call(fl, 'files.get', { as: t.ana, path: { fileId: f.id } });
+    assert.equal(got.status, 200, what);
+    assert.equal(got.json.name, name, `${what} is stored as sent`);
+  }
+  const listed = (await call(fl, 'files.list', { as: t.ana })).json.files.map((x: { name: string }) => x.name).sort();
+  assert.deepEqual(listed, ALLOWED_NAMES.map(([, name]) => name).sort(), 'every allowed name lists as sent');
+});
+
+test('a file stored before alpha.7 with a name the pattern now refuses still lists, reads and downloads', { skip: !LOCAL }, async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'before.pdf', bytesOf(64));
+  const old = 'invoice\u202efdp.exe';
+  await db.query('UPDATE filelayer.file SET name = $1 WHERE id = $2', [old, decodeId('file', f.id, 'fileId')]);
+  const listed = (await call(fl, 'files.list', { as: t.ana })).json.files.find((x: { id: string }) => x.id === f.id);
+  assert.equal(listed?.name, old, 'listed with its stored name');
+  const got = await call(fl, 'files.get', { as: t.ana, path: { fileId: f.id } });
+  assert.equal(got.status, 200); assert.equal(got.json.name, old);
+  const url = await call(fl, 'files.downloadUrl', { as: t.ana, path: { fileId: f.id }, body: {} });
+  assert.equal(url.status, 200, 'a download URL is issued');
+});
+
 test('the role is never assumed: an actor without one is refused', { skip: Boolean(REMOTE) }, async () => {
   // The integration this exists for: an app that takes the workspace from the URL and leaves the role out.
   const fromUrl = make({}, ((request: Request) => ({ user: 'mallory', workspace: new URL(request.url).searchParams.get('ws') ?? 'none' })) as never);
@@ -1358,6 +1428,59 @@ test('audit.export: never through the mounted handler; from the server, the whol
   const two: any[] = [];
   for await (const e of fl.audit.export({ limit: 2 })) two.push(e);
   assert.equal(two.length, 2);
+});
+
+// N323 on the store this battery runs on (06, 20 Dec: the copy-source case against AWS, with its control).
+// The probe that guards every upload says the store does not copy, and the same question asked by hand
+// shows on what answer: a signed part sent with an UNSIGNED x-amz-copy-source is refused, or stored with
+// the bytes sent; it never holds the object the header names. When it is refused, the same signed part
+// without the header is the control: it is stored. On the local store the check is shown to see a store
+// that copies, so a pass here is not a check that cannot fail.
+test('store: an unsigned x-amz-copy-source on a signed part never copies, and the same part without it is stored (N323)', { skip: !LOCAL || !S3 }, async () => {
+  const s3store = storage as S3Storage;
+  assert.equal(await s3store.probeCopyHeader(), false, 'the probe says this store does not copy');
+  const source = (key: string) => `/${encodeURIComponent(storeBucket)}/${(storePrefix + key).split('/').map(encodeURIComponent).join('/')}`;
+  const ask = async () => {
+    const run = `n323-check/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const src = `${run}/canary`, dst = `${run}/upload`;
+    const canary = crypto.getRandomValues(new Uint8Array(16)); const sent = new Uint8Array(16);
+    const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+    await s3store.write(src, new Blob([canary]).stream(), 'application/octet-stream', canary.length);
+    let uploadId: string | null = await s3store.createMultipart(dst, 'application/octet-stream');
+    try {
+      const put = async (header: boolean) => {
+        const part = s3store.signPart(dst, uploadId!, 1, sent.length, 60);
+        const r = await fetch(part.url, { method: 'PUT', headers: header ? { 'x-amz-copy-source': source(src), 'x-amz-copy-source-range': `bytes=0-${canary.length - 1}` } : {}, body: sent });
+        return { ok: r.ok, status: r.status, code: /<Code>([^<]+)<\/Code>/.exec(await r.text())?.[1] ?? null };
+      };
+      const stored = async () => {
+        await s3store.completeMultipart(dst, uploadId!, await s3store.listParts(dst, uploadId!)); uploadId = null;
+        const got = new Uint8Array(await new Response(await s3store.read(dst)).arrayBuffer());
+        return same(got, canary) ? 'the canary' : same(got, sent) ? 'the bytes sent' : 'other bytes';
+      };
+      const withHeader = await put(true);
+      if (withHeader.ok) return { withHeader, holds: await stored(), control: null };
+      const control = await put(false);
+      return { withHeader, holds: control.ok ? await stored() : null, control };
+    } finally {
+      if (uploadId) await s3store.abortMultipart(dst, uploadId).catch(() => undefined);
+      await s3store.delete(dst).catch(() => undefined);
+      await s3store.delete(src).catch(() => undefined);
+    }
+  };
+  if (localS3) {
+    localS3.setCopySource('copy');
+    try { assert.equal((await ask()).holds, 'the canary', 'the check sees a store that copies'); } finally { localS3.setCopySource('ignore'); }
+  }
+  const a = await ask();
+  if (a.withHeader.ok) assert.equal(a.holds, 'the bytes sent', 'a part the store accepted with the header holds the bytes sent, not the object named');
+  else {
+    assert.ok(a.withHeader.code === 'AccessDenied' || a.withHeader.code === 'SignatureDoesNotMatch', `the store refuses the header as a fixed store does (answered ${a.withHeader.status} ${a.withHeader.code})`);
+    assert.ok(a.control?.ok, `the control, the same part without the header, is stored (answered ${a.control?.status} ${a.control?.code})`);
+    assert.equal(a.holds, 'the bytes sent', 'the control holds the bytes sent');
+  }
+  const said = a.withHeader.ok ? `${a.withHeader.status}, stored ${a.holds}` : `${a.withHeader.status} ${a.withHeader.code}; the same part without it: ${a.control!.status}, stored ${a.holds}`;
+  console.log(`[a1-live] copy header (N323): ${said}`);
 });
 
 test('every operation is exercised, and the audit records what the spec says it records', async () => {

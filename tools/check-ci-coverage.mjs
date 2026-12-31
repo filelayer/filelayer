@@ -30,7 +30,7 @@
  * list of gates, and it is in the workflow too, so it checks itself.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -188,6 +188,127 @@ if (floating.length > 0) {
       'underneath you is one you debug on the morning it breaks rather than the day ' +
       'you chose.',
   );
+}
+
+// A pull request's CI runs the branch's code, before anyone has reviewed it.
+// The jobs that read the live-storage secrets ran there too, so a change that
+// printed them, or sent them somewhere, would have done it on being opened
+// (N180, 17 December 2026). Every job of ci.yml that reads a secret therefore
+// carries exactly `if: github.event_name != 'pull_request'`; skipped by it the
+// job reports success, and it runs on main instead.
+//
+// That condition is in the branch's own copy of the workflow, so a pull request
+// can take it out (N183). What it cannot change is an environment's branch
+// policy, so the job also names an `environment:`, and every job of ANY workflow
+// that reads a FILELAYER_TEST_ secret names `live-storage`. This cannot see the
+// policy itself, or whether a copy of the secrets is left at repository level:
+// both are GitHub settings.
+//
+// The condition is compared whole, because a pattern found inside it also
+// matches its negation, and any use of the `secrets` context counts as a read,
+// because `secrets: inherit`, `toJSON(secrets)` and `secrets['X']` name no
+// secret at all (N184).
+//
+// In any other workflow a job, or the workflow's own env outside any job, that
+// can reach the live-storage secrets names `live-storage` too. It can reach them
+// by naming one, or by reading the context without naming which secret:
+// `toJSON(secrets)`, `secrets: inherit`, an index that is not a quoted name.
+// Expressions are case-insensitive, so `SECRETS` is `secrets`. This rule once
+// saw only a FILELAYER_TEST_ name, and those four forms passed (N217, 06,
+// 19 December 2026).
+const ONLY_IF = "github.event_name != 'pull_request'";
+function secretProblems(file, text, isCi) {
+  const found = [];
+  const code = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const reads = (t) =>
+    /\$\{\{(?:(?!\}\})[\s\S])*\bsecrets\b/i.test(t) || /^\s*["']?secrets["']?\s*:/im.test(t) || /^\s*if:.*\bsecrets\b/im.test(t);
+  // Whether a text can reach the live-storage secrets: it names one, or it reads the context without
+  // naming which secret (`toJSON(secrets)`, `secrets: inherit`, an index that is not a quoted name), which
+  // reaches every secret, those included (N217). Expressions are case-insensitive, so SECRETS is secrets.
+  const readsLive = (t) => {
+    if (/FILELAYER_TEST_/i.test(t) || /^\s*["']?secrets["']?\s*:\s*inherit\b/im.test(t)) return true;
+    const expressions = [...t.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((m) => m[1]).concat([...t.matchAll(/^\s*if:(.*)$/gm)].map((m) => m[1]));
+    return expressions.some((e) => /\bsecrets\b(?!\s*(?:\.\s*[A-Za-z_]|\[\s*['"]))/i.test(e));
+  };
+  const jobsAt = code.search(/^jobs:\s*$/m);
+  if (jobsAt < 0) return [`${file}: no \`jobs:\` key found, so no job could be checked for the secrets it reads.`];
+  const top = code.slice(0, jobsAt);
+  if (isCi && reads(top)) {
+    found.push(`${file} reads a secret outside any job, which reaches every job, pull requests included.`);
+  } else if (!isCi && reads(top) && readsLive(top)) {
+    found.push(`${file} can read the live-storage secrets outside any job, where no \`environment:\` can be named.`);
+  }
+  const jobsText = code.slice(jobsAt);
+  // A job written any other way would be read as part of the job above it.
+  for (const l of jobsText.split('\n').slice(1)) {
+    if (/^(?: {2})?\S/.test(l) && !/^ {2}[A-Za-z0-9_-]+:\s*$/.test(l)) {
+      found.push(`${file}: \`${l.trim()}\` is not a job written as \`name:\` on its own line, so its secrets cannot be checked.`);
+    }
+  }
+  const heads = [...jobsText.matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)];
+  heads.forEach((h, i) => {
+    const body = jobsText.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : undefined);
+    if (!reads(body)) return;
+    const environment = (body.match(/^ {4}environment:\s*([A-Za-z0-9_-]+)\s*$/m) ?? [])[1];
+    const live = readsLive(body);
+    if (live && environment !== 'live-storage') {
+      found.push(`${file}, job \`${h[1]}\` reads the live-storage secrets without \`environment: live-storage\`, the one place they are kept.`);
+    } else if (isCi && !environment) {
+      found.push(`${file}, job \`${h[1]}\` reads a secret and names no \`environment:\`, so a pull request that takes its \`if:\` out receives it.`);
+    }
+    if (!isCi) return;
+    const conds = [...body.matchAll(/^ {4}if:\s*(.+?)\s*$/gm)].map((m) => m[1]);
+    if (conds.length !== 1 || conds[0] !== ONLY_IF) {
+      found.push(
+        `${file}, job \`${h[1]}\` reads a secret and can run on a pull request. Give it exactly ` +
+          `\`if: ${ONLY_IF}\` at job level: a pull request's CI runs code nobody has reviewed yet.`,
+      );
+    }
+  });
+  return found;
+}
+
+// Controls: each is a way past an earlier form of this rule, or the shape it exists for.
+{
+  const job = (over = {}) => {
+    const o = { cond: `    if: ${ONLY_IF}\n`, env: '    environment: live-storage\n', read: '          K: ${{ secrets.FILELAYER_TEST_S3_BUCKET }}\n', ...over };
+    return `on:\n  push:\n${o.top ?? ''}jobs:\n  a:\n    runs-on: x\n  live:\n${o.cond}${o.env}    steps:\n      - env:\n${o.read}${o.after ?? ''}`;
+  };
+  const cases = [
+    ['as it should be', job(), true, 0],
+    ['no condition', job({ cond: '' }), true, 1],
+    ['condition negated', job({ cond: `    if: \${{ !(${ONLY_IF}) }}\n` }), true, 1],
+    ['condition widened', job({ cond: `    if: ${ONLY_IF} || always()\n` }), true, 1],
+    ['condition commented out', job({ cond: `    # if: ${ONLY_IF}\n` }), true, 1],
+    ['no environment', job({ env: '' }), true, 1],
+    ['another environment', job({ env: '    environment: other\n' }), true, 1],
+    ['environment commented out', job({ env: '    # environment: live-storage\n' }), true, 1],
+    ['another secret, no environment', job({ env: '', read: '          K: ${{ secrets.OTHER }}\n' }), true, 1],
+    ['secrets: inherit', job({ cond: '', env: '', read: '', after: '  call:\n    uses: ./.github/workflows/x.yml\n    secrets: inherit\n' }), true, 2],
+    ['the whole context', job({ env: '', read: '          K: ${{ toJSON(secrets) }}\n' }), true, 1],
+    ['by index', job({ env: '', read: "          K: ${{ secrets['OTHER'] }}\n" }), true, 1],
+    ['outside any job', job({ top: 'env:\n  K: ${{ secrets.OTHER }}\n' }), true, 1],
+    ['a quoted job name', job({ after: '  "b":\n    runs-on: x\n' }), true, 1],
+    ['another workflow, no environment', job({ cond: '', env: '' }), false, 1],
+    ['another workflow, with it', job({ cond: '' }), false, 0],
+    // N217: four ways another workflow read the live-storage secrets without the gate seeing them.
+    ['another workflow, outside any job', job({ cond: '', top: 'env:\n  K: ${{ secrets.FILELAYER_TEST_S3_BUCKET }}\n' }), false, 1],
+    ['another workflow, the whole context', job({ cond: '', env: '', read: '          K: ${{ toJSON(secrets) }}\n' }), false, 1],
+    ['another workflow, secrets: inherit', job({ cond: '', env: '', read: '', after: '  call:\n    uses: ./.github/workflows/x.yml\n    secrets: inherit\n' }), false, 1],
+    ['another workflow, SECRETS in capitals', job({ cond: '', env: '', read: '          K: ${{ SECRETS.FILELAYER_TEST_S3_BUCKET }}\n' }), false, 1],
+    ['SECRETS in capitals', job({ env: '', read: '          K: ${{ SECRETS.OTHER }}\n' }), true, 1],
+    ['another workflow, another secret by name', job({ cond: '', env: '', read: '          K: ${{ secrets.OTHER }}\n' }), false, 0],
+  ];
+  for (const [name, text, isCi, want] of cases) {
+    const got = secretProblems('control', text, isCi).length;
+    if (got !== want) problems.push(`control "${name}": ${got} problem(s) found, ${want} expected. The rule on secrets no longer does what it says.`);
+  }
+}
+
+const WORKFLOWS = '.github/workflows';
+for (const f of readdirSync(join(ROOT, WORKFLOWS)).filter((n) => /\.ya?ml$/.test(n)).sort()) {
+  const file = `${WORKFLOWS}/${f}`;
+  problems.push(...secretProblems(file, readFileSync(join(ROOT, file), 'utf8'), file === WORKFLOW));
 }
 
 if (problems.length) {

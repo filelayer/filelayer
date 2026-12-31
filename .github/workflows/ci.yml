@@ -1193,6 +1193,25 @@ jobs:
           if [ "${fail:-1}" != "0" ] || [ "$pass" != "$tests" ]; then echo "::error::The a1 races: ${pass} of ${tests} passed."; exit 1; fi
           echo "a1 races (node ${{ matrix.node }}): ${pass} passed against a real PostgreSQL." >> "$GITHUB_STEP_SUMMARY"
 
+      # The refused link's deny: the lock that lets one of many refusals write must come before the
+      # insert, in a statement of its own (#writeLinkDenial). With 6 refusals at once, putting it back
+      # in the insert's statement was never seen to fail; with 12 it wrote two denies in about 4 % of
+      # rounds (02, 31 Dec 2026). So this file runs again here with 12 at once and 20 rounds, which
+      # took 7 seconds on a laptop. The same tally as above: no tests, a skip or a failure is red.
+      - name: The last download and its one deny, 12 at once, 20 rounds
+        working-directory: packages/a1
+        env:
+          FILELAYER_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          FILELAYER_REAL_PG_ROUNDS: '20'
+          LASTDL_N: '12'
+        run: |
+          set -o pipefail
+          node --test --test-concurrency=1 --test-timeout=120000 test/real-pg/last-download.test.ts 2>&1 | tee "$RUNNER_TEMP/a1-last-download.log"
+          log="$RUNNER_TEMP/a1-last-download.log"
+          tally() { awk -v k="$1" 'NF >= 2 && $(NF-1) == k && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$log"; }
+          tests=$(tally tests); pass=$(tally pass); skip=$(tally skipped)
+          if [ "$tests" != "20" ] || [ "$pass" != "20" ] || [ "${skip:-1}" != "0" ]; then echo "::error::The last download at 12: tests=$tests pass=$pass skipped=$skip, not 20 of 20."; exit 1; fi
+
       - name: The a1 suite with the garbage collector forced every 50 ms
         if: matrix.node == '22.18'
         working-directory: packages/a1
@@ -1233,6 +1252,24 @@ jobs:
   # ---------------------------------------------------------------------------
   s3-live:
     name: live S3/R2 integration
+    # Not on a pull request (N180). This job reads the live-storage secrets, and
+    # a pull request's CI runs the branch's code: a change that printed them, or
+    # sent them somewhere, would do it before anyone had reviewed it. Skipped by
+    # this condition, the check reports success, so it does not hold a pull
+    # request back; it runs on main, after the maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
+    # can run on a pull request.
+    if: github.event_name != 'pull_request'
+    # The secrets live in this environment, not in the repository (N183). The
+    # condition above is in the branch's own copy of this file, so a pull request
+    # could take it out; the environment's branch policy is GitHub's, and gives
+    # the secrets to main only. Not to gh-readonly-queue/main/*: GitHub does not
+    # document that prefix as reserved, so a branch of that name could be pushed
+    # (06, 19 Dec). main has no merge queue; if one is turned on, this job stops
+    # at the environment there, and its condition must leave merge_group out.
+    # On a1-core this job therefore never runs: this workflow runs on a push to
+    # main only, and a1-core gets the live suites when it reaches main (06,
+    # 30 Dec 2026).
+    environment: live-storage
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -1266,7 +1303,7 @@ jobs:
           fi
 
           echo "have=false" >> "$GITHUB_OUTPUT"
-          echo "::notice title=Live S3/R2 suite SKIPPED::Not run. Missing repository secret(s): ${missing[*]}. See docs/LIVE-S3-TESTS.md. This is expected on forks."
+          echo "::notice title=Live S3/R2 suite SKIPPED::Not run. Missing secret(s) in the live-storage environment: ${missing[*]}. See docs/LIVE-S3-TESTS.md. This is expected on forks."
           {
             echo "### Live S3/R2 suite: SKIPPED - no credentials"
             echo
@@ -1274,7 +1311,7 @@ jobs:
             echo "Everything else on this build is green on its own merits; this line exists so"
             echo "that a green tick is not mistaken for one."
             echo
-            echo "Missing repository secret(s):"
+            echo "Missing secret(s) in the live-storage environment:"
             echo
             for name in "${missing[@]}"; do echo "- \`$name\`"; done
             echo
@@ -1413,9 +1450,29 @@ jobs:
   # ---------------------------------------------------------------------------
   s3-live-aws:
     name: the storage adapter against live AWS S3
+    # Not on a pull request (N180). This job reads the live-storage secrets, and
+    # a pull request's CI runs the branch's code: a change that printed them, or
+    # sent them somewhere, would do it before anyone had reviewed it. Skipped by
+    # this condition, the check reports success, so it does not hold a pull
+    # request back; it runs on main, after the maintainer's merge. `check:ci-coverage` fails if a job that reads a secret
+    # can run on a pull request.
+    if: github.event_name != 'pull_request'
+    # The secrets live in this environment, not in the repository (N183). The
+    # condition above is in the branch's own copy of this file, so a pull request
+    # could take it out; the environment's branch policy is GitHub's, and gives
+    # the secrets to main only. Not to gh-readonly-queue/main/*: GitHub does not
+    # document that prefix as reserved, so a branch of that name could be pushed
+    # (06, 19 Dec). main has no merge queue; if one is turned on, this job stops
+    # at the environment there, and its condition must leave merge_group out.
+    # On a1-core this job therefore never runs: this workflow runs on a push to
+    # main only, and a1-core gets the live suites when it reaches main (06,
+    # 30 Dec 2026).
+    environment: live-storage
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Are the live-storage credentials configured?
         id: creds
@@ -1449,7 +1506,7 @@ jobs:
           fi
 
           echo "have=false" >> "$GITHUB_OUTPUT"
-          echo "::notice title=Live AWS S3 suite SKIPPED::Not run. Missing repository secret(s): ${missing[*]}. See docs/LIVE-S3-TESTS.md. This is expected on forks."
+          echo "::notice title=Live AWS S3 suite SKIPPED::Not run. Missing secret(s) in the live-storage environment: ${missing[*]}. See docs/LIVE-S3-TESTS.md. This is expected on forks."
           {
             echo "### Live AWS S3 suite: SKIPPED - no credentials"
             echo
@@ -1457,7 +1514,7 @@ jobs:
             echo "Everything else on this build is green on its own merits; this line exists so"
             echo "that a green tick is not mistaken for one."
             echo
-            echo "Missing repository secret(s):"
+            echo "Missing secret(s) in the live-storage environment:"
             echo
             for name in "${missing[@]}"; do echo "- \`$name\`"; done
             echo
@@ -1467,7 +1524,7 @@ jobs:
             echo "correct and is not a failure."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.creds.outputs.have == 'true'
         with:
           node-version: '24.x'
@@ -1540,6 +1597,66 @@ jobs:
           fi
           echo "live AWS S3 suite: $passed assertion group(s) ran against a real bucket"
           echo "Live AWS S3 suite ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install packages/a1
+        if: steps.creds.outputs.have == 'true'
+        working-directory: packages/a1
+        run: npm ci
+
+      # The A1 battery on AWS S3 itself, as the job above runs it on R2: uploads straight to the store
+      # with signed URLs, downloads as redirects to signed URLs, the store's own list of parts, and the
+      # copy-source check (N323) asked by hand with its control. Under a prefix of its own
+      # (a1-battery/<run>/ under FILELAYER_TEST_AWS_S3_PREFIX), which the run aborts and deletes, also
+      # when a test fails. It deletes nothing outside that prefix (FILELAYER_A1_LIVE_SWEEP=0): what an
+      # earlier run left is counted, not swept.
+      #
+      # Only the battery file: it is the one that reads FILELAYER_A1_STORAGE, and the rest of the suite
+      # is the a1-runtimes job's. With credentials present, a run that asserted nothing, failed, skipped
+      # a test, left something under its prefix or did not report the copy-source answer fails here.
+      - name: A1 battery against live AWS S3
+        if: steps.creds.outputs.have == 'true'
+        working-directory: packages/a1
+        env:
+          FILELAYER_A1_STORAGE: live
+          FILELAYER_A1_LIVE_SWEEP: '0'
+          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_AWS_S3_ENDPOINT }}
+          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_AWS_S3_BUCKET }}
+          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_AWS_S3_REGION }}
+          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_AWS_S3_ACCESS_KEY_ID }}
+          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_AWS_S3_SECRET_ACCESS_KEY }}
+          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_AWS_S3_SESSION_TOKEN }}
+          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_AWS_S3_PATH_STYLE }}
+          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_AWS_S3_PREFIX }}
+        run: |
+          set -o pipefail
+          node --test test/conformance.test.ts 2>&1 | tee "$RUNNER_TEMP/a1-live-aws.log"
+          log="$RUNNER_TEMP/a1-live-aws.log"
+          tally() { awk -v k="$1" 'NF >= 2 && $(NF-1) == k && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$log"; }
+          passed=$(tally pass); failed=$(tally fail); skipped=$(tally skipped)
+          if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
+            echo "::error title=A1 AWS battery asserted nothing::no 'pass <n>' tally in the runner output."
+            exit 1
+          fi
+          if [ -n "$failed" ] && [ "$failed" -gt 0 ]; then
+            echo "::error title=A1 AWS battery had failures::the runner reported 'fail ${failed}'"
+            exit 1
+          fi
+          if [ -z "$skipped" ] || [ "$skipped" -gt 0 ]; then
+            echo "::error title=A1 AWS battery skipped tests::credentials are present and the runner reported 'skipped ${skipped:-?}'; skipped is not passed."
+            exit 1
+          fi
+          if ! grep -q "\[a1-live\] left under this run's prefix: 0 object(s), 0 open upload(s)" "$log"; then
+            echo "::error title=A1 AWS battery left something in the bucket::no clean-prefix line in the runner output."
+            exit 1
+          fi
+          copy=$(grep -o "\[a1-live\] copy header (N323): .*" "$log" || true)
+          if [ -z "$copy" ]; then
+            echo "::error title=A1 AWS battery did not report the copy-source answer::no N323 line in the runner output."
+            exit 1
+          fi
+          echo "A1 battery ran on AWS S3: **$passed** test(s) passed, 0 skipped; it left 0 objects and 0 open uploads under its prefix." >> "$GITHUB_STEP_SUMMARY"
+          echo "$copy" >> "$GITHUB_STEP_SUMMARY"
+          grep -o "\[a1-live\] not swept.*" "$log" >> "$GITHUB_STEP_SUMMARY" || true
 
   a1-template:
     name: the A1 template, installed, typechecked and built

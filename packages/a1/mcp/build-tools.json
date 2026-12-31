@@ -1,10 +1,10 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 ed6a5f5b2d9b3967). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 a37fde733de27bf4). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
       "name": "init",
-      "description": "Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.",
+      "description": "Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler (in Express, the edit to the file that calls express(), or the two lines to add when init cannot edit it) and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -939,7 +939,7 @@
                 "visible": {
                   "type": "string",
                   "pattern": "^[0-9A-Za-z]{8}$",
-                  "description": "The first 8 random characters, to tell keys apart in a list."
+                  "description": "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
                 },
                 "createdAt": {
                   "type": "string",

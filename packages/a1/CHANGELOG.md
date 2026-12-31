@@ -6,8 +6,61 @@ format; each entry says what to change.
 
 ## Unreleased
 
-Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release makes `npx filelayer check` warn of a bucket that people without keys can read.
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release refuses file names that can display as a different name, times the end of a link, an upload, the trash and a retention hold by the database's clock instead of the app server's, and makes `npx filelayer check` warn of a bucket that people without keys can read.
 
+- Breaking: `uploads.create` refuses a `name` with an invisible formatting
+  character, with the same `400 invalid_argument` (`param: "body.name"`) as a
+  slash or a control character. Refused: bidirectional marks and overrides
+  (U+061C, U+200E, U+200F, U+202A-U+202E, U+2066-U+2069), zero-width and
+  invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear
+  annotation (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). A name such as
+  `invoice` + U+202E + `fdp.exe` displayed as `invoiceexe.pdf`. Joiners
+  (U+200C, U+200D) and variation selectors are allowed: Persian, Indic
+  scripts and emoji need them. What to change: remove those characters from a
+  name before the upload, or show the user the error.
+- Files already stored keep their names. Answers now describe a name with
+  `StoredFileName`, which is `FileName` without the new refusals, so a file
+  uploaded before this release still lists, reads and downloads.
+- Links, uploads and the trash expire by the database's clock. In
+  1.0.0-alpha.6 and earlier, a trashed file's `purgeAfter`, a link's
+  `expiresAt` and an upload's `expiresAt` were set from the app server's
+  clock, and a link's `active` in `shares.list` and an upload's `expired`
+  state were read against it, while the purge, the trash listing,
+  `files.restore` and opening a link compared them with the database's. A
+  server whose clock was off moved each by the difference: on one two days
+  behind the database, a link of seven days lasted five, and one of a day had
+  expired before it was made. Signed URLs and the handler's tokens still use
+  the clock of the server that signs them (LIMITATIONS.md). Nothing to change.
+- `files.delete` checks a retention hold on the database's clock, only in
+  the statement that moves the file to the trash. In 1.0.0-alpha.6 and
+  earlier it compared `retain_until` with the app server's clock, before
+  that statement, so a hold your app set while a delete was on its way, or a
+  server clock ahead of the database's, could let a held file into the
+  trash. Nothing to change.
+- A refused share link writes about one denial an hour per link and reason
+  to the audit trail, as the reference says. In 1.0.0-alpha.6 and earlier,
+  refusals of the same link arriving at once could write more than one. Nothing to
+  change.
+- `npx filelayer dashboard`: a read-only page of the Managed account, on
+  127.0.0.1, with the CLI's own session. It shows the plan, this period's use,
+  the projects, their keys (the visible part only, never a whole key) and the
+  sessions. The terminal prints a link that works once, within 60 seconds; the
+  page keeps its session in memory and sets no cookie, because Chrome sends
+  a cookie for 127.0.0.1 to every port of 127.0.0.1. It refuses any Host but
+  127.0.0.1 and its port, answers GET and HEAD only, and closes after an hour
+  without use.
+- `npx filelayer init` in a JavaScript app no longer prints Node's
+  `ExperimentalWarning: stripTypeScriptTypes is an experimental feature`, on
+  Node 22 and 26. In 1.0.0-alpha.6 it was the first line init printed there.
+  Nothing to change.
+- The browser client, run from Node 26 (a script, a test), no longer prints
+  `ExperimentalWarning: localStorage is not available` when it resumes or
+  starts an upload. Nothing to change.
+- The README, `LIMITATIONS.md` and the `init` operation's description now say
+  that in an Express app `init` mounts the handler itself only in a TypeScript
+  entry with a plain `const app = express()`, and otherwise prints the two
+  lines to add. The README said it wrote the route that mounts the handler,
+  which an Express app with a JavaScript entry does not get.
 - `npx filelayer check` warns (it does not fail) when the bucket serves an
   object or a listing to a request with no credentials
   (`bucket_public_read`, `bucket_public_list`), when its CORS rules let
