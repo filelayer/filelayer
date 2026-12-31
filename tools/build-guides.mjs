@@ -98,7 +98,16 @@ export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
 // 27 December 2026: alpha.5 said every download is sent with nosniff, which was
 // not so with delivery "redirect"; filelayer 1.0.0-alpha.6 says so itself, so
 // that correction is gone too.
-export const LIMITS_CORRECTIONS = [];
+// 31 December 2026: alpha.6 says s3() "has not been tested against AWS S3". The daily run
+// in proof.yml has tested it against a real AWS S3 bucket since 30 December 2026 (run
+// 52865547621, record s3-aws on proof-history). The fix in the package's own text goes to
+// a1-core for the next release, and this entry is deleted then.
+export const LIMITS_CORRECTIONS = [
+  {
+    was: 'It has not been tested against AWS S3 or Backblaze B2 in this\n  package.',
+    now: 'Since 30 December 2026 (UTC) it has also been run against a real AWS S3\n  bucket, as a job of the same daily run. It has not been tested against Backblaze B2 in this package.',
+  },
+];
 export function limitsBlock(text = readFileSync(join(ROOT, limitsSource()), 'utf8'), corrections = LIMITS_CORRECTIONS) {
   for (const { was, now } of corrections) {
     const n = text.split(was).length - 1;
