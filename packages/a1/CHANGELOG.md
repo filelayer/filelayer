@@ -4,6 +4,24 @@ Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
 1.0.0, any of them may change an operation, a setting, an error code or a
 format; each entry says what to change.
 
+## Unreleased
+
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release refuses file names that can display as a different name.
+
+- Breaking: `uploads.create` refuses a `name` with an invisible formatting
+  character, with the same `400 invalid_argument` (`param: "body.name"`) as a
+  slash or a control character. Refused: bidirectional marks and overrides
+  (U+061C, U+200E, U+200F, U+202A-U+202E, U+2066-U+2069), zero-width and
+  invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear
+  annotation (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). A name such as
+  `invoice` + U+202E + `fdp.exe` displayed as `invoiceexe.pdf`. Joiners
+  (U+200C, U+200D) and variation selectors are allowed: Persian, Indic
+  scripts and emoji need them. What to change: remove those characters from a
+  name before the upload, or show the user the error.
+- Files already stored keep their names. Answers now describe a name with
+  `StoredFileName`, which is `FileName` without the new refusals, so a file
+  uploaded before this release still lists, reads and downloads.
+
 ## 1.0.0-alpha.6 (29 December 2026)
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. This release lets a self-hosted app add its own rule for each file, adds `npx filelayer export` to copy an app's files and records out of Filelayer, and describes Managed's Pro plan: the spend limit, the account's usage, and what stops at a plan limit. It also changes a default: making a file private now revokes its links, unless `files.setAccess` is called with `revokeLinks: false`.
