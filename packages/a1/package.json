@@ -51,6 +51,7 @@
   },
   "files": [
     "dist",
+    "dashboard",
     "spec/filelayer.yaml",
     "openapi.yaml",
     "llms.txt",

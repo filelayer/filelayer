@@ -182,6 +182,16 @@ and what to do. `migrate()` updates the schema in place.
   not built yet. `r2()`, the Worker binding, sets no time limit of its own on
   any call.
 
+## Setting up (`npx filelayer init`)
+
+- In an Express app, init edits the file that calls `express()` only when it
+  is TypeScript (`.ts` or `.mts`), is not CommonJS, creates the app with a
+  plain `const app = express()`, sets up any session middleware on single
+  lines and, with Clerk, already uses `clerkMiddleware()`. Otherwise, a
+  JavaScript entry included, it changes nothing there and prints the import
+  and the `app.use(fl.options.mount, fl.handlers.express)` line to add after
+  the session middleware.
+
 ## Leaving (`npx filelayer export`)
 
 - Self-hosted only. On Managed it does not run; Managed's export is not
@@ -209,3 +219,8 @@ and what to do. `migrate()` updates the schema in place.
   and audit records, are stored there; some data of every project is stored in
   the EU (https://filelayer.dev/managed/dpa, clause 6).
 - https://filelayer.dev/pricing says whether sign-ups are open.
+- `npx filelayer dashboard` only reads. Creating and revoking keys and the
+  spend limit stay in the CLI and in MCP. Its page opens with a link the
+  terminal prints, which works once and within 60 seconds; reloading the page
+  ends its session, and Enter in the terminal prints a new link. It closes
+  after an hour without use.

@@ -32,7 +32,10 @@ npx filelayer init --apply
 `init` detects your framework (Next.js or Express) and auth library (Clerk,
 Auth.js or your own), writes the setup file, the route that mounts the
 handler and, for Next.js, the migration script and the cleanup route, lists
-the variables in `.env.example`, and prints what is left to do. Without
+the variables in `.env.example`, and prints what is left to do. In an Express
+app it adds the mount to the file that calls `express()` only when that file
+is TypeScript and creates the app with a plain `const app = express()`;
+otherwise it prints the two lines to add there. Without
 `--apply` it only shows the files it would write.
 
 ## Say who is asking
@@ -105,6 +108,9 @@ where the project's files are stored. https://filelayer.dev/pricing says whether
 are open and what the plan includes. Filelayer does not keep a
 backup copy of the files: keep your own copy of any file you cannot afford to
 lose.
+`npx filelayer dashboard` shows the plan, its use, the projects, their keys
+(never a whole key) and where you are signed in, in a read-only page on this
+computer.
 
 ## Check it before you ship
 

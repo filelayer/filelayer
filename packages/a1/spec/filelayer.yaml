@@ -1499,7 +1499,7 @@ sdk:
 # Their behaviour is code; their names, inputs, outputs and descriptions are this file's.
 buildTools:
   init:
-    summary: Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.
+    summary: Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler (in Express, the edit to the file that calls express(), or the two lines to add when init cannot edit it) and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.
     input:
       type: object
       additionalProperties: false
