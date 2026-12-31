@@ -296,6 +296,12 @@ jobs:
       - name: The filelayer tarball's README and install lines are for people who install it
         run: npm run check:a1-package-docs
 
+      # 06's freeze list, part 3: a photo of what filelayer 1.0 may not take away (exports, operations,
+      # errors and their status, settings, routes, schema, environment, CLI, MCP tools), compared with
+      # the kept photo and with the newest 1.0.0-rc.1 or later on npm. Before rc.1 both say UNVERIFIED.
+      - name: filelayer's public API takes nothing away that the kept photo and npm have
+        run: npm run check:a1-api-frozen
+
       # The A1 guides are generated from the specification filelayer@1.0.0-alpha.1
       # was built from, pinned in docs/a1-guides/spec by the hash the published
       # package names. This also downloads that version from npm and checks that
