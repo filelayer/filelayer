@@ -13,7 +13,7 @@
 -->
 
 <title>UI components for user files · Filelayer</title>
-<meta name="description" content="Four shadcn components on filelayer/client: an uploader, a multi-file upload with progress and resume, a share dialog with revocable links, and a workspace audit log. What each does,…">
+<meta name="description" content="Five shadcn components on filelayer/client: an uploader, a multi-file upload with progress and resume, a share dialog with revocable links, a workspace audit log, and a list of who can…">
 
 <link rel="canonical" href="https://filelayer.dev/guides/ui-components">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/guides/ui-components">
 <meta property="og:title" content="UI components for user files">
-<meta property="og:description" content="Four shadcn components on filelayer/client: an uploader, a multi-file upload with progress and resume, a share dialog with revocable links, and a workspace audit log. What each does,…">
+<meta property="og:description" content="Five shadcn components on filelayer/client: an uploader, a multi-file upload with progress and resume, a share dialog with revocable links, a workspace audit log, and a list of who can…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="UI components for user files">
-<meta name="twitter:description" content="Four shadcn components on filelayer/client: an uploader, a multi-file upload with progress and resume, a share dialog with revocable links, and a workspace audit log. What each does,…">
+<meta name="twitter:description" content="Five shadcn components on filelayer/client: an uploader, a multi-file upload with progress and resume, a share dialog with revocable links, a workspace audit log, and a list of who can…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "UI components for user files",
-  "description": "Four shadcn components on filelayer/client: an uploader, a multi-file upload with progress and resume, a share dialog with revocable links, and a workspace audit log. What each does,…",
+  "description": "Five shadcn components on filelayer/client: an uploader, a multi-file upload with progress and resume, a share dialog with revocable links, a workspace audit log, and a list of who can…",
   "url": "https://filelayer.dev/guides/ui-components",
   "inLanguage": "en",
   "isPartOf": {
@@ -85,7 +85,7 @@
 <article class="guide">
 <h1>UI components for user files</h1>
 <blockquote><p><strong>Alpha.</strong> These components are written against <code>filelayer@1.0.0-alpha.6</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>.</p></blockquote>
-<p>Four React components for the screens most apps with user files end up building: choosing files to upload, sharing one by link, and seeing who did what. They are <a href="https://ui.shadcn.com" rel="noopener">shadcn</a> registry items: the command copies the component's source into your project, where it is yours to change, and adds the shadcn components it uses.</p>
+<p>Five React components for the screens most apps with user files end up building: choosing files to upload, sharing one by link, seeing who can read each file, and seeing who did what. They are <a href="https://ui.shadcn.com" rel="noopener">shadcn</a> registry items: the command copies the component's source into your project, where it is yours to change, and adds the shadcn components it uses.</p>
 <p>The command installs <code>filelayer@1.0.0-alpha.6</code>, the version these components were tested with. npm records it in your <code>package.json</code> as <code>^1.0.0-alpha.6</code>, a range that also accepts every later prerelease of 1.0.0 (alpha, beta, rc), 1.0.0 itself and every later 1.x release, on an install without a lockfile or on <code>npm update</code>. To stay on the tested version, pin it after the last add, because adding another of these components writes the range again:</p>
 <pre><code>npm install --save-exact filelayer@1.0.0-alpha.6</code></pre>
 <p>Each one talks to the Filelayer handler your app mounts, through <code>filelayer/client</code>. The server decides who is asking and in which workspace, on every request: nothing in a component names a user or a workspace. So before adding one, mount the handler with your auth, as <a href="/guides/add-file-uploads">Add file uploads</a> shows.</p>
@@ -132,14 +132,32 @@
 <tr><td><code>client</code></td><td>As above.</td></tr></tbody>
 </table></div>
 <p>What each event means is in <a href="/guides/who-accessed-this-file">Who accessed this file?</a>.</p>
+<h3 id="access-list">Access list</h3>
+<pre><code>npx shadcn add https://filelayer.dev/r/access-list.json</code></pre>
+<p>Tested with <code>filelayer@1.0.0-alpha.6</code>.</p>
+<p>The workspace's files that the signed-in user can see, newest first, with who can read each one and a control to change it. It says who can read a file, not who opened it: that is the audit log above.</p>
+<ul><li><strong>Private:</strong> the uploader, and admins and owners if the project lets them read private files (<code>adminPrivateAccess</code>).</li>
+<li><strong>Workspace:</strong> everyone in the workspace.</li>
+<li><strong>Public:</strong> anyone with the file's public URL. That URL is not a share link: it does not expire while the file is public.</li></ul>
+<p>The uploader can change a file's access, and so can admins and owners for files they can see. Anyone else gets the server's refusal, shown on that file's row. Making a file private asks first, because it closes the file's share links. A link created after that will open. A download URL already handed out keeps working until it expires: 60 seconds by default when you run Filelayer yourself (<code>downloadUrlLifetime</code>), and at most 5 minutes in Filelayer Managed.</p>
+<p>The component does not know the project's settings. So it does not hide Public when <code>allowPublic</code> is off: the server refuses the change, and the row says so.</p>
+<div class="table-scroll"><table>
+<thead><tr><th>Prop</th><th></th></tr></thead>
+<tbody><tr><td><code>me</code></td><td>The signed-in user's id. Shows an &quot;Only mine&quot; filter.</td></tr>
+<tr><td><code>pageSize</code></td><td>Default 50, at most 200. A page can come back shorter than this and still not be the last one; Load more stays until the server says there is nothing more.</td></tr>
+<tr><td><code>renderUser</code></td><td>How to show a user id. Default: the id.</td></tr>
+<tr><td><code>onChange</code></td><td>Called with the file after a change the server applied.</td></tr>
+<tr><td><code>client</code></td><td>As above.</td></tr></tbody>
+</table></div>
 <h2 id="two-things-at-once">Two things at once</h2>
 <p>The components are tested for what happens when two actions or two answers overlap:</p>
 <ul><li><strong>File upload.</strong> The same file dropped twice at once uploads once. No more than <code>concurrency</code> uploads start at a time. An upload that finishes after its Cancel stays cancelled. Retry clicked twice resumes once. A file added again after a cancel is a new upload. Leaving the page aborts what is still sending and starts nothing more.</li>
 <li><strong>Share dialog.</strong> One action at a time: a double click creates one link. A list or an error that arrives after the dialog moved to another file, or closed, is not shown, and neither is a new link's URL.</li>
-<li><strong>Audit log.</strong> One page at a time. Changing the filters clears the old list, and a page or an error of the old filters that arrives late is dropped.</li></ul>
+<li><strong>Audit log.</strong> One page at a time. Changing the filters clears the old list, and a page or an error of the old filters that arrives late is dropped.</li>
+<li><strong>Access list.</strong> One request per file at a time: while a change is out, that file's control is disabled and a second change is not sent. A change the server refused goes back to the value before. A change that failed with no answer from the server (a network error, a timeout, a 5xx) may have been applied, so the file is read again and the row shows what the server says, or Unknown if that read fails too, never the old value. Each file keeps its newest version by <code>updatedAt</code>, whichever answer brought it, so a list read before a change and delivered after it does not undo it. Changing the filters clears the old list, and a late page of the old filters is dropped. Two tabs or two people changing the same file are not handled: each row shows the answer to its own last request, and coming back to the tab, or Reload, reads the list again.</li></ul>
 <p>Each of those guards has a test that fails when the guard is removed, run by <a href="https://github.com/filelayer/filelayer/blob/main/registry/test/sabotage.mjs" rel="noopener">registry/test/sabotage.mjs</a>.</p>
 <h2 id="what-was-checked-and-what-was-not">What was checked, and what was not</h2>
-<p>Every component typechecks, in strict mode, against <code>filelayer@1.0.0-alpha.6</code>. Its behaviour is tested in a DOM with a stand-in for <code>filelayer/client</code> whose answers the test orders. The stand-in is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 29 December 2026.</p>
+<p>Every component typechecks, in strict mode, against <code>filelayer@1.0.0-alpha.6</code>. Its behaviour is tested in a DOM with a stand-in for <code>filelayer/client</code> whose answers the test orders. The stand-in is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 31 December 2026.</p>
 </article>
 
 <footer class="guide-foot">

@@ -48,6 +48,20 @@ export const SABOTAGE = {
   'upload: a new attempt is a new item': ['file-upload', 'id: nextId.current++,', 'id: 1,'],
   'upload: leaving starts nothing more': ['file-upload', '  const pump = React.useCallback(() => {\n    if (!mounted.current) return\n', '  const pump = React.useCallback(() => {\n'],
   'upload: leaving aborts': ['file-upload', 'for (const task of running.values()) void task.abort().catch(() => {})', ''],
+  'access: one request per file': ['access-list', '    if (busy.current.has(id)) return\n    if (to === file.access) return\n    busy.current.add(id)', '    if (to === file.access) return\n    busy.current.add(id)'],
+  'access: control disabled while waiting': ['access-list', 'disabled={r.busy || r.confirming}', 'disabled={r.confirming}'],
+  'access: ask before private': ['access-list', '    if (to === "private") row(file.id, { confirming: true, error: undefined, note: undefined })\n    else void change(file, to)', '    void change(file, to)'],
+  'access: a refusal goes back, no read': ['access-list', '      if (refused(err)) row(id, { error: message(err) })\n      else await reread(id)', '      await reread(id)'],
+  'access: an unclear failure reads again': ['access-list', '      else await reread(id)\n', '      else row(id, {})\n'],
+  'access: Unknown when the read fails': ['access-list', 'row(id, { unknown: true, note: undefined })', 'row(id, { note: undefined })'],
+  'access: the newest version wins': ['access-list', 'if (!newer(have, file, authoritative)) return have!', 'if (false) return have!'],
+  'access: a tie goes to the change': ['access-list', 'return b > a || (b === a && authoritative)', 'return b > a || b === a'],
+  'access: drop a page of older filters': ['access-list', 'if (!mounted.current || mine !== generation.current) return\n', 'if (!mounted.current) return\n'],
+  'access: clear the old list on new filters': ['access-list', '        setOrder([])\n        setFiles({})\n        setCursor(null)\n', ''],
+  'access: nothing reported after unmount': ['access-list', '      if (!mounted.current) return\n      row(id, typeof', '      row(id, typeof'],
+  'access: reread on coming back': ['access-list', '    document.addEventListener("visibilitychange", back)\n', ''],
+  'access: a file name is text': ['access-list', '<TableCell>{file.name}</TableCell>', '<TableCell dangerouslySetInnerHTML={{ __html: file.name }} />'],
+  'access: a user id is text': ['access-list', ': renderUser ? renderUser(file.uploadedBy) : file.uploadedBy}', ': renderUser ? renderUser(file.uploadedBy) : <span dangerouslySetInnerHTML={{ __html: file.uploadedBy }} />}'],
 };
 
 const UI = `import * as React from "react"
@@ -106,6 +120,6 @@ export function fakeClient() {
     calls.push(record);
     return t;
   };
-  const files = { share: call('share'), shares: call('shares'), unshare: call('unshare'), upload: task('upload'), resume: task('resume') };
+  const files = { share: call('share'), shares: call('shares'), unshare: call('unshare'), upload: task('upload'), resume: task('resume'), list: call('list'), get: call('get'), setAccess: call('setAccess') };
   return { client: { ...files, files, audit: { list: call('audit.list') } }, calls, pending: (name) => calls.filter((c) => c.name === name) };
 }
