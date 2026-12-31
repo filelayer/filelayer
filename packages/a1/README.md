@@ -32,7 +32,10 @@ npx filelayer init --apply
 `init` detects your framework (Next.js or Express) and auth library (Clerk,
 Auth.js or your own), writes the setup file, the route that mounts the
 handler and, for Next.js, the migration script and the cleanup route, lists
-the variables in `.env.example`, and prints what is left to do. Without
+the variables in `.env.example`, and prints what is left to do. In an Express
+app it adds the mount to the file that calls `express()` only when that file
+is TypeScript and creates the app with a plain `const app = express()`;
+otherwise it prints the two lines to add there. Without
 `--apply` it only shows the files it would write.
 
 ## Say who is asking

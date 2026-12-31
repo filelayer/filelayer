@@ -315,9 +315,27 @@ const MAX_AGE_MS = 24 * 3600 * 1000;
 const PREFIX = 'filelayer.upload.';
 const memory = new Map<string, string>();
 type Kept = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; keys(): string[] };
+/**
+ * Node 26 has a globalThis.localStorage, and reading it without --localstorage-file prints
+ * "ExperimentalWarning: localStorage is not available". The browser client is also run from Node
+ * (scripts, tests, the StackBlitz example), so that one warning is dropped during this one read;
+ * every other warning still goes out, and a browser, with no process, reads it as before.
+ */
+function readLocalStorage(): Storage | undefined {
+  const p = (globalThis as { process?: { emitWarning?: (...a: unknown[]) => void } }).process;
+  const emit = p?.emitWarning;
+  if (!p || typeof emit !== 'function') return (globalThis as { localStorage?: Storage }).localStorage;
+  p.emitWarning = function (warning: unknown, ...rest: unknown[]) {
+    const message = typeof warning === 'string' ? warning : (warning as { message?: unknown } | null)?.message;
+    if (typeof message === 'string' && message.includes('localStorage')) return;
+    return emit.call(p, warning, ...rest);
+  };
+  try { return (globalThis as { localStorage?: Storage }).localStorage; } finally { p.emitWarning = emit; }
+}
+
 function store(): Kept {
   try {
-    const ls = (globalThis as { localStorage?: Storage }).localStorage;
+    const ls = readLocalStorage();
     if (ls) return { getItem: (k) => ls.getItem(k), setItem: (k, v) => ls.setItem(k, v), removeItem: (k) => ls.removeItem(k), keys: () => Array.from({ length: ls.length }, (_, i) => ls.key(i) ?? '') };
   } catch { /* storage refused: keep it in memory */ }
   return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v), removeItem: (k) => void memory.delete(k), keys: () => [...memory.keys()] };

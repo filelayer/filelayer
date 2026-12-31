@@ -49,6 +49,18 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   a cookie for 127.0.0.1 to every port of 127.0.0.1. It refuses any Host but
   127.0.0.1 and its port, answers GET and HEAD only, and closes after an hour
   without use.
+- `npx filelayer init` in a JavaScript app no longer prints Node's
+  `ExperimentalWarning: stripTypeScriptTypes is an experimental feature`, on
+  Node 22 and 26. In 1.0.0-alpha.6 it was the first line init printed there.
+  Nothing to change.
+- The browser client, run from Node 26 (a script, a test), no longer prints
+  `ExperimentalWarning: localStorage is not available` when it resumes or
+  starts an upload. Nothing to change.
+- The README, `LIMITATIONS.md` and the `init` operation's description now say
+  that in an Express app `init` mounts the handler itself only in a TypeScript
+  entry with a plain `const app = express()`, and otherwise prints the two
+  lines to add. The README said it wrote the route that mounts the handler,
+  which an Express app with a JavaScript entry does not get.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 
