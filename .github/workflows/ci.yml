@@ -913,6 +913,15 @@ jobs:
       - name: The in-browser demo check refuses a wrong pin, an edited README and a skipped revoke
         run: npm run check:browser-demo -- --self-test
 
+      # THE "TRY IT" DEMO (D225). examples/try pins filelayer, the package the
+      # README sells, with its lockfile. This installs it with npm ci, as
+      # StackBlitz does, and requires its pin to be the version packages/a1
+      # mirrors and its output to be its README's, line by line.
+      - name: The try demo installs the pinned filelayer from npm and prints what its README shows
+        run: npm run check:try-demo
+      - name: The try demo check refuses a wrong pin, another locked version, an edited README and a skipped revoke
+        run: npm run check:try-demo -- --self-test
+
       # And the MCP example, spawned as a subprocess and driven over its real
       # stdin and stdout. The package's unit tests use an in-memory transport,
       # which is blind to a whole class of failure: a server that writes one
