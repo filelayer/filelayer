@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 bc781f8e29e6bbb6). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -937,7 +937,7 @@
                 "visible": {
                   "type": "string",
                   "pattern": "^[0-9A-Za-z]{8}$",
-                  "description": "The first 8 random characters, to tell keys apart in a list."
+                  "description": "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
                 },
                 "createdAt": {
                   "type": "string",
