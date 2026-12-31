@@ -126,6 +126,8 @@ way:
 
    Never print, copy, log, commit or move that file or any part of it. Not
    its first characters either: a prefix is part of the secret.
+   The visible field of a Filelayer API key is an identifier the API shows by
+   design and is not covered by this rule; the key itself is.
 4. Open a pull request against `main` with `gh pr create`. If any of its
    commits touches `.github/workflows/`, the description says so on its own
    line: `this PR changes CI: <what>`. CI holds the live-storage secrets, and
