@@ -181,6 +181,49 @@
   </ul>
 </section>
 
+<!-- ============================ A REAL RUN ============================== -->
+<section class="hd-run hd-sec hd-w" aria-labelledby="real-h">
+  <h2 id="real-h" class="hd-big">Fifteen seconds, from install to 404.</h2>
+  <p class="hd-lede">A real run, recorded on 31 December 2026 in a new Node 22 container, with filelayer@next installed from npm and Postgres 17. The app's server and its upload script were written before recording; npx filelayer init does not write them. Two notes in the video say what else was set up: storage on the local disk instead of a bucket, and a demo session cookie for alice and bob. With filelayer 1.0.0-alpha.6, Node prints an experimental warning when it runs npx filelayer; it was turned off for the recording.</p>
+  <video controls muted playsinline loop preload="none" width="1280" height="720" poster="/demo/run-15s.png">
+    <source src="/demo/run-15s.webm" type="video/webm">
+    <source src="/demo/run-15s.mp4" type="video/mp4">
+  </video>
+  <details>
+    <summary>The run, line by line</summary>
+    <pre><code>$ npm i filelayer@next pg express
+added 83 packages, and audited 84 packages in 2s
+
+31 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+$ npx filelayer init --apply | head -3
+filelayer init: wrote
+  create  src/filelayer.js
+  create  .env.example
+# demo only: files on local disk instead of a bucket
+$ grep -n storage src/filelayer.js
+8:  storage: disk("./files"),
+$ node server.js &amp;
+listening on http://localhost:3000
+# alice is in workspace acme, bob in workspace globex
+$ ID=$(node upload.mjs alice contract.pdf)
+uploaded contract.pdf as alice: file_01mb5z49s4fvnrcr182z0f7ry3
+$ curl -s -o /dev/null -w "%{http_code}\n" -b session=alice localhost:3000/api/filelayer/files/$ID/content
+200
+$ curl -s -o /dev/null -w "%{http_code}\n" -b session=bob localhost:3000/api/filelayer/files/$ID/content
+404
+$ curl -s -o /dev/null -w "%{http_code}\n" -b session=bob localhost:3000/api/filelayer/files/file_00000000000000000000000000/content
+404
+# the two bodies below are in the recording's log, not in the video
+$ curl -s -b session=bob localhost:3000/api/filelayer/files/file_00000000000000000000000000/content
+{"error":{"code":"not_found","message":"It does not exist, or this actor may not see it. The two are not told apart.","fix":"Check the id and the actor's workspace. A file of another workspace always answers this.","requestId":"req_n_9vvuXGck3Zheb1"}}
+$ curl -s -b session=bob localhost:3000/api/filelayer/files/$ID/content
+{"error":{"code":"not_found","message":"It does not exist, or this actor may not see it. The two are not told apart.","fix":"Check the id and the actor's workspace. A file of another workspace always answers this.","requestId":"req_4DWwVxmgDBQJKZd1"}}</code></pre>
+  </details>
+</section>
+
 <!-- ======================= THE CODE ======================================
      Both blocks are checked by tools/a1-examples-typecheck.mjs against the
      package on npm: data-init is quoted from what `init` wrote, data-file is
