@@ -105,6 +105,9 @@ where the project's files are stored. https://filelayer.dev/pricing says whether
 are open and what the plan includes. Filelayer does not keep a
 backup copy of the files: keep your own copy of any file you cannot afford to
 lose.
+`npx filelayer dashboard` shows the plan, its use, the projects, their keys
+(never a whole key) and where you are signed in, in a read-only page on this
+computer.
 
 ## Check it before you ship
 
