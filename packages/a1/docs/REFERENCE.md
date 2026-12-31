@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 c7112b6cc98fcbc7). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -1087,6 +1087,40 @@ Example, none yet:
 }
 ```
 
+### `projects.rename`
+
+Rename a project. Only the name changes; its id, region, environment and keys stay as they are.
+
+- HTTP: `PATCH /projects/{projectId}`
+- Who: the account token of the project's account
+- Audit event: none
+- Errors: `not_found`
+
+Example, rename:
+
+```json
+{
+  "request": {
+    "path": {
+      "projectId": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf"
+    },
+    "body": {
+      "name": "acme portal"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf",
+      "name": "acme portal",
+      "region": "eu",
+      "environment": "test",
+      "createdAt": "2026-12-14T09:00:00Z"
+    }
+  }
+}
+```
+
 ### `keys.create`
 
 Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.
@@ -1236,6 +1270,80 @@ Example, set:
       "spend": 20000,
       "spent": 500,
       "periodEnd": "2027-01-01T00:00:00Z"
+    }
+  }
+}
+```
+
+### `account.usageHistory`
+
+The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan.
+
+- HTTP: `GET /account/usage`
+- Who: the account token
+- Audit event: none
+- Errors: `bad_cursor`
+
+Example, one period:
+
+```json
+{
+  "request": {
+    "query": {
+      "limit": 1
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "periods": [
+        {
+          "plan": "free",
+          "periodStart": "2026-11-01T00:00:00Z",
+          "periodEnd": "2026-12-01T00:00:00Z",
+          "usage": {
+            "units": 1200,
+            "downloadsAfterLimit": 0
+          },
+          "projects": [
+            {
+              "id": "prj_01jdz3v8k5r3y8n0d6v7x1c2bf",
+              "usage": {
+                "units": 1200
+              }
+            }
+          ]
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}
+```
+
+### `account.requestDeletion`
+
+Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date.
+
+- HTTP: `POST /account/deletion`
+- Who: the account token
+- Audit event: none
+- Errors: `invalid_argument`
+
+Example, request:
+
+```json
+{
+  "request": {
+    "body": {
+      "confirm": "ana@example.com"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "requestedOn": "2027-01-02T09:00:00Z",
+      "exportUntil": "2027-02-01T09:00:00Z"
     }
   }
 }

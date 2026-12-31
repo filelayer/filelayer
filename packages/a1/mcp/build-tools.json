@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 c7112b6cc98fcbc7). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -872,6 +872,69 @@
       "operation": "projects.list"
     },
     {
+      "name": "projects_rename",
+      "description": "Managed: Rename a project. Only the name changes; its id, region, environment and keys stay as they are. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "name"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "region",
+          "environment",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "region": {
+            "description": "Where a project's files are stored, with their names, metadata, permissions and audit records: eu or us. Some data of every project is stored in the EU.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+          },
+          "environment": {
+            "description": "live for production, test for everything else. A test project is a project of its own, with fl_test_ keys; it does not count toward the plan's projects, and an account has up to 20 (limit testProjects).",
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "operation": "projects.rename"
+    },
+    {
       "name": "keys_list",
       "description": "Managed: The project's keys, without the keys themselves. Needs a session (login).",
       "inputSchema": {
@@ -1120,6 +1183,134 @@
         }
       },
       "operation": "account.setSpendLimit"
+    },
+    {
+      "name": "account_usage_history",
+      "description": "Managed: The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "periods",
+          "nextCursor"
+        ],
+        "properties": {
+          "periods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "plan",
+                "periodStart",
+                "periodEnd",
+                "usage",
+                "projects"
+              ],
+              "properties": {
+                "plan": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50,
+                  "description": "free or pro, the plan during that period."
+                },
+                "periodStart": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "periodEnd": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "usage": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "description": "The account's use in that period, by the names and in the units of account.plan's usage."
+                },
+                "projects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "usage"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+                      },
+                      "usage": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "operation": "account.usageHistory"
+    },
+    {
+      "name": "account_request_deletion",
+      "description": "Managed: Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date. Needs a session (login).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 320,
+            "description": "The account's email address, typed by the person who asks. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestedOn",
+          "exportUntil"
+        ],
+        "properties": {
+          "requestedOn": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was first asked for."
+          },
+          "exportUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "requestedOn plus 30 days: the data stays until then."
+          }
+        }
+      },
+      "operation": "account.requestDeletion"
     }
   ],
   "errors": {

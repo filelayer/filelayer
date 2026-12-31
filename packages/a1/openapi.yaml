@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 c7112b6cc98fcbc7). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -2633,6 +2633,97 @@ paths:
         client: null
       x-filelayer-served-by:
         - managed
+  /projects/{projectId}:
+    patch:
+      operationId: projects.rename
+      summary: Rename a project. Only the name changes; its id, region, environment and keys stay as they are.
+      tags:
+        - projects
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. The mounted handler sends no CORS headers: no Access-Control-Allow-Origin or Access-Control-Allow-Credentials on any answer, OPTIONS included, so a page on another origin cannot read what it answers, with or without credentials. Reads are not refused by origin; a change from a page on another origin is refused with cross_site_request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - accountToken: []
+      x-filelayer-actor: none
+      x-filelayer-allowed: the account token of the project's account
+      x-filelayer-audit: null
+      x-filelayer-sdk:
+        server: null
+        client: null
+      x-filelayer-served-by:
+        - managed
   /projects/{projectId}/keys:
     post:
       operationId: keys.create
@@ -3101,6 +3192,242 @@ paths:
         - accountToken: []
       x-filelayer-actor: none
       x-filelayer-allowed: "the account token, on the pro plan; on free the answer is invalid_argument with param cents, because the free plan has no spend: it stops at its limits"
+      x-filelayer-audit: null
+      x-filelayer-sdk:
+        server: null
+        client: null
+      x-filelayer-served-by:
+        - managed
+  /account/usage:
+    get:
+      operationId: account.usageHistory
+      summary: The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan.
+      tags:
+        - account
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 24
+            default: 12
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - periods
+                  - nextCursor
+                properties:
+                  periods:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - plan
+                        - periodStart
+                        - periodEnd
+                        - usage
+                        - projects
+                      properties:
+                        plan:
+                          type: string
+                          minLength: 1
+                          maxLength: 50
+                          description: free or pro, the plan during that period.
+                        periodStart:
+                          $ref: "#/components/schemas/Timestamp"
+                        periodEnd:
+                          $ref: "#/components/schemas/Timestamp"
+                        usage:
+                          type: object
+                          additionalProperties:
+                            type: integer
+                            minimum: 0
+                          description: The account's use in that period, by the names and in the units of account.plan's usage.
+                        projects:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required:
+                              - id
+                              - usage
+                            properties:
+                              id:
+                                $ref: "#/components/schemas/ProjectId"
+                              usage:
+                                type: object
+                                additionalProperties:
+                                  type: integer
+                                  minimum: 0
+                  nextCursor:
+                    type:
+                      - string
+                      - "null"
+        "400":
+          description: "bad_cursor: The cursor is not one this API issued. invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. The mounted handler sends no CORS headers: no Access-Control-Allow-Origin or Access-Control-Allow-Credentials on any answer, OPTIONS included, so a page on another origin cannot read what it answers, with or without credentials. Reads are not refused by origin; a change from a page on another origin is refused with cross_site_request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - accountToken: []
+      x-filelayer-actor: none
+      x-filelayer-allowed: the account token
+      x-filelayer-audit: null
+      x-filelayer-sdk:
+        server: null
+        client: null
+      x-filelayer-served-by:
+        - managed
+  /account/deletion:
+    post:
+      operationId: account.requestDeletion
+      summary: Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date.
+      tags:
+        - account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - confirm
+              properties:
+                confirm:
+                  type: string
+                  minLength: 3
+                  maxLength: 320
+                  description: The account's email address, typed by the person who asks. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - requestedOn
+                  - exportUntil
+                properties:
+                  requestedOn:
+                    $ref: "#/components/schemas/Timestamp"
+                    description: When it was first asked for.
+                  exportUntil:
+                    $ref: "#/components/schemas/Timestamp"
+                    description: "requestedOn plus 30 days: the data stays until then."
+        "400":
+          description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "unauthenticated: No valid API key, or resolveActor returned nothing for this request. A project key on an account operation is this too, with details.reason account_token_required; an account token on any other operation, with project_key_required."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "cross_site_request: A browser sent this change from a page whose origin is not allowed: the mounted handler takes changes only from the app's own origins. `details.origin` is the origin received; the allowed ones go to the server's log. The mounted handler sends no CORS headers: no Access-Control-Allow-Origin or Access-Control-Allow-Credentials on any answer, OPTIONS included, so a page on another origin cannot read what it answers, with or without credentials. Reads are not refused by origin; a change from a page on another origin is refused with cross_site_request."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "not_found: It does not exist, or this actor may not see it. The two are not told apart."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "settings_not_registered: The service holds no settings for this project: it is new, or its settings were not registered after a change. Nothing was done."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "rate_limited: Too many requests. Retry-After says when."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "internal: A fault on our side. Nothing about the request is wrong. actor_role_missing: resolveActor answered an actor without role."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "storage_unavailable: The storage did not answer."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - accountToken: []
+      x-filelayer-actor: none
+      x-filelayer-allowed: the account token
       x-filelayer-audit: null
       x-filelayer-sdk:
         server: null

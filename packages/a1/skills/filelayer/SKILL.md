@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 c7112b6cc98fcbc7). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -120,11 +120,14 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 - `auth.revokeSession` (`DELETE /auth/sessions/{sessionId}`): Revoke one account token, such as one on a lost laptop. It fails on its next call.
 - `projects.create` (`POST /projects`): Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them.
 - `projects.list` (`GET /projects`): The account's projects.
+- `projects.rename` (`PATCH /projects/{projectId}`): Rename a project. Only the name changes; its id, region, environment and keys stay as they are.
 - `keys.create` (`POST /projects/{projectId}/keys`): Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.
 - `keys.list` (`GET /projects/{projectId}/keys`): The project's keys, without the keys themselves.
 - `keys.revoke` (`DELETE /keys/{keyId}`): Revoke an API key. It is refused from the very next request.
 - `account.plan` (`GET /account/plan`): The account's plan, its limits and what each project used this period.
 - `account.setSpendLimit` (`PUT /account/plan/spend-limit`): Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted.
+- `account.usageHistory` (`GET /account/usage`): The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan.
+- `account.requestDeletion` (`POST /account/deletion`): Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date.
 
 ## Storage (self-hosted)
 

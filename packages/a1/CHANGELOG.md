@@ -41,6 +41,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   to the audit trail, as the reference says. In 1.0.0-alpha.6 and earlier,
   refusals of the same link arriving at once could write more than one. Nothing to
   change.
+- Three account operations, for Filelayer Managed: `account.usageHistory`
+  (the use of the periods that have ended, newest first, by cursor),
+  `projects.rename` (only the name changes) and `account.requestDeletion`
+  (asks for the account to be deleted after 30 days, with the account's email
+  typed to confirm; nothing is deleted by the call, and asking again moves no
+  date). The CLI runs them as `account usage_history`, `projects rename` and
+  `account request_deletion`, and the MCP server lists them as tools.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 

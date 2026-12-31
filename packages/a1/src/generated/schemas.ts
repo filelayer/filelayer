@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 c7112b6cc98fcbc7). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -1903,6 +1903,38 @@ export const SCHEMAS = {
         }
       }
     },
+    "projects.rename": {
+      "path": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId"
+        ],
+        "properties": {
+          "projectId": {
+            "$ref": "#/$defs/ProjectId"
+          }
+        }
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      },
+      "output": {
+        "$ref": "#/$defs/Project"
+      }
+    },
     "keys.create": {
       "path": {
         "type": "object",
@@ -2093,6 +2125,139 @@ export const SCHEMAS = {
           },
           "periodEnd": {
             "$ref": "#/$defs/Timestamp"
+          }
+        }
+      }
+    },
+    "account.usageHistory": {
+      "path": null,
+      "query": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24,
+            "default": 12
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "body": null,
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "periods",
+          "nextCursor"
+        ],
+        "properties": {
+          "periods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "plan",
+                "periodStart",
+                "periodEnd",
+                "usage",
+                "projects"
+              ],
+              "properties": {
+                "plan": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50,
+                  "description": "free or pro, the plan during that period."
+                },
+                "periodStart": {
+                  "$ref": "#/$defs/Timestamp"
+                },
+                "periodEnd": {
+                  "$ref": "#/$defs/Timestamp"
+                },
+                "usage": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "description": "The account's use in that period, by the names and in the units of account.plan's usage."
+                },
+                "projects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "usage"
+                    ],
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/ProjectId"
+                      },
+                      "usage": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "account.requestDeletion": {
+      "path": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 320,
+            "description": "The account's email address, typed by the person who asks. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestedOn",
+          "exportUntil"
+        ],
+        "properties": {
+          "requestedOn": {
+            "$ref": "#/$defs/Timestamp",
+            "description": "When it was first asked for."
+          },
+          "exportUntil": {
+            "$ref": "#/$defs/Timestamp",
+            "description": "requestedOn plus 30 days: the data stays until then."
           }
         }
       }

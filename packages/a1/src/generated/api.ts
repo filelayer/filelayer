@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 c7112b6cc98fcbc7). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -573,11 +573,14 @@ export type OperationName =
   | "auth.revokeSession"
   | "projects.create"
   | "projects.list"
+  | "projects.rename"
   | "keys.create"
   | "keys.list"
   | "keys.revoke"
   | "account.plan"
-  | "account.setSpendLimit";
+  | "account.setSpendLimit"
+  | "account.usageHistory"
+  | "account.requestDeletion";
 
 /** Start an upload. The answer carries what the browser sends: put, one PUT, or parts, the requests for the first parts of a multipart upload. With a store that signs URLs (s3(), and Filelayer Managed) they are signed requests to the bucket, and the app's server never receives the bytes; with one that does not (the r2() binding, disk(), memory()) they go to the app's mounted handler, which writes the bytes to the store. */
 
@@ -918,6 +921,16 @@ export type ProjectsListResult = {
   projects: Array<Project>;
 };
 
+/** Rename a project. Only the name changes; its id, region, environment and keys stay as they are. */
+
+export type ProjectsRenamePath = {
+  projectId: ProjectId;
+};
+export type ProjectsRenameOptions = {
+  name: string;
+};
+export type ProjectsRenameResult = Project;
+
 /** Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment. */
 
 export type KeysCreatePath = {
@@ -985,6 +998,47 @@ export type AccountSetSpendLimitResult = {
   /** What this period has cost beyond the plan's price, in cents, on the same base as spend. */
   spent: number;
   periodEnd: Timestamp;
+};
+
+/** The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan. */
+
+export type AccountUsageHistoryPath = Record<string, unknown>;
+export type AccountUsageHistoryOptions = {
+  limit?: number;
+  cursor?: string;
+};
+export type AccountUsageHistoryResult = {
+  periods: Array<{
+    /** free or pro, the plan during that period. */
+    plan: string;
+    periodStart: Timestamp;
+    periodEnd: Timestamp;
+    /** The account's use in that period, by the names and in the units of account.plan's usage. */
+    usage: {
+      [key: string]: number;
+    };
+    projects: Array<{
+      id: ProjectId;
+      usage: {
+        [key: string]: number;
+      };
+    }>;
+  }>;
+  nextCursor: string | null;
+};
+
+/** Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date. */
+
+export type AccountRequestDeletionPath = Record<string, unknown>;
+export type AccountRequestDeletionOptions = {
+  /** The account's email address, typed by the person who asks. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself. */
+  confirm: string;
+};
+export type AccountRequestDeletionResult = {
+  /** When it was first asked for. */
+  requestedOn: Timestamp;
+  /** requestedOn plus 30 days: the data stays until then. */
+  exportUntil: Timestamp;
 };
 
 /** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */
@@ -1541,6 +1595,24 @@ export const ROUTES = {
     "internal": false,
     "handler": false
   },
+  "projects.rename": {
+    "method": "PATCH",
+    "path": "/projects/{projectId}",
+    "managedPath": "/projects/{projectId}",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "not_found"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
   "keys.create": {
     "method": "POST",
     "path": "/projects/{projectId}/keys",
@@ -1624,6 +1696,42 @@ export const ROUTES = {
     "credential": "accountToken",
     "audit": null,
     "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "account.usageHistory": {
+    "method": "GET",
+    "path": "/account/usage",
+    "managedPath": "/account/usage",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "bad_cursor"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "account.requestDeletion": {
+    "method": "POST",
+    "path": "/account/deletion",
+    "managedPath": "/account/deletion",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "invalid_argument"
+    ],
     "idempotent": false,
     "bytes": false,
     "internal": false,

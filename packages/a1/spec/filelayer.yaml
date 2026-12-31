@@ -1140,6 +1140,26 @@ operations:
     examples:
       - {name: none yet, request: {}, response: {status: 200, body: {projects: []}}}
 
+  projects.rename:
+    summary: Rename a project. Only the name changes; its id, region, environment and keys stay as they are.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: PATCH, path: "/projects/{projectId}", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token of the project's account"
+    audit: null
+    input:
+      path: {required: [projectId], properties: {projectId: {$ref: "#/types/ProjectId"}}}
+      body:
+        required: [name]
+        properties:
+          name: {type: string, minLength: 1, maxLength: 100}
+    output: {$ref: "#/types/Project"}
+    errors: [not_found]
+    examples:
+      - {name: rename, request: {path: {projectId: prj_01jdz3v8k5r3y8n0d6v7x1c2bf}, body: {name: "acme portal"}}, response: {status: 200, body: {id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, name: "acme portal", region: eu, environment: test, createdAt: "2026-12-14T09:00:00Z"}}}
+
   keys.create:
     summary: Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.
     modes: [managed]
@@ -1250,6 +1270,75 @@ operations:
     errors: []
     examples:
       - {name: set, request: {body: {cents: 20000}}, response: {status: 200, body: {spend: 20000, spent: 500, periodEnd: "2027-01-01T00:00:00Z"}}}
+
+  account.usageHistory:
+    summary: The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: GET, path: "/account/usage", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token"
+    audit: null
+    input:
+      query:
+        properties:
+          limit:  {type: integer, minimum: 1, maximum: 24, default: 12}
+          cursor: {type: string, minLength: 1, maxLength: 512}
+    output:
+      type: object
+      additionalProperties: false
+      required: [periods, nextCursor]
+      properties:
+        periods:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [plan, periodStart, periodEnd, usage, projects]
+            properties:
+              plan:        {type: string, minLength: 1, maxLength: 50, description: "free or pro, the plan during that period."}
+              periodStart: {$ref: "#/types/Timestamp"}
+              periodEnd:   {$ref: "#/types/Timestamp"}
+              usage:       {type: object, additionalProperties: {type: integer, minimum: 0}, description: "The account's use in that period, by the names and in the units of account.plan's usage."}
+              projects:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, usage]
+                  properties:
+                    id:    {$ref: "#/types/ProjectId"}
+                    usage: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        nextCursor: {type: [string, "null"]}
+    errors: [bad_cursor]
+    examples:
+      - {name: one period, request: {query: {limit: 1}}, response: {status: 200, body: {periods: [{plan: free, periodStart: "2026-11-01T00:00:00Z", periodEnd: "2026-12-01T00:00:00Z", usage: {units: 1200, downloadsAfterLimit: 0}, projects: [{id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, usage: {units: 1200}}]}], nextCursor: null}}}
+
+  account.requestDeletion:
+    summary: Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date.
+    modes: [managed]
+    credential: accountToken
+    sdk: {server: null, client: null}
+    http: {method: POST, path: "/account/deletion", success: 200, servedBy: [managed]}
+    actor: none
+    allowed: "the account token"
+    audit: null
+    input:
+      body:
+        required: [confirm]
+        properties:
+          confirm: {type: string, minLength: 3, maxLength: 320, description: "The account's email address, typed by the person who asks. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself."}
+    output:
+      type: object
+      additionalProperties: false
+      required: [requestedOn, exportUntil]
+      properties:
+        requestedOn: {$ref: "#/types/Timestamp", description: "When it was first asked for."}
+        exportUntil: {$ref: "#/types/Timestamp", description: "requestedOn plus 30 days: the data stays until then."}
+    errors: [invalid_argument]
+    examples:
+      - {name: request, request: {body: {confirm: "ana@example.com"}}, response: {status: 200, body: {requestedOn: "2027-01-02T09:00:00Z", exportUntil: "2027-02-01T09:00:00Z"}}}
 
 # The parts of the SDK that are not operations: how it is set up and mounted. The TypeScript types
 # of these come from here too, so no entry point exists that this file does not describe.
