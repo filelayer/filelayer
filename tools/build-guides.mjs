@@ -906,6 +906,53 @@ function page({ url, source, title, tabTitle = null, lede, body, post = null, bl
   const trust = software ? '/stability' : '/trust';
   const desc = clip(lede ?? '', 185);
 
+  // THE FOOTER OF A SPANISH PAGE IS IN SPANISH (31 December 2026). It was the
+  // English footer marked lang="en", which is honest and reads as a page left
+  // half done. Its links still go to English pages, and the footer says so:
+  // the guides are in English, and so are the site's privacy and terms. The
+  // sentence about code samples has no Spanish version, so a Spanish page with
+  // code that CI runs is refused below rather than given an English sentence.
+  const footEn = () => `<footer class="guide-foot"${chromeLang}>
+  <p>
+    This page is generated from
+    <a href="${GH_BLOB}${source}" rel="noopener"><code>${source}</code></a>
+    in a public repository.${samples}
+  </p>
+  <p>
+    <a href="${quickstart}">Quickstart</a> ·
+    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : url.includes('/compare/') ? '/compare' : '/guides/'}">${climb ? 'Dispatches' : post || blogIndex ? 'All articles' : url.includes('/compare/') ? 'All comparisons' : 'All guides'}</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="${trust}">What is tested</a>
+  </p>
+  <p class="fine">
+    ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · ${core037}`}` : core037}. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a>${MANAGED_LEGAL.length ? ' ·\n    <a href="/managed/">Filelayer Managed legal</a>' : ''}
+  </p>
+</footer>`;
+  const footEs = () => `<footer class="guide-foot">
+  <p>
+    Esta página se genera desde
+    <a href="${GH_BLOB}${source}" rel="noopener"><code>${source}</code></a>,
+    en un repositorio público. Las guías están en inglés.
+  </p>
+  <p lang="en">
+    <a href="${quickstart}">Quickstart</a> ·
+    <a href="/guides/">All guides</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="${trust}">What is tested</a>
+  </p>
+  <p class="fine">
+    ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · ${core037}`}` : core037}. Apache-2.0, con una concesión de patentes.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/aviso-legal">Aviso legal</a> ·
+    <a href="/privacy" hreflang="en">Privacidad (en inglés)</a> ·
+    <a href="/terms" hreflang="en">Términos (en inglés)</a>${MANAGED_LEGAL.length ? ' ·\n    <a href="/managed/">Textos legales de Filelayer Managed</a>' : ''}
+  </p>
+</footer>`;
+
   // THE FOOTER CLAIM IS DERIVED FROM THE PAGE, NOT ASSERTED ABOUT IT.
   //
   // It read "the code samples in the guides are executed by CI" while the only
@@ -1002,6 +1049,8 @@ function page({ url, source, title, tabTitle = null, lede, body, post = null, bl
       : '';
   const authorNote = post ? `\n<aside class="author-note">\n<p>${post.authorNote}</p>\n</aside>` : '';
 
+  if (lang === 'es' && samples) throw new Error(`${source}: a Spanish page with code that CI checks needs a Spanish sentence about it in its footer; there is none yet`);
+  const foot = lang === 'es' ? footEs() : footEn();
   return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -1066,26 +1115,7 @@ ${earlier ? earlierNote(source) : ''}<article class="guide">
 ${byline ? body.replace(/(<\/h1>\n)/, `$1${byline}`) : body}${authorNote}
 </article>
 
-<footer class="guide-foot"${chromeLang}>
-  <p>
-    This page is generated from
-    <a href="${GH_BLOB}${source}" rel="noopener"><code>${source}</code></a>
-    in a public repository.${samples}
-  </p>
-  <p>
-    <a href="${quickstart}">Quickstart</a> ·
-    <a href="${climb ? '/climb/' : post || blogIndex ? '/blog/' : url.includes('/compare/') ? '/compare' : '/guides/'}">${climb ? 'Dispatches' : post || blogIndex ? 'All articles' : url.includes('/compare/') ? 'All comparisons' : 'All guides'}</a> ·
-    <a href="/">Filelayer</a> ·
-    <a href="${trust}">What is tested</a>
-  </p>
-  <p class="fine">
-    ${A1 ? `${A1.spec.info.package} ${A1.version}${software ? '' : ` · ${core037}`}` : core037}. Apache-2.0, with a patent grant.
-    Copyright 2026 Technology Pro Bono S.L. ·
-    <a href="/legal">Legal notice</a> ·
-    <a href="/privacy">Privacy</a> ·
-    <a href="/terms">Terms</a>${MANAGED_LEGAL.length ? ' ·\n    <a href="/managed/">Filelayer Managed legal</a>' : ''}
-  </p>
-</footer>
+${foot}
 </main>
 
 ${siteFooter()}
