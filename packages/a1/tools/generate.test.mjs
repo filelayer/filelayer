@@ -149,7 +149,7 @@ test('every build tool is in the MCP list and every error is in it with its fix'
   // mcp: false keeps a build tool to the CLI; today that is export alone (D167).
   assert.deepEqual(Object.entries(spec.buildTools).filter(([, t]) => t.mcp === false).map(([n]) => n), ['export']);
   assert.deepEqual(mcp.tools.map((t) => t.name), [...Object.entries(spec.buildTools).filter(([, t]) => t.mcp !== false).map(([n]) => n), ...account]);
-  assert.deepEqual(account, ['sessions', 'revoke_session', 'projects_create', 'projects_list', 'keys_list', 'keys_revoke', 'account_plan', 'account_set_spend_limit']);
+  assert.deepEqual(account, ['sessions', 'revoke_session', 'projects_create', 'projects_list', 'projects_rename', 'keys_list', 'keys_revoke', 'account_plan', 'account_set_spend_limit', 'account_usage_history', 'account_request_deletion']);
   for (const [code, e] of Object.entries(spec.errors)) assert.equal(mcp.errors[code].fix, e.fix);
 });
 
@@ -190,7 +190,7 @@ test('the public file type is FileObject', () => {
 
 test('M4: the account operations are Managed only, never in the mounted handler, and ask for the account token', async () => {
   const { ROUTES } = await import('../src/generated/api.ts');
-  const account = ['auth.deviceStart', 'auth.deviceToken', 'auth.logout', 'auth.sessions', 'auth.revokeSession', 'projects.create', 'projects.list', 'keys.create', 'keys.list', 'keys.revoke', 'account.plan', 'account.setSpendLimit'];
+  const account = ['auth.deviceStart', 'auth.deviceToken', 'auth.logout', 'auth.sessions', 'auth.revokeSession', 'projects.create', 'projects.list', 'keys.create', 'keys.list', 'keys.revoke', 'account.plan', 'account.setSpendLimit', 'account.usageHistory', 'projects.rename', 'account.requestDeletion'];
   for (const op of account) {
     assert.ok(op in ROUTES, op);
     assert.equal(ROUTES[op].handler, false, `${op}: not in the mounted handler`);
