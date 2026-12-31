@@ -22,13 +22,35 @@
  *   - a number from web/pricing.json written into the calculator, which must
  *     read it from the file instead;
  *   - words in docs/pricing/pricing.json that carry a figure of their own;
- *   - the page saying charges are on while charging is false (until chg1);
+ *   - a plan with a price marked open while charging is false;
+ *   - charging true with a plan that has a price and is not open, or with a
+ *     page that still says Pro is not open or that card payments are off;
+ *   - managed.overageOpen that is not false: the page has no words yet for
+ *     extra usage that can be bought;
+ *   - while it is false, a month of a plan above its price anywhere: on the
+ *     page, in the scenarios, or from the calculator for any usage;
+ *   - a calculator that reads the spending limit from the address or storage;
  *   - web/pricing.html that is not exactly what the two files render;
  *   - an amount of money in llms.txt, or no line there that says where the prices are;
  *   - a cell of either comparison table that its /compare page does not
  *     give word for word (below, at the checks).
  * A question whose answer rests on one of the four words of D094 ("proof":
  * "Portable") is left out until web/proofs.json carries that word's proof.
+ *
+ * CHARGING AND EXTRA USAGE ARE TWO SWITCHES (31 December 2026). Until then this
+ * refused charging true outright, because the page had no words for card
+ * payments being on. That rule was right while it held and cannot hold now:
+ * Pro opens for its monthly price before extra usage past what it includes can
+ * be bought, because the service holds Pro's spending limit at 0. A page that
+ * says "Pro is not open" once it is, or that estimates a month of Pro above its
+ * price, which nobody can buy, is the same defect the old rule existed for,
+ * the other way round. So: charging true is accepted only with words for it,
+ * read on the rendered page, not in the words file; charging false keeps the
+ * rule it had. managed.overageOpen is its own switch and is refused unless it
+ * is false, until the page has words for extra usage that can be bought; while
+ * it is false the check is on numbers, not phrases: no month of any plan may
+ * cost more than the plan, whether shown by the page, by a scenario, or by the
+ * calculator's estimate() for any usage, ten times what the plan includes too.
  */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -141,19 +163,29 @@ const notTextCells = (copy) => (copy.compare?.facts?.rows ?? []).flatMap((r) => 
  * What the service does at a plan's limit, which is not a price and so is not
  * in web/pricing.json: visitors (share links and public files) stop at this
  * share of the month's units, and with the units used up the account can still
- * list, delete and download this much more. The words say {visitors},
- * {visitorsFree}, {allowance} and {download}; the figures are written here.
+ * list and delete, and download with its API key as many more files as this
+ * share of the plan's included units. The words say {visitors},
+ * {visitorsFree}, {download}, and {downloadsFree} and {downloadsPro}, that
+ * number of downloads on each plan; the figures are written here.
+ *
+ * Those downloads are a number of them, not a share of them, nor more units
+ * (31 December 2026): the words said "a further 10%", which reads as either,
+ * and neither is what the service counts.
  */
 const VISITOR_SHARE = 0.8;
 const ALLOWANCE_SHARE = 0.1;
 const visitorUnits = (p) => Math.round(p.plans.free.included_units * VISITOR_SHARE);
+const extraDownloads = (plan) => Math.floor(plan.included_units * ALLOWANCE_SHARE);
 const fill = (p, text) => {
-  const said = { visitors: `${VISITOR_SHARE * 100}%`, allowance: `${ALLOWANCE_SHARE * 100}%`, visitorsFree: `${num(visitorUnits(p))} units`, download: num(p.units.download) };
+  const said = { visitors: `${VISITOR_SHARE * 100}%`, visitorsFree: `${num(visitorUnits(p))} units`, download: num(p.units.download), downloadsFree: num(extraDownloads(p.plans.free)), downloadsPro: num(extraDownloads(p.plans.pro)) };
   return text.replace(/\{(\w+)\}/g, (whole, k) => said[k] ?? whole);
 };
 
+/** Whether extra usage past a plan can be bought. Unless the words say true, it cannot. */
+const overageOpen = (c) => c.managed?.overageOpen === true;
+
 /** The page: the plans as cards above the article, the rest of it below. */
-export function render(p, c, proofs, pages = compareSources(), sc = scen.readScenarios(ROOT)) {
+export function render(p, c, proofs, pages = compareSources(), sc = scen.readScenarios(ROOT), mod = calc) {
   const plans = Object.entries(p.plans);
   const top = [];
   top.push('<div class="pr-top">', '<section class="wrap pr-hero">', `<h1 id="pricing">${esc(c.page.title)}</h1>`, `<p>${esc(c.page.intro)}</p>`, '</section>', '');
@@ -167,7 +199,7 @@ export function render(p, c, proofs, pages = compareSources(), sc = scen.readSce
   for (const [id, plan] of plans) {
     const w = c.managed.plans[id];
     const items = [`${num(plan.included_units)} units included a month`, `${num(plan.included_storage_gb)} GB of storage included`];
-    if (plan.overage) items.push(`Past it: ${usd(p, p.overage.per_million_units)} per million units, ${usd(p, p.overage.per_gb_month)} per GB-month`);
+    if (plan.overage && overageOpen(c)) items.push(`Past it: ${usd(p, p.overage.per_million_units)} per million units, ${usd(p, p.overage.per_gb_month)} per GB-month`);
     items.push(fill(p, w.over), ...(w.notes ?? []));
     top.push(`  <section class="pr-card${id === plans[plans.length - 1][0] ? ' featured' : ''}" aria-labelledby="plan-${id}">`,
       w.open ? `    <span class="pr-badge">${esc(w.open.badge)}</span>` : `    <span class="pr-badge soon">${esc(c.managed.preview)}</span>`,
@@ -176,13 +208,13 @@ export function render(p, c, proofs, pages = compareSources(), sc = scen.readSce
       '    <ul class="pr-list">', ...items.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
       w.open ? `    <a class="pr-cta" href="${esc(w.open.href)}">${esc(w.open.label)}</a>` : `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`, '  </section>');
   }
-  top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.previewLine)}</strong> ${esc(c.managed.statusNotCharging)}</p>`, '</div>', '</div>', '');
+  top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.statusLine)}</strong> ${esc(c.managed.status)}</p>`, '</div>', '</div>', '');
 
   const h = [];
   h.push(`<h2 id="managed">${esc(c.managed.name)}, past what is included</h2>`, '<ul>',
     `  <li>Storage: ${usd(p, p.overage.per_gb_month)} per GB-month.</li>`,
     `  <li>Operations: ${usd(p, p.overage.per_million_units)} per million units.</li>`,
-    '</ul>', `<p>${esc(c.managed.orderText)}</p>`, `<p>${esc(c.managed.limitText)}</p>`, '');
+    '</ul>', ...(overageOpen(c) ? [] : [`<p>${esc(c.managed.overageNotOpen)}</p>`]), `<p>${esc(c.managed.orderText)}</p>`, `<p>${esc(c.managed.limitText)}</p>`, '');
   h.push(`<h3 id="units">What a unit is</h3>`, `<p>${esc(c.units.intro)}</p>`, '<ul>',
     `  <li>${esc(c.units.downloadText)}: ${num(p.units.download)} unit.</li>`,
     `  <li>${esc(fill(p, c.units.linkText))}</li>`,
@@ -192,16 +224,17 @@ export function render(p, c, proofs, pages = compareSources(), sc = scen.readSce
   h.push('<div class="table-scroll">', '<table>', '  <thead>', '    <tr><th>An upload of</th><th>Units</th></tr>', '  </thead>', '  <tbody>');
   for (const e of p.examples) h.push(`    <tr><td>${esc(e.file)}</td><td>${num(e.upload_units)}</td></tr>`);
   h.push('  </tbody>', '</table>', '</div>', '');
-  if (c.scenarios) h.push(scenarioSection(p, c, sc));
+  if (c.scenarios) h.push(scenarioSection(p, c, sc, mod));
   h.push('<section class="pr-calc">', `<h3 id="calculator-heading">Estimate a month</h3>`, `<p>${esc(c.calculator.intro)}</p>`,
     `<noscript><p>${esc(c.calculator.noscript)}</p></noscript>`,
-    '<form id="calculator" hidden>',
+    `<form id="calculator" data-overage="${overageOpen(c) ? 'open' : 'closed'}" hidden>`,
     `  <p><label>Plan <select name="plan">${plans.map(([id]) => `<option value="${id}"${id === plans[plans.length - 1][0] ? ' selected' : ''}>${esc(c.managed.plans[id].name)}</option>`).join('')}</select></label></p>`,
     // Each figure has a slider beside its box (logarithmic: data-exp is the power of ten at its end), used by the script.
     ...[['uploads', 'Uploads a month', 'step="1" value="0"', 8], ['size', 'Typical upload size, MiB', 'step="any" value="1"', 4], ['downloads', 'Downloads a month', 'step="1" value="0"', 9],
       ['metadata', 'Metadata calls a month', 'step="1" value="0"', 9], ['storage', 'Storage, GB', 'step="any" value="0"', 6]].map(([name, label, attrs, exp]) =>
       `  <p><label>${label} <input name="${name}" type="number" min="0" ${attrs}><input class="pr-range" type="range" data-for="${name}" data-exp="${exp}" min="0" max="1000" step="1" value="0" aria-label="${label}" tabindex="-1"></label></p>`),
-    `  <p><label>Spending limit a month, ${esc(p.currency)} (Pro; required, and 0 means never more than the plan's price) <input name="limit" type="number" min="0" step="any" value="0" required></label></p>`,
+    // The spending limit is asked only when extra usage can be bought; until then it is 0, in the calculator's code.
+    ...(overageOpen(c) ? [`  <p><label>Spending limit a month, ${esc(p.currency)} (Pro; required, and 0 means never more than the plan's price) <input name="limit" type="number" min="0" step="any" value="0" required></label></p>`] : []),
     '</form>', '<p id="calculator-result" aria-live="polite"></p>', '</section>', '');
   const faq = c.faq.filter((f) => !f.proof || proven(proofs, f.proof));
   h.push('<h2 id="questions">Questions</h2>', '<div class="pr-faq">');
@@ -246,17 +279,19 @@ export function render(p, c, proofs, pages = compareSources(), sc = scen.readSce
  * calculator. Each month is estimate() on the scenario's assumptions; no
  * amount is written anywhere else.
  */
-function scenarioSection(p, c, sc) {
+function scenarioSection(p, c, sc, mod = calc) {
   const w = c.scenarios;
   // In MiB, as the calculator asks for the typical upload, so a scenario's figure is the one it loads there.
   const size = (b) => (b >= MIB ? `${num(+(b / MIB).toFixed(1))} MiB` : `${num(+(b / 1024).toFixed(1))} KiB`);
   const shown = { ...Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, (a) => num(a[k])])), avgUploadBytes: (a) => size(a.avgUploadBytes), storedGb: (a) => `${num(a.storedGb)} GB` };
   const rows = sc.scenarios.map(({ s }) => {
     const a = scen.current(s);
-    const e = scen.planFor(p, calc.estimate, a);
+    const e = scen.planFor(p, mod.estimate, a, { overageOpen: overageOpen(c) });
     const label = scen.loadLabel(a, sc.evidence).label;
     const needsClosed = !c.managed.plans[e.plan]?.open;
-    return { s, a, e, label, needsClosed };
+    // Past what the last plan includes, with extra usage closed: its price, and the words that say the rest is refused.
+    const past = e.refused && Boolean(p.plans[e.plan]?.overage);
+    return { s, a, e, label, needsClosed, past };
   });
   const out = ['<section class="pr-scen" aria-labelledby="scenarios">', `<h3 id="scenarios">${esc(w.title)}</h3>`, `<p>${esc(w.intro)}</p>`,
     `<p class="pr-scen-note"><strong>${esc(w.note)}</strong> ${esc(w.estimates)} ${esc(w.usersAreContext)}</p>`,
@@ -273,7 +308,7 @@ function scenarioSection(p, c, sc) {
   // A scenario without the label says what it is under, and when, and that this is not a production ceiling.
   const underLoad = sc.evidence ? w.underLoad.replace('{date}', new Date(sc.evidence.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })) : '';
   rows.forEach((r, i) => {
-    const flags = [r.needsClosed ? w.proNotOpen : '', r.label ? w.loadLabel : underLoad].filter(Boolean);
+    const flags = [r.needsClosed ? w.proNotOpen : '', r.past ? w.pastPlan : '', r.label ? w.loadLabel : underLoad].filter(Boolean);
     const data = { size: r.s.size, product: r.s.product, label: r.label, assumptions: Object.fromEntries(scen.ASSUMPTIONS.map((k) => [k, r.a[k]])) };
     out.push(`    <tr data-scenario="${esc(r.s.id)}" data-values="${esc(JSON.stringify(data))}"><th scope="row">${esc(r.s.size)}<span class="pr-scen-kind">${esc(r.s.product)}</span></th>${scen.ASSUMPTIONS.map((k) => `<td>${shown[k](r.a)}</td>`).join('')}<td>${esc(c.managed.plans[r.e.plan].name)}</td><td>${usd(p, Math.round(r.e.total * 100) / 100)}${flags.map((f) => `<span class="pr-scen-flag">${esc(f)}</span>`).join('')}</td></tr>`);
   });
@@ -281,7 +316,7 @@ function scenarioSection(p, c, sc) {
   out.push(`    <tr class="pr-scen-more"><td colspan="${scen.ASSUMPTIONS.length + 3}">${esc(w.sameFormula)}</td></tr>`);
   out.push('  </tbody>', '</table>', '</div>', `<p class="fine">${esc(w.baseline)}</p>`);
   // What the script reads is on the elements above: each row's data-values (no brand, no amount) and these words.
-  out[out.findIndex((x) => x === '<div id="scenario-pick" hidden>')] = `<div id="scenario-pick" hidden data-load-label="${esc(w.loadLabel)}" data-under-load="${esc(underLoad)}" data-pro-not-open="${esc(w.proNotOpen)}" data-closed="${esc(Object.keys(p.plans).filter((id) => !c.managed.plans[id]?.open).join(' '))}">`;
+  out[out.findIndex((x) => x === '<div id="scenario-pick" hidden>')] = `<div id="scenario-pick" hidden data-load-label="${esc(w.loadLabel)}" data-under-load="${esc(underLoad)}" data-pro-not-open="${esc(w.proNotOpen)}" data-past-plan="${esc(w.pastPlan)}" data-closed="${esc(Object.keys(p.plans).filter((id) => !c.managed.plans[id]?.open).join(' '))}">`;
   out.push('</section>', '');
   return out.join('\n');
 }
@@ -407,11 +442,12 @@ function allowedFigures(p) {
   walk(p);
   out.add(p.units.upload.block_bytes / MIB);
   out.add(visitorUnits(p));
+  for (const plan of Object.values(p.plans)) out.add(extraDownloads(plan));
   return out;
 }
 
 /** What is wrong, as sentences. Empty when the page, the files and the calculator agree. */
-export function problems({ pricingText, copy, calcSource, html, proofs, compareSources, llms, scenarios }) {
+export function problems({ pricingText, copy, calcSource, html, proofs, compareSources, llms, scenarios, calcModule = calc }) {
   const out = [];
   if (sha(pricingText) !== PRICING_SHA) out.push(`${PRICING} is not the approved pricing file (sha256 ${sha(pricingText).slice(0, 12)}, pinned ${PRICING_SHA.slice(0, 12)}): a new price is a new version, approved, with a new pin in tools/build-pricing.mjs`);
   let p;
@@ -421,7 +457,7 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   for (const k of ['download', 'metadata_call', 'upload']) if (!(k in (p.units ?? {}))) out.push(`${PRICING} has no unit weight for ${k}`);
   for (const k of Object.keys(p.units ?? {})) if (!['download', 'metadata_call', 'upload'].includes(k)) out.push(`${PRICING} weighs ${k}, which the page and the calculator do not count`);
   for (const e of p.examples ?? []) {
-    const got = calc.uploadUnits(calc.parseSize(e.file), p);
+    const got = calcModule.uploadUnits(calcModule.parseSize(e.file), p);
     if (got !== e.upload_units) out.push(`${PRICING}: an upload of ${e.file} is ${e.upload_units} units, and the calculator gives ${got}`);
   }
   for (const id of Object.keys(p.plans ?? {})) if (!copy.managed.plans[id]) out.push(`${COPY} has no words for the plan ${id}`);
@@ -433,10 +469,15 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   // the plan's price). A calculator that offers "none" estimates a month the
   // service will not run, so the field must be required and have a value, and
   // the browser code must not read an empty field as no limit.
-  if (!/<input name="limit"[^>]*\bvalue="\d+"[^>]*\brequired\b/.test(html) || /empty for none/i.test(html))
+  if (overageOpen(copy) && (!/<input name="limit"[^>]*\bvalue="\d+"[^>]*\brequired\b/.test(html) || /empty for none/i.test(html)))
     out.push(`${OUT}: the calculator's spending limit is optional; on Pro it is required, and 0 is a limit`);
   if (/limit\.value\s*===\s*""\s*\?\s*NaN/.test(code))
     out.push(`${CALC}: reads an empty spending limit as no limit; on Pro the limit is required`);
+  // While extra usage is closed the limit is 0 in the code, and nothing a visitor can set feeds it.
+  if (/localStorage|sessionStorage|location\.(?:search|hash|href)|URLSearchParams|document\.cookie/.test(code))
+    out.push(`${CALC}: reads the address, storage or cookies; the spending limit and the plan come from the form and the code only`);
+  if (!/const limit = overageOpen \? [^;\n]+ : 0;/.test(code))
+    out.push(`${CALC}: does not hold the spending limit at 0 in its code while extra usage is closed`);
   for (const m of code.matchAll(/(?<![\w.])\d[\d_]*(?:\.\d+)?(?![\w.])/g)) {
     const n = Number(m[0].replace(/_/g, ''));
     if (allowed.has(n) && !harmless.has(n)) out.push(`${CALC} writes ${m[0]}, a number from ${PRICING}; read it from the file`);
@@ -457,10 +498,14 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
   for (const [id, w] of Object.entries(copy.managed?.plans ?? {})) {
     if (w.open && !(w.open.badge && w.open.label && /^\/[a-z]/.test(w.open.href ?? ''))) out.push(`${COPY}: the plan ${id} is open without a badge, a label and an address on this site`);
     if (w.open && p.plans?.[id]?.price_month > 0 && copy.charging === false) out.push(`${COPY}: the plan ${id} has a price and is marked open, while charging is false`);
+    if (!w.open && p.plans?.[id]?.price_month > 0 && copy.charging === true) out.push(`${COPY}: charging is true and the plan ${id}, which has a price, is not open`);
   }
   // Every {name} in the words is one the builder fills.
   for (const t of [...Object.values(copy.managed?.plans ?? {}).map((w) => w.over), copy.units?.linkText, copy.units?.visitorsText, ...(copy.faq ?? []).map((f) => f.a)]) for (const m of fill(p, t ?? '').matchAll(/\{\w+\}/g)) out.push(`${COPY}: ${m[0]} is not a figure the page can fill`);
-  if (copy.charging !== false) out.push(`${COPY}: charging is ${JSON.stringify(copy.charging)}; it stays false until card payments are switched on (chg1), and this page has no words for after that yet`);
+  if (copy.charging !== false && copy.charging !== true) out.push(`${COPY}: charging is ${JSON.stringify(copy.charging)}; it is true or false`);
+  // Extra usage has no words on this page yet: the switch stays false, and while it is, the numbers hold (below).
+  if (copy.managed?.overageOpen !== false) out.push(`${COPY}: managed.overageOpen is ${JSON.stringify(copy.managed?.overageOpen)}; it stays false until extra usage past a plan can be bought, and this page has no words for after that yet`);
+  if (!overageOpen(copy) && !isText(copy.managed?.overageNotOpen)) out.push(`${COPY}: managed.overageNotOpen is missing; while extra usage is closed the page says so beside its prices`);
   // EVERY CELL OF THE COMPARISON IS QUOTED FROM THE COMPARISON PAGE IT CITES
   // (18 December 2026). The table sets Filelayer against seven alternatives,
   // and a cell that says more than its page verified is a claim about someone
@@ -591,12 +636,53 @@ export function problems({ pricingText, copy, calcSource, html, proofs, compareS
     if (!allowed.has(n)) out.push(`${OUT} shows "${m[0]}", which is not a value of ${PRICING}`);
   }
   if (html !== want) out.push(`${OUT} is not what ${PRICING} and ${COPY} render; run node tools/build-pricing.mjs --write`);
+  out.push(...closedProblems(p, copy, html, want, calcModule, scenarios));
   // The growth scenarios, and the file their brand references are served from.
   if (scenarios) {
     out.push(...scen.scenarioProblems({ ...scenarios, words: copy.scenarios }, scenarios.main ?? null));
     if (scenarios.referencesOut !== `${JSON.stringify(scenarios.references, null, 2)}\n`) out.push(`${scen.REFERENCES_OUT} is not ${scen.REFERENCES}; run node tools/build-pricing.mjs --write`);
     const day = scenarios.commitDay;
     for (const { s } of scenarios.scenarios) if (day && s.baseline?.date > day) out.push(`${scen.DIR}/${s.id}.json: its baseline says ${s.baseline.date}, after the commit that recorded it (${day})`);
+  }
+  return out;
+}
+
+/**
+ * WHAT THE TWO SWITCHES MAKE THE PAGE SAY (31 December 2026, header).
+ *
+ * charging true: the page as it is rendered, and as it is committed, says
+ * nowhere that Pro is not open or that card payments are off. Read on the
+ * page, because a sentence left in the words for a closed plan is not shown.
+ *
+ * overageOpen false: no month of a plan above its price. Asked of numbers: the
+ * calculator's estimate() over usages from nothing to ten times what each plan
+ * includes, every scenario, and every amount of money on the page, which is a
+ * price, a rate, or a month.
+ */
+const NOT_CHARGING = /\bnot open yet\b|not switched on|Pro(?: is not open|, which cannot be bought| cannot be bought)|no account is charged/i;
+const pageText = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+export function closedProblems(p, copy, html, want, mod = calc, scenarios) {
+  const out = [];
+  if (copy.charging === true) for (const [where, page] of [[OUT, html], ['the page the words render', want]]) {
+    const m = NOT_CHARGING.exec(pageText(page));
+    if (m) out.push(`${where} says "${m[0]}" while charging is true; Pro is open and card payments are on`);
+  }
+  if (overageOpen(copy)) return out;
+  const top = Math.max(...Object.values(p.plans).map((x) => x.price_month));
+  for (const [id, plan] of Object.entries(p.plans)) {
+    for (const k of [0, 1, 2, 10]) for (const [units, gb] of [[k, 0], [0, k], [k, k]]) {
+      const usage = { uploads: 0, uploadBytes: 0, downloads: plan.included_units * units + (units ? 1 : 0), metadataCalls: 0, storageGb: plan.included_storage_gb * gb + (gb ? 1 : 0), spendingLimit: NaN };
+      const e = mod.estimate(p, id, usage, { overageOpen: false });
+      if (!(e.total <= plan.price_month)) { out.push(`${CALC}: a month of ${id} at ${units} times its units and ${gb} times its storage is ${e.total} ${p.currency}, more than its price, ${plan.price_month}, while extra usage cannot be bought`); break; }
+    }
+  }
+  for (const { s } of scenarios?.scenarios ?? []) {
+    const e = scen.planFor(p, mod.estimate, scen.current(s), { overageOpen: false });
+    if (!(e.total <= p.plans[e.plan].price_month)) out.push(`${scen.DIR}/${s.id}.json: its month is ${e.total} ${p.currency} on ${e.plan}, more than the plan's price, while extra usage cannot be bought`);
+  }
+  for (const m of pageText(html).matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(USD)\b/g)) {
+    const n = Number(m[1].replace(/,/g, ''));
+    if (n > top) out.push(`${OUT} shows "${m[0]}", more than any plan's price, while extra usage cannot be bought`);
   }
   return out;
 }
@@ -624,20 +710,41 @@ function current() {
   return { scenarios: scenarioState(), pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), llms: read(LLMS), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
 }
 
-function selfTest() {
+async function selfTest() {
   const base = current();
   base.scenarios = undefined; // the scenarios have their own self-test, below, on synthetic files
   const p = JSON.parse(base.pricingText);
   const bad = [];
   const first = problems(base);
   if (first.length) bad.push(`the files as they are fail: ${first[0]}`);
-  const est = calc.estimate(p, 'pro', { uploads: 0, uploadBytes: 0, downloads: p.plans.pro.included_units + 1000000, metadataCalls: 0, storageGb: p.plans.pro.included_storage_gb + 10, spendingLimit: NaN });
+  const est = calc.estimate(p, 'pro', { uploads: 0, uploadBytes: 0, downloads: p.plans.pro.included_units + 1000000, metadataCalls: 0, storageGb: p.plans.pro.included_storage_gb + 10, spendingLimit: NaN }, { overageOpen: true });
   const expected = p.plans.pro.price_month + p.overage.per_million_units + 10 * p.overage.per_gb_month;
   if (Math.abs(est.total - expected) > 1e-9) bad.push(`the estimate of a month past Pro is ${est.total}, not ${expected}`);
-  const capped = calc.estimate(p, 'pro', { uploads: 0, uploadBytes: 0, downloads: p.plans.pro.included_units * 3, metadataCalls: 0, storageGb: 0, spendingLimit: 0 });
+  const capped = calc.estimate(p, 'pro', { uploads: 0, uploadBytes: 0, downloads: p.plans.pro.included_units * 3, metadataCalls: 0, storageGb: 0, spendingLimit: 0 }, { overageOpen: true });
   if (capped.total !== p.plans.pro.price_month || !capped.capped) bad.push('a spending limit of zero does not stop the extra');
   const free = calc.estimate(p, 'free', { uploads: 0, uploadBytes: 0, downloads: p.plans.free.included_units * 3, metadataCalls: 0, storageGb: 0, spendingLimit: NaN });
   if (free.total !== 0 || !free.refused) bad.push('Free past its limit is charged, or not refused');
+  // With extra usage closed, ten times what Pro includes is still Pro's price, and refused past it; so is a caller that
+  // does not say whether extra usage is open.
+  const tenfold = { uploads: 0, uploadBytes: 0, downloads: p.plans.pro.included_units * 10, metadataCalls: 0, storageGb: p.plans.pro.included_storage_gb * 10, spendingLimit: NaN };
+  for (const [what, e] of [['closed', calc.estimate(p, 'pro', tenfold, { overageOpen: false })], ['not said', calc.estimate(p, 'pro', tenfold)]])
+    if (e.total !== p.plans.pro.price_month || !e.refused) bad.push(`ten times what Pro includes, extra usage ${what}, is ${e.total}, not ${p.plans.pro.price_month} and refused`);
+  // The same calculator, sabotaged to add the extra while it is closed: imported from its own source, changed.
+  const adding = base.calcSource.replace('if (!plan.overage || overageOpen !== true) {', 'if (!plan.overage) {');
+  if (adding === base.calcSource) bad.push('the sabotage of the calculator found nothing to change');
+  const addingModule = await import(`data:text/javascript;base64,${Buffer.from(adding).toString('base64')}`);
+  // The words of 30 December 2026, for a closed Pro, where they differ: charging false must still pass with them.
+  const closedProPage = (b) => {
+    const c = b.copy;
+    c.charging = false;
+    delete c.managed.plans.pro.open;
+    c.page.description = 'Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan, open now, that never charges. A Pro plan, with public prices and a spending limit you set, is not open yet.';
+    c.page.intro = 'Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. Its Free plan is open; Pro is not open yet. The prices below are the approved prices for Managed, and the calculator uses the same file.';
+    c.managed.statusLine = 'The Free plan of Filelayer Managed is open. Pro is not open yet.';
+    c.managed.status = 'These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.';
+    c.faq[1].a = 'Monthly, in US dollars, by Technology Pro Bono S.L., with payments processed by Stripe. Card payments are not switched on yet; until they are, no account is charged.';
+    b.html = render(p, c, b.proofs, b.compareSources);
+  };
   const cases = [
     ['a price edited by hand in the page', (b) => { b.html = b.html.replace('<b>49</b> USD<', '<b>39</b> USD<'); }],
     ['a figure written into the page that is not in the pricing file', (b) => { b.html = b.html.replace('</article>', '<p>Pay 99 USD.</p></article>'); }],
@@ -645,11 +752,21 @@ function selfTest() {
     ['a pricing file with another version', (b) => { b.pricingText = b.pricingText.replace(PRICING_VERSION, 'pricing-2026-12-16'); }],
     ['a pricing file with another rounding', (b) => { b.pricingText = b.pricingText.replace('ceil, minimum 1 block', 'nearest block'); }],
     ['a price written into the calculator', (b) => { b.calcSource += '\nexport const PRO = 49;\n'; }],
-    ['a paid plan marked open while nothing can be charged', (b) => { b.copy.managed.plans.pro.open = { ...b.copy.managed.plans.free.open }; }, 'marked open, while charging is false'],
+    ['a paid plan marked open while nothing can be charged', (b) => { closedProPage(b); b.copy.managed.plans.pro.open = { ...b.copy.managed.plans.free.open }; }, 'marked open, while charging is false'],
+    ['charging on with a paid plan closed', (b) => { delete b.copy.managed.plans.pro.open; }, 'charging is true and the plan pro'],
+    ['charging on with a leftover "not open" on the page', (b) => { b.copy.faq[1].a += ' Pro is not open yet.'; b.html = render(p, b.copy, b.proofs, b.compareSources); }, 'while charging is true'],
+    ['charging on with a leftover "not switched on" in the committed page only', (b) => { b.html = b.html.replace('</article>', '<p>Card payments are not switched on.</p></article>'); }, 'while charging is true'],
+    ['extra usage switched on with no words for it', (b) => { b.copy.managed.overageOpen = true; }, 'managed.overageOpen is true'],
+    ['extra usage closed without the words that say so', (b) => { delete b.copy.managed.overageNotOpen; }, 'managed.overageNotOpen is missing'],
+    ['a calculator that adds the extra while it is closed', (b) => { b.calcModule = addingModule; }, 'more than its price'],
+    ['a month above Pro written into the page', (b) => { b.html = b.html.replace('</article>', '<p>A month of 64.2 USD.</p></article>'); }, 'more than any plan'],
+    ['a calculator that reads the limit from the address', (b) => { b.calcSource = b.calcSource.replace("const limit = overageOpen ? ", "const limit = new URLSearchParams(location.search).get('limit') ?? (overageOpen ? ").replace("value || 0) : 0;", "value || 0) : 0);"); }, 'reads the address'],
+    ['a calculator that reads the limit from storage', (b) => { b.calcSource += "\nconst saved = localStorage.getItem('limit');\n"; }, 'reads the address, storage'],
+    ['a calculator that reads the limit from the form while extra usage is closed', (b) => { b.calcSource = b.calcSource.replace(/const limit = overageOpen \? ([^;\n]+) : 0;/, 'const limit = $1;'); }, 'does not hold the spending limit at 0'],
     ['the Free plan closed while the words say it is open', (b) => { delete b.copy.managed.plans.free.open; }, 'its words say the Free plan is open'],
     ['the Free plan open while the words do not say so', (b) => { b.copy = JSON.parse(JSON.stringify(b.copy).replace(/Free plan( of Filelayer Managed)? is open/g, 'Free plan$1 is planned').replace('a Free plan, open now,', 'a Free plan')); b.copy.managed.plans.free.open ??= { badge: 'Open', label: 'Create an account', href: '/guides/add-file-uploads' }; }, 'its words say the Free plan is not open'],
     ['an open plan with nowhere to go', (b) => { b.copy.managed.plans.free.open = { badge: 'Open', label: 'Create an account' }; }, 'is open without'],
-    ['a calculator that offers no spending limit', (b) => { b.html = b.html.replace(' value="0" required>', '>'); }, 'spending limit is optional'],
+    ['a calculator that offers no spending limit, with extra usage open', (b) => { b.copy.managed.overageOpen = true; b.html = render(p, b.copy, b.proofs, b.compareSources).replace(' value="0" required>', '>'); }, 'spending limit is optional'],
     ['a calculator that reads an empty limit as none', (b) => { b.calcSource = b.calcSource.replace("const limit = ", "const limit = form.elements.limit.value === '' ? NaN : "); }, 'reads an empty spending limit'],
     ['a {name} nobody fills', (b) => { b.copy.units.visitorsText += ' {nobody}'; }, 'is not a figure the page can fill'],
     ['llms.txt with a price', (b) => { b.llms += '\nTeam is $99 a month.\n'; }, 'gives an amount of money'],
@@ -658,7 +775,7 @@ function selfTest() {
     ['llms.txt and /pricing apart on whether Managed is open', (b) => { const f = b.copy.managed.plans.free; f.open = f.open ? undefined : { badge: 'Open', label: 'Create an account', href: '/guides/add-file-uploads' }; }, 'do not agree'],
     ['a figure in the words', (b) => { b.copy = { ...b.copy, managed: { ...b.copy.managed, orderText: 'The first 5 GB are free.' } }; }],
     ['the line on which answers count, without 429', (b) => { b.copy.units.countsText = b.copy.units.countsText.replace('429', 'rate-limited'); }],
-    ['charging switched on with no words for it', (b) => { b.copy = { ...b.copy, charging: true }; }],
+    ['charging that is neither true nor false', (b) => { b.copy = { ...b.copy, charging: 'yes' }; }, 'it is true or false'],
     ['a comparison cell with a word its page does not have', (b) => { b.copy.compare.rows[0].cells[0] = b.copy.compare.rows[0].cells[0].replace('code', 'own code'); }],
     ['a comparison cell quoted from another page', (b) => { b.copy.compare.rows[1].cells[2] = b.copy.compare.rows[0].cells[2]; }],
     ['a Filelayer cell citing a page that does not say it', (b) => { b.copy.compare.filelayer.cells[0].source = '/compare/uploadthing'; }],
@@ -713,6 +830,14 @@ function selfTest() {
     ['a Box self-hosting cell cut inside its clause ("hosted by Box")', (b) => { b.copy.compare.facts.rows.find((r) => r.name === 'Box Platform').cells[1].text = 'hosted by Box'; }],
     ['a Supabase access cell without its clause "the log field reference lists no user field for them"', (b) => { const x = b.copy.compare.facts.rows.find((r) => r.name === 'Supabase Storage').cells[0]; x.text = x.text.replace(/; the log field reference lists no user field for them$/, ''); }],
   ];
+  // charging false with the words for a closed Pro passes, as before 31 December 2026, except that the committed
+  // page is not what they render.
+  {
+    const b = { ...base, copy: JSON.parse(JSON.stringify(base.copy)) };
+    closedProPage(b);
+    const left = problems(b).filter((x) => !x.includes(' is not what '));
+    if (left.length) bad.push(`charging false with the words for a closed Pro fails: ${left[0]}`);
+  }
   for (const [what, change, reason = ''] of cases) {
     const b = { ...base, copy: JSON.parse(JSON.stringify(base.copy)) };
     change(b);
@@ -744,7 +869,7 @@ function selfTest() {
 }
 
 const args = process.argv.slice(2);
-if (args.includes('--self-test')) selfTest();
+if (args.includes('--self-test')) await selfTest();
 else if (args.includes('--write')) {
   const b = current();
   const unreadable = notTextCells(b.copy);
