@@ -400,7 +400,7 @@ async function peekCode(r: Response): Promise<string | undefined> {
   }
 }
 
-/** The API's error, as the same FilelayerError self-hosted would throw. An unknown code is internal. */
+/** The API's error, as the same FilelayerError self-hosted would throw. An unknown code is internal, with the answer's status (P4). */
 async function apiError(r: Response): Promise<FilelayerError> {
   let e: { code?: string; message?: string; param?: string; details?: Record<string, unknown> } = {};
   try {
@@ -412,7 +412,9 @@ async function apiError(r: Response): Promise<FilelayerError> {
   // Keep Retry-After so the mounted handler can pass it to the client it is proxying for: that client
   // is the layer that waits out the 429, and without the header it would guess (N256).
   const retryAfter = r.headers.get('retry-after');
+  const known = typeof e.code === 'string' && Object.hasOwn(ERRORS, e.code);
   return new FilelayerError(code, code === 'internal' ? undefined : e.message, {
+    ...(code === 'internal' && !known ? { status: r.status, ...(typeof e.code === 'string' ? { unknownCode: e.code.slice(0, 100) } : {}) } : {}),
     ...(typeof e.param === 'string' ? { param: e.param } : {}),
     ...(e.details && typeof e.details === 'object' ? { details: e.details } : {}),
     ...(retryAfter !== null ? { retryAfter } : {}),

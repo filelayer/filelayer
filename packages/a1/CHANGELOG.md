@@ -18,6 +18,17 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   (U+200C, U+200D) and variation selectors are allowed: Persian, Indic
   scripts and emoji need them. What to change: remove those characters from a
   name before the upload, or show the user the error.
+- Breaking: `COPY_PROBE_PREFIX` is no longer exported from `filelayer`. It
+  was the folder name `filelayer check` and the S3 store use for their probe,
+  and not meant as API; it stays `filelayer-probe/` in the bucket. What to
+  change: write the string if you need it.
+- An error code the SDK does not know, because a later version of the API
+  added it, keeps the answer's HTTP status. The error is still `internal` by
+  code, now with `status` the answer's (it was always 500), `unknownCode` the
+  code it carried, and `retry` true only when every code with that status is
+  retried. So code that branches on `status` handles a newer server's codes,
+  which is what makes a new error code with a status an operation already
+  gives a minor change from 1.0.
 - Files already stored keep their names. Answers now describe a name with
   `StoredFileName`, which is `FileName` without the new refusals, so a file
   uploaded before this release still lists, reads and downloads.

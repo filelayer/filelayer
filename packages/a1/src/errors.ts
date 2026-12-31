@@ -6,6 +6,19 @@ export interface ErrorOptions {
   details?: Record<string, unknown>;
   /** Retry-After kept from a 429 the SDK forwards, so the mounted handler can set the header for the client it proxies for. Transport only: not part of the error body (N256). */
   retryAfter?: string;
+  /**
+   * An answer from a later version of the API (P4): its status, and the code this version does not know.
+   * The error is then `internal` by code, with the answer's status, and retry as every code of that status
+   * says, so a client branches on the status of a code it does not know.
+   */
+  status?: number;
+  unknownCode?: string;
+}
+
+/** Whether to retry an answer by its status alone: when every code with that status is retried, and there is one. */
+export function retryForStatus(status: number): boolean {
+  const same = Object.values(ERRORS).filter((e) => e.status === status);
+  return same.length > 0 && same.every((e) => e.retry);
 }
 
 export class FilelayerError extends Error {
@@ -16,18 +29,21 @@ export class FilelayerError extends Error {
   readonly param: string | undefined;
   readonly details: Record<string, unknown>;
   readonly retryAfter: string | undefined;
+  /** The code an answer carried that this version does not know (a later version added it). The status is the answer's. */
+  readonly unknownCode: string | undefined;
 
   constructor(code: ErrorCode, message?: string, options: ErrorOptions = {}) {
     const e = ERRORS[code];
     super(message ?? e.meaning);
     this.name = 'FilelayerError';
     this.code = code;
-    this.status = e.status;
-    this.retry = e.retry;
+    this.status = options.status ?? e.status;
+    this.retry = options.status === undefined ? e.retry : retryForStatus(options.status);
     this.fix = e.fix;
     this.param = options.param;
     this.details = options.details ?? {};
     this.retryAfter = options.retryAfter;
+    this.unknownCode = options.unknownCode;
   }
 
   /** The error body of the HTTP API. */
