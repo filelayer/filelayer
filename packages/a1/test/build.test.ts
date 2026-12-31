@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
+import { run } from '../src/build-tools/cli.ts';
 import { migrate } from '../src/core.ts';
 import { SCHEMA_VERSION } from '../src/schema.ts';
 import { generateApiKey } from '../src/keys.ts';
@@ -789,6 +790,23 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   rules = [appRule, uploadOnly];
   assert.deepEqual((await anyOrigin()).map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin_uploads:info']);
   assert.equal((await check({ baseUrl: base }, { cwd: dir, env })).ok, true);
+  // 06 (D194, point 2): severity info is not a problem wherever the output goes. run() is what both
+  // consumers in this package read: the CLI's exit code (src/cli.ts, ok ? 0 : 1) and the MCP server's
+  // isError (!ok). An output whose only finding is info is ok, and nothing in it is an error. run('check')
+  // reads the folder and the environment of the process (src/build-tools/cli.ts), as the CLI and the MCP
+  // server do, so they are set for the call and put back.
+  const was = { cwd: process.cwd(), env: { ...process.env } };
+  let viaRun: Awaited<ReturnType<typeof run>>;
+  try {
+    process.chdir(dir);
+    Object.assign(process.env, env);
+    viaRun = await run('check', { baseUrl: base });
+  } finally {
+    process.chdir(was.cwd);
+    for (const k of Object.keys(env)) if (was.env[k] === undefined) delete process.env[k]; else process.env[k] = was.env[k];
+  }
+  const severities = (viaRun.output as { findings: Array<{ severity: string }> }).findings.map((f) => f.severity);
+  assert.deepEqual([viaRun.ok, (viaRun.output as { ok: boolean }).ok, severities], [true, true, ['info']], JSON.stringify(viaRun.output));
   rules = [appRule, { ...uploadOnly, echo: true }];
   assert.deepEqual((await anyOrigin()).map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin_uploads:info'], 'echoing the origin is the same rule');
   // Any more than that is a warning, each saying what is more: "*" with GET; GET for every origin in a
@@ -867,6 +885,21 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   assert.match(unsafe.findings.find((x) => x.id === 'bucket_settings_unchecked')!.message, /no credentials.*storage_unsafe.*not a pass/);
   s3.setCopySource('ignore');
   s3.setAnonymous({});
+
+  // 06 (D194, point 3): no CORS rule for the app (bucket_cors, an error) does not stop the checks after it,
+  // since the app's own signed calls do not go through CORS. With keys that may not read the settings, they
+  // come out unchecked, naming what was denied, and not as a pass; and an open bucket is still found.
+  rules = [];
+  s3.setBucketSettings({ publicAccessBlock: { status: 403, code: 'AccessDenied' }, versioning: { status: 403, code: 'AccessDenied' } });
+  const noCors = await check({ baseUrl: base }, { cwd: dir, env });
+  assert.deepEqual(noCors.findings.filter((x) => x.id.startsWith('bucket_')).map((x) => `${x.id}:${x.severity}`).sort(), ['bucket_cors:error', 'bucket_settings_unchecked:warning'], JSON.stringify(noCors.findings));
+  assert.match(noCors.findings.find((x) => x.id === 'bucket_settings_unchecked')!.message, /GetBucketPublicAccessBlock.*GetBucketVersioning.*not a pass/);
+  assert.equal(noCors.ok, false);
+  s3.setAnonymous({ read: true });
+  assert.deepEqual(await ids(), ['bucket_cors:error', 'bucket_public_read:warning', 'bucket_settings_unchecked:warning']);
+  s3.setAnonymous({});
+  s3.setBucketSettings({});
+  rules = [appRule];
 });
 
 test('a refused S3 call says "failed with <status> <code>": the text check reads the answer from', async () => {
