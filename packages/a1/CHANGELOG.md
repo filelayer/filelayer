@@ -41,6 +41,10 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   to the audit trail, as the reference says. In 1.0.0-alpha.6 and earlier,
   refusals of the same link arriving at once could write more than one. Nothing to
   change.
+- `npx filelayer init` in a JavaScript app no longer prints Node's
+  `ExperimentalWarning: stripTypeScriptTypes is an experimental feature`, on
+  Node 22 and 26. In 1.0.0-alpha.6 it was the first line init printed there.
+  Nothing to change.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 
