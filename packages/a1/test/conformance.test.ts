@@ -883,6 +883,58 @@ test('uploads: a name with NUL, a control character or a lone surrogate is refus
   if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
 });
 
+// alpha.7: invisible formatting characters that can make a name display as another are refused, as a
+// slash or a control is (06, 27 Dec: the ranges it signs, joiners and variation selectors allowed). Each
+// range is tried at both ends; a name already stored with one of them still lists and downloads.
+const REFUSED_FORMAT = [
+  ['U+202E, the example', 'invoice\u202efdp.exe'],
+  ['U+061C', 'a\u061cb.pdf'], ['U+200B', 'a\u200bb.pdf'], ['U+200E', 'a\u200eb.pdf'], ['U+200F', 'a\u200fb.pdf'],
+  ['U+202A', 'a\u202ab.pdf'], ['U+202D', 'a\u202db.pdf'], ['U+2060', 'a\u2060b.pdf'], ['U+2064', 'a\u2064b.pdf'],
+  ['U+2066', 'a\u2066b.pdf'], ['U+2069', 'a\u2069b.pdf'], ['U+FEFF', '\ufeffa.pdf'], ['U+FFF9', 'a\ufff9b.pdf'], ['U+FFFB', 'a\ufffbb.pdf'],
+  ['U+E0001, a tag outside the BMP', 'a\u{e0001}b.pdf'], ['U+E007F', 'flag\u{e007f}.png'],
+] as const;
+const ALLOWED_NAMES = [
+  ['Persian with U+200C', '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.pdf'],
+  ['a family emoji with U+200D', '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}.png'],
+  ['an emoji with U+FE0F', '\u2764\ufe0f.txt'],
+  ['accents', 'Caf\u00e9 r\u00e9sum\u00e9.pdf'], ['CJK', '\u5831\u544a\u66f8.pdf'],
+  ['Arabic', '\u062a\u0642\u0631\u064a\u0631.pdf'], ['Hebrew', '\u05d3\u05d5\u05d7.pdf'],
+  ['a soft hyphen', 'co\u00adop.pdf'], ['U+180E', 'a\u180eb.pdf'], ['U+2065, unassigned between two ranges', 'a\u2065b.pdf'],
+] as const;
+
+test('uploads: a name with an invisible formatting character is refused before anything is written; joiners and emoji are not', async () => {
+  const fl = instance();
+  const t = team();
+  const openBefore = localS3 ? localS3.uploads.size : 0;
+  for (const [what, name] of REFUSED_FORMAT) {
+    const a = await call(fl, 'uploads.create', { as: t.ana, body: { name, size: 10 } });
+    assert.equal(a.status, 400, `${what} is refused`);
+    assert.equal(a.json.error.code, 'invalid_argument', what);
+    assert.equal(a.json.error.param, 'body.name', what);
+  }
+  assert.equal((await call(fl, 'files.list', { as: t.ana })).json.files.length, 0);
+  if (localS3) assert.equal(localS3.uploads.size, openBefore, 'no upload was opened in the store');
+  for (const [what, name] of ALLOWED_NAMES) {
+    const a = await call(fl, 'uploads.create', { as: t.ana, body: { name, size: 10 } });
+    assert.equal(a.status, 201, `${what} is accepted (${JSON.stringify(a.json.error ?? null)})`);
+    assert.equal(a.json.file?.name ?? a.json.name ?? name, name, what);
+  }
+});
+
+test('a file stored before alpha.7 with a name the pattern now refuses still lists, reads and downloads', { skip: !LOCAL }, async () => {
+  const fl = instance();
+  const t = team();
+  const f = await upload(fl, t.ana, 'before.pdf', bytesOf(64));
+  const old = 'invoice\u202efdp.exe';
+  await db.query('UPDATE filelayer.file SET name = $1 WHERE id = $2', [old, decodeId('file', f.id, 'fileId')]);
+  const listed = (await call(fl, 'files.list', { as: t.ana })).json.files.find((x: { id: string }) => x.id === f.id);
+  assert.equal(listed?.name, old, 'listed with its stored name');
+  const got = await call(fl, 'files.get', { as: t.ana, path: { fileId: f.id } });
+  assert.equal(got.status, 200); assert.equal(got.json.name, old);
+  const url = await call(fl, 'files.downloadUrl', { as: t.ana, path: { fileId: f.id }, body: {} });
+  assert.equal(url.status, 200, 'a download URL is issued');
+});
+
 test('the role is never assumed: an actor without one is refused', { skip: Boolean(REMOTE) }, async () => {
   // The integration this exists for: an app that takes the workspace from the URL and leaves the role out.
   const fromUrl = make({}, ((request: Request) => ({ user: 'mallory', workspace: new URL(request.url).searchParams.get('ws') ?? 'none' })) as never);

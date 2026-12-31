@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 948b2716b2eab360). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 c3505bc3cf2ea58b). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -3394,7 +3394,13 @@ components:
             - $ref: "#/components/schemas/Role"
             - type: "null"
     FileName:
-      description: A label, not a path. Two files may share a name.
+      description: "A label, not a path. Two files may share a name. Control characters, slashes and invisible formatting characters that can make a name display as a different one are refused: bidirectional marks and overrides (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069), zero-width and invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear annotation (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). Joiners (U+200C, U+200D) and variation selectors are allowed: scripts and emoji need them."
+      type: string
+      minLength: 1
+      maxLength: 255
+      pattern: ^[^\u0000-\u001f\u007f/\\\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]+$
+    StoredFileName:
+      description: "A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0-alpha.7 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it."
       type: string
       minLength: 1
       maxLength: 255
@@ -3428,7 +3434,7 @@ components:
         id:
           $ref: "#/components/schemas/FileId"
         name:
-          $ref: "#/components/schemas/FileName"
+          $ref: "#/components/schemas/StoredFileName"
         size:
           type: integer
           minimum: 0

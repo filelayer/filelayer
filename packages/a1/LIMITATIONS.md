@@ -91,6 +91,13 @@ and what to do. `migrate()` updates the schema in place.
 ## Files
 
 - Uploads are not scanned for malware.
+- A file name is a label, kept as the uploader sent it. Uploads refuse
+  invisible formatting characters that make a name display as another (the
+  list is in the reference, FileName), but a name can still hold characters
+  that look like others (homoglyphs) and joiners (U+200C, U+200D) that make
+  two names look the same. Escape a name when you display it, and decide
+  nothing from how it looks. A file uploaded before 1.0.0-alpha.7 keeps the
+  name it was given, which may hold one of the characters refused now.
 - The content type is the one the uploader declares. `allowedContentTypes`
   checks that declaration, not the bytes. Downloads served by the handler
   (delivery `"proxy"`, disk storage and the `r2()` binding) are sent with
