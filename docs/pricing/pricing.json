@@ -1,10 +1,10 @@
 {
-  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging stays false until card payments are switched on (chg1).",
-  "charging": false,
+  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging is true: card payments for Pro are on. managed.overageOpen stays false until extra usage past a plan can be bought, and while it is false no month of a plan is shown above its price.",
+  "charging": true,
   "page": {
     "title": "Pricing",
-    "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan, open now, that never charges. A Pro plan, with public prices and a spending limit you set, is not open yet.",
-    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. Its Free plan is open; Pro is not open yet. The prices below are the approved prices for Managed, and the calculator uses the same file."
+    "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with a public monthly price, paid by card.",
+    "intro": "Filelayer is the same API in two modes. Self-hosted runs inside your app, on your Postgres and your bucket, and is free. Filelayer Managed runs it for you behind one API key. Its Free plan is open, and so is Pro. The prices below are the approved prices for Managed, and the calculator uses the same file."
   },
   "selfHosted": {
     "name": "Self-hosted",
@@ -24,7 +24,8 @@
   },
   "managed": {
     "name": "Filelayer Managed",
-    "statusNotCharging": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
+    "overageOpen": false,
+    "status": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Pro is paid by card, on Stripe's page. Extra usage past what Pro includes cannot be bought yet, so a month of Pro costs its price, plus the taxes that apply, and no more.",
     "plans": {
       "free": {
         "name": "Free",
@@ -34,7 +35,7 @@
           "label": "Create an account",
           "href": "/guides/add-file-uploads#on-filelayer-managed"
         },
-        "over": "Never charged. Share links and public files stop at {visitors} of the units. Past the included units, requests are refused until the next month, except listing, deleting and a further {allowance} of downloads with your API key. Past the included storage, new uploads are refused until there is room.",
+        "over": "Never charged. Share links and public files stop at {visitors} of the units. Past the included units, requests are refused until the next month, except listing and deleting files, and up to {downloadsFree} more downloads with your API key, never through share links or public files. Past the included storage, new uploads are refused until there is room.",
         "notes": [
           "For businesses and professionals. Filelayer does not keep a backup copy of your files."
         ]
@@ -42,14 +43,20 @@
       "pro": {
         "name": "Pro",
         "for": "Apps in production",
-        "over": "Billed at the prices below, up to a monthly spending limit you set."
+        "open": {
+          "badge": "Open",
+          "label": "Create an account",
+          "href": "/guides/add-file-uploads#on-filelayer-managed"
+        },
+        "over": "Never more than its price, plus the taxes that apply: extra usage cannot be bought yet. Share links and public files stop when the month's included units are used. Past the included units, requests that would cost more are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsPro} more downloads with your API key, never through share links or public files. Past the included storage, new uploads are refused until there is room."
       }
     },
-    "orderText": "What a plan includes is used first. Only what goes past it is billed, and only on Pro.",
-    "limitText": "On Pro you set a monthly spending limit. Past it, requests that would cost more are refused with an error your app can read, and nothing is deleted. Free has no extra charges at all.",
+    "orderText": "What a plan includes is used first. Only what goes past it would be billed, only on Pro, and only once extra usage can be bought.",
+    "limitText": "Until extra usage can be bought, the spending limit on Pro is 0: past what the plan includes, requests that would cost more are refused with an error your app can read, and nothing is deleted. Free has no extra charges at all.",
     "preview": "Preview (not open yet)",
-    "previewLine": "The Free plan of Filelayer Managed is open. Pro is not open yet.",
-    "notOpen": "Not open yet"
+    "statusLine": "The Free plan of Filelayer Managed is open, and so is Pro.",
+    "notOpen": "Not open yet",
+    "overageNotOpen": "Extra usage past what Pro includes cannot be bought yet. These are its approved prices for when it can; until then, a month of Pro costs its price, plus the taxes that apply, and no more."
   },
   "units": {
     "intro": "A unit is how operations are counted. Reading costs one; an upload costs more as the file gets bigger, because storing it costs more.",
@@ -58,7 +65,7 @@
     "metadataText": "A metadata call",
     "uploadText": "An upload, for each started block",
     "countsText": "Units count every authenticated operation the service answers, including those that end in 400, 403 or 404. Operations answered with 401, 429 or a 5xx error are not counted. Refused requests to share links and public files are not counted either.",
-    "visitorsText": "On Free, share links and public files stop opening when your account has used {visitors} of the month's units, which is {visitorsFree}, so that visitors cannot use up the units your own app needs. They open again on the first day of the next month, at 00:00 UTC. On Pro, they stop opening at your spending limit, and with a limit of 0, when the month's included units are used. They open again when what the month has cost beyond the plan's price is below your limit again: when a new month starts, at 00:00 UTC, or when you raise the limit."
+    "visitorsText": "On Free, share links and public files stop opening when your account has used {visitors} of the month's units, which is {visitorsFree}, so that visitors cannot use up the units your own app needs. They open again on the first day of the next month, at 00:00 UTC. On Pro, while extra usage cannot be bought, they stop opening when the month's included units are used, and open again when a new month starts, at 00:00 UTC."
   },
   "scenarios": {
     "title": "From a side project to a document platform",
@@ -68,6 +75,7 @@
     "loadLabel": "not yet load-tested at this scale",
     "underLoad": "under what a load test on staging sustained on {date}; not a production ceiling",
     "proNotOpen": "Needs Pro, which cannot be bought yet.",
+    "pastPlan": "Past what Pro includes; extra usage cannot be bought yet.",
     "noBackup": "None of these is a production setup: Filelayer does not keep a backup copy of your files.",
     "sameFormula": "Past the last one, the same formula keeps applying.",
     "slider": "Kind of product",
@@ -569,11 +577,11 @@
   "faq": [
     {
       "q": "What happens if I go over what my plan includes?",
-      "a": "On Free, nothing is charged. Share links and public files stop at {visitors} of the month's units. Past the included units, requests are refused until the next month. You can still list and delete files, and download them with your API key up to a further {allowance}. Past the included storage, new uploads are refused until files leave the trash for good and make room. A file in the trash counts until its trash period ends: 30 days, unless your app sets another, and never less than 1 day. Pro is not open yet; on Pro, what goes past the plan is billed at the prices above, and never past the spending limit you set."
+      "a": "On Free, nothing is charged. Share links and public files stop at {visitors} of the month's units. Past the included units, requests are refused until the next month. You can still list and delete files, and download up to {downloadsFree} more with your API key, never through share links or public files. Past the included storage, new uploads are refused until files leave the trash for good and make room. A file in the trash counts until its trash period ends: 30 days, unless your app sets another, and never less than 1 day. On Pro, extra usage cannot be bought yet, so nothing past the plan's price and the taxes that apply is charged. Share links and public files stop when the month's included units are used. Past those units, requests that would cost more are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsPro} more downloads with your API key, never through share links or public files. Past its included storage, new uploads are refused until there is room."
     },
     {
       "q": "How am I billed?",
-      "a": "Monthly, in US dollars, by Technology Pro Bono S.L., with payments processed by Stripe. Card payments are not switched on yet; until they are, no account is charged."
+      "a": "Free is never charged. Pro is paid monthly by card, in US dollars, to Technology Pro Bono S.L., on Stripe's page; Stripe processes the payment and issues the invoice. The first charge covers the days left in the month; from the 1st, it is the plan's price each month, plus the taxes that apply, until you cancel."
     },
     {
       "q": "Can I move between self-hosted and Managed?",
