@@ -1,7 +1,6 @@
 // Every step below is a real call into filelayer, as published on npm.
 // PGlite is PostgreSQL compiled to WebAssembly and memory() keeps the bytes in memory, so nothing
 // leaves this process: no account, no key, no bucket.
-import { createServer } from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { filelayer, memory } from 'filelayer';
 import { createClient } from 'filelayer/client';
@@ -22,28 +21,20 @@ const fl = filelayer({
   },
 });
 
-// The handler, on a plain Node server: the same fl.handlers.fetch you mount in Next.js or Express.
-const server = createServer(async (req, res) => {
-  const chunks = [];
-  for await (const c of req) chunks.push(c);
-  const body = chunks.length ? Buffer.concat(chunks) : undefined;
-  const response = await fl.handlers.fetch(new Request(`http://127.0.0.1:3000${req.url}`, { method: req.method, headers: req.headers, body: body && req.method !== 'GET' && req.method !== 'HEAD' ? body : undefined }));
-  res.writeHead(response.status, Object.fromEntries(response.headers));
-  res.end(Buffer.from(await response.arrayBuffer()));
-});
-await new Promise((resolve) => server.listen(3000, '127.0.0.1', resolve));
-step(1, 'Start filelayer on PGlite with in-memory storage, its handler on 127.0.0.1:3000', 'ready');
+// No port is opened: the browser client's requests go straight to fl.handlers.fetch, the same
+// handler you mount in Next.js (fl.handlers.next) or Express (fl.handlers.express).
+step(1, 'Start filelayer on PGlite with in-memory storage', 'ready');
 
 // The browser client, as your page runs it. Its requests carry the demo session cookie of whoever
 // is signed in; in a browser, the browser sends your app's own cookie.
-const send = globalThis.fetch;
 let signedIn = null;
-globalThis.fetch = (url, init = {}) => {
+const send = (url, init = {}) => {
   const headers = new Headers(init.headers);
   if (signedIn) headers.set('cookie', `session=${signedIn}`);
   headers.set('origin', 'http://127.0.0.1:3000');
-  return send(url, { ...init, headers });
+  return fl.handlers.fetch(new Request(url, { ...init, headers }));
 };
+globalThis.fetch = send;
 const files = createClient({ baseUrl: 'http://127.0.0.1:3000/api/filelayer' });
 const status = (e) => `${e.status} ${e.code}`;
 
@@ -90,4 +81,3 @@ for (const e of events) {
   console.log(`   ${e.action}, ${who}: ${e.reason}`);
 }
 
-server.close();

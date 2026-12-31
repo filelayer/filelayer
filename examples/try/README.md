@@ -8,7 +8,8 @@ a session until alice revokes it, and the audit trail records both refusals.
 [![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/filelayer/filelayer/tree/main/examples/try?file=demo.mjs)
 
 PGlite (PostgreSQL compiled to WebAssembly) is the database and `memory()` the
-storage, so nothing leaves the process. The session is a demo cookie naming
+storage, and the browser client's requests go straight to the handler, so
+nothing leaves the process and no port is opened. The session is a demo cookie naming
 alice or bob; in your app, `resolveActor` reads your own auth. Or run it on
 your machine, with Node 22.18 or later:
 
@@ -24,11 +25,11 @@ npm start
 From a real run on Node 22. The file id and the link secret differ on every run.
 
 ```
-1. Start filelayer on PGlite with in-memory storage, its handler on 127.0.0.1:3000
+1. Start filelayer on PGlite with in-memory storage
    -> ready
 
 2. alice (workspace acme) uploads q4.pdf
-   -> file_01mb5zmbrhfvk811by9bp02gh8, 13 bytes
+   -> file_01mb5zvt0xetxtesxd8fjkcpt1, 13 bytes
 
 3. bob, from workspace globex, asks for it by its id
    -> refused: 404 not_found
@@ -37,7 +38,7 @@ From a real run on Node 22. The file id and the link secret differ on every run.
    -> refused: 404 not_found; status, code and message the same as in step 3
 
 5. alice creates a share link (1 hour, at most 3 downloads)
-   -> http://127.0.0.1:3000/api/filelayer/l/B4idOg0KnkkriFWv-by72bDhdGD971gMAv6tV6V8Ki4
+   -> http://127.0.0.1:3000/api/filelayer/l/q9AiBtSJL0TNnFUjqnH6OeBshQY_3-_bO55ffm0v4ls
 
 6. Someone with the link and no session opens it
    -> 200, "Q4 board deck"
