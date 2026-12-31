@@ -45,6 +45,9 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   `ExperimentalWarning: stripTypeScriptTypes is an experimental feature`, on
   Node 22 and 26. In 1.0.0-alpha.6 it was the first line init printed there.
   Nothing to change.
+- The browser client, run from Node 26 (a script, a test), no longer prints
+  `ExperimentalWarning: localStorage is not available` when it resumes or
+  starts an upload. Nothing to change.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 
