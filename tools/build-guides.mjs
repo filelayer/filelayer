@@ -1050,6 +1050,7 @@ function page({ url, source, title, tabTitle = null, lede, body, post = null, bl
   const authorNote = post ? `\n<aside class="author-note">\n<p>${post.authorNote}</p>\n</aside>` : '';
 
   if (lang === 'es' && samples) throw new Error(`${source}: a Spanish page with code that CI checks needs a Spanish sentence about it in its footer; there is none yet`);
+  if (lang === 'es' && (climb || post || blogIndex || url.includes('/compare/'))) throw new Error(`${source}: the Spanish footer links All guides only; a Spanish dispatch, article or comparison needs its own link there first`);
   const foot = lang === 'es' ? footEs() : footEn();
   return `<!doctype html>
 <html lang="${lang}">
@@ -1548,6 +1549,19 @@ if (process.argv.includes('--a1-self-test')) {
   if (!samplesRun('docs/QUICKSTART.md') || !samplesRun('docs/guides/private-file-uploads.md') || samplesRun('blog/404-not-403-when-someone-loses-access.md') || samplesRun('docs/guides/README.md')) {
     failed++;
     console.error('  a1 self-test FAILED: the footer claim about executed TypeScript is not limited to the files check:docs runs');
+  }
+  // A Spanish page gets the Spanish footer, and is refused where that footer
+  // would say something false or leave out a sentence: code that CI runs (it
+  // has no Spanish sentence for that), or a dispatch, article or comparison
+  // (it links All guides only).
+  {
+    const es = (extra) => { try { return page({ url: `${SITE}/self-test`, source: 'docs/managed/datos-en-la-ue.md', title: 'T', lede: 'L', body: '<h1>T</h1>', lang: 'es', ...extra }); } catch (e) { return String(e.message); } };
+    const plain = es({});
+    if (!plain.includes('<footer class="guide-foot">') || !plain.includes('Esta página se genera desde') || plain.includes('This page is generated from')) { failed++; console.error('  a1 self-test FAILED: a Spanish page does not get the Spanish footer'); }
+    if (!es({ source: 'docs/QUICKSTART.md', body: '<h1>T</h1>\n<pre><code class="lang-ts">const a = 1;</code></pre>' }).includes('needs a Spanish sentence about it')) { failed++; console.error('  a1 self-test FAILED: a Spanish page with code that CI runs is accepted with no Spanish sentence for it'); }
+    for (const [what, extra] of [['dispatch', { climb: {} }], ['article', { post: { date: '2027-01-01', author: 'T', library: 'filelayer' } }], ['blog index', { blogIndex: true }], ['comparison', { url: `${SITE}/compare/self-test` }]]) {
+      if (!es(extra).includes('the Spanish footer links All guides only')) { failed++; console.error(`  a1 self-test FAILED: a Spanish ${what} is accepted with a footer that links All guides`); }
+    }
   }
   // And through the page a post really gets: a filelayer post with a ts block
   // opens without the earlier library's line and says nothing about CI running
