@@ -10,7 +10,7 @@ In alpha. What may still change before 1.0 is in its
 [stability policy](https://filelayer.dev/stability).
 
 - **No runtime dependencies.** You install `pg` for your own Postgres.
-- **Run against real storage once a day.** `s3()` is tested once a day against a real Cloudflare R2 bucket, since 18 December 2026. The run of 20 December 2026: 211 passed, 0 failed, 6 skipped. [Every run is public](https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson), failures included.
+- **Run against real storage once a day.** `s3()` is tested once a day against a real Cloudflare R2 bucket, since 18 December 2026. The same daily run, in [proof.yml](https://github.com/filelayer/filelayer/blob/main/.github/workflows/proof.yml), has had a job against a real AWS S3 bucket since 30 December 2026; its first run, that day: 488 passed, 0 failed, 6 skipped, as on R2. Each run tests the code on the a1-core branch, and the dates are UTC. [Every run is public](https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson), failures included.
 - **You can test your own app.** `npx filelayer prove_isolation` uses the sessions of two real users and tries to reach one's file as the other.
 - **Signed provenance on npm.** Every 1.0.0 alpha ties back to the commit and the workflow that built it.
 - **Open source, Apache-2.0**, with a patent grant.
