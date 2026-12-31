@@ -798,7 +798,11 @@ export class Core {
       if (f.retain_until && f.retain_until.getTime() > Date.now()) {
         return this.#deny(p, action, new FilelayerError('retention_hold', undefined, { details: { retainUntil: iso(f.retain_until) } }), { fileId: f.id });
       }
-      const purgeAfter = new Date(Date.now() + seconds(this.settings.trashRetention) * 1000);
+      // purgeAfter is set on the database's clock, the one the trash listing, files.restore and the purge
+      // job compare it with: on this server's clock, a server ahead or behind of the database moved the
+      // purge by the difference (b2, alpha.7). The length comes from this request's settings, as a
+      // parameter, never as SQL text: in Managed, each client's settings differ.
+      const retentionSecs = seconds(this.settings.trashRetention);
       // The update decides, not the read above: two deletes at once both read the file as ready. The
       // one whose update finds it already trashed changes nothing and gets the same not_found as a
       // delete sent after it: no second purge job, no second file.trash.
@@ -806,14 +810,17 @@ export class Core {
       // writes retain_until itself) or a clock on this server ahead of the database's cannot let the file
       // through (06, 31 Dec 2026). The read above stays, so a file plainly under hold costs no transaction.
       const trashed = await inTransaction(this.db, async (tx) => {
-        const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = $3, updated_at = now()
-                                   WHERE id = $1 AND state = 'ready' AND (retain_until IS NULL OR retain_until <= now()) RETURNING id`, [f.id, p.actorId, purgeAfter]);
+        const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = now() + make_interval(secs => $3::double precision), updated_at = now()
+                                   WHERE id = $1 AND state = 'ready' AND (retain_until IS NULL OR retain_until <= now()) RETURNING id`, [f.id, p.actorId, retentionSecs]);
         if (r.rows.length === 0) {
           const held = (await tx.query<{ retain_until: Date }>(`SELECT retain_until FROM filelayer.file WHERE id = $1 AND state = 'ready' AND retain_until > now()`, [f.id])).rows[0];
           return held ? held.retain_until : false;
         }
         await tx.query(`UPDATE filelayer."grant" SET revoked_at = now(), revoke_reason = 'file_trashed' WHERE file_id = $1 AND subject_type = 'link' AND revoked_at IS NULL`, [f.id]);
-        await tx.query(`INSERT INTO filelayer.job (id, project_id, workspace_id, kind, file_id, run_after) VALUES ($1, $2, $3, 'purge_file', $4, $5)`, [uuidv7(), p.projectId, p.workspaceId, f.id, purgeAfter]);
+        // run_after is read from the row in SQL, not through a JS Date, which keeps milliseconds only: the job
+        // would be due up to 1 ms before the file is.
+        await tx.query(`INSERT INTO filelayer.job (id, project_id, workspace_id, kind, file_id, run_after)
+                        SELECT $1, $2, $3, 'purge_file', id, purge_after FROM filelayer.file WHERE id = $4`, [uuidv7(), p.projectId, p.workspaceId, f.id]);
         return true;
       });
       if (trashed instanceof Date) return this.#deny(p, action, new FilelayerError('retention_hold', undefined, { details: { retainUntil: iso(trashed) } }), { fileId: f.id });
@@ -942,7 +949,8 @@ export class Core {
       const multipart = b.size > this.settings.multipartThresholdBytes;
       const partSize = multipart ? Math.max(PART_SIZE, Math.ceil(b.size / MAX_PARTS)) : null;
       const partCount = partSize ? Math.ceil(b.size / partSize) : null;
-      const expires = new Date(Date.now() + (multipart ? MULTIPART_UPLOAD_HOURS : SINGLE_UPLOAD_HOURS) * 3600_000);
+      // The upload's lifetime, set on the database's clock in the insert below (b2, alpha.7).
+      const lifetimeSecs = (multipart ? MULTIPART_UPLOAD_HOURS : SINGLE_UPLOAD_HOURS) * 3600;
       const key = `${this.#keyPrefix}w/${p.workspaceId}/f/${fileId}/v/${versionId}`;
       // On a signing store even a single PUT is the one part of a multipart upload: completing it
       // ends the store's upload, so the signed URL cannot replace the bytes afterwards.
@@ -962,7 +970,7 @@ export class Core {
         const r = await this.db.query(
         `WITH s AS (INSERT INTO filelayer.upload_session (id, file_id, version_id, workspace_id, project_id, actor_id, strategy, declared_size, declared_content_type,
                                                requested_access, part_size, part_count, store_upload_id, state, idempotency_key, request_hash, expires_at)
-                    VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, $19)
+                    VALUES ($12, $1, $7, $3, $2, $4, $13, $10, $11, $14, $15, $16, $20, 'open', $17, $18, now() + make_interval(secs => $19::double precision))
                     ON CONFLICT (workspace_id, actor_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id),
               f AS (INSERT INTO filelayer.file (id, project_id, workspace_id, owner_id, name, state, metadata) SELECT $1, $2, $3, $4, $5, 'uploading', $6 WHERE EXISTS (SELECT 1 FROM s) RETURNING id),
               v AS (INSERT INTO filelayer.file_version (id, file_id, workspace_id, project_id, number, storage_location_id, storage_key, size_bytes, content_type, state, created_by)
@@ -970,7 +978,7 @@ export class Core {
          SELECT id FROM s`,
         [fileId, p.projectId, p.workspaceId, p.actorId, b.name, JSON.stringify(b.metadata ?? {}),
           versionId, this.#locationId, key, b.size, contentType,
-          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, expires, storeUploadId]);
+          uploadId, multipart ? 'multipart' : 'single', access, partSize, partCount, meta.idempotencyKey ?? null, requestHash, lifetimeSecs, storeUploadId]);
         wrote = r.rows.length > 0;
       } catch (e) {
         if (storeUploadId !== null && signs(this.storage)) {
@@ -1026,7 +1034,7 @@ export class Core {
       const u = await this.#upload(p, uploadId, action);
       if (u.state === 'completed') return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
       this.#mustBeOpen(u);
-      if (u.expires_at.getTime() <= Date.now()) {
+      if (u.lapsed) {
         await this.db.query(`UPDATE filelayer.upload_session SET state = 'expired', closed_at = now() WHERE id = $1`, [u.id]);
         return this.#deny(p, action, new FilelayerError('upload_expired'), { uploadId: u.id, fileId: u.file_id });
       }
@@ -1162,7 +1170,7 @@ export class Core {
   async #upload(p: Principal, uploadParam: unknown, action: string | null, adminsToo = false): Promise<UploadRow> {
     const id = decodeId('upl', uploadParam, 'uploadId');
     const r = await this.db.query<UploadRow>(
-      `SELECT u.*, v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.id = $1 AND u.workspace_id = $2`, [id, p.workspaceId]);
+      `SELECT u.*, v.storage_key, u.expires_at <= now() AS lapsed, greatest(0, extract(epoch FROM u.expires_at - now()) * 1000)::float8 AS remaining_ms FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.id = $1 AND u.workspace_id = $2`, [id, p.workspaceId]);
     const u = r.rows[0];
     const mine = u && p.role !== null && (u.actor_id === p.actorId || (adminsToo && ROLE_RANK[p.role] >= ROLE_RANK.admin));
     if (!u || !mine) {
@@ -1198,14 +1206,14 @@ export class Core {
 
   #mustBeOpen(u: UploadRow): void {
     if (u.state === 'completed' || u.state === 'aborted') throw new FilelayerError('upload_closed');
-    if (u.state === 'expired' || u.expires_at.getTime() <= Date.now()) throw new FilelayerError('upload_expired');
+    if (u.state === 'expired' || u.lapsed) throw new FilelayerError('upload_expired');
   }
 
   async #uploadView(uploadId: string, p: Principal, withParts = false): Promise<Upload> {
     const r = await this.db.query<UploadRow>(
-      `SELECT u.*, v.storage_key FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.id = $1 AND u.workspace_id = $2`, [uploadId, p.workspaceId]);
+      `SELECT u.*, v.storage_key, u.expires_at <= now() AS lapsed, greatest(0, extract(epoch FROM u.expires_at - now()) * 1000)::float8 AS remaining_ms FROM filelayer.upload_session u JOIN filelayer.file_version v ON v.id = u.version_id WHERE u.id = $1 AND u.workspace_id = $2`, [uploadId, p.workspaceId]);
     const u = r.rows[0]!;
-    const state = u.state === 'open' && u.expires_at.getTime() <= Date.now() ? 'expired' : u.state === 'completing' ? 'open' : u.state;
+    const state = u.state === 'open' && u.lapsed ? 'expired' : u.state === 'completing' ? 'open' : u.state;
     const view: Upload = {
       id: encodeId('upl', u.id),
       fileId: encodeId('file', u.file_id),
@@ -1244,7 +1252,10 @@ export class Core {
   #signedPut(u: UploadRow, part: number | null): SignedRequest {
     const declared = Number(u.declared_size);
     const size = part === null ? declared : part < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1);
-    const exp = Math.min(u.expires_at.getTime(), Date.now() + SIGNED_PART_MINUTES * 60_000);
+    // The URL is signed and checked on this server's clock, so its end is this clock's now plus what the
+    // upload has left by the database's clock (b2, alpha.7), never the upload's expiresAt itself, which
+    // is a database time: on a server ahead of the database that was already in the past.
+    const exp = Date.now() + Math.min(u.remaining_ms, SIGNED_PART_MINUTES * 60_000);
     if (signs(this.storage)) {
       const seconds = Math.max(1, Math.floor((exp - Date.now()) / 1000));
       const signed = this.storage.signPart(u.storage_key, u.store_upload_id!, part ?? 1, size, seconds) as SignedRequest;
@@ -1380,9 +1391,10 @@ export class Core {
         // ON CONFLICT DO NOTHING on the Idempotency-Key's index, as in uploads.create.
         const r = await tx.query(
           `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
-           VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, $6, $7, $8, $9, $10)
+           VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, now() + make_interval(secs => $6::double precision), $7, $8, $9, $10)
            ON CONFLICT (workspace_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id`,
-          [id, p.projectId, p.workspaceId, f.id, hash(secret), new Date(Date.now() + lifetime * 1000), b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
+          // The expiry is on the database's clock, the one links.resolve compares it with (b2, alpha.7).
+          [id, p.projectId, p.workspaceId, f.id, hash(secret), lifetime, b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
         return r.rows.length ? null : 'taken' as const;
       });
       if (late === 'gone') return this.#deny(p, action, new FilelayerError('not_found'), { fileId: f.id });
@@ -1426,10 +1438,11 @@ export class Core {
   };
 
   async #share(id: string, url: string | null): Promise<Share> {
-    const g = (await this.db.query<{ id: string; file_id: string; expires_at: Date; max_downloads: number | null; download_count: number; created_by_ext: string | null; created_at: Date; revoked_at: Date | null; file_state: string }>(
-      `SELECT g.*, a.external_id AS created_by_ext, f.state AS file_state FROM filelayer."grant" g
+    // unexpired on the database's clock, the one links.resolve decides with (b2, alpha.7).
+    const g = (await this.db.query<{ id: string; file_id: string; expires_at: Date; max_downloads: number | null; download_count: number; created_by_ext: string | null; created_at: Date; revoked_at: Date | null; file_state: string; unexpired: boolean }>(
+      `SELECT g.*, a.external_id AS created_by_ext, f.state AS file_state, g.expires_at > now() AS unexpired FROM filelayer."grant" g
          JOIN filelayer.file f ON f.id = g.file_id LEFT JOIN filelayer.actor a ON a.id = g.created_by WHERE g.id = $1 AND g.project_id = $2`, [id, this.projectId])).rows[0]!;
-    const active = !g.revoked_at && g.expires_at.getTime() > Date.now() && (g.max_downloads === null || g.download_count < g.max_downloads) && g.file_state === 'ready';
+    const active = !g.revoked_at && g.unexpired && (g.max_downloads === null || g.download_count < g.max_downloads) && g.file_state === 'ready';
     return {
       id: encodeId('shr', g.id),
       kind: 'link',
@@ -2272,6 +2285,10 @@ interface UploadRow {
   state: 'open' | 'completing' | 'completed' | 'aborted' | 'expired';
   expires_at: Date;
   storage_key: string;
+  /** expires_at has passed, by the database's clock (b2, alpha.7). */
+  lapsed: boolean;
+  /** What the upload has left, in ms, by the database's clock; 0 once it has lapsed. */
+  remaining_ms: number;
 }
 
 /** The SDK's options carry the actor beside the operation's own fields. */
