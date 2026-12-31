@@ -27,7 +27,7 @@ If it has to be zero, the bytes have to go through something that checks. Self-h
 
 ## Caches
 
-The third clock is caching: anything sent with a public cache header can be served from a browser or a CDN after you change your mind. When Filelayer's handler answers a link or a private file itself, it sends `private, no-store`; with the default redirect, the bytes come from the bucket, at a signed URL that lives its 60 seconds by default. A public file, without your own access rule, goes out as `public, max-age=300`, so a cache may serve it for up to five minutes after you make it private. That number is also on the LIMITATIONS page.
+The third clock is caching: anything sent with a public cache header can be served from a browser or a CDN after you change your mind. Filelayer's answers for a link or a private file are sent as `private, no-store`, whether the handler streams the bytes or redirects to the bucket. After a redirect the bytes come from the bucket, and Filelayer adds no cache header to that answer: any caching of it is up to the bucket's own settings. A public file is the one case with a cache lifetime, and only when the handler streams its bytes itself: with `delivery: "proxy"`, or with a store that does not sign URLs (`disk()`, or `r2()`, the Worker binding). There, without your own access rule, it goes out as `public, max-age=300`, so a cache may serve it for up to five minutes after you make it private. That number is also on the LIMITATIONS page. With the default redirect on a store that signs, a public file's answer is a redirect sent as `private, no-store` too.
 
 ## Storage that signs its own URLs
 
