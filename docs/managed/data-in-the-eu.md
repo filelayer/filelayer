@@ -39,7 +39,7 @@ A summary. Clause 10 of the data processing agreement has every case.
 
 - **Our own log lines** have no file contents and no per-request log, and are kept for 7 days at most.
 - **Usage analytics** (project, operation, region, result, units and bytes) are kept for 3 months and are not stored in the project's region.
-- **Cloudflare's network request logs** (IP address, path, query, user agent) are kept for at least 31 days and can be stored outside the project's region. We do not put secrets or file names in URLs.
+- **Cloudflare's network request logs** (IP address, path, query, user agent) are kept for at least 31 days and can be stored outside the project's region. Our URLs carry no file names, no share-link secrets and no ids of your app's users. A download URL carries an encrypted token, valid for 5 minutes at most; its path, with the token, stays in these logs. An upload goes to a signed URL on R2, not through our domains.
 - Neon keeps its own operational and security logs, for periods Neon sets.
 
 ## Sub-processors

@@ -39,7 +39,7 @@ Un resumen. La cláusula 10 del contrato de encargado del tratamiento tiene todo
 
 - **Nuestras propias líneas de registro** no tienen contenido de archivos ni un registro por petición, y se guardan 7 días como máximo.
 - **La analítica de uso** (proyecto, operación, región, resultado, unidades y bytes) se guarda 3 meses y no se guarda en la región del proyecto.
-- **Los registros de peticiones de la red de Cloudflare** (dirección IP, ruta, query, user agent) se guardan al menos 31 días y pueden guardarse fuera de la región del proyecto. No ponemos secretos ni nombres de archivo en las URL.
+- **Los registros de peticiones de la red de Cloudflare** (dirección IP, ruta, query, user agent) se guardan al menos 31 días y pueden guardarse fuera de la región del proyecto. Nuestras URL no llevan nombres de archivo, secretos de enlaces ni ids de los usuarios de tu app. Una URL de descarga lleva un token cifrado que vale como mucho 5 minutos; su ruta, con el token, queda en estos registros. Una subida va a una URL firmada de R2, no por nuestros dominios.
 - Neon guarda sus propios registros operativos y de seguridad, durante los plazos que fija Neon.
 
 ## Subencargados
