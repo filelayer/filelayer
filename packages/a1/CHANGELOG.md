@@ -6,7 +6,7 @@ format; each entry says what to change.
 
 ## Unreleased
 
-Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release refuses file names that can display as a different name.
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release refuses file names that can display as a different name, and times the end of a link, an upload, the trash and a retention hold by the database's clock instead of the app server's.
 
 - Breaking: `uploads.create` refuses a `name` with an invisible formatting
   character, with the same `400 invalid_argument` (`param: "body.name"`) as a
@@ -21,6 +21,26 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
 - Files already stored keep their names. Answers now describe a name with
   `StoredFileName`, which is `FileName` without the new refusals, so a file
   uploaded before this release still lists, reads and downloads.
+- Links, uploads and the trash expire by the database's clock. In
+  1.0.0-alpha.6 and earlier, a trashed file's `purgeAfter`, a link's
+  `expiresAt` and an upload's `expiresAt` were set from the app server's
+  clock, and a link's `active` in `shares.list` and an upload's `expired`
+  state were read against it, while the purge, the trash listing,
+  `files.restore` and opening a link compared them with the database's. A
+  server whose clock was off moved each by the difference: on one two days
+  behind the database, a link of seven days lasted five, and one of a day had
+  expired before it was made. Signed URLs and the handler's tokens still use
+  the clock of the server that signs them (LIMITATIONS.md). Nothing to change.
+- `files.delete` checks a retention hold on the database's clock, only in
+  the statement that moves the file to the trash. In 1.0.0-alpha.6 and
+  earlier it compared `retain_until` with the app server's clock, before
+  that statement, so a hold your app set while a delete was on its way, or a
+  server clock ahead of the database's, could let a held file into the
+  trash. Nothing to change.
+- A refused share link writes about one denial an hour per link and reason
+  to the audit trail, as the reference says. In 1.0.0-alpha.6 and earlier,
+  refusals of the same link arriving at once could write more than one. Nothing to
+  change.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 

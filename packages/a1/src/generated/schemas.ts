@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 c3505bc3cf2ea58b). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -236,7 +236,7 @@ export const SCHEMAS = {
         "visible": {
           "type": "string",
           "pattern": "^[0-9A-Za-z]{8}$",
-          "description": "The first 8 random characters, to tell keys apart in a list."
+          "description": "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
         },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
@@ -298,12 +298,12 @@ export const SCHEMAS = {
         "key": {
           "type": "string",
           "pattern": "^fl_(live|test)_[0-9A-Za-z]{38}$",
-          "description": "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash."
+          "description": "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. After the prefix come 32 random characters and 6 of a CRC32 checksum over everything before them, which catches a key copied wrong; it is not a secret and proves nothing."
         },
         "visible": {
           "type": "string",
           "pattern": "^[0-9A-Za-z]{8}$",
-          "description": "The first 8 random characters, to tell keys apart in a list."
+          "description": "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
         },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"

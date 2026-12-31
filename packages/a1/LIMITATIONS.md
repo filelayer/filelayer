@@ -138,6 +138,10 @@ and what to do. `migrate()` updates the schema in place.
   `migrations: 'deploy'`, when you call it. A short-lived process, such as a
   serverless function, may never run them: call `jobs.run` on a schedule. A backup of your database keeps the
   names of files purged after it was taken.
+- Two clocks decide time. The database's decides when a link, an upload,
+  the trash and a retention hold end. The clock of the server that signs them
+  decides when a signed URL (a download, an upload's PUT) and the handler's
+  own tokens stop working: keep that server's clock synchronized.
 
 ## Storage
 

@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 c3505bc3cf2ea58b). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 0b34d74c7dbee18b). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -72,7 +72,7 @@ export type ApiKey = {
   projectId: ProjectId;
   name: string | null;
   environment: Environment;
-  /** The first 8 random characters, to tell keys apart in a list. */
+  /** The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate. */
   visible: string;
   createdAt: Timestamp;
   lastUsedAt: Timestamp | null;
@@ -85,9 +85,9 @@ export type NewApiKey = {
   projectId: ProjectId;
   name: string | null;
   environment: Environment;
-  /** The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. */
+  /** The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. After the prefix come 32 random characters and 6 of a CRC32 checksum over everything before them, which catches a key copied wrong; it is not a secret and proves nothing. */
   key: string;
-  /** The first 8 random characters, to tell keys apart in a list. */
+  /** The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate. */
   visible: string;
   createdAt: Timestamp;
   lastUsedAt: Timestamp | null;
@@ -720,7 +720,7 @@ export type FilesRestoreOptions = {
 };
 export type FilesRestoreResult = FileObject;
 
-/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks). */
+/** Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. When the handler streams the bytes (delivery proxy, disk(), memory(), the r2() binding), a copy cached as public, max-age=300 (without fileAccess) can still be served for up to 5 minutes; with the default redirect on a store that signs, the handler answers 302 private, no-store, and a signed URL already issued keeps working for downloadUrlLifetime. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks). */
 
 export type FilesSetAccessPath = {
   fileId: FileId;

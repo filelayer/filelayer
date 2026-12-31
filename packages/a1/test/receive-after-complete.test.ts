@@ -99,14 +99,15 @@ for (const [name, make] of STORES) {
   });
 
   test(`${name}: an abort crossed by a PUT leaves no bytes (06, H1)`, async () => {
-    // The PUT lands after abort has read the version's key and before it claims the session.
+    // The PUT lands after abort has read the version's key and before it claims the session. The read is
+    // matched on its start and its table, not on its column list, which grows (b2 added two columns).
     const { db, fl, keys, u, put } = await setup(make);
     assert.equal((await put(GOOD)).status, 200);
     const real = db.query.bind(db);
     let armed = true;
     (db as unknown as { query: unknown }).query = async (sql: string, params?: unknown[]) => {
       const r = await real(sql, params as never);
-      if (armed && /SELECT u\.\*, v\.storage_key FROM filelayer\.upload_session u/.test(sql)) {
+      if (armed && /SELECT u\.\*, v\.storage_key\b[^;]*? FROM filelayer\.upload_session u /.test(sql)) {
         armed = false;
         assert.equal((await put(EVIL)).status, 200);
       }
@@ -129,7 +130,7 @@ for (const [name, make] of STORES) {
     let armed = true;
     (db as unknown as { query: unknown }).query = async (sql: string, params?: unknown[]) => {
       const r = await real(sql, params as never);
-      if (armed && /SELECT u\.\*, v\.storage_key FROM filelayer\.upload_session u/.test(sql)) {
+      if (armed && /SELECT u\.\*, v\.storage_key\b[^;]*? FROM filelayer\.upload_session u /.test(sql)) {
         armed = false;
         assert.equal((await put(EVIL)).status, 200);
       }
