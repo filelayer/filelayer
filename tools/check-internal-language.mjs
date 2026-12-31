@@ -158,6 +158,28 @@ const terms = config.terms.map((t) => ({
   allowRe: t.allowIfLineMatches ? new RegExp(t.allowIfLineMatches) : null,
 }));
 
+// A term may carry `examples`: lines it must flag and lines it must not, read
+// with the same pattern and the same allowIfLineMatches as the scan. Without
+// them a pattern can be loosened, or narrowed past a real word, and the scan
+// still prints "clean": the pattern for 'auditor' matched inside the Spanish
+// 'auditor\u00eda' until its examples said it must not, and they say just as
+// firmly that English 'auditor' at the end of a line or before punctuation is
+// still caught.
+const flags = (term, line) => {
+  term.re.lastIndex = 0;
+  return term.re.test(line) && !term.allowRe?.test(line);
+};
+const badExamples = [];
+for (const term of terms) {
+  for (const line of term.examples?.match ?? []) if (!flags(term, line)) badExamples.push(`${term.id} does not flag ${JSON.stringify(line)}, which its examples say it must`);
+  for (const line of term.examples?.noMatch ?? []) if (flags(term, line)) badExamples.push(`${term.id} flags ${JSON.stringify(line)}, which its examples say it must not`);
+}
+if (badExamples.length > 0) {
+  console.error('check-internal-language: a term does not do what its examples say:\n');
+  for (const b of badExamples) console.error(`  ${b}`);
+  process.exit(1);
+}
+
 const exceptions = config.exceptions ?? [];
 function isExcepted(file, termId, line) {
   return exceptions.some(

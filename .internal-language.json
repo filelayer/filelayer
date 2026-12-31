@@ -132,7 +132,12 @@
     },
     {
       "id": "ambiguous-auditor",
-      "pattern": "\\bauditors?\\b",
+      "pattern": "\\bauditors?\\b(?![\\u00C0-\\u024F])",
+      "examples": {
+        "match": ["an auditor reads it", "for auditors", "ask an auditor.", "an auditor's notes", "auditor", "an auditor\u2014then", "auditor\u65e5"],
+        "noMatch": ["el registro de auditor\u00eda", "las auditor\u00edas", "a compliance auditor", "auditorium"]
+      },
+      "patternNote": "The lookahead is there because \\b ends a word at any letter outside a-z, so the plain \\bauditors?\\b matched the start of the Spanish auditoria with an accent, a word for the audit log itself, and failed a Spanish page on its own vocabulary.",
       "reason": "Ambiguous on its own. In this product an auditor is someone reading the audit log, so spell it 'compliance auditor' and the sentence cannot be read any other way. 'auditor' as an example user id in a string literal is fine.",
       "allowIfLineMatches": "compliance auditor|'auditor'|\"auditor\"|`auditor`"
     }
