@@ -158,7 +158,22 @@ const fail = (where, msg) => problems.push({ where, msg });
 // mean the same thing from two different depths. They are named here with that
 // reason, so "not in COPIES" stops being a silent state: a file under
 // `examples/` is either compared, or listed here as knowingly different.
+//
+// And one folder is deliberately NOT in @filelayer/core at all: examples/try is
+// the StackBlitz demo of the other package, `filelayer` (D225). It installs
+// filelayer from npm and its README sells filelayer, so shipping it inside
+// @filelayer/core would put another package's demo in this one. The rule above
+// assumed every folder under examples/ belonged to @filelayer/core; that held
+// until there were two packages, and it failed PR 154 on 31 Dec 2026. Such a
+// folder is named here with its reason, it must exist, and it must be ABSENT
+// from packages/core/examples, so the exemption cannot hide a stray copy.
+// check:try-demo is what checks examples/try.
 // -----------------------------------------------------------------------------
+const EXAMPLES_OTHER_PACKAGE = new Map([
+  ['examples/try', 'the StackBlitz demo of the filelayer package, checked by check:try-demo'],
+]);
+const inOtherPackage = (file) => [...EXAMPLES_OTHER_PACKAGE.keys()].some((dir) => file.startsWith(`${dir}/`));
+
 const EXAMPLES_REWRITTEN = new Map([
   ['examples/tier1-avatar/app.ts', 'imports the library by relative path, which differs by depth'],
   ['examples/tier2-user-files/app.ts', 'imports the library by relative path, which differs by depth'],
@@ -178,7 +193,7 @@ const EXAMPLES_REWRITTEN = new Map([
     return out;
   };
   for (const file of walk('examples').sort()) {
-    if (listed.has(file) || EXAMPLES_REWRITTEN.has(file)) continue;
+    if (listed.has(file) || EXAMPLES_REWRITTEN.has(file) || inOtherPackage(file)) continue;
     fail(
       file,
       'exists under examples/ and is neither in COPIES nor in EXAMPLES_REWRITTEN, so nothing ' +
@@ -186,6 +201,12 @@ const EXAMPLES_REWRITTEN = new Map([
         'ships whatever is in packages/core/examples -- not whatever is in examples/. Add it to ' +
         'COPIES with a reason, or to EXAMPLES_REWRITTEN with the reason it cannot be identical.',
     );
+  }
+  for (const [dir, why] of EXAMPLES_OTHER_PACKAGE) {
+    if (!existsSync(join(ROOT, dir))) fail(dir, `is in EXAMPLES_OTHER_PACKAGE ("${why}") but does not exist.`);
+    if (existsSync(join(ROOT, PKG_DIR, dir))) {
+      fail(dir, `is in EXAMPLES_OTHER_PACKAGE ("${why}"), so it must not be in ${PKG_DIR}/${dir}, and it is.`);
+    }
   }
   // And the reverse: a file named as knowingly-different must actually exist in
   // both places, or the exemption is excusing nothing and hiding a deletion.
