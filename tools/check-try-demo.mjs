@@ -16,7 +16,8 @@
  *      registry.npmjs.org, or StackBlitz installs something the pin does not say.
  *   3. THE OUTPUT. The README prints what the demo prints, line by line, with only the file id and
  *      the link secret normalized.
- *   4. THE RESULT. Steps 3, 4 and 7 must be refusals, step 4 must find bob's two answers the same,
+ *   4. THE RESULT. Steps 3, 4 and 7 must be refusals, step 4 must find bob's two answers the same
+ *      and the two messages it prints must be equal here, not only by the demo's word (06),
  *      step 6 must open the file, and no line may say "this would be a bug".
  *
  * It installs from the registry, so it needs the network, like check:published. --self-test
@@ -81,6 +82,12 @@ export function outputProblems(actual, readme) {
   for (const n of [3, 4]) if (!new RegExp(`^${n}\\. .*\\n   -> refused: 404 not_found`, 'm').test(actual)) out.push(`step ${n} is not a 404 refusal`);
   if (!/^7\. .*\n   -> 404$/m.test(actual)) out.push('step 7 is not a 404');
   if (!/the same as in step 3/.test(actual)) out.push("step 4 did not find bob's two answers the same");
+  // The demo's own verdict is not enough (06, S3): the two messages it printed must be equal here.
+  const message = (n) => new RegExp(`^${n}\\. .*\\n   -> refused: 404 not_found\\n   message: (.+)$`, 'm').exec(actual)?.[1];
+  const m3 = message(3);
+  const m4 = message(4);
+  if (!m3 || !m4) out.push('steps 3 and 4 do not both print a message');
+  else if (m3 !== m4) out.push(`steps 3 and 4 print different messages:\n    3: ${m3}\n    4: ${m4}`);
   if (!/^6\. .*\n   -> 200, "Q4 board deck"$/m.test(actual)) out.push('step 6 did not open the file');
   if (/this would be a bug/.test(actual)) out.push('the demo printed "this would be a bug"');
   return out;
@@ -122,6 +129,8 @@ try {
     control('an edited README line is refused', outputProblems(real, readme.replace('2 events', '3 events')).some((p) => p.startsWith('README and demo differ')));
     const different = real.replace('status, code and message the same as in step 3', 'status, code and message DIFFERENT from step 3: this would be a bug');
     control('a step 4 that finds the two answers different is refused', outputProblems(different, readme).includes("step 4 did not find bob's two answers the same"));
+    const lying = real.replace(/^(4\. .*\n   -> refused: 404 not_found\n   message: ).+$/m, '$1Not found.');
+    control("a step 4 whose message differs is refused, even when the demo says the same", outputProblems(lying, readme).some((p) => p.startsWith('steps 3 and 4 print different messages')));
     const skipped = runDemo(work(), (app) => {
       const p = join(app, 'demo.mjs');
       const s = readFileSync(p, 'utf8');
@@ -129,7 +138,7 @@ try {
       writeFileSync(p, s.replace('await files.unshare(share.id);', ''));
     });
     control('a demo that skips the revoke is refused (step 7 gives 200, not 404)', outputProblems(skipped, readme).includes('step 7 is not a 404'));
-    console.log(`check-try-demo --self-test: ${7 - bad}/7 controls behaved`);
+    console.log(`check-try-demo --self-test: ${8 - bad}/8 controls behaved`);
     process.exit(bad ? 1 : 0);
   }
 
