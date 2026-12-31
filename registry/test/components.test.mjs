@@ -13,6 +13,7 @@ const { ShareDialog } = await load('share-dialog');
 const { AuditLog } = await load('audit-log');
 const { FileUpload } = await load('file-upload');
 const { AccessList } = await load('access-list');
+const { FilelayerUploader } = await load('filelayer-uploader');
 
 const share = (id, extra = {}) => ({ id, kind: 'link', fileId: 'f1', expiresAt: '2030-01-01T00:00:00Z', maxDownloads: null, downloadCount: 0, createdBy: 'u1', createdAt: '2026-12-29T00:00:00Z', revokedAt: null, active: true, ...extra });
 const event = (id) => ({ id, at: '2026-12-29T00:00:00Z', action: 'file.download', decision: 'allow', reason: null, actor: 'u1', workspace: 'w1', fileId: 'f1', shareId: null, uploadId: null, private: false, external: false });
@@ -424,4 +425,57 @@ test('access: a file name and a user id are shown as text, not markup', async ()
   const { ui } = await accessList({}, [fo('f1', { name: '<b id="x">a</b>.pdf', uploadedBy: '<i id="y">u</i>' })]);
   assert.equal(ui.host.querySelector('#x') === null, true, 'the file name was rendered as markup');
   assert.equal(ui.host.querySelector('#y') === null, true, 'the user id was rendered as markup');
+});
+
+// The single-file uploader.
+async function pick(host, f) {
+  const input = host.querySelector('input[type="file"]');
+  Object.defineProperty(input, 'files', { value: [f], configurable: true });
+  await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+}
+const statusOf = (host) => host.querySelector('[role="status"]').textContent;
+
+test('uploader: a second file picked while one uploads is not sent', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FilelayerUploader, { client: fl.client }));
+  await pick(ui.host, file('a.txt'));
+  await pick(ui.host, file('b.txt'));
+  assert.equal(fl.pending('upload').length, 1, 'two uploads went out at once');
+});
+
+test('uploader: after an upload answers, the next file is sent', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FilelayerUploader, { client: fl.client }));
+  await pick(ui.host, file('a.txt'));
+  await answer(fl.pending('upload')[0], uploaded('a.txt'));
+  assert.equal(statusOf(ui.host), 'Uploaded a.txt');
+  await pick(ui.host, file('b.txt'));
+  assert.equal(fl.pending('upload').length, 2, 'the uploader stayed busy after its upload finished');
+});
+
+test('uploader: an upload that answers after the uploader is gone reports nothing', async () => {
+  let reported = 0;
+  const fl = fakeClient();
+  const ui = await mount(createElement(FilelayerUploader, { client: fl.client, onUploaded: () => { reported++; } }));
+  await pick(ui.host, file('a.txt'));
+  while (mounted.length) await act(async () => mounted.pop().unmount());
+  await act(async () => fl.pending('upload')[0].resolve(uploaded('a.txt')));
+  assert.equal(reported, 0, 'onUploaded was called after the uploader was gone');
+});
+
+test('uploader: a file name is shown as text, not markup', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FilelayerUploader, { client: fl.client }));
+  await pick(ui.host, file('<b id="x">a</b>.txt'));
+  assert.equal(ui.host.querySelector('#x') === null, true, 'the file name was rendered as markup');
+});
+
+test('uploader: leaving the page aborts the upload in flight', async () => {
+  const fl = fakeClient();
+  const ui = await mount(createElement(FilelayerUploader, { client: fl.client }));
+  await pick(ui.host, file('a.txt'));
+  while (mounted.length) await act(async () => mounted.pop().unmount());
+  assert.equal(fl.pending('upload')[0].aborted, 1, 'the upload went on after the uploader was gone');
+  // Its rejection after the abort changes nothing and throws nothing.
+  await act(async () => fl.pending('upload')[0].reject(new DOMException('aborted', 'AbortError')));
 });

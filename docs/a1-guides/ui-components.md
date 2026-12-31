@@ -48,7 +48,7 @@ npx shadcn add https://filelayer.dev/r/filelayer-uploader.json
 
 Tested with `filelayer@1.0.0-alpha.6`.
 
-One button, one file, one status line. Props: `access`, `baseUrl` (default `/api/filelayer`), `label` and `onUploaded`.
+One button, one file, one status line, one upload at a time. Props: `access`, `baseUrl` (default `/api/filelayer`), `client` (instead of `baseUrl`), `label` and `onUploaded`.
 
 ### Share dialog
 
@@ -119,7 +119,8 @@ The component does not know the project's settings. So it does not hide Public w
 
 The components are tested for what happens when two actions or two answers overlap:
 
-- **File upload.** The same file dropped twice at once uploads once. No more than `concurrency` uploads start at a time. An upload that finishes after its Cancel stays cancelled. Retry clicked twice resumes once. A file added again after a cancel is a new upload. Leaving the page aborts what is still sending and starts nothing more.
+- **Single-file uploader.** One upload at a time: a second file picked while one is uploading is not sent, even from the file input, which stays reachable by keyboard while the button is disabled. When the component unmounts, for example when the user goes to another page of your app, it aborts the upload in flight, on the server too, and a late answer reports nothing. Closing or reloading the tab runs no such cleanup: that upload stays open on the server until it expires (an hour after it was created, or 24 hours for an upload in parts, which by default is one over 16 MiB), and the next run of Filelayer's background jobs removes it. There is no Cancel button, and a failed upload starts again rather than resuming.
+- **File upload.** The same file dropped twice at once uploads once. No more than `concurrency` uploads start at a time. An upload that finishes after its Cancel stays cancelled. Retry clicked twice resumes once. A file added again after a cancel is a new upload. When the component unmounts, for example when the user goes to another page of your app, it aborts what is still sending and starts nothing more. Closing or reloading the tab runs no such cleanup: those uploads stay open on the server until they expire (an hour after each was created, or 24 hours for an upload in parts, which by default is one over 16 MiB), and the next run of Filelayer's background jobs removes them.
 - **Share dialog.** One action at a time: a double click creates one link. A list or an error that arrives after the dialog moved to another file, or closed, is not shown, and neither is a new link's URL.
 - **Audit log.** One page at a time. Changing the filters clears the old list, and a page or an error of the old filters that arrives late is dropped.
 - **Access list.** One request per file at a time: while a change is out, that file's control is disabled and a second change is not sent. A change the server refused goes back to the value before. A change that failed with no answer from the server (a network error, a timeout, a 5xx) may have been applied, so the file is read again and the row shows what the server says, or Unknown if that read fails too, never the old value. Each file keeps its newest version by `updatedAt`, whichever answer brought it, so a list read before a change and delivered after it does not undo it. Changing the filters clears the old list, and a late page of the old filters is dropped. Two tabs or two people changing the same file are not handled: each row shows the answer to its own last request, and coming back to the tab, or Reload, reads the list again.
@@ -128,4 +129,4 @@ Each of those guards has a test that fails when the guard is removed, run by [re
 
 ## What was checked, and what was not
 
-Every component typechecks, in strict mode, against `filelayer@1.0.0-alpha.6`. Its behaviour is tested in a DOM with a stand-in for `filelayer/client` whose answers the test orders. The stand-in is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 31 December 2026.
+Every component typechecks, in strict mode, against `filelayer@1.0.0-alpha.6`, and the behaviour of all five is tested in a DOM with a stand-in for `filelayer/client` whose answers the test orders. The stand-in is what makes overlapping answers testable; it also means the tests do not use a real network, a real bucket or shadcn's real styling. CI runs those tests on Node 24 for every change; they were also run on Node 22.23.5 and 26.13.1 on 31 December 2026.

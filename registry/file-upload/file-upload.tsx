@@ -16,8 +16,9 @@
 // - a retry clicked twice resumes once;
 // - a cancel that arrives after the upload finished changes nothing, and an
 //   upload that finishes after its cancel was clicked stays cancelled;
-// - leaving the page (unmounting) aborts what is still sending, and starts
-//   nothing more of the queue.
+// - unmounting (going to another page of the app) aborts what is still sending,
+//   and starts nothing more of the queue. Closing or reloading the tab runs no
+//   cleanup: those uploads stay open until they expire.
 //
 // Cancel on a file that already failed marks it cancelled and does not abort
 // its upload on the server: that upload is removed when it expires, by the next
