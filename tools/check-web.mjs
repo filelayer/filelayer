@@ -490,8 +490,12 @@ if (existsSync(join(WEB, 'og.png'))) {
 // 31 December 2026, when the home page linked the in-browser example: without
 // it the link read as a second own domain and the check failed on a correct
 // page, so the list grows by the one host and the rule itself is unchanged.
+// The list matches whole hosts, with or without www. Until 31 December 2026 it
+// matched any host that merely contained one of the names, so a second own
+// domain such as github-filelayer.dev or npmjs.filelayer.dev was taken for a
+// third party and the disagreement it should have caught passed unseen.
 const OWN_HOST = /https:\/\/([a-z0-9.-]+\.[a-z]{2,})\//g;
-const thirdParty = /github|npmjs|apache|schema\.org|sitemaps\.org|w3\.org|stackblitz\.com/;
+const thirdParty = /^(?:www\.)?(?:github\.com|npmjs\.com|apache\.org|schema\.org|sitemaps\.org|w3\.org|stackblitz\.com)$/;
 const hosts = new Set();
 for (const f of ['index.html', 'robots.txt', 'sitemap.xml']) {
   if (!existsSync(join(WEB, f))) continue;
