@@ -14,7 +14,7 @@ import { parseArgs, run } from '../src/build-tools/cli.ts';
 import { generateAccountToken } from '../src/keys.ts';
 
 const spec = parse(readFileSync(join(import.meta.dirname, '..', 'spec', 'filelayer.yaml'), 'utf8')) as { operations: Record<string, { examples?: Array<{ response: { status: number; body: unknown } }> }> };
-const example = (op: string) => spec.operations[op]!.examples![0]!.response;
+const example = (op: string, n = 0) => spec.operations[op]!.examples![n]!.response;
 const dirs: string[] = [];
 after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
@@ -37,13 +37,16 @@ test('account usage_history, projects rename and account request_deletion send t
     mkdirSync(join(home, '.config', 'filelayer'), { recursive: true });
     writeFileSync(join(home, '.config', 'filelayer', 'credentials'), JSON.stringify({ apiUrl, accountToken: token, expiresAt: '2099-01-01T00:00:00Z', account: { id: 'acc_1', email: 'ana@example.com' } }), { mode: 0o600 });
     const opts = { cwd: home, apiUrl, env: { HOME: home } };
-    const cases: Array<[string, string, string, string, unknown]> = [
+    const cases: Array<[string, string, string, string, unknown, number?]> = [
       ['account usage_history --limit 3', 'account.usageHistory', 'GET', '/v1/account/usage?limit=3', null],
       ['projects rename prj_01jdz3v8k5r3y8n0d6v7x1c2bf --name Client portal', 'projects.rename', 'PATCH', '/v1/projects/prj_01jdz3v8k5r3y8n0d6v7x1c2bf', { name: 'Client portal' }],
-      ['account request_deletion --confirm ana@example.com', 'account.requestDeletion', 'POST', '/v1/account/deletion', { confirm: 'ana@example.com' }],
+      // 202: the link was mailed; 200: already confirmed. Both are a success the spec lists.
+      ['account request_deletion --confirm ana@example.com', 'account.requestDeletion', 'POST', '/v1/account/deletion', { confirm: 'ana@example.com' }, 0],
+      ['account request_deletion --confirm ana@example.com', 'account.requestDeletion', 'POST', '/v1/account/deletion', { confirm: 'ana@example.com' }, 1],
     ];
-    for (const [line, op, method, url, body] of cases) {
-      answer = example(op);
+    assert.deepEqual([example('account.requestDeletion', 0).status, example('account.requestDeletion', 1).status], [202, 200]);
+    for (const [line, op, method, url, body, n] of cases) {
+      answer = example(op, n ?? 0);
       const argv = line.split(' ');
       // --name takes the rest of the line as one value here, as a shell would with quotes.
       const at = argv.indexOf('--name');

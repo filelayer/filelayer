@@ -137,7 +137,10 @@ export async function accountCall<T = unknown>(op: OperationName, request: { pat
   if (hasBody) headers['content-type'] = 'application/json';
   const query = new URLSearchParams(request.query ?? {}).toString();
   const res = await (options.fetch ?? fetch)(`${apiUrlOf(options)}/v1${path}${query ? `?${query}` : ''}`, { method: r.method, headers, ...(hasBody ? { body: JSON.stringify(request.body ?? {}) } : {}), redirect: 'manual' });
-  if (res.status === r.success) return (res.status === 204 ? undefined : await res.json()) as T;
+  // account.requestDeletion succeeds with 202 (link mailed) or 200 (confirmed): the spec lists both.
+  const ok: number | readonly number[] = r.success;
+  const success: readonly number[] = typeof ok === 'number' ? [ok] : ok;
+  if (success.includes(res.status)) return (res.status === 204 ? undefined : await res.json()) as T;
   let body: { error?: { code?: string; message?: string; details?: Record<string, unknown>; param?: string } } = {};
   try { body = await res.json(); } catch { /* not JSON */ }
   const code = body.error?.code;

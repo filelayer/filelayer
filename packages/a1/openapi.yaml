@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 eeefde2c383b91d8). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 94e94f9eecd0dd50). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -3201,7 +3201,7 @@ paths:
   /account/usage:
     get:
       operationId: account.usageHistory
-      summary: The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan.
+      summary: The account's use in the periods that have ended, newest first, as units and downloads after the limit. The current period, with its limits and spend, is in account.plan.
       tags:
         - account
       parameters:
@@ -3242,39 +3242,32 @@ paths:
                         - periodStart
                         - periodEnd
                         - usage
-                        - projects
                       properties:
                         plan:
-                          type: string
+                          type:
+                            - string
+                            - "null"
                           minLength: 1
                           maxLength: 50
-                          description: free or pro, the plan during that period.
+                          description: "The account's plan at the last use recorded in that period: free or pro. null for a period before Managed recorded it."
                         periodStart:
                           $ref: "#/components/schemas/Timestamp"
                         periodEnd:
                           $ref: "#/components/schemas/Timestamp"
                         usage:
                           type: object
-                          additionalProperties:
-                            type: integer
-                            minimum: 0
-                          description: The account's use in that period, by the names and in the units of account.plan's usage.
-                        projects:
-                          type: array
-                          items:
-                            type: object
-                            additionalProperties: false
-                            required:
-                              - id
-                              - usage
-                            properties:
-                              id:
-                                $ref: "#/components/schemas/ProjectId"
-                              usage:
-                                type: object
-                                additionalProperties:
-                                  type: integer
-                                  minimum: 0
+                          additionalProperties: false
+                          required:
+                            - units
+                            - downloadsAfterLimit
+                          description: "The account's use in that period, in the units of account.plan's usage. A past period has no spend and no storage: Managed keeps neither for a period that has ended."
+                          properties:
+                            units:
+                              type: integer
+                              minimum: 0
+                            downloadsAfterLimit:
+                              type: integer
+                              minimum: 0
                   nextCursor:
                     type:
                       - string
@@ -3340,7 +3333,7 @@ paths:
   /account/deletion:
     post:
       operationId: account.requestDeletion
-      summary: Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date.
+      summary: Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. Everything (the account, its projects, their files and their records) is deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves.
       tags:
         - account
       requestBody:
@@ -3357,7 +3350,7 @@ paths:
                   type: string
                   minLength: 3
                   maxLength: 320
-                  description: The account's email address, typed by the person who asks, compared without regard to case or surrounding spaces. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself.
+                  description: "The account's email address, typed by the person who asks, compared without regard to case or surrounding spaces. It guards against asking by mistake and does not confirm anything: the link mailed to that address does. Anything else is invalid_argument with param confirm and nothing is mailed. An agent asks the person for it and never fills it in itself."
       responses:
         "200":
           description: OK
@@ -3367,15 +3360,42 @@ paths:
                 type: object
                 additionalProperties: false
                 required:
+                  - status
                   - requestedOn
-                  - exportUntil
                 properties:
+                  status:
+                    type: string
+                    enum:
+                      - confirmation_sent
+                      - confirmed
+                    description: "confirmation_sent (202): a link was mailed to the account's email address and nothing will be deleted until it is confirmed from there. confirmed (200): the request is valid."
                   requestedOn:
-                    $ref: "#/components/schemas/Timestamp"
-                    description: When it was first asked for.
-                  exportUntil:
-                    $ref: "#/components/schemas/Timestamp"
-                    description: "requestedOn plus 30 days: the data stays until then."
+                    oneOf:
+                      - $ref: "#/components/schemas/Timestamp"
+                      - type: "null"
+                    description: "The day the request was confirmed, at 00:00 UTC: the 30 calendar days count from it. null while status is confirmation_sent."
+        "202":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - status
+                  - requestedOn
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - confirmation_sent
+                      - confirmed
+                    description: "confirmation_sent (202): a link was mailed to the account's email address and nothing will be deleted until it is confirmed from there. confirmed (200): the request is valid."
+                  requestedOn:
+                    oneOf:
+                      - $ref: "#/components/schemas/Timestamp"
+                      - type: "null"
+                    description: "The day the request was confirmed, at 00:00 UTC: the 30 calendar days count from it. null while status is confirmation_sent."
         "400":
           description: "invalid_argument: An argument is missing, malformed or unknown. `param` names it."
           content:

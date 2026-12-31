@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 eeefde2c383b91d8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 94e94f9eecd0dd50). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -2166,15 +2166,17 @@ export const SCHEMAS = {
                 "plan",
                 "periodStart",
                 "periodEnd",
-                "usage",
-                "projects"
+                "usage"
               ],
               "properties": {
                 "plan": {
-                  "type": "string",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "minLength": 1,
                   "maxLength": 50,
-                  "description": "free or pro, the plan during that period."
+                  "description": "The account's plan at the last use recorded in that period: free or pro. null for a period before Managed recorded it."
                 },
                 "periodStart": {
                   "$ref": "#/$defs/Timestamp"
@@ -2184,32 +2186,20 @@ export const SCHEMAS = {
                 },
                 "usage": {
                   "type": "object",
-                  "additionalProperties": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "description": "The account's use in that period, by the names and in the units of account.plan's usage."
-                },
-                "projects": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "id",
-                      "usage"
-                    ],
-                    "properties": {
-                      "id": {
-                        "$ref": "#/$defs/ProjectId"
-                      },
-                      "usage": {
-                        "type": "object",
-                        "additionalProperties": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
-                      }
+                  "additionalProperties": false,
+                  "required": [
+                    "units",
+                    "downloadsAfterLimit"
+                  ],
+                  "description": "The account's use in that period, in the units of account.plan's usage. A past period has no spend and no storage: Managed keeps neither for a period that has ended.",
+                  "properties": {
+                    "units": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "downloadsAfterLimit": {
+                      "type": "integer",
+                      "minimum": 0
                     }
                   }
                 }
@@ -2239,7 +2229,7 @@ export const SCHEMAS = {
             "type": "string",
             "minLength": 3,
             "maxLength": 320,
-            "description": "The account's email address, typed by the person who asks, compared without regard to case or surrounding spaces. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself."
+            "description": "The account's email address, typed by the person who asks, compared without regard to case or surrounding spaces. It guards against asking by mistake and does not confirm anything: the link mailed to that address does. Anything else is invalid_argument with param confirm and nothing is mailed. An agent asks the person for it and never fills it in itself."
           }
         }
       },
@@ -2247,17 +2237,28 @@ export const SCHEMAS = {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "requestedOn",
-          "exportUntil"
+          "status",
+          "requestedOn"
         ],
         "properties": {
-          "requestedOn": {
-            "$ref": "#/$defs/Timestamp",
-            "description": "When it was first asked for."
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmation_sent",
+              "confirmed"
+            ],
+            "description": "confirmation_sent (202): a link was mailed to the account's email address and nothing will be deleted until it is confirmed from there. confirmed (200): the request is valid."
           },
-          "exportUntil": {
-            "$ref": "#/$defs/Timestamp",
-            "description": "requestedOn plus 30 days: the data stays until then."
+          "requestedOn": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the request was confirmed, at 00:00 UTC: the 30 calendar days count from it. null while status is confirmation_sent."
           }
         }
       }

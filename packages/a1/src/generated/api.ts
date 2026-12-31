@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 eeefde2c383b91d8). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 94e94f9eecd0dd50). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1000,7 +1000,7 @@ export type AccountSetSpendLimitResult = {
   periodEnd: Timestamp;
 };
 
-/** The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan. */
+/** The account's use in the periods that have ended, newest first, as units and downloads after the limit. The current period, with its limits and spend, is in account.plan. */
 
 export type AccountUsageHistoryPath = Record<string, unknown>;
 export type AccountUsageHistoryOptions = {
@@ -1009,36 +1009,31 @@ export type AccountUsageHistoryOptions = {
 };
 export type AccountUsageHistoryResult = {
   periods: Array<{
-    /** free or pro, the plan during that period. */
-    plan: string;
+    /** The account's plan at the last use recorded in that period: free or pro. null for a period before Managed recorded it. */
+    plan: string | null;
     periodStart: Timestamp;
     periodEnd: Timestamp;
-    /** The account's use in that period, by the names and in the units of account.plan's usage. */
+    /** The account's use in that period, in the units of account.plan's usage. A past period has no spend and no storage: Managed keeps neither for a period that has ended. */
     usage: {
-      [key: string]: number;
+      units: number;
+      downloadsAfterLimit: number;
     };
-    projects: Array<{
-      id: ProjectId;
-      usage: {
-        [key: string]: number;
-      };
-    }>;
   }>;
   nextCursor: string | null;
 };
 
-/** Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date. */
+/** Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. Everything (the account, its projects, their files and their records) is deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves. */
 
 export type AccountRequestDeletionPath = Record<string, unknown>;
 export type AccountRequestDeletionOptions = {
-  /** The account's email address, typed by the person who asks, compared without regard to case or surrounding spaces. Anything else is invalid_argument with param confirm and nothing is asked. An agent asks the person for it and never fills it in itself. */
+  /** The account's email address, typed by the person who asks, compared without regard to case or surrounding spaces. It guards against asking by mistake and does not confirm anything: the link mailed to that address does. Anything else is invalid_argument with param confirm and nothing is mailed. An agent asks the person for it and never fills it in itself. */
   confirm: string;
 };
 export type AccountRequestDeletionResult = {
-  /** When it was first asked for. */
-  requestedOn: Timestamp;
-  /** requestedOn plus 30 days: the data stays until then. */
-  exportUntil: Timestamp;
+  /** confirmation_sent (202): a link was mailed to the account's email address and nothing will be deleted until it is confirmed from there. confirmed (200): the request is valid. */
+  status: "confirmation_sent" | "confirmed";
+  /** The day the request was confirmed, at 00:00 UTC: the 30 calendar days count from it. null while status is confirmation_sent. */
+  requestedOn: Timestamp | null;
 };
 
 /** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */
@@ -1725,7 +1720,10 @@ export const ROUTES = {
     "managedPath": "/account/deletion",
     "managedHeaders": {},
     "managedQueryHeaders": {},
-    "success": 200,
+    "success": [
+      202,
+      200
+    ],
     "actor": "none",
     "credential": "accountToken",
     "audit": null,

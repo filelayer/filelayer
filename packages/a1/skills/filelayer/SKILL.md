@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 eeefde2c383b91d8). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 94e94f9eecd0dd50). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -126,8 +126,8 @@ Roles from Clerk: `org:admin` is admin, `org:member` is member. The Clerk setup 
 - `keys.revoke` (`DELETE /keys/{keyId}`): Revoke an API key. It is refused from the very next request.
 - `account.plan` (`GET /account/plan`): The account's plan, its limits and what each project used this period.
 - `account.setSpendLimit` (`PUT /account/plan/spend-limit`): Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted.
-- `account.usageHistory` (`GET /account/usage`): The account's use in the periods that have ended, newest first, each as account.plan gives the current one. The current period is in account.plan.
-- `account.requestDeletion` (`POST /account/deletion`): Ask for the account to be deleted. Nothing is deleted by this call. Filelayer deletes the account, its projects, their files and their records after exportUntil, and until then the account works as before, so its data can be exported. Asking again gives the same answer and moves no date.
+- `account.usageHistory` (`GET /account/usage`): The account's use in the periods that have ended, newest first, as units and downloads after the limit. The current period, with its limits and spend, is in account.plan.
+- `account.requestDeletion` (`POST /account/deletion`): Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. Everything (the account, its projects, their files and their records) is deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves.
 
 ## Storage (self-hosted)
 
