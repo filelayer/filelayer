@@ -1193,6 +1193,25 @@ jobs:
           if [ "${fail:-1}" != "0" ] || [ "$pass" != "$tests" ]; then echo "::error::The a1 races: ${pass} of ${tests} passed."; exit 1; fi
           echo "a1 races (node ${{ matrix.node }}): ${pass} passed against a real PostgreSQL." >> "$GITHUB_STEP_SUMMARY"
 
+      # The refused link's deny: the lock that lets one of many refusals write must come before the
+      # insert, in a statement of its own (#writeLinkDenial). With 6 refusals at once, putting it back
+      # in the insert's statement was never seen to fail; with 12 it wrote two denies in about 4 % of
+      # rounds (02, 31 Dec 2026). So this file runs again here with 12 at once and 20 rounds, which
+      # took 7 seconds on a laptop. The same tally as above: no tests, a skip or a failure is red.
+      - name: The last download and its one deny, 12 at once, 20 rounds
+        working-directory: packages/a1
+        env:
+          FILELAYER_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          FILELAYER_REAL_PG_ROUNDS: '20'
+          LASTDL_N: '12'
+        run: |
+          set -o pipefail
+          node --test --test-concurrency=1 --test-timeout=120000 test/real-pg/last-download.test.ts 2>&1 | tee "$RUNNER_TEMP/a1-last-download.log"
+          log="$RUNNER_TEMP/a1-last-download.log"
+          tally() { awk -v k="$1" 'NF >= 2 && $(NF-1) == k && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$log"; }
+          tests=$(tally tests); pass=$(tally pass); skip=$(tally skipped)
+          if [ "$tests" != "20" ] || [ "$pass" != "20" ] || [ "${skip:-1}" != "0" ]; then echo "::error::The last download at 12: tests=$tests pass=$pass skipped=$skip, not 20 of 20."; exit 1; fi
+
       - name: The a1 suite with the garbage collector forced every 50 ms
         if: matrix.node == '22.18'
         working-directory: packages/a1
