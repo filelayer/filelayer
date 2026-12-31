@@ -293,9 +293,25 @@ function withExtension(code: string, ext: string): string {
   return code.replace(/(from\s+["'])(\.{1,2}\/[^"']+?)(["'])/g, (m, a: string, path: string, b: string) => (/\.[cm]?[jt]sx?$/.test(path) ? m : `${a}${path}${ext}${b}`));
 }
 
+/**
+ * Node's stripper prints "ExperimentalWarning: stripTypeScriptTypes is an experimental feature" the
+ * first time it runs, on Node 22 and 26 alike, and that was the first line a person trying
+ * npx filelayer init saw (05, 31 Dec 2026). That one warning is dropped, during that one call; every
+ * other warning still goes out.
+ */
+function quietly<T>(fn: () => T): T {
+  const emit = process.emitWarning;
+  process.emitWarning = function (this: unknown, warning: string | Error, ...rest: unknown[]) {
+    const message = typeof warning === 'string' ? warning : warning?.message;
+    if (typeof message === 'string' && message.includes('stripTypeScriptTypes')) return;
+    return (emit as (...a: unknown[]) => void).call(process, warning, ...rest);
+  } as typeof process.emitWarning;
+  try { return fn(); } finally { process.emitWarning = emit; }
+}
+
 /** The TypeScript setup as JavaScript: types removed by Node's own stripper, the gaps closed. */
 function toJavaScript(code: string): string {
-  const stripped = stripTypeScriptTypes(code);
+  const stripped = quietly(() => stripTypeScriptTypes(code));
   return stripped
     .split('\n')
     .map((line) => line.replace(/(\S) {2,}(?=\S)/g, '$1 ').replace(/\s+$/, '').replace(/ ([,;)])/g, '$1').replace(/\( /g, '('))
