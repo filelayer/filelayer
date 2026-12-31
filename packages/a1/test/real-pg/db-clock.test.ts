@@ -22,11 +22,11 @@ async function withClock<T>(ms: number, fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } finally { Date.now = real; }
 }
 
-async function withInstance(label: string, fn: (fl: ReturnType<typeof filelayer>, admin: import('pg').Pool) => Promise<void>) {
+async function withInstance(label: string, fn: (fl: ReturnType<typeof filelayer>, admin: import('pg').Pool) => Promise<void>, extra: Record<string, unknown> = {}) {
   await freshDatabase(label, async ({ name, admin }) => {
     const db = pool(urlFor(name), 4);
     try {
-      const fl = filelayer({ database: asDatabase(db), storage: new MemoryStorage(), publicUrl: 'http://app.test', signingSecret: 'db-clock-signing-secret-32-chars!', settings: { trashRetention: '1d' }, resolveActor: () => ana });
+      const fl = filelayer({ database: asDatabase(db), storage: new MemoryStorage(), publicUrl: 'http://app.test', signingSecret: 'db-clock-signing-secret-32-chars!', settings: { trashRetention: '1d', ...extra }, resolveActor: () => ana });
       await fl.ready();
       await fn(fl, admin);
     } finally { await db.end(); }
@@ -84,6 +84,42 @@ for (const shift of [2 * DAY, -2 * DAY]) {
       const done = await fl.uploads.complete(u.id, { actor: ana }) as any;
       assert.equal(done.state, 'ready');
     }));
+  });
+
+  test(`db clock, ${label}: a retention hold that has ended by the database clock lets the delete through`, async () => {
+    await withClock(shift, () => withInstance('clockheldend', async (fl, admin) => {
+      const f = await stored(fl);
+      await admin.query(`UPDATE filelayer.file SET retain_until = now() - interval '1 second'`);
+      await fl.files.delete(f.id, { actor: ana });
+      assert.equal((await admin.query<{ state: string }>(`SELECT state FROM filelayer.file`)).rows[0]!.state, 'trashed');
+    }));
+  });
+
+  test(`db clock, ${label}: a retention hold still on by the database clock refuses the delete`, async () => {
+    await withClock(shift, () => withInstance('clockheld', async (fl, admin) => {
+      const f = await stored(fl);
+      await admin.query(`UPDATE filelayer.file SET retain_until = now() + interval '1 hour'`);
+      await assert.rejects(fl.files.delete(f.id, { actor: ana }), (e: any) => e?.code === 'retention_hold');
+      assert.equal((await admin.query<{ state: string }>(`SELECT state FROM filelayer.file`)).rows[0]!.state, 'ready');
+    }));
+  });
+
+  test(`db clock, ${label}: a multipart upload's part URLs work and it completes`, async () => {
+    await withClock(shift, () => withInstance('clockparts', async (fl, admin) => {
+      const size = 5 * 1024 * 1024 + 1;
+      const bytes = new Uint8Array(size).fill(7);
+      const u = await fl.uploads.create({ actor: ana, name: 'big.bin', size, contentType: 'application/octet-stream' }) as any;
+      assert.equal(u.strategy, 'multipart');
+      const secs = (await admin.query<{ secs: number }>(`SELECT extract(epoch FROM expires_at - created_at)::float8 AS secs FROM filelayer.upload_session`)).rows[0]!.secs;
+      assert.equal(secs, 24 * 3_600, 'a multipart upload lives 24 hours, by the database clock');
+      for (const part of u.parts) {
+        const from = (part.partNumber - 1) * u.partSize;
+        const r = await fl.handlers.fetch(new Request(part.put.url, { method: 'PUT', headers: part.put.headers, body: bytes.subarray(from, from + part.size) }));
+        assert.equal(r.status, 200, `part ${part.partNumber}`);
+      }
+      const done = await fl.uploads.complete(u.id, { actor: ana }) as any;
+      assert.equal(done.size, size);
+    }, { multipartThresholdBytes: 5 * 1024 * 1024 }));
   });
 
   test(`db clock, ${label}: an upload past its expiry by the database clock is expired`, async () => {

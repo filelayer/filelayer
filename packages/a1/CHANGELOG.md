@@ -30,8 +30,8 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   difference: one two days behind the database made links that had already
   expired. Signed URLs and the handler's tokens still use the clock of the
   server that signs them (LIMITATIONS.md). Nothing to change.
-- `files.delete` checks a retention hold on the database's clock, in the
-  same statement that moves the file to the trash. In 1.0.0-alpha.6 and
+- `files.delete` checks a retention hold on the database's clock, only in
+  the statement that moves the file to the trash. In 1.0.0-alpha.6 and
   earlier it compared `retain_until` with the app server's clock, before
   that statement, so a hold your app set while a delete was on its way, or a
   server clock ahead of the database's, could let a held file into the

@@ -795,9 +795,6 @@ export class Core {
       const f = await this.#visible(p, action, fileId, 'manage');
       const refusal = this.#mayManage(p, f);
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
-      if (f.retain_until && f.retain_until.getTime() > Date.now()) {
-        return this.#deny(p, action, new FilelayerError('retention_hold', undefined, { details: { retainUntil: iso(f.retain_until) } }), { fileId: f.id });
-      }
       // purgeAfter is set on the database's clock, the one the trash listing, files.restore and the purge
       // job compare it with: on this server's clock, a server ahead or behind of the database moved the
       // purge by the difference (b2, alpha.7). The length comes from this request's settings, as a
@@ -806,9 +803,10 @@ export class Core {
       // The update decides, not the read above: two deletes at once both read the file as ready. The
       // one whose update finds it already trashed changes nothing and gets the same not_found as a
       // delete sent after it: no second purge job, no second file.trash.
-      // The hold is in the update too, on the database's clock: a hold set after the read above (the app
-      // writes retain_until itself) or a clock on this server ahead of the database's cannot let the file
-      // through (06, 31 Dec 2026). The read above stays, so a file plainly under hold costs no transaction.
+      // The hold is decided in the update, on the database's clock, and only there: a hold set after the
+      // read above (the app writes retain_until itself) cannot let the file through, and this server's
+      // clock decides nothing (06, 31 Dec 2026). A check of retain_until against Date.now() before it
+      // refused, on a server behind the database, deletes the database already allowed (b2, alpha.7).
       const trashed = await inTransaction(this.db, async (tx) => {
         const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = now() + make_interval(secs => $3::double precision), updated_at = now()
                                    WHERE id = $1 AND state = 'ready' AND (retain_until IS NULL OR retain_until <= now()) RETURNING id`, [f.id, p.actorId, retentionSecs]);
