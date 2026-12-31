@@ -2,7 +2,7 @@
 
 Eight steps of `filelayer`, as published on npm, with no account, no key and
 no bucket: alice uploads a file, bob from another workspace is refused it with
-the same answer as for a file that does not exist, a share link opens without
+the same status, code and message as for an id that does not exist, a share link opens without
 a session until alice revokes it, and the audit trail records both refusals.
 
 [![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/filelayer/filelayer/tree/main/examples/try?file=demo.mjs)
