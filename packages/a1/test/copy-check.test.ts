@@ -210,7 +210,7 @@ test('an upload opened before the check is refused when its parts are signed or 
 
 test('what a probe cut short left is swept by the next one; a run in progress elsewhere is left alone (09)', async () => {
   const { s3, storage } = await store();
-  const { COPY_PROBE_PREFIX } = await import('../src/index.ts');
+  const { COPY_PROBE_PREFIX } = await import('../src/storage-s3.ts');
   const stale = `${COPY_PROBE_PREFIX}${Date.now() - 3_600_000}-stale`, live = `${COPY_PROBE_PREFIX}${Date.now()}-live`;
   for (const k of [`${stale}/canary`, `${live}/canary`]) await storage.write(k, new Blob([new Uint8Array(4)]).stream(), 'application/octet-stream', 4);
   await storage.createMultipart(`${stale}/upload`, 'application/octet-stream');
