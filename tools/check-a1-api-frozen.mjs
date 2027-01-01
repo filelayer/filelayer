@@ -107,6 +107,7 @@ function dtsExports(dir, entry) {
         entry.optional[name] = !!m.questionToken;
       }
       entry.heritage = (decl.heritageClauses ?? []).map((h) => h.getText()).join(' ');
+      entry.isClass = ts.isClassDeclaration(decl);
     } else entry.text = text;
     out[sym.name] = entry;
   }
@@ -279,7 +280,10 @@ export function compare(a, b) {
           if (!(m in y.members)) out.broken.push(`${at}.${m}: removed`);
           else if (x.members[m] !== y.members[m]) out.broken.push(`${at}.${m}: ${x.members[m].slice(0, 160)} became ${y.members[m].slice(0, 160)}`);
         }
-        for (const m of Object.keys(y.members)) if (!(m in x.members)) (y.optional[m] ? out.added : out.broken).push(`${at}.${m}: new${y.optional[m] ? '' : ' and required (additive if the app only receives it)'}`);
+        // A class the package constructs and the app receives (FilelayerError): a new member is one more
+        // thing to read, and nothing the app wrote stops compiling. An interface the app may implement or
+        // pass in: a new required member is broken.
+        for (const m of Object.keys(y.members)) if (!(m in x.members)) (y.optional[m] || y.isClass ? out.added : out.broken).push(`${at}.${m}: new${y.optional[m] || y.isClass ? '' : ' and required (additive if the app only receives it)'}`);
         return;
       }
       if (!same(x, y)) out.broken.push(`${at}: ${String(x.text).slice(0, 160)} became ${String(y.text).slice(0, 160)}`);
@@ -352,11 +356,19 @@ export function unnamed(added, changelog) {
 }
 
 /** The commits that changed the kept photo, each with "API change:" in its message. */
+// The commits that changed the kept photo, each with whether its message says "API change:". In a shallow
+// clone (CI checks out one commit) git log shows the checked-out commit as a root, with a message of its
+// own, and the history that changed the photo is not there: that is UNVERIFIED, never a pass or a failure
+// (06, 1 Jan). So is a git that cannot answer.
 export function photoCommits(root = ROOT, file = relative(ROOT, KEPT)) {
+  const git = (...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   try {
-    const log = execFileSync('git', ['-C', root, 'log', '--format=%H%x00%B%x01', '--', file], { encoding: 'utf8' });
-    return log.split('\x01').map((x) => x.trim()).filter(Boolean).map((x) => { const [sha, body] = x.split('\x00'); return { sha, ok: /^API change: \S/m.test(body) }; });
-  } catch { return []; }
+    if (git('rev-parse', '--is-shallow-repository').trim() === 'true') return { unverified: 'the checkout is shallow, so the commits that changed the photo are not in it' };
+    const log = git('log', '--format=%H%x00%B%x01', '--', file);
+    return { commits: log.split('\x01').map((x) => x.trim()).filter(Boolean).map((x) => { const [sha, body] = x.split('\x00'); return { sha, ok: /^API change: \S/m.test(body) }; }) };
+  } catch (e) {
+    return { unverified: `git could not list them (${String(e.message).split('\n')[0]})` };
+  }
 }
 
 // ---- the published package ----------------------------------------------------------------------
@@ -417,7 +429,9 @@ async function gate() {
     said.push(report(`against the kept photo (filelayer ${kept.version})`, r));
     for (const b of r.broken) fails.push(`against the kept photo: ${b}`);
     for (const u of unnamed(r.added, changelog)) fails.push(`added and not named in the CHANGELOG's Unreleased section: ${u}`);
-    for (const c of photoCommits()) if (!c.ok) fails.push(`commit ${c.sha.slice(0, 8)} changed packages/a1/api-frozen.json without a line "API change: ..."`);
+    const pc = photoCommits();
+    if (pc.unverified) said.push(`UNVERIFIED that every change to packages/a1/api-frozen.json says "API change:": ${pc.unverified}`);
+    else for (const c of pc.commits) if (!c.ok) fails.push(`commit ${c.sha.slice(0, 8)} changed packages/a1/api-frozen.json without a line "API change: ..."`);
   } else {
     said.push(`UNVERIFIED against a kept photo: packages/a1/api-frozen.json does not exist until ${FIRST_FROZEN}`);
   }
@@ -441,7 +455,10 @@ async function gate() {
     for (const f of fails) console.error(`  FAIL  ${f}`);
     process.exitCode = 1;
   } else {
-    console.log('check-a1-api-frozen: no comparison failed. Each UNVERIFIED line above is one that could not be made yet.');
+    const unverified = said.filter((s) => s.startsWith('UNVERIFIED'));
+    console.log(unverified.length
+      ? `check-a1-api-frozen: no comparison failed, and ${unverified.length} could not be made:\n${unverified.map((s) => `  ${s}`).join('\n')}`
+      : 'check-a1-api-frozen: no comparison failed, and every comparison was made.');
   }
 }
 
@@ -459,7 +476,7 @@ async function selfTest() {
   const newStatusOp = Object.keys(base.operations).find((n) => { const st = new Set([...base.operations[n].errors, ...base.globalErrors].map((e) => base.errors[e].status)); return !st.has(402); });
   const ep = Object.keys(base.dts).find((k) => Object.keys(base.dts[k]).length);
   const someExport = Object.keys(base.dts['.']).find((n) => !base.dts['.'][n].generated && base.dts['.'][n].text !== undefined && (base.dts['.'][n].kind === 'Function' || base.dts['.'][n].kind === 'Variable'));
-  const someIface = Object.keys(base.dts['.']).find((n) => base.dts['.'][n].members && Object.keys(base.dts['.'][n].members).length);
+  const someIface = Object.keys(base.dts['.']).find((n) => base.dts['.'][n].members && !base.dts['.'][n].isClass && Object.keys(base.dts['.'][n].members).length);
   const tool = Object.keys(base.mcp)[0];
   const toolProp = Object.keys(base.mcp[tool].properties ?? {})[0];
   const cases = [
@@ -520,6 +537,14 @@ async function selfTest() {
   const okP4 = r4.broken.filter((b) => b.includes('zz_same')).length === 0;
   if (!okP4) bad++;
   console.log(`  ${okP4 ? 'ok  ' : 'FAIL'}  a new error code with a status the operation already gave passes (P4)`);
+  // A new member of a class is an addition (06's N1: FilelayerError.unknownCode).
+  const someClass = Object.keys(base.dts['.']).find((n) => base.dts['.'][n].isClass);
+  const cls = c();
+  cls.dts['.'][someClass].members.zzField = 'readonly zzField: string;'; cls.dts['.'][someClass].optional.zzField = false;
+  const rc = compare(base, cls);
+  const okCls = !!someClass && rc.broken.length === 0 && rc.added.length === 1;
+  if (!okCls) bad++;
+  console.log(`  ${okCls ? 'ok  ' : 'FAIL'}  a new member of a class the app receives passes, as an addition`);
   // A new optional member of an interface is an addition.
   const opt = c();
   opt.dts['.'][someIface].members.zzOpt = 'zzOpt?: string;'; opt.dts['.'][someIface].optional.zzOpt = true;
@@ -532,10 +557,19 @@ async function selfTest() {
   const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { encoding: 'utf8' });
   git('init', '-q');
   writeFileSync(join(repo, 'api-frozen.json'), '{}\n'); git('add', '.'); git('commit', '-q', '-m', 'rc.1\n\nAPI change: the first photo');
-  const okFirst = photoCommits(repo, 'api-frozen.json').every((x) => x.ok);
+  const okFirst = photoCommits(repo, 'api-frozen.json').commits.every((x) => x.ok);
   writeFileSync(join(repo, 'api-frozen.json'), '{"a":1}\n'); git('commit', '-q', '-am', 'refresh the photo');
-  const flagged = photoCommits(repo, 'api-frozen.json').filter((x) => !x.ok).length === 1;
+  const flagged = photoCommits(repo, 'api-frozen.json').commits.filter((x) => !x.ok).length === 1;
+  // A shallow clone of a later commit, as CI checks out: UNVERIFIED, with no commit listed.
+  writeFileSync(join(repo, 'other.txt'), 'x\n'); git('add', '.'); git('commit', '-q', '-m', 'Merge something');
+  const shallow = mkdtempSync(join(tmpdir(), 'api-frozen-shallow-'));
+  execFileSync('git', ['clone', '-q', '--depth', '1', `file://${repo}`, shallow], { stdio: 'ignore' });
+  const sr = photoCommits(shallow, 'api-frozen.json');
+  const okShallow = !!sr.unverified && !sr.commits;
+  rmSync(shallow, { recursive: true, force: true });
   rmSync(repo, { recursive: true, force: true });
+  if (!okShallow) bad++;
+  console.log(`  ${okShallow ? 'ok  ' : 'FAIL'}  in a shallow clone the "API change:" rule is UNVERIFIED, neither a pass nor a failure`);
   const okCommits = okFirst && flagged;
   if (!okCommits) bad++;
   console.log(`  ${okCommits ? 'ok  ' : 'FAIL'}  a commit that changes the kept photo without "API change:" is refused, one with it passes`);
@@ -544,7 +578,7 @@ async function selfTest() {
   const okOrder = same([...order].reverse().sort(cmpVersion), order);
   if (!okOrder) bad++;
   console.log(`  ${okOrder ? 'ok  ' : 'FAIL'}  versions sort as semver (alpha.10 after alpha.6, rc before the release)`);
-  const n = cases.length + 7;
+  const n = cases.length + 9;
   console.log(`check-a1-api-frozen --self-test: ${n - bad}/${n} controls behaved`);
   if (bad) process.exitCode = 1;
 }
