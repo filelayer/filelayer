@@ -3,7 +3,7 @@
 > **There are two packages. For new work, use `filelayer`.**
 >
 > - **`filelayer`** (1.0, alpha): the current API. It runs inside your app, on your Postgres and an S3-compatible bucket, and serves HTTP routes from a handler you mount. Install it with `npm install filelayer pg`. Read [its llms.txt](https://github.com/filelayer/filelayer/blob/main/packages/a1/llms.txt) instead of this file.
-> - **`@filelayer/core`** (0.38): the package that came before `filelayer`, with a different API. npm marks it as deprecated; it stays installable and gets security fixes. Except for the list of pages for `filelayer`, the rest of this file describes it, for applications that already use it.
+> - **`@filelayer/core`** (0.38): the package that came before `filelayer`, with a different API. npm marks it as deprecated; it stays installable and gets security fixes, and new work goes into `filelayer`. Except for the list of pages for `filelayer`, the rest of this file describes it, for applications that already use it.
 >
 > Filelayer Managed is the same API run by us, and its Free plan is open.
 
