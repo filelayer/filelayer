@@ -1,5 +1,5 @@
 {
-  "about": "Every published version of the Filelayer Managed legal texts. A version never changes: sha256 is of the bytes at textUrl. inForce is the version each document's own page shows.",
+  "about": "Every published version of the Filelayer Managed legal texts. A version never changes: sha256 is of the bytes at textUrl. inForce is the version each document's own page shows, the one a new account or a Pro purchase accepts. A version with existingAccountsFrom applies to accounts created before its effective date only from that date; until then they stay on the version before it.",
   "inForce": {
     "terms": 1,
     "dpa": 1,

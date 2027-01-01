@@ -5,7 +5,7 @@
  *     node tools/legal-versions.mjs                 check (CI)
  *     node tools/legal-versions.mjs --offline       the same, without reading main: says UNVERIFIED
  *     node tools/legal-versions.mjs --self-test     every refusal, each seen on its own
- *     node tools/legal-versions.mjs --freeze <doc> --effective YYYY-MM-DD --approved-by "<who>, YYYY-MM-DD" [--from <dir>]
+ *     node tools/legal-versions.mjs --freeze <doc> --effective YYYY-MM-DD [--existing-accounts-from YYYY-MM-DD] --approved-by "<who>, YYYY-MM-DD" [--from <dir>]
  *         record the doc's next version from <dir>/<slug>.md (default legal/managed);
  *         a doc's first version is also the one in force
  *     node tools/legal-versions.mjs --approve "<who>, YYYY-MM-DD"
@@ -37,6 +37,19 @@
  *     elsewhere it is reported as UNVERIFIED, never as clean.
  *
  * Correcting a typo is a new version too.
+ *
+ * A NEW VERSION OF A CONTRACT DOES NOT BIND AN ACCOUNT THAT ACCEPTED THE OLD ONE
+ * ON ITS FIRST DAY. Version 1 of the terms promises at least 30 days' notice of a
+ * material change, and the DPA and acceptable use are part of the terms. So a
+ * version after the first of a contract (terms, dpa, acceptable-use) has two
+ * dates: effective, from which every new account and every Pro purchase accepts
+ * it, and existingAccountsFrom, at least 30 days later, from which it applies to
+ * accounts created before effective; until then they stay on the version before.
+ * Both are written on the pages (tools/build-guides.mjs) and in versions.json.
+ * The privacy policy may carry the second date; it is not a contract, so it need
+ * not. Refused: a contract's later version without existingAccountsFrom, one less
+ * than 30 days after effective, and a first version with one (nobody accepted an
+ * earlier one).
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -60,6 +73,10 @@ export const DOCS = {
   privacy: { en: 'privacy', es: 'privacidad' },
 };
 const LANGS = ['en', 'es'];
+/** The documents a customer accepts as a contract: a later version reaches existing accounts only after the notice. */
+export const CONTRACTS = ['terms', 'dpa', 'acceptable-use'];
+export const NOTICE_DAYS = 30;
+const daysBetween = (a, b) => (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
 export const fileOf = (slug, n) => `${slug}-v${n}`;
 
 /** The two other files that say who approved the texts (tools/managed-legal.mjs writes the second from the first). */
@@ -105,13 +122,19 @@ export function problemsOf({ register, texts, pages, shown, records }, main = nu
   const held = new Set();
   for (const [i, v] of register.versions.entries()) {
     const name = `${REGISTER}: version ${v.version} of ${v.doc}`;
-    if (!same(Object.keys(v), ['doc', 'version', 'effective', 'approvedBy', 'texts'])) { out.push(`${REGISTER}: entry ${i + 1} must have doc, version, effective, approvedBy and texts, in that order, and nothing else`); continue; }
+    const keys = ['doc', 'version', 'effective', ...(Object.hasOwn(v, 'existingAccountsFrom') ? ['existingAccountsFrom'] : []), 'approvedBy', 'texts'];
+    if (!same(Object.keys(v), keys)) { out.push(`${REGISTER}: entry ${i + 1} must have doc, version, effective, existingAccountsFrom (when it has one), approvedBy and texts, in that order, and nothing else`); continue; }
     const slugs = Object.hasOwn(DOCS, v.doc) ? DOCS[v.doc] : null;
     if (!slugs) { out.push(`${REGISTER}: "${v.doc}" is not a document (${Object.keys(DOCS).join(', ')})`); continue; }
     const before = last[v.doc];
     if (v.version !== (before?.version ?? 0) + 1) out.push(`${name}: the next version is ${(before?.version ?? 0) + 1}`);
     if (!validDate(v.effective)) out.push(`${name}: effective must be a date, YYYY-MM-DD`);
     else if (before && v.effective <= before.effective) out.push(`${name}: applies from ${v.effective}, not later than version ${before.version} (${before.effective})`);
+    if (Object.hasOwn(v, 'existingAccountsFrom')) {
+      if (v.version === 1) out.push(`${name}: a first version has no existingAccountsFrom; no account accepted an earlier one`);
+      else if (!validDate(v.existingAccountsFrom)) out.push(`${name}: existingAccountsFrom must be a date, YYYY-MM-DD`);
+      else if (validDate(v.effective) && daysBetween(v.effective, v.existingAccountsFrom) < NOTICE_DAYS) out.push(`${name}: applies to existing accounts from ${v.existingAccountsFrom}, less than ${NOTICE_DAYS} days after ${v.effective}; the terms promise at least ${NOTICE_DAYS} days' notice`);
+    } else if (v.version > 1 && CONTRACTS.includes(v.doc)) out.push(`${name}: a later version of a contract needs existingAccountsFrom, at least ${NOTICE_DAYS} days after effective, until which accounts created before it stay on version ${v.version - 1}`);
     if (unapproved(v, today())) out.push(`${name} ${unapproved(v, today())}`);
     if (!same(Object.keys(v.texts ?? {}), LANGS)) out.push(`${name}: must have both languages, ${LANGS.join(' and ')}`);
     for (const lang of LANGS) {
@@ -184,11 +207,11 @@ function pagesOf(doc, n, texts) {
 /** What web/managed/versions.json says, for the sign-up: one entry per version and language. */
 export function publicList(register, site) {
   return {
-    about: 'Every published version of the Filelayer Managed legal texts. A version never changes: sha256 is of the bytes at textUrl. inForce is the version each document\'s own page shows.',
+    about: 'Every published version of the Filelayer Managed legal texts. A version never changes: sha256 is of the bytes at textUrl. inForce is the version each document\'s own page shows, the one a new account or a Pro purchase accepts. A version with existingAccountsFrom applies to accounts created before its effective date only from that date; until then they stay on the version before it.',
     inForce: register.inForce,
     versions: register.versions.flatMap((v) => LANGS.map((lang) => {
       const url = `${site}/managed/${fileOf(DOCS[v.doc][lang], v.version)}`;
-      return { document: v.doc, language: lang, version: v.version, effective: v.effective, url, textUrl: `${url}.txt`, sha256: v.texts[lang] };
+      return { document: v.doc, language: lang, version: v.version, effective: v.effective, ...(v.existingAccountsFrom ? { existingAccountsFrom: v.existingAccountsFrom } : {}), url, textUrl: `${url}.txt`, sha256: v.texts[lang] };
     })),
   };
 }
@@ -238,7 +261,8 @@ function freeze(args) {
   const version = state.register.versions.filter((v) => v.doc === doc).length + 1;
   const texts = {};
   for (const lang of LANGS) texts[lang] = readFileSync(join(from, `${DOCS[doc][lang]}.md`), 'utf8');
-  const entry = { doc, version, effective: value('--effective'), approvedBy: value('--approved-by'), texts: Object.fromEntries(LANGS.map((l) => [l, sha(texts[l])])) };
+  const existing = value('--existing-accounts-from');
+  const entry = { doc, version, effective: value('--effective'), ...(existing ? { existingAccountsFrom: existing } : {}), approvedBy: value('--approved-by'), texts: Object.fromEntries(LANGS.map((l) => [l, sha(texts[l])])) };
   const next = {
     register: { ...state.register, inForce: version === 1 ? { ...state.register.inForce, [doc]: 1 } : state.register.inForce, versions: [...state.register.versions, entry] },
     texts: { ...state.texts, ...Object.fromEntries(LANGS.map((l) => [`${fileOf(DOCS[doc][l], version)}.md`, texts[l]])) },
@@ -291,10 +315,10 @@ function selfTest() {
   const make = () => {
     const t1 = { en: `# T\n\nOne.\n\n${part('en')}`, es: `# T\n\nUno.\n\n${part('es')}` };
     const t2 = { en: `# T\n\nTwo.\n\n${part('en')}`, es: `# T\n\nDos.\n\n${part('es')}` };
-    const e = (version, effective, t) => ({ doc: 'dpa', version, effective, approvedBy: 'the maintainer, 2020-01-01', texts: { en: sha(t.en), es: sha(t.es) } });
+    const e = (version, effective, t, existing) => ({ doc: 'dpa', version, effective, ...(existing ? { existingAccountsFrom: existing } : {}), approvedBy: 'the maintainer, 2020-01-01', texts: { en: sha(t.en), es: sha(t.es) } });
     const texts = { 'dpa-v1.md': t1.en, 'encargo-de-tratamiento-v1.md': t1.es, 'dpa-v2.md': t2.en, 'encargo-de-tratamiento-v2.md': t2.es };
     const pages = Object.fromEntries(pagesOf('dpa', 1, texts).map(([s, t]) => [`${s}.md`, t]));
-    return { register: { inForce: { dpa: 1 }, versions: [e(1, '2030-01-01', t1), e(2, '2030-03-01', t2)] }, texts, pages, shown: { dpa: 1, 'encargo-de-tratamiento': 1, subprocessors: 1, subencargados: 1, terms: undefined }, records: Object.fromEntries(RECORDS.map((f) => [f, { approvedBy: 'the maintainer, 2020-01-01' }])) };
+    return { register: { inForce: { dpa: 1 }, versions: [e(1, '2030-01-01', t1), e(2, '2030-03-01', t2, '2030-03-31')] }, texts, pages, shown: { dpa: 1, 'encargo-de-tratamiento': 1, subprocessors: 1, subencargados: 1, terms: undefined }, records: Object.fromEntries(RECORDS.map((f) => [f, { approvedBy: 'the maintainer, 2020-01-01' }])) };
   };
   const clean = make();
   const mainNow = { inForce: { dpa: 1 }, versions: [clean.register.versions[0]] };
@@ -317,6 +341,12 @@ function selfTest() {
     ['one language only', (s) => { delete R(s)[1].texts.es; }, /both languages/],
     ['an unknown document', (s) => { R(s)[1].doc = 'constructor'; }, /not a document/],
     ['an extra field', (s) => { R(s)[1].note = 'x'; }, /nothing else/],
+    ['a later version of a contract with one date only', (s) => { delete R(s)[1].existingAccountsFrom; }, /needs existingAccountsFrom/],
+    ['existing accounts moved with less than 30 days\' notice', (s) => { R(s)[1].existingAccountsFrom = '2030-03-30'; }, /less than 30 days/],
+    ['existing accounts moved on the first day', (s) => { R(s)[1].existingAccountsFrom = '2030-03-01'; }, /less than 30 days/],
+    ['a second date that is not one', (s) => { R(s)[1].existingAccountsFrom = '2030-04-31'; }, /existingAccountsFrom must be a date/],
+    ['a second date on a first version', (s) => { R(s)[0] = { ...R(s)[0], effective: R(s)[0].effective, existingAccountsFrom: '2030-02-01' }; const v = R(s)[0]; R(s)[0] = { doc: v.doc, version: v.version, effective: v.effective, existingAccountsFrom: v.existingAccountsFrom, approvedBy: v.approvedBy, texts: v.texts }; }, /first version has no existingAccountsFrom/],
+    ['the second date out of its place', (s) => { const v = R(s)[1]; R(s)[1] = { doc: v.doc, version: v.version, effective: v.effective, approvedBy: v.approvedBy, texts: v.texts, existingAccountsFrom: v.existingAccountsFrom }; }, /in that order/],
     ['a version in force that does not exist', (s) => { s.register.inForce.dpa = 3; }, /inForce\.dpa/],
     ['no version in force', (s) => { s.register.inForce = {}; }, /inForce\.dpa/],
     ['in force without a version', (s) => { s.register.inForce.terms = 1; }, /has no version/],

@@ -1150,22 +1150,28 @@ const LEGAL_VERSIONS = (LEGAL.register?.versions ?? []).flatMap((v) => Object.en
   return { ...v, lang, slug, file, route: `/managed/${file}`, textRoute: `/managed/${file}.txt`, text: LEGAL.texts[`${file}.md`], sha: v.texts[lang] };
 }));
 const legalDate = (iso, lang) => `<time datetime="${iso}">${new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time>`;
+/** The permanent address of the version before v, which accounts created before v's effective date keep until its second date. */
+const legalBefore = (v) => `/managed/${fileOf(v.slug, v.version - 1)}`;
 const LEGAL_WORDS = {
   en: {
-    shown: (v) => `This is version ${v.version}, which applies from ${legalDate(v.effective, 'en')}.`,
+    shown: (v) => (v.existingAccountsFrom
+      ? `This is version ${v.version}. It applies from ${legalDate(v.effective, 'en')} to accounts created from that day and to every Pro purchase, and from ${legalDate(v.existingAccountsFrom, 'en')} to accounts created before it, which stay on <a href="${legalBefore(v)}">version ${v.version - 1}</a> until then.`
+      : `This is version ${v.version}, which applies from ${legalDate(v.effective, 'en')}.`),
     shows: (v) => `The permanent address of version ${v.version}: <a href="${v.route}">${SITE}${v.route}</a>.`,
-    next: (v) => `<a href="${v.route}">Version ${v.version}</a> applies from ${legalDate(v.effective, 'en')}.`,
+    next: (v) => `<a href="${v.route}">Version ${v.version}</a> applies from ${legalDate(v.effective, 'en')}${v.existingAccountsFrom ? ` to accounts created from that day and to every Pro purchase, and from ${legalDate(v.existingAccountsFrom, 'en')} to accounts created before it` : ''}.`,
     earlier: (l) => `Earlier versions: ${l}.`,
-    fixed: (v, after) => `Version ${v.version}, at its permanent address. It applies from ${legalDate(v.effective, 'en')}${after ? ` until <a href="${after.route}">version ${after.version}</a> does, on ${legalDate(after.effective, 'en')}` : ''}.`,
+    fixed: (v, after) => `Version ${v.version}, at its permanent address. It applies from ${legalDate(v.effective, 'en')}${after ? ` until <a href="${after.route}">version ${after.version}</a> does, on ${legalDate(after.effective, 'en')}${after.existingAccountsFrom ? ` for accounts created from that day and on ${legalDate(after.existingAccountsFrom, 'en')} for accounts created before it` : ''}` : ''}.`,
     exact: (v) => `<a href="${v.textRoute}">Exact text</a>, SHA-256 <code>${v.sha}</code>. <a href="/managed/${v.slug}">The version shown today</a>.`,
     title: (t, n) => `${t}, version ${n}`,
   },
   es: {
-    shown: (v) => `Esta es la versión ${v.version}, que se aplica desde el ${legalDate(v.effective, 'es')}.`,
+    shown: (v) => (v.existingAccountsFrom
+      ? `Esta es la versión ${v.version}. Se aplica desde el ${legalDate(v.effective, 'es')} a las cuentas creadas desde ese día y a toda compra de Pro, y desde el ${legalDate(v.existingAccountsFrom, 'es')} a las cuentas creadas antes, que siguen en la <a href="${legalBefore(v)}">versión ${v.version - 1}</a> hasta entonces.`
+      : `Esta es la versión ${v.version}, que se aplica desde el ${legalDate(v.effective, 'es')}.`),
     shows: (v) => `La dirección permanente de la versión ${v.version}: <a href="${v.route}">${SITE}${v.route}</a>.`,
-    next: (v) => `La <a href="${v.route}">versión ${v.version}</a> se aplica desde el ${legalDate(v.effective, 'es')}.`,
+    next: (v) => `La <a href="${v.route}">versión ${v.version}</a> se aplica desde el ${legalDate(v.effective, 'es')}${v.existingAccountsFrom ? ` a las cuentas creadas desde ese día y a toda compra de Pro, y desde el ${legalDate(v.existingAccountsFrom, 'es')} a las cuentas creadas antes` : ''}.`,
     earlier: (l) => `Versiones anteriores: ${l}.`,
-    fixed: (v, after) => `Versión ${v.version}, en su dirección permanente. Se aplica desde el ${legalDate(v.effective, 'es')}${after ? ` hasta que se aplique la <a href="${after.route}">versión ${after.version}</a>, el ${legalDate(after.effective, 'es')}` : ''}.`,
+    fixed: (v, after) => `Versión ${v.version}, en su dirección permanente. Se aplica desde el ${legalDate(v.effective, 'es')}${after ? ` hasta que se aplique la <a href="${after.route}">versión ${after.version}</a>, el ${legalDate(after.effective, 'es')}${after.existingAccountsFrom ? ` para las cuentas creadas desde ese día y el ${legalDate(after.existingAccountsFrom, 'es')} para las creadas antes` : ''}` : ''}.`,
     exact: (v) => `<a href="${v.textRoute}">Texto exacto</a>, SHA-256 <code>${v.sha}</code>. <a href="/managed/${v.slug}">La versión que se muestra hoy</a>.`,
     title: (t, n) => `${t}, versión ${n}`,
   },
