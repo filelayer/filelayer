@@ -363,7 +363,7 @@ otherwise one broken job masks three healthy ones — and the call then throws
 with the whole summary on the error, so a cron entry judged by its exit status
 reports the failure rather than swallowing it.
 
-`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
 
 ---
 

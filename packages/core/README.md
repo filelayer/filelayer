@@ -11,11 +11,12 @@
      package: that one is relative, so a reader of an install opens the copy
      on disk. -->
 
-> **New projects: `npm install filelayer`.** [`filelayer`](https://www.npmjs.com/package/filelayer)
-> is the next version of Filelayer, in alpha, with a new API, documented at
-> [filelayer.dev](https://filelayer.dev). `@filelayer/core` 0.38 receives security
-> fixes only. New work, including the limits listed below, is done in
-> filelayer, not here.
+> **New projects: `npm install filelayer@next`.** Filelayer is developed as
+> [`filelayer`](https://www.npmjs.com/package/filelayer), the 1.0 package, in
+> pre-release with a new API, documented at [filelayer.dev](https://filelayer.dev).
+> This package, `@filelayer/core` 0.38, is the library that came before it. It
+> stays installable and gets security fixes; new work, including the limits
+> listed below, goes into filelayer.
 
 Per-file permissions, links you can take back, and an audit trail of every
 allowed and denied access, for the files your users upload. A Node library on
