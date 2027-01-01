@@ -200,8 +200,9 @@ const problems = [];
 // an extractor that stopped matching.
 // A <pre data-file> or <pre data-init> shows the filelayer 1.0 package, not
 // this library: tools/a1-examples-typecheck.mjs compiles or matches those, and
-// refuses any <pre> that is neither.
-const PRE = (html.match(/<pre\b(?![^>]*\bdata-(?:file|init)=)/g) || []).length;
+// refuses any <pre> that is neither. A <pre data-guide> (1 January 2027) is the
+// guide's shell commands, which that tool holds to the guide's source.
+const PRE = (html.match(/<pre\b(?![^>]*\bdata-(?:file|init|guide)=)/g) || []).length;
 
 if (PRE > 0 && samples.length < MIN_BLOCKS) {
   problems.push(

@@ -25,7 +25,11 @@
  * The home page's code is held the same way (19 Dec 2026). On web/index.html a
  * <pre data-file="path"> is a whole file and is compiled; a <pre
  * data-init="capture:path"> quotes a file init wrote, and every line of it must
- * stand in that file, in order and together. A <pre> that is neither is refused.
+ * stand in that file, in order and together. A <pre data-guide="name"> (1 Jan
+ * 2027) is shell commands, not code, and must be, line for line, one of the
+ * ```sh blocks of docs/a1-guides/<name>.md, the guide's source, so the
+ * commands on the home page cannot drift from the guide's. A <pre> that is
+ * none of these is refused.
  *
  * The repository's README.md is held too (26 Dec 2026), because it is the first
  * page a visitor reads and its code had been checked only where it used the
@@ -120,7 +124,7 @@ export function initSets(dir = join(ROOT, 'docs/a1-guides/init')) {
 }
 
 /** The code on the home page: the files to compile, and what is wrong with the rest. */
-export function homeCode(html, capture = (name) => JSON.parse(readFileSync(join(ROOT, 'docs/a1-guides/init', `${name}.json`), 'utf8')).written) {
+export function homeCode(html, capture = (name) => JSON.parse(readFileSync(join(ROOT, 'docs/a1-guides/init', `${name}.json`), 'utf8')).written, guideOf = (name) => (existsSync(join(ROOT, 'docs/a1-guides', `${name}.md`)) ? readFileSync(join(ROOT, 'docs/a1-guides', `${name}.md`), 'utf8') : null)) {
   const sets = [];
   const problems = [];
   const flat = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
@@ -128,7 +132,13 @@ export function homeCode(html, capture = (name) => JSON.parse(readFileSync(join(
     const code = body.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
     const file = /\bdata-file="([^"]+)"/.exec(attrs)?.[1];
     const init = /\bdata-init="([^":]+):([^"]+)"/.exec(attrs);
-    if (file) sets.push({ name: `home.${file}`, files: [{ path: file, code }] });
+    const guide = /\bdata-guide="([a-z0-9-]+)"/.exec(attrs)?.[1];
+    if (guide) {
+      const md = guideOf(guide);
+      const blocks = md ? [...md.matchAll(/```sh\n([\s\S]*?)```/g)].map((m) => flat(m[1])) : [];
+      if (!md) problems.push(`web/index.html quotes the guide ${guide}, and docs/a1-guides/${guide}.md does not exist`);
+      else if (!blocks.includes(flat(code))) problems.push(`web/index.html quotes commands from ${guide}, and they are not one of its shell blocks: ${flat(code).slice(0, 60)}`);
+    } else if (file) sets.push({ name: `home.${file}`, files: [{ path: file, code }] });
     else if (init) {
       const source = capture(init[1])[init[2]];
       if (!source) problems.push(`web/index.html quotes ${init[2]}, which init did not write for ${init[1]}`);
@@ -349,6 +359,11 @@ try {
     if (!filed) { bad++; console.error('  self-test FAILED: web/index.html has no <pre data-file>, so the compile control did not run'); }
     if (quote && homeCode(quote).problems.length) { bad++; console.error('  self-test FAILED: the quote on the home page is refused as published'); }
     if (quote && !homeCode(quote.replace('return null;', 'return {};')).problems.length) { bad++; console.error('  self-test FAILED: a changed quote of init was accepted'); }
+    const guided = homeHtml.match(/<pre[^>]*data-guide[\s\S]*?<\/pre>/)?.[0];
+    if (!guided) { bad++; console.error('  self-test FAILED: web/index.html has no <pre data-guide>, so the guide quote controls did not run'); }
+    if (guided && homeCode(guided).problems.length) { bad++; console.error(`  self-test FAILED: the guide's commands on the home page are refused as published: ${homeCode(guided).problems[0]}`); }
+    if (guided && !homeCode(guided.replace('--apply', '--yes')).problems.length) { bad++; console.error('  self-test FAILED: a changed command quoted from the guide was accepted'); }
+    if (guided && !homeCode(guided.replace(/data-guide="[^"]*"/, 'data-guide="no-such-guide"')).problems.length) { bad++; console.error('  self-test FAILED: commands quoted from a guide that does not exist were accepted'); }
     if (!homeCode('<pre><code>await fl.x();</code></pre>').problems.length) { bad++; console.error('  self-test FAILED: a home page <pre> that names no source was accepted'); }
     if (filed && !check(root, homeCode(filed.replace('files.unshare', 'files.cutLink')).sets).length) { bad++; console.error('  self-test FAILED: a home page file with a call the client does not have compiled'); }
     // The README: its file compiles and its program prints what it says, and a broken one of each fails.

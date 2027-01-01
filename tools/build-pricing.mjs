@@ -62,6 +62,7 @@ import * as scen from './pricing-scenarios.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PRICING = 'web/pricing.json';
 const COPY = 'docs/pricing/pricing.json';
+const GUIDE = 'docs/a1-guides/add-file-uploads.md';
 const CALC = 'web/pricing-calculator.js';
 const OUT = 'web/pricing.html';
 // The home page's line on the plans (1 January 2027): written here, between these marks, from the same two files.
@@ -477,8 +478,15 @@ function allowedFigures(p) {
 }
 
 /** What is wrong, as sentences. Empty when the page, the files and the calculator agree. */
-export function problems({ pricingText, copy, calcSource, html, home, proofs, compareSources, llms, scenarios, calcModule = calc }) {
+export function problems({ pricingText, copy, calcSource, html, home, proofs, compareSources, llms, scenarios, guide, calcModule = calc }) {
   const out = [];
+  // The sign-up commands are the guide's (1 January 2027). /pricing, /managed/ and the home page print them as a way
+  // to open an account, so they must be, line for line, one of the shell blocks of the guide's source, which the guide
+  // itself is checked against: a command changed in one place and not the other is refused.
+  if (guide !== undefined && Array.isArray(copy.managed?.signup)) {
+    const blocks = [...guide.matchAll(/```sh\n([\s\S]*?)```/g)].map((m) => m[1].trim());
+    if (!blocks.includes(copy.managed.signup.join('\n').trim())) out.push(`${COPY}: managed.signup is not a shell block of ${GUIDE}, so the commands it prints to open an account are not the guide's`);
+  }
   if (sha(pricingText) !== PRICING_SHA) out.push(`${PRICING} is not the approved pricing file (sha256 ${sha(pricingText).slice(0, 12)}, pinned ${PRICING_SHA.slice(0, 12)}): a new price is a new version, approved, with a new pin in tools/build-pricing.mjs`);
   let p;
   try { p = JSON.parse(pricingText); } catch (e) { return [...out, `${PRICING} is not JSON: ${e.message}`]; }
@@ -752,7 +760,7 @@ function scenarioState() {
 }
 
 function current() {
-  return { scenarios: scenarioState(), pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), home: read(HOME), llms: read(LLMS), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
+  return { scenarios: scenarioState(), pricingText: read(PRICING), copy: JSON.parse(read(COPY)), calcSource: read(CALC), html: read(OUT), home: read(HOME), guide: read(GUIDE), llms: read(LLMS), proofs: JSON.parse(read('web/proofs.json')), compareSources: compareSources() };
 }
 
 async function selfTest() {
@@ -808,6 +816,8 @@ async function selfTest() {
     ['the price of Pro changed by hand on the home page', (b) => { b.home = b.home.replace(/(pricing-line:start -->[\s\S]*?)\d+ USD/, '$159 USD'); }, 'web/index.html: the line on the plans says'],
     ['the home page\'s line on the plans removed', (b) => { b.home = b.home.replace(/<!-- pricing-line:start -->[\s\S]*?<!-- pricing-line:end -->/, ''); }, 'web/index.html: needs'],
     ['the home page\'s words removed and its price changed by hand', (b) => { delete b.copy.home; b.home = b.home.replace(/(pricing-line:start -->[\s\S]*?)\d+ USD/, '$159 USD'); }, 'has no home.line'],
+    ['a sign-up command that is not the guide\'s', (b) => { b.copy.managed.signup[1] = b.copy.managed.signup[1].replace('--apply', '--yes'); }, 'is not a shell block of'],
+    ['the guide\'s command changed and the sign-up not', (b) => { b.guide = b.guide.replace('npx filelayer init --managed --apply', 'npx filelayer init --managed'); }, 'is not a shell block of'],
     ['a price written on the home page outside the marks', (b) => { b.home = b.home.replace('</main>', '<p>Pro is 49 USD a month.</p></main>'); }, 'outside <!-- pricing-line:start -->'],
     ['a price in dollars written on the home page outside the marks', (b) => { b.home = b.home.replace('</main>', '<p>Pro is $49 a month.</p></main>'); }, 'outside <!-- pricing-line:start -->'],
     ['the taxes said another way on the home page', (b) => { b.home = b.home.replace('exclude VAT and other taxes', 'include VAT'); }, 'web/index.html: the line on the plans says'],
