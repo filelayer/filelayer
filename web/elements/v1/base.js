@@ -76,7 +76,22 @@ export class FilelayerElement extends HTMLElement {
     return {}
   }
 
+  /**
+   * Properties a page may set before this module has loaded. Until then the
+   * element is a plain HTMLElement and the value lands on it as its own
+   * property, hiding this class's accessor; it is moved onto the accessor here.
+   * @type {string[]}
+   */
+  static properties = ["client"]
+
   connectedCallback() {
+    for (const name of /** @type {typeof FilelayerElement} */ (this.constructor).properties) {
+      if (Object.prototype.hasOwnProperty.call(this, name)) {
+        const value = /** @type {any} */ (this)[name]
+        delete (/** @type {any} */ (this))[name]
+        ;/** @type {any} */ (this)[name] = value
+      }
+    }
     const fresh = !this.shadowRoot
     if (fresh) this.attachShadow({ mode: "open" })
     const back = this.gone

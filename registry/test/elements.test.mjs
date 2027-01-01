@@ -609,3 +609,29 @@ test('wc: an on* attribute takes only a function, never a string the browser wou
   const b = h('button', { onclick: () => {} }, 'ok');
   assert.equal(b.getAttribute('onclick'), null);
 });
+
+// Properties a page sets before the module has loaded. The element is then a
+// plain HTMLElement: the value lands on it as its own property, and it must
+// still reach the element once it is defined. Found in Chrome, not by these
+// tests: a class field for renderUser overwrote it with undefined.
+test('wc: client and renderUser set before the element is defined are kept', async () => {
+  const { FilelayerAuditLog } = await loadElement('audit-log');
+  const fl = fakeClient();
+  const el = document.createElement('wc-late-audit-log');
+  el.client = fl.client;
+  el.renderUser = (id) => `USER(${id})`;
+  document.body.append(el);
+  customElements.define('wc-late-audit-log', class extends FilelayerAuditLog {});
+  await settle();
+  await answer(fl.pending('audit.list')[0], { events: [event('e1')], nextCursor: null });
+  assert.equal(el.shadowRoot.querySelector('tbody').textContent.includes('USER(u1)'), true, 'renderUser set before the element was defined was lost');
+  // Changed later: it goes through the element's setter, which repaints, not onto the old own property.
+  el.renderUser = (id) => `PERSON(${id})`;
+  assert.equal(el.shadowRoot.querySelector('tbody').textContent.includes('PERSON(u1)'), true, 'a renderUser changed after an early one did not repaint');
+});
+
+test('wc: renderUser set after the list is shown repaints it', async () => {
+  const { el } = await accessList();
+  el.renderUser = (id) => `USER(${id})`;
+  assert.equal(rowText(el, 'f1').includes('USER(u1)'), true, 'a new renderUser was not used until something else repainted');
+});

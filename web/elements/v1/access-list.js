@@ -102,9 +102,18 @@ function newer(have, next, authoritative) {
 
 export class FilelayerAccessList extends FilelayerElement {
   static observedAttributes = ["me", "page-size"]
+  static properties = ["client", "renderUser"]
 
   /** @type {((id: string) => string | Node) | undefined} */
-  renderUser
+  #renderUser
+  /** How to show a user id. Default: the id itself. */
+  get renderUser() {
+    return this.#renderUser
+  }
+  set renderUser(fn) {
+    this.#renderUser = fn
+    this.render()
+  }
   mineOnly = false
   /** @type {string[]} */
   order = []

@@ -52,11 +52,28 @@ function when(iso) {
 
 export class FilelayerAuditLog extends FilelayerElement {
   static observedAttributes = ["file-id", "page-size"]
+  static properties = ["client", "renderUser", "renderFile"]
 
   /** @type {Render | undefined} */
-  renderUser
+  #renderUser
   /** @type {Render | undefined} */
-  renderFile
+  #renderFile
+  /** How to show a user id. Default: the id itself. */
+  get renderUser() {
+    return this.#renderUser
+  }
+  set renderUser(fn) {
+    this.#renderUser = fn
+    this.render()
+  }
+  /** How to show a file id. Default: the id itself. */
+  get renderFile() {
+    return this.#renderFile
+  }
+  set renderFile(fn) {
+    this.#renderFile = fn
+    this.render()
+  }
   /** @type {{ decision: Decision, user: string }} */
   query = { decision: "", user: "" }
   /** @type {AuditEvent[]} */
