@@ -496,13 +496,22 @@ if (existsSync(join(WEB, 'og.png'))) {
 // third party and the disagreement it should have caught passed unseen.
 const OWN_HOST = /https:\/\/([a-z0-9.-]+\.[a-z]{2,})\//g;
 const thirdParty = /^(?:www\.)?(?:github\.com|npmjs\.com|apache\.org|schema\.org|sitemaps\.org|w3\.org|stackblitz\.com)$/;
-const hosts = new Set();
-for (const f of ['index.html', 'robots.txt', 'sitemap.xml']) {
-  if (!existsSync(join(WEB, f))) continue;
-  for (const m of readFileSync(join(WEB, f), 'utf8').matchAll(OWN_HOST)) {
-    if (!thirdParty.test(m[1])) hosts.add(m[1]);
+// The Managed panel, app.filelayer.dev, is the service's and not the site's
+// (1 January 2027, when the home page linked its sign-up page). It is allowed
+// as that exact host and only as a link target (href); in a src, a stylesheet,
+// a script or any other place it still counts as a second own domain, and so
+// does any other subdomain.
+const PANEL_LINK = /\bhref="https:\/\/app\.filelayer\.dev\//g;
+const ownHosts = (texts) => {
+  const found = new Set();
+  for (const text of texts) {
+    for (const m of text.replace(PANEL_LINK, 'href="/').matchAll(OWN_HOST)) {
+      if (!thirdParty.test(m[1])) found.add(m[1]);
+    }
   }
-}
+  return found;
+};
+const hosts = ownHosts(['index.html', 'robots.txt', 'sitemap.xml'].filter((f) => existsSync(join(WEB, f))).map((f) => readFileSync(join(WEB, f), 'utf8')));
 if (hosts.size > 1)
   fail('web/', `the site's own domain disagrees across files: ${[...hosts].join(', ')} — run tools/set-site-domain.mjs`);
 if (hosts.size === 0) fail('web/', 'no canonical domain found at all');
@@ -693,6 +702,10 @@ const controls = [
   ['a redirect to a page that is not there', () => redirectProblems('/old /no-such-page 301\n').length === 1],
   ['a redirect from a page that is still served', () => redirectProblems('/pricing /guides/ 301\n').length === 1],
   ['a redirect rule with no status', () => redirectProblems('/old /guides/\n').length === 1],
+  ['the panel\'s sign-up linked from the site', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><a href="https://app.filelayer.dev/signup">x</a>']).size === 1],
+  ['the panel\'s host in a script', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><script src="https://app.filelayer.dev/x.js"></script>']).size === 2],
+  ['another subdomain linked', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><a href="https://admin.filelayer.dev/">x</a>']).size === 2],
+  ['the panel\'s host in text', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><p>https://app.filelayer.dev/signup</p>']).size === 2],
   ['a page whose header leaves out a link', () => navProblems([['web/x.html', HOME_HTML.replace(/<a href="\/pricing">Pricing<\/a>/, '')]], HOME_HTML).length === 1],
   ['a page whose header has its links in another order', () => navProblems([['web/x.html', HOME_HTML.replace(/(<a href="\/guides\/">Guides<\/a>)([\s\S]*?)(<a href="\/pricing">Pricing<\/a>)/, '$3$2$1')]], HOME_HTML).length === 1],
   ['the home page itself', () => navProblems([['web/index.html', HOME_HTML]], HOME_HTML).length === 0],
