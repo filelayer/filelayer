@@ -29,7 +29,7 @@
     "signupWeb": {
       "label": "Create an account in your browser",
       "href": "https://app.filelayer.dev/signup",
-      "how": "You enter your email and the code it sends you and, the first time, your business details and your acceptance of the terms, the data processing agreement and the acceptable use policy. Then your account's panel opens, where you create a test project and an API key.",
+      "how": "You enter your email and the code it sends you and, the first time, you accept the terms, the data processing agreement and the acceptable use policy; your business details are asked for too, and can be added later. Then your account's panel opens, where you create a test project and an API key.",
       "or": "Or from your terminal, in your app's folder:"
     },
     "signup": ["npm i filelayer@next", "npx filelayer init --managed --apply --region eu   # or us"],
@@ -43,7 +43,7 @@
           "badge": "Open",
           "label": "Create an account from your terminal",
           "href": "/guides/add-file-uploads#on-filelayer-managed",
-          "how": "It prints a page to open in your browser. There you enter your email and the code it sends you and, the first time, your business details and your acceptance of the terms, the data processing agreement and the acceptable use policy. Then it creates a test project."
+          "how": "It prints a page to open in your browser. There you enter your email and the code it sends you and, the first time, you accept the terms, the data processing agreement and the acceptable use policy; your business details are asked for too, and can be added later. Then it creates a test project."
         },
         "over": "Never charged. Share links and public files stop at {visitors} of the units. Past the included units, requests are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsFree} more downloads with your API key, never through share links or public files. Past the included storage, new uploads are refused until there is room.",
         "notes": [
