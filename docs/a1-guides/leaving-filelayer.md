@@ -6,7 +6,7 @@ description: What of a self-hosted Filelayer is yours, how to take the files, li
 
 # Leaving Filelayer
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see [pricing](/pricing)).
 
 Before you adopt a library that holds your customers' files, you should know how to stop using it. This page is about self-hosted Filelayer: what it leaves in your database and your bucket, how to take it with you, and what to delete. Leaving Filelayer Managed is not covered here.
 

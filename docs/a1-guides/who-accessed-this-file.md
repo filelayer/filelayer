@@ -6,7 +6,7 @@ description: What Filelayer records when someone opens a file or is refused, and
 
 # Who accessed this file?
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see [pricing](/pricing)).
 
 A customer asks who opened one of their documents, or whether someone outside their workspace tried to. This page shows what Filelayer records for each file, and what it doesn't.
 

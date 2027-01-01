@@ -244,7 +244,7 @@
             },
             {
               "text": "yes, inside your app, on your own Postgres and S3-compatible bucket",
-              "caveat": "Filelayer Managed runs the same API for you, and its Free plan is open",
+              "caveat": "Filelayer Managed runs the same API for you, and its Free and Pro plans are open",
               "sources": [
                 "/guides/add-file-uploads"
               ]

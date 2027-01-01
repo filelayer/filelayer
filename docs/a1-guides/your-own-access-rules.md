@@ -6,7 +6,7 @@ description: Where a rule of your app, such as an active subscription, decides w
 
 # Your own access rules
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see [pricing](/pricing)).
 
 Your app has rules Filelayer does not know: a user may open a document only while their subscription is active, and only if they belong to the customer's finance department. This page shows where such a rule goes, what happens to the user when it says no, and which rules this version cannot enforce. A rule about the workspace and the role goes in `resolveActor`; a rule about one file goes in the `fileAccess` option.
 

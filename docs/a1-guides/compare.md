@@ -12,7 +12,7 @@ Start with the storage your app already has: Supabase Storage on Supabase, Verce
 
 We make Filelayer, so check what we say: each comparison linked below gives its sources and the dates we read them.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.6`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.6`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see [pricing](/pricing)).
 
 ## The short answer
 
