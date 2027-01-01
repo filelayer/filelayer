@@ -665,9 +665,14 @@ export function problems({ pricingText, copy, calcSource, html, home, proofs, co
     if (!allowed.has(n)) out.push(`${OUT} shows "${m[0]}", which is not a value of ${PRICING}`);
   }
   if (html !== want) out.push(`${OUT} is not what ${PRICING} and ${COPY} render; run node tools/build-pricing.mjs --write`);
-  if (home !== undefined && copy.home?.line) {
+  // The home page is always covered: without the words for its line the marks are refused, and an amount of money
+  // anywhere on it outside the marks is refused, with or without them. Removing "home" cannot switch this off.
+  if (home !== undefined) {
     const region = homeRegion(home);
-    if (region === null) out.push(`${HOME}: needs ${HOME_START} and ${HOME_END}, once each, around the line on the plans`);
+    const outside = home.replace(new RegExp(`${HOME_START}[\\s\\S]*?${HOME_END}`), '').replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
+    for (const m of outside.matchAll(/\d[\d,]*(?:\.\d+)?\s*(?:USD|US\$|\$)|(?:US\$|\$)\s*\d/g)) out.push(`${HOME}: shows "${m[0].trim()}" outside ${HOME_START}; an amount on the home page is written there, from ${PRICING}`);
+    if (!copy.home?.line) out.push(`${HOME}: ${COPY} has no home.line, the words of the home page's line on the plans`);
+    else if (region === null) out.push(`${HOME}: needs ${HOME_START} and ${HOME_END}, once each, around the line on the plans`);
     else if (region !== homeLine(p, copy)) out.push(`${HOME}: the line on the plans says "${region.replace(/<[^>]+>/g, '').trim()}", and ${PRICING} with ${COPY} give "${homeLine(p, copy).replace(/<[^>]+>/g, '').trim()}"; run node tools/build-pricing.mjs --write`);
   }
   out.push(...closedProblems(p, copy, html, want, calcModule, scenarios));
@@ -801,6 +806,9 @@ async function selfTest() {
     ['a month above Pro written into the page', (b) => { b.html = b.html.replace('</article>', '<p>A month of 64.2 USD.</p></article>'); }, 'more than any plan'],
     ['the price of Pro changed by hand on the home page', (b) => { b.home = b.home.replace(/(pricing-line:start -->[\s\S]*?)\d+ USD/, '$159 USD'); }, 'web/index.html: the line on the plans says'],
     ['the home page\'s line on the plans removed', (b) => { b.home = b.home.replace(/<!-- pricing-line:start -->[\s\S]*?<!-- pricing-line:end -->/, ''); }, 'web/index.html: needs'],
+    ['the home page\'s words removed and its price changed by hand', (b) => { delete b.copy.home; b.home = b.home.replace(/(pricing-line:start -->[\s\S]*?)\d+ USD/, '$159 USD'); }, 'has no home.line'],
+    ['a price written on the home page outside the marks', (b) => { b.home = b.home.replace('</main>', '<p>Pro is 49 USD a month.</p></main>'); }, 'outside <!-- pricing-line:start -->'],
+    ['a price in dollars written on the home page outside the marks', (b) => { b.home = b.home.replace('</main>', '<p>Pro is $49 a month.</p></main>'); }, 'outside <!-- pricing-line:start -->'],
     ['the taxes said another way on the home page', (b) => { b.home = b.home.replace('exclude VAT and other taxes', 'include VAT'); }, 'web/index.html: the line on the plans says'],
     ['the spending limit\'s top written as a month', (b) => { b.html = b.html.replace('</article>', '<p>A month can cost 300 USD.</p></article>'); }, 'more than any plan'],
     ['an amount past the spending limit\'s top shown as its range', (b) => { b.html = b.html.replace('</article>', '<p>A limit between 0 and 400 USD.</p></article>'); }, 'more than any plan'],

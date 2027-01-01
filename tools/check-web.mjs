@@ -633,6 +633,31 @@ const redirectProblems = (text) => {
 if (existsSync(join(WEB, '_redirects'))) for (const p of redirectProblems(readFileSync(join(WEB, '_redirects'), 'utf8'))) problems.push(p);
 
 // -----------------------------------------------------------------------------
+// 5c. The header — every page has the home page's, link for link
+// -----------------------------------------------------------------------------
+// The header is copied into each page (the generators and the hand-written
+// pages), so a page can drift from it. Each page's <nav class="nav"> must give
+// the home page's links, in the same order (1 January 2027, when Managed was
+// added to all of them).
+const navLinks = (html) => {
+  const m = /<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/.exec(html);
+  return m ? [...m[1].matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map((a) => `${a[1]} ${a[2].trim()}`) : null;
+};
+const navProblems = (pages, home) => {
+  const want = navLinks(home);
+  const out = [];
+  for (const [file, html] of pages) {
+    const got = navLinks(html);
+    if (got === null) continue; // a page with no site header (a redirect stub, a feed)
+    if (JSON.stringify(got) !== JSON.stringify(want)) out.push(`${file}: its header links are ${got.join(', ')}; the home page's are ${want.join(', ')}`);
+  }
+  return out;
+};
+const htmlPages = (dir, rel = '') => readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? htmlPages(dir, join(rel, e.name)) : e.name.endsWith('.html') ? [[`web/${join(rel, e.name)}`, readFileSync(join(dir, rel, e.name), 'utf8')]] : []));
+const HOME_HTML = readFileSync(join(WEB, 'index.html'), 'utf8');
+for (const p of navProblems(htmlPages(WEB), HOME_HTML)) problems.push(p);
+
+// -----------------------------------------------------------------------------
 // 6. Negative controls — a gate that cannot fail is not a gate
 // -----------------------------------------------------------------------------
 const controls = [
@@ -668,6 +693,9 @@ const controls = [
   ['a redirect to a page that is not there', () => redirectProblems('/old /no-such-page 301\n').length === 1],
   ['a redirect from a page that is still served', () => redirectProblems('/pricing /guides/ 301\n').length === 1],
   ['a redirect rule with no status', () => redirectProblems('/old /guides/\n').length === 1],
+  ['a page whose header leaves out a link', () => navProblems([['web/x.html', HOME_HTML.replace(/<a href="\/pricing">Pricing<\/a>/, '')]], HOME_HTML).length === 1],
+  ['a page whose header has its links in another order', () => navProblems([['web/x.html', HOME_HTML.replace(/(<a href="\/guides\/">Guides<\/a>)([\s\S]*?)(<a href="\/pricing">Pricing<\/a>)/, '$3$2$1')]], HOME_HTML).length === 1],
+  ['the home page itself', () => navProblems([['web/index.html', HOME_HTML]], HOME_HTML).length === 0],
   ['a correct redirect', () => redirectProblems('# a comment\n/no-such-old-page /guides/ 301\n').length === 0],
   // A COUNT THAT IS WRONG BY CONSTRUCTION.
   //
