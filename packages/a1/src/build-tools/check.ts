@@ -334,10 +334,13 @@ export function extractResolveActor(source: string): { start: number; body: stri
   return { start, body: source.slice(start, end < 0 ? undefined : end) };
 }
 
+/** How long each CORS preflight waits for the bucket. A holder, so a test can shorten it; not exported from the package. */
+export const PREFLIGHT = { ms: 10_000 };
+
 async function bucketCors(endpoint: string, bucket: string, origin: string): Promise<Finding[]> {
   const url = `${endpoint.replace(/\/+$/, '')}/${bucket}/filelayer-check`;
   try {
-    const res = await fetch(url, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type' } });
+    const res = await fetch(url, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type' }, signal: AbortSignal.timeout(PREFLIGHT.ms) });
     const allowed = res.headers.get('access-control-allow-origin');
     const methods = (res.headers.get('access-control-allow-methods') ?? '').toUpperCase();
     if (!allowed || (allowed !== '*' && allowed !== origin) || !methods.includes('PUT')) {
@@ -362,15 +365,19 @@ async function bucketCors(endpoint: string, bucket: string, origin: string): Pro
 async function bucketCorsAnyOrigin(endpoint: string, bucket: string, origin: string): Promise<Finding[]> {
   const url = `${endpoint.replace(/\/+$/, '')}/${bucket}/filelayer-check`;
   const stranger = 'https://filelayer-check.invalid';
-  const ask = (method: string, headers: string) => fetch(url, { method: 'OPTIONS', headers: { origin: stranger, 'access-control-request-method': method, 'access-control-request-headers': headers } })
-    .then((r) => { void r.body?.cancel(); return r.headers; }).catch(() => null);
+  // A preflight with no answer (none in PREFLIGHT.ms, or the connection failed) is not a rule that lets
+  // nothing in: it is a question not answered, and said so below (06's N1, 1 Jan).
+  let unanswered = 0;
+  const ask = (method: string, headers: string) => fetch(url, { method: 'OPTIONS', headers: { origin: stranger, 'access-control-request-method': method, 'access-control-request-headers': headers }, signal: AbortSignal.timeout(PREFLIGHT.ms) })
+    .then((r) => { void r.body?.cancel(); return r.headers; }).catch(() => { unanswered++; return null; });
   const lets = (h: Headers | null) => { const o = h?.get('access-control-allow-origin'); return o === '*' || o === stranger ? o : null; };
   const put = await ask('PUT', 'content-type');
   const extra = await ask('PUT', 'content-type,x-amz-meta-filelayer-check');
   const other: Record<string, Headers | null> = {};
   for (const m of ['GET', 'HEAD', 'POST', 'DELETE']) other[m] = await ask(m, '');
   const open = lets(put) ?? lets(extra) ?? Object.values(other).map(lets).find(Boolean) ?? null;
-  if (!open) return [];
+  const notAnswered: Finding[] = unanswered ? [{ id: 'bucket_cors_unchecked', severity: 'warning', message: `${unanswered} of 6 CORS preflights from an origin made up for this check got no answer in ${PREFLIGHT.ms / 1000} s, so what the bucket's CORS rules let every origin do is not known: this is not a pass.`, fix: 'Run check again. If it repeats, read the bucket\'s CORS rules in the storage console.' }] : [];
+  if (!open) return notAnswered;
   const beyond: string[] = [];
   if (lets(other['GET']!)) beyond.push('GET, so any site can read through a visitor\'s browser');
   // Other methods: those a preflight of their own was allowed, and those the PUT rule lists.
@@ -385,9 +392,9 @@ async function bucketCorsAnyOrigin(endpoint: string, bucket: string, origin: str
   if (lets(extra)) beyond.push('request headers beyond a closed list (it allowed x-amz-meta-filelayer-check, made up for this check)');
   const who = open === '*' ? 'every origin ("*")' : `${stranger}, an origin made up for this check, so every origin`;
   if (!beyond.length) {
-    return [{ id: 'bucket_cors_any_origin_uploads', severity: 'info', message: `The bucket's CORS rule lets ${who} send PUT, with a closed list of headers, no credentials and only ETag exposed. That is what signed uploads from a browser need: a page elsewhere still needs a URL your app signed.`, fix: `Nothing to change. To narrow it anyway, name the app's origins: AllowedOrigins ["${origin}"].` }];
+    return [...notAnswered, { id: 'bucket_cors_any_origin_uploads', severity: 'info', message: `The bucket's CORS rule lets ${who} send PUT, with a closed list of headers, no credentials and only ETag exposed. That is what signed uploads from a browser need: a page elsewhere still needs a URL your app signed.`, fix: `Nothing to change. To narrow it anyway, name the app's origins: AllowedOrigins ["${origin}"].` }];
   }
-  return [{ id: 'bucket_cors_any_origin', severity: 'warning', message: `The bucket's CORS rule lets ${who} in, with ${beyond.join('; ')}. Uploads need PUT only.`, fix: `Name the app's origins in the rule instead: AllowedOrigins ["${origin}"]. Or, for every origin, allow PUT only, with AllowedHeaders ["content-type"], ExposeHeaders ["etag"] and no credentials.` }];
+  return [...notAnswered, { id: 'bucket_cors_any_origin', severity: 'warning', message: `The bucket's CORS rule lets ${who} in, with ${beyond.join('; ')}. Uploads need PUT only.`, fix: `Name the app's origins in the rule instead: AllowedOrigins ["${origin}"]. Or, for every origin, allow PUT only, with AllowedHeaders ["content-type"], ExposeHeaders ["etag"] and no credentials.` }];
 }
 
 /**

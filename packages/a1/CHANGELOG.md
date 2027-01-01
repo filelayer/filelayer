@@ -71,7 +71,8 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   older versions with no rule that expires them, so a purged file's bytes
   stay (`bucket_versions_kept`). A setting the keys may not read is
   `bucket_settings_unchecked`, never a pass, and so is a check skipped
-  because an earlier one failed. It writes one object under
+  because an earlier one failed. A CORS question the bucket does not answer
+  in 10 seconds is `bucket_cors_unchecked`, also never a pass. It writes one object under
   `filelayer-probe/` and removes it. What it cannot see is in LIMITATIONS.
 - A finding of `npx filelayer check` can now have severity `info`: found and
   reported, not a problem. The first is `bucket_cors_any_origin_uploads`, a

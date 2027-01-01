@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
+import { PREFLIGHT } from '../src/build-tools/check.ts';
 import { run } from '../src/build-tools/cli.ts';
 import { migrate } from '../src/core.ts';
 import { SCHEMA_VERSION } from '../src/schema.ts';
@@ -757,9 +758,12 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   const uploadOnly: Rule = { origins: ['*'], methods: ['PUT'], headers: ['content-type'], expose: ['etag'] };
   // The rules the app should have: its own origin, and nothing for any other.
   let rules: Rule[] = [appRule];
+  // hang: preflights from the origin check makes up get no answer, as a bucket that drops them.
+  let hang = false;
   const front = createServer((req, res) => {
     if (req.method === 'OPTIONS') {
       const origin = String(req.headers.origin);
+      if (hang && origin === 'https://filelayer-check.invalid') return;
       const method = String(req.headers['access-control-request-method']);
       const asked = String(req.headers['access-control-request-headers'] ?? '').toLowerCase().split(',').map((h) => h.trim()).filter(Boolean);
       const rule = corsRuleFor(rules, origin, method, asked);
@@ -783,6 +787,14 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   // The same with every setting right, as AWS answers them: nothing.
   s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: EXPIRES });
   assert.deepEqual(await ids(), []);
+
+  // 06's N1: preflights from any origin that get no answer end in time, and say so; they are not a pass.
+  hang = true; PREFLIGHT.ms = 300;
+  try {
+    const t0 = Date.now();
+    assert.deepEqual(await ids(), ['bucket_cors_unchecked:warning']);
+    assert.ok(Date.now() - t0 < 10_000, 'each preflight ends at its timeout');
+  } finally { hang = false; PREFLIGHT.ms = 10_000; }
 
   // C01 (ROADMAP check-bucket-cors-wildcard), asked from an origin nobody owns. The upload-only rule for
   // every origin (PUT, content-type only, ETag only, no credentials) is information, not a problem.
