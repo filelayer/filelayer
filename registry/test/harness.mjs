@@ -111,6 +111,7 @@ export const SABOTAGE = {
   'wc access: reread on coming back': ['wc/access-list.js', '    document.addEventListener("visibilitychange", this.back)\n', ''],
   'wc access: stop rereading after leaving': ['wc/access-list.js', '    document.removeEventListener("visibilitychange", this.back)\n', ''],
   'wc access: a short page is not the end': ['wc/access-list.js', '      this.cursor = res.nextCursor\n', '      this.cursor = res.files.length < this.pageSize ? null : res.nextCursor\n'],
+  'wc: on* only with a function': ['wc/base.js', '      if (typeof v !== "function") throw new TypeError(`h(): ${k} takes a function, not ${typeof v}`)\n', ''],
 };
 
 const UI = `import * as React from "react"

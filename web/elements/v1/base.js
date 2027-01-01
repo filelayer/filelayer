@@ -23,7 +23,8 @@ export const FilelayerError = fl.FilelayerError
 
 /**
  * An element with its attributes and children. Children are nodes or strings;
- * a string becomes a text node. Attributes starting with "on" are listeners.
+ * a string becomes a text node. Attributes starting with "on" are listeners,
+ * and take only a function: anything else throws.
  * @param {string} tag
  * @param {Record<string, unknown>} [attrs]
  * @param {...(Node | string | null | undefined | false | (Node | string | null | undefined | false)[])} children
@@ -33,8 +34,11 @@ export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag)
   for (const [k, v] of Object.entries(attrs)) {
     if (v === undefined || v === null || v === false) continue
-    if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), /** @type {EventListener} */ (v))
-    else if (k === "value" && "value" in el) /** @type {HTMLInputElement} */ (el).value = String(v)
+    if (k.startsWith("on")) {
+      // A listener is a function. A string here would become an attribute the browser runs as code.
+      if (typeof v !== "function") throw new TypeError(`h(): ${k} takes a function, not ${typeof v}`)
+      el.addEventListener(k.slice(2), /** @type {EventListener} */ (v))
+    } else if (k === "value" && "value" in el) /** @type {HTMLInputElement} */ (el).value = String(v)
     else el.setAttribute(k, v === true ? "" : String(v))
   }
   for (const c of children.flat()) {

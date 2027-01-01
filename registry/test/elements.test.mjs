@@ -14,7 +14,7 @@ await loadElement('share-dialog');
 await loadElement('audit-log');
 await loadElement('access-list');
 // The error class of the client the elements load (the vendored copy), so instanceof holds as in a user's page.
-const { FilelayerError } = await loadElement('base');
+const { FilelayerError, h } = await loadElement('base');
 
 // Answers, aborts and the leave check all run on promises and microtasks: one
 // macrotask turn lets every one of them that is already due run.
@@ -600,4 +600,12 @@ test('wc access: a file name and a user id are shown as text, not markup', async
   const { el } = await accessList({}, [fo('f1', { name: '<b id="x">a</b>.pdf', uploadedBy: '<i id="y">u</i>' })]);
   assert.equal(el.shadowRoot.querySelector('#x') === null, true, 'the file name was rendered as markup');
   assert.equal(el.shadowRoot.querySelector('#y') === null, true, 'the user id was rendered as markup');
+});
+
+// h(), the one way the elements build the DOM.
+test('wc: an on* attribute takes only a function, never a string the browser would run', () => {
+  assert.throws(() => h('button', { onclick: 'alert(1)' }), TypeError);
+  assert.throws(() => h('img', { onerror: 'x' }), TypeError);
+  const b = h('button', { onclick: () => {} }, 'ok');
+  assert.equal(b.getAttribute('onclick'), null);
 });
