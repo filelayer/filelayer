@@ -231,10 +231,12 @@ export function render(p, c, proofs, pages = compareSources(), sc = scen.readSce
       `    <h2 id="plan-${id}">${esc(c.managed.name.replace(/^Filelayer /, ''))} ${esc(w.name)}</h2>`, `    <p class="for">${esc(w.for)}</p>`,
       `    <p class="pr-price">${usd(p, plan.price_month).replace(/^[\d.,]+/, '<b>$&</b>')}<small> a month</small></p>`,
       '    <ul class="pr-list">', ...items.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
-      w.open ? `    <a class="pr-cta" href="${esc(w.open.href)}">${esc(w.open.label)}</a>` : `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`,
+      // With sign-up in the browser, the first open plan leads with it, and the terminal follows as the other way.
+      ...(w.open && id === firstOpen && c.managed.signupWeb ? [`    <a class="pr-cta" href="${esc(c.managed.signupWeb.href)}">${esc(c.managed.signupWeb.label)}</a>`, `    <p class="pr-how">${esc(c.managed.signupWeb.how)}</p>`, `    <p class="pr-how">${esc(c.managed.signupWeb.or)}</p>`]
+        : [w.open ? `    <a class="pr-cta" href="${esc(w.open.href)}">${esc(w.open.label)}</a>` : `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`]),
       // An open plan says how an account is made, which is not a form: the guide's own commands, and one line on what follows.
       ...(w.open && id === firstOpen && Array.isArray(c.managed.signup) ? [`    <pre class="pr-cmd" tabindex="0"><code>${c.managed.signup.map(esc).join('\n')}</code></pre>`] : []),
-      ...(w.open?.how ? [`    <p class="pr-how">${esc(w.open.how)}</p>`] : []),
+      ...(w.open?.how && !(id === firstOpen && c.managed.signupWeb) ? [`    <p class="pr-how">${esc(w.open.how)}</p>`] : []),
       '  </section>');
   }
   top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.statusLine)}</strong> ${esc(fill(p, c.managed.status, c))}</p>`, '</div>', '</div>', '');

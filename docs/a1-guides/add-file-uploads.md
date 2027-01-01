@@ -49,6 +49,8 @@ Steps 2 to 6 are the same in both.
 
 ### On Filelayer Managed
 
+You can create the account in your browser, at [app.filelayer.dev/signup](https://app.filelayer.dev/signup): you enter your email and the code it sends you and, the first time, the details and acceptances below, and your account's panel then opens, where you create a test project and an API key. Or from your terminal, in your app's folder:
+
 ```sh
 npm i filelayer@next
 npx filelayer init --managed --apply --region eu   # or us
