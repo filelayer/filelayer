@@ -758,13 +758,14 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   const uploadOnly: Rule = { origins: ['*'], methods: ['PUT'], headers: ['content-type'], expose: ['etag'] };
   // The rules the app should have: its own origin, and nothing for any other.
   let rules: Rule[] = [appRule];
-  // hang: preflights from the origin check makes up get no answer, as a bucket that drops them.
-  let hang = false;
+  // hang: preflights from this origin get no answer, as a bucket that drops them; hangMethod, only those for it.
+  let hang: string | null = null;
+  let hangMethod: string | null = null;
   const front = createServer((req, res) => {
     if (req.method === 'OPTIONS') {
       const origin = String(req.headers.origin);
-      if (hang && origin === 'https://filelayer-check.invalid') return;
       const method = String(req.headers['access-control-request-method']);
+      if (origin === hang && (hangMethod === null || method === hangMethod)) return;
       const asked = String(req.headers['access-control-request-headers'] ?? '').toLowerCase().split(',').map((h) => h.trim()).filter(Boolean);
       const rule = corsRuleFor(rules, origin, method, asked);
       res.writeHead(rule ? 200 : 403, rule ? { 'access-control-allow-origin': rule.origins.includes('*') && !rule.echo ? '*' : origin, 'access-control-allow-methods': rule.methods.join(', '), 'access-control-allow-headers': asked.join(', '), ...(rule.expose ? { 'access-control-expose-headers': rule.expose.join(', ') } : {}), ...(rule.credentials ? { 'access-control-allow-credentials': 'true' } : {}) } : {});
@@ -789,18 +790,29 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   assert.deepEqual(await ids(), []);
 
   // 06's N1: preflights from any origin that get no answer end in time, and say so; they are not a pass.
-  hang = true; PREFLIGHT.ms = 300;
+  hang = 'https://filelayer-check.invalid'; PREFLIGHT.ms = 300;
   try {
     const t0 = Date.now();
     assert.deepEqual(await ids(), ['bucket_cors_unchecked:warning']);
     assert.ok(Date.now() - t0 < 10_000, 'each preflight ends at its timeout');
-  } finally { hang = false; PREFLIGHT.ms = 10_000; }
+    // The app's own origin unanswered is the endpoint not answering (08, 1 Jan): an error, in time too.
+    hang = base; const t1 = Date.now();
+    assert.deepEqual(await ids(), ['bucket_settings_unchecked:warning', 'bucket_unreachable:error'], 'and the checks after it say they were skipped');
+    assert.ok(Date.now() - t1 < 10_000, 'the app origin preflight ends at its timeout');
+  } finally { hang = null; PREFLIGHT.ms = 10_000; }
 
   // C01 (ROADMAP check-bucket-cors-wildcard), asked from an origin nobody owns. The upload-only rule for
   // every origin (PUT, content-type only, ETag only, no credentials) is information, not a problem.
   const anyOrigin = async () => (await check({ baseUrl: base }, { cwd: dir, env })).findings.filter((x) => x.id.startsWith('bucket_cors'));
   rules = [appRule, uploadOnly];
   assert.deepEqual((await anyOrigin()).map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin_uploads:info']);
+  // 06's N1c: one preflight unanswered and a rule open to every origin: both are said.
+  hang = 'https://filelayer-check.invalid'; hangMethod = 'DELETE'; PREFLIGHT.ms = 300;
+  try {
+    const both = await anyOrigin();
+    assert.deepEqual(both.map((x) => `${x.id}:${x.severity}`), ['bucket_cors_unchecked:warning', 'bucket_cors_any_origin_uploads:info']);
+    assert.match(both[0]!.message, /^1 of 6 CORS preflights/);
+  } finally { hang = null; hangMethod = null; PREFLIGHT.ms = 10_000; }
   assert.equal((await check({ baseUrl: base }, { cwd: dir, env })).ok, true);
   // 06 (D194, point 2): severity info is not a problem wherever the output goes. run() is what both
   // consumers in this package read: the CLI's exit code (src/cli.ts, ok ? 0 : 1) and the MCP server's
@@ -872,6 +884,9 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
     s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>', `${narrow}<Status>`) } });
     assert.deepEqual(await ids(), ['bucket_versions_kept:warning'], `a rule narrowed by ${narrow} covers only part of the bucket`);
   }
+  // A rule that keeps the newest N older versions (06's N4) keeps them with no end: a purged file's bytes stay.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('</NoncurrentVersionExpiration>', '<NewerNoncurrentVersions>3</NewerNoncurrentVersions></NoncurrentVersionExpiration>') } });
+  assert.deepEqual(await ids(), ['bucket_versions_kept:warning'], 'NewerNoncurrentVersions keeps the newest older versions with no end');
   // An empty prefix is the whole bucket.
   s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>', '<Filter><Prefix></Prefix></Filter><Status>') } });
   assert.deepEqual(await ids(), [], 'an empty prefix covers the whole bucket');

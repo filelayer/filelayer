@@ -68,18 +68,23 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   GET, other methods or headers, credentials, or an exposed header other than
   ETag), when its AWS public access block
   is off or missing (`bucket_public_access_block_off`), and when it keeps
-  older versions with no rule that expires them, so a purged file's bytes
-  stay (`bucket_versions_kept`). A setting the keys may not read is
+  older versions with no rule that expires all of them across the whole
+  bucket, so a purged file's bytes stay (`bucket_versions_kept`): a rule
+  narrowed by prefix, tag or size, or one with `NewerNoncurrentVersions`,
+  does not count. A setting the keys may not read is
   `bucket_settings_unchecked`, never a pass, and so is a check skipped
-  because an earlier one failed. A CORS question the bucket does not answer
-  in 10 seconds is `bucket_cors_unchecked`, also never a pass. It writes one object under
+  because an earlier one failed. Each CORS question waits 10 seconds. One
+  of the six asked from an origin made up for the check that gets no answer
+  is `bucket_cors_unchecked`, also never a pass; no answer to the one asked
+  from the app's origin is `bucket_unreachable`, an error. It writes one object under
   `filelayer-probe/` and removes it. What it cannot see is in LIMITATIONS.
-- A finding of `npx filelayer check` can now have severity `info`: found and
+- Breaking: a finding of `npx filelayer check` can now have severity `info`: found and
   reported, not a problem. The first is `bucket_cors_any_origin_uploads`, a
   CORS rule for every origin that allows PUT only, with `content-type`, no
   credentials and only ETag exposed, which is what signed uploads from a
-  browser need. If your code reads `severity`, accept `info`; `ok` does not
-  change for it.
+  browser need. If your code reads `severity`, accept `info`: a
+  `switch` over `Finding['severity']` that ends in `never`, or a `Record`
+  keyed by it, no longer compiles until it does. `ok` does not change for it.
 - The skill's description no longer says "direct uploads" for every store:
   uploads go straight to the bucket with `s3()` or Managed.
 

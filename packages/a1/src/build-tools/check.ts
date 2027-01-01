@@ -479,11 +479,13 @@ async function bucketExposure(env: Record<string, string | undefined>): Promise<
     const rules = await setting('lifecycle');
     // A rule counts when it is on, expires older versions, and covers the whole bucket: a prefix (in a
     // Filter or the older rule-level form), a tag or an object size narrows it to some objects only.
-    const partial = (r: string) => /<Prefix>\s*[^<\s]/.test(r) || /<Tag>/.test(r) || /<ObjectSize(GreaterThan|LessThan)>/.test(r);
+    // A rule that counts covers the whole bucket and ends every older version: not narrowed by prefix, tag or
+    // size, and without NewerNoncurrentVersions, which keeps the newest N older versions with no end.
+    const partial = (r: string) => /<Prefix>\s*[^<\s]/.test(r) || /<Tag>/.test(r) || /<ObjectSize(GreaterThan|LessThan)>/.test(r) || /<NewerNoncurrentVersions>/.test(r);
     const expires = rules?.status === 200 && rules.xml.split(/<Rule>/).slice(1).some((r) => /<Status>\s*Enabled\s*<\/Status>/.test(r) && /<NoncurrentVersionExpiration>/.test(r) && !partial(r));
     if (!rules) unchecked.push('the lifecycle rules (no answer)');
     else if (denied(rules)) unchecked.push('the lifecycle rules (these keys may not read them: s3:GetLifecycleConfiguration)');
-    else if (!expires) out.push({ id: 'bucket_versions_kept', severity: 'warning', message: 'The bucket keeps older versions and no lifecycle rule for the whole bucket expires them: a file filelayer purges stays in the bucket as an older version, readable by anyone with access to the bucket.', fix: 'Add a lifecycle rule with NoncurrentVersionExpiration (a few days), or turn versioning off.' });
+    else if (!expires) out.push({ id: 'bucket_versions_kept', severity: 'warning', message: 'The bucket keeps older versions and no lifecycle rule for the whole bucket expires them: a file filelayer purges stays in the bucket as an older version, readable by anyone with access to the bucket.', fix: 'Add a lifecycle rule for the whole bucket with NoncurrentVersionExpiration (a few days) and no NewerNoncurrentVersions, or turn versioning off.' });
   }
   if (unchecked.length) out.push({ id: 'bucket_settings_unchecked', severity: 'warning', message: `Could not check ${unchecked.join('; nor ')}: this is not a pass.`, fix: 'Give the key read access to those bucket settings and run check again, or check them in the storage console.' });
   return out;
