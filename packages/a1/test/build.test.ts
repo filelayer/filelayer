@@ -458,8 +458,8 @@ test('init for Express writes the setup file and mounts the handler in the TypeS
 
 test('the setup example is the self-hosted setup init writes, and the docs show it with pg; Managed is setupManaged', () => {
   for (const framework of ['next', 'express'] as const) {
-    for (const auth of ['clerk', 'authjs', 'better-auth', 'custom'] as const) {
-      const deps = { [framework]: '15.0.0', ...(auth === 'clerk' ? { [framework === 'next' ? '@clerk/nextjs' : '@clerk/express']: '6.0.0' } : auth === 'authjs' ? { [framework === 'next' ? 'next-auth' : '@auth/express']: '5.0.0' } : auth === 'better-auth' ? { 'better-auth': '1.7.32' } : {}) };
+    for (const auth of ['clerk', 'authjs', 'better-auth', 'supabase', 'custom'] as const) {
+      const deps = { [framework]: '15.0.0', ...(auth === 'clerk' ? { [framework === 'next' ? '@clerk/nextjs' : '@clerk/express']: '6.0.0' } : auth === 'authjs' ? { [framework === 'next' ? 'next-auth' : '@auth/express']: '5.0.0' } : auth === 'better-auth' ? { 'better-auth': '1.7.32' } : auth === 'supabase' ? { '@supabase/ssr': '0.12.7' } : {}) };
       // A create-next-app tsconfig ("@/*" for the root): the docs' imports as they are.
       const out = init({ mode: 'selfHosted', framework, auth }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: deps }), 'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }', 'auth.ts': 'export const { auth } = NextAuth({});\n' }) });
       const example = EXAMPLES['setup']![framework]![auth]!.find((f) => f.path.endsWith('filelayer.ts'))!;
@@ -1056,13 +1056,16 @@ test('init detects Better Auth after Clerk and Auth.js, so a project with one of
   const chosen = (deps: Record<string, string>, files: Record<string, string> = {}) => {
     const out = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', ...deps } }), ...files }) });
     const setup = out.files.find((f) => f.path.endsWith('filelayer.ts'))!.diff!;
-    return /@clerk\//.test(setup) ? 'clerk' : /getActiveMember/.test(setup) ? 'better-auth' : /currentWorkspace/.test(setup) ? 'authjs' : 'custom';
+    return /@clerk\//.test(setup) ? 'clerk' : /getActiveMember/.test(setup) ? 'better-auth' : /supabase\.auth/.test(setup) ? 'supabase' : /currentWorkspace/.test(setup) ? 'authjs' : 'custom';
   };
   assert.equal(chosen({ 'better-auth': '1.7.32' }, { 'lib/auth.ts': 'export const auth = betterAuth({});\n' }), 'better-auth');
   assert.equal(chosen({ '@clerk/nextjs': '6.0.0', 'better-auth': '1.7.32' }), 'clerk', 'Clerk and Better Auth: Clerk, as before');
   assert.equal(chosen({ 'next-auth': '5.0.0', 'better-auth': '1.7.32' }), 'authjs', 'Auth.js and Better Auth: Auth.js, as before');
   assert.equal(chosen({}), 'custom');
-  assert.throws(() => init({ mode: 'selfHosted', framework: 'next', auth: 'supabase' as never }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' } }) }) }), /no setup example for next with supabase/);
+  assert.equal(chosen({ '@supabase/ssr': '0.12.7' }), 'supabase');
+  assert.equal(chosen({ '@supabase/supabase-js': '2.121.0' }), 'custom', 'Supabase as a database only is not Supabase Auth');
+  assert.equal(chosen({ 'better-auth': '1.7.32', '@supabase/ssr': '0.12.7' }), 'better-auth', 'Better Auth and Supabase: Better Auth, as before');
+  assert.throws(() => init({ mode: 'selfHosted', framework: 'next', auth: 'firebase' as never }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0' } }) }) }), /no setup example for next with firebase/);
 });
 
 test('init with Better Auth imports auth from the file that calls betterAuth(), and says so when it finds none', () => {
@@ -1077,4 +1080,13 @@ test('init with Better Auth imports auth from the file that calls betterAuth(), 
   assert.ok(express.next.some((n) => n.includes('no src/auth.ts that exports auth')));
   const withAuth = init({ mode: 'managed' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0', 'better-auth': '1.7.32' } }), 'src/app.ts': 'import express from "express";\nexport const app = express();\n', 'src/auth.ts': 'export const auth = betterAuth({});\n' }) });
   assert.ok(!withAuth.next.some((n) => n.includes('no src/auth.ts')));
+});
+
+test('init with Supabase says when lib/supabase/server.ts, the server client the setup imports, is not there', () => {
+  const run = (files: Record<string, string>) => init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { next: '15.0.0', '@supabase/ssr': '0.12.7' } }), ...files }) });
+  const missing = run({});
+  assert.ok(missing.next.some((n) => n.includes('found no lib/supabase/server.ts')));
+  assert.ok(missing.next.some((n) => n.includes('write currentWorkspace')));
+  assert.ok(missing.next.some((n) => n.includes('out of the Supabase middleware')));
+  assert.ok(!run({ 'lib/supabase/server.ts': 'export async function createClient() {}\n' }).next.some((n) => n.includes('found no lib/supabase/server.ts')));
 });

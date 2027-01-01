@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 4641bc8e88901f6e). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 6018d31f78d591dd). Do not edit: change the spec and run npm run generate.
 const func1 = function ucs2length(str) {
   const len = str.length;
   let length = 0;

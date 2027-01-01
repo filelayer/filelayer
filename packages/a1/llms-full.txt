@@ -227,6 +227,55 @@ import { fl } from "@/lib/filelayer";
 export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 ```
 
+#### next, supabase
+
+```sh
+npm i filelayer@next pg
+npm i -D @types/pg
+npx filelayer init --apply
+```
+
+`lib/filelayer.ts`
+```ts
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
+import { createClient } from "@/lib/supabase/server";
+import { currentWorkspace } from "@/lib/workspaces";
+
+export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  // Migrated in the deploy step (npm run migrate), never on a request.
+  migrations: "deploy",
+  resolveActor: async () => {
+    const supabase = await createClient();
+    // getUser() asks Supabase Auth to check the session on every call. Never getSession() here: it
+    // reads the cookie without checking it.
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    // Supabase Auth has no organizations: the workspace and the role come from your app's own
+    // records. If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
+    const workspace = await currentWorkspace(user.id);
+    return workspace && { user: user.id, workspace: workspace.id, role: workspace.role };
+  },
+});
+```
+
+`app/api/filelayer/[...path]/route.ts`
+```ts
+import { fl } from "@/lib/filelayer";
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+```
+
 #### next, custom
 
 ```sh
@@ -397,6 +446,53 @@ export const fl = filelayer({
 });
 ```
 
+#### express, supabase
+
+```sh
+npm i filelayer@next pg
+npm i -D @types/pg
+npx filelayer init --apply
+```
+
+`src/filelayer.ts`
+```ts
+import { filelayer, s3 } from "filelayer";
+import { Pool } from "pg";
+import { createServerClient, parseCookieHeader } from "@supabase/ssr";
+import type { Request } from "express";
+import { currentWorkspace } from "./workspaces";
+
+export const fl = filelayer({
+  database: new Pool({ connectionString: process.env.DATABASE_URL }),
+  storage: s3({
+    endpoint: process.env.S3_ENDPOINT!,
+    bucket: process.env.S3_BUCKET!,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  }),
+  publicUrl: process.env.FILELAYER_PUBLIC_URL,
+  resolveActor: async (req: Request) => {
+    const supabase = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+      cookies: {
+        getAll: () => parseCookieHeader(req.headers.cookie ?? "").map(({ name, value }) => ({ name, value: value ?? "" })),
+        // Read only: the client your app creates per request, with its response, refreshes the cookie.
+        setAll: () => {},
+      },
+    });
+    // getUser() asks Supabase Auth to check the session on every call. Never getSession() here: it
+    // reads the cookie without checking it.
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    // Supabase Auth has no organizations: the workspace and the role come from your app's own
+    // records. If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
+    const workspace = await currentWorkspace(user.id);
+    return workspace && { user: user.id, workspace: workspace.id, role: workspace.role };
+  },
+});
+```
+
 #### express, custom
 
 ```sh
@@ -547,6 +643,42 @@ import { fl } from "@/lib/filelayer";
 export const { GET, POST, PUT, DELETE } = fl.handlers.next;
 ```
 
+#### next, supabase
+
+```sh
+npm i filelayer@next
+npx filelayer init --managed --apply --region eu   # or us: ask the user
+```
+
+`lib/filelayer.ts`
+```ts
+import { filelayer } from "filelayer";
+import { createClient } from "@/lib/supabase/server";
+import { currentWorkspace } from "@/lib/workspaces";
+
+export const fl = filelayer({
+  resolveActor: async () => {
+    const supabase = await createClient();
+    // getUser() asks Supabase Auth to check the session on every call. Never getSession() here: it
+    // reads the cookie without checking it.
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    // Supabase Auth has no organizations: the workspace and the role come from your app's own
+    // records. If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
+    const workspace = await currentWorkspace(user.id);
+    return workspace && { user: user.id, workspace: workspace.id, role: workspace.role };
+  },
+});
+```
+
+`app/api/filelayer/[...path]/route.ts`
+```ts
+import { fl } from "@/lib/filelayer";
+
+export const { GET, POST, PUT, DELETE } = fl.handlers.next;
+```
+
 #### next, custom
 
 ```sh
@@ -671,6 +803,42 @@ export const fl = filelayer({
 });
 ```
 
+#### express, supabase
+
+```sh
+npm i filelayer@next
+npx filelayer init --managed --apply --region eu   # or us: ask the user
+```
+
+`src/filelayer.ts`
+```ts
+import { filelayer } from "filelayer";
+import { createServerClient, parseCookieHeader } from "@supabase/ssr";
+import type { Request } from "express";
+import { currentWorkspace } from "./workspaces";
+
+export const fl = filelayer({
+  resolveActor: async (req: Request) => {
+    const supabase = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+      cookies: {
+        getAll: () => parseCookieHeader(req.headers.cookie ?? "").map(({ name, value }) => ({ name, value: value ?? "" })),
+        // Read only: the client your app creates per request, with its response, refreshes the cookie.
+        setAll: () => {},
+      },
+    });
+    // getUser() asks Supabase Auth to check the session on every call. Never getSession() here: it
+    // reads the cookie without checking it.
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    // Supabase Auth has no organizations: the workspace and the role come from your app's own
+    // records. If the workspace comes from the request (URL, cookie, header), check the user is a
+    // member and take the role from that membership.
+    const workspace = await currentWorkspace(user.id);
+    return workspace && { user: user.id, workspace: workspace.id, role: workspace.role };
+  },
+});
+```
+
 #### express, custom
 
 ```sh
@@ -785,6 +953,24 @@ export default async function FilesPage() {
 ```
 
 #### next, better-auth
+
+`app/files/page.tsx`
+```tsx
+import { fl } from "@/lib/filelayer";
+
+export default async function FilesPage() {
+  // resolveActor reads the session with auth(), so no Request is needed here.
+  const actor = await fl.actor();
+  const { files } = await fl.files.list({ actor });
+  return (
+    <ul>
+      {files.map((file) => <li key={file.id}>{file.name}</li>)}
+    </ul>
+  );
+}
+```
+
+#### next, supabase
 
 `app/files/page.tsx`
 ```tsx
@@ -2303,4 +2489,4 @@ Example, set:
 | `config_no_resolve_actor` | at startup | no | The handler was mounted without resolveActor. | Pass resolveActor: a function from the request to { user, workspace, role } or null. |
 | `config_public_url` | at startup | no | Share links, public files and uploads through the handler need the public address of the app, and it is missing or not an http(s) URL. | Set publicUrl (or FILELAYER_PUBLIC_URL) to the http(s) URL people reach the app at, with no query or fragment. It is never taken from the request. |
 
-<!-- Generated from spec/filelayer.yaml (sha256 4641bc8e88901f6e). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 6018d31f78d591dd). Do not edit: change the spec and run npm run generate. -->

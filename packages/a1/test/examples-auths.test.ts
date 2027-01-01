@@ -40,10 +40,11 @@ const stubs = {
     },
   },
   custom: () => (who ? { userId: who.user, workspaceId: who.workspace, role: who.role === 'unmapped' ? null : who.role } : null),
+  supabase: { auth: { getUser: async () => ({ data: { user: who ? { id: who.user } : null }, error: null }) } },
 };
 (globalThis as unknown as { __stubs: typeof stubs }).__stubs = stubs;
 
-const AUTHS = ['clerk', 'authjs', 'better-auth', 'custom'] as const;
+const AUTHS = ['clerk', 'authjs', 'better-auth', 'supabase', 'custom'] as const;
 type Auth = (typeof AUTHS)[number];
 
 /** What each import of an example becomes: a stub that reads globalThis.__stubs. */
@@ -60,6 +61,8 @@ function stubFor(module: string, auth: Auth): string | null {
     case '@/lib/session': case './session': return `const getSession = async (_request: unknown) => ${S}.custom();`;
     case 'next/headers': return 'const headers = async () => new Headers();';
     case 'better-auth/node': return 'const fromNodeHeaders = (h: unknown) => h;';
+    case '@/lib/supabase/server': return `const createClient = async () => ${S}.supabase;`;
+    case '@supabase/ssr': return `const createServerClient = (..._args: unknown[]) => ${S}.supabase; const parseCookieHeader = (_header: string) => [] as Array<{ name: string; value?: string }>;`;
     case 'express': return '';
     default: return null;
   }
@@ -170,7 +173,7 @@ test('better-auth: a user who is not a member of the active organization (Better
 
 test('the example tool names, in its refusal, exactly the frameworks and auths the examples have', async () => {
   const { run } = await import('../src/build-tools/cli.ts');
-  const out = await run('example', { task: 'setup', framework: 'next', auth: 'supabase' });
+  const out = await run('example', { task: 'setup', framework: 'next', auth: 'firebase' });
   assert.equal(out.ok, false);
   const fix = (out.output as { error: { fix: string } }).error.fix;
   assert.match(fix, /framework: next or express;/);
@@ -183,7 +186,15 @@ test('the example tool names, in its refusal, exactly the frameworks and auths t
 test('the README names every auth library init detects, and no other', async () => {
   const { readFileSync } = await import('node:fs');
   const readme = readFileSync(join(import.meta.dirname, '..', 'README.md'), 'utf8').replace(/\s+/g, ' ');
-  const NAMES: Record<Auth, string> = { clerk: 'Clerk', authjs: 'Auth.js', 'better-auth': 'Better Auth', custom: 'your own' };
+  const NAMES: Record<Auth, string> = { clerk: 'Clerk', authjs: 'Auth.js', 'better-auth': 'Better Auth', supabase: 'Supabase', custom: 'your own' };
   const list = AUTHS.filter((a) => a !== 'custom').map((a) => NAMES[a]);
   assert.ok(readme.includes(`auth library (${list.join(', ')} or your own)`), `README: "auth library (${list.join(', ')} or your own)"`);
+});
+
+test('supabase: resolveActor asks getUser(), never getSession(), and the setup says why', () => {
+  for (const task of ['setup', 'setupManaged'] as const) for (const fw of ['next', 'express'] as const) {
+    const live = setupFile(task, fw, 'supabase').replace(/\/\/.*$/gm, '');
+    assert.match(live, /supabase\.auth\.getUser\(\)/, `${task}/${fw}`);
+    assert.doesNotMatch(live, /getSession\(/, `${task}/${fw}: no getSession`);
+  }
 });

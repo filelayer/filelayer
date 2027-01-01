@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 4641bc8e88901f6e). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 6018d31f78d591dd). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -1639,7 +1639,7 @@ export type InitInput = {
   /** Same as mode managed. */
   managed?: boolean;
   framework?: "auto" | "next" | "express";
-  auth?: "auto" | "clerk" | "authjs" | "better-auth" | "custom";
+  auth?: "auto" | "clerk" | "authjs" | "better-auth" | "supabase" | "custom";
   /** Write the files. Without it nothing is written. */
   apply?: boolean;
   /** Managed, with apply and no key yet: where the files of the project init creates are stored, eu or us. Required then, and it cannot be changed later; init stops before creating anything without it. An agent asks the person which one. */
@@ -1729,7 +1729,7 @@ export type ExplainErrorResult = {
 export type ExampleInput = {
   task?: "setup" | "setupManaged" | "upload" | "list" | "share" | "publicAsset" | "deploy";
   framework?: "next" | "express";
-  auth?: "clerk" | "authjs" | "better-auth" | "custom";
+  auth?: "clerk" | "authjs" | "better-auth" | "supabase" | "custom";
 };
 export type ExampleResult = {
   files: Array<{

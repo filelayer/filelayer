@@ -72,6 +72,16 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   other role, or no membership, gets none. `llms-full.txt` and
   `npx filelayer example --auth better-auth` show it for every task. Nothing
   to change in an existing app.
+- `init` and the setup examples support Supabase Auth, which the
+  specification listed as later than 1.0 until now. `init` picks it when
+  `@supabase/ssr` is a dependency and Clerk, Auth.js and Better Auth are not
+  (`@supabase/supabase-js` alone, a database without Supabase's sign-in,
+  stays custom), or with `--auth supabase`. `resolveActor` checks the session
+  with `supabase.auth.getUser()` on the server, never `getSession()`, which
+  reads the cookie without checking it. Supabase Auth has no organizations,
+  so the workspace and the role come from the app's own records, as with
+  Auth.js. In Next.js the setup imports Supabase's server client from
+  `lib/supabase/server.ts`; `init` says when that file is not there.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 

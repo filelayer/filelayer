@@ -14,7 +14,7 @@ export interface InitInput {
   /** --managed on the command line: the same as mode managed. */
   managed?: boolean;
   framework?: 'auto' | 'next' | 'express';
-  auth?: 'auto' | 'clerk' | 'authjs' | 'better-auth' | 'custom';
+  auth?: 'auto' | 'clerk' | 'authjs' | 'better-auth' | 'supabase' | 'custom';
   apply?: boolean;
 }
 
@@ -50,6 +50,8 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     : deps['next-auth'] || deps['@auth/express'] || deps['@auth/core'] ? 'authjs'
     // After Clerk and Auth.js, so a project that has one of them as well keeps what init chose before.
     : deps['better-auth'] ? 'better-auth'
+    // @supabase/ssr, not @supabase/supabase-js: an app may use Supabase's database with another sign-in.
+    : deps['@supabase/ssr'] ? 'supabase'
     : 'custom';
 
   // The spec's setup is the self-hosted one, exactly as written here; setupManaged is the same on Managed.
@@ -74,6 +76,9 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   const authModule = framework === 'next' && (auth === 'authjs' || auth === 'better-auth') ? findAuthModule(cwd, srcDir) : null;
   if (framework === 'next' && (auth === 'authjs' || auth === 'better-auth') && !authModule) {
     next.push(`init found no file that exports auth (${AUTH_CANDIDATES.map((c) => srcDir + c).join(', ')}). In the setup file, import auth from the file that calls ${auth === 'authjs' ? 'NextAuth()' : 'betterAuth()'}.`);
+  }
+  if (framework === 'next' && auth === 'supabase' && !['ts', 'js'].some((e) => existsSync(join(cwd, srcDir, `lib/supabase/server.${e}`)))) {
+    next.push(`init found no ${srcDir}lib/supabase/server.ts. The setup file imports createClient from there, Supabase's server client for Next.js (supabase.com/docs/guides/auth/server-side/creating-a-client); create it, or import yours.`);
   }
   if (framework === 'express' && auth === 'better-auth' && !findAuthModule(cwd, 'src/')) {
     next.push('init found no src/auth.ts that exports auth. In the setup file, import auth from the file that calls betterAuth().');
@@ -204,13 +209,13 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     ...(install && input.apply ? [`Install: ${install}${importsPg ? '. The setup file just written imports pg: the app does not build without it.' : ''}`] : []),
     `Set the environment variables listed above.`,
     ...(auth === 'custom' ? ['In the setup file, replace getSession with your app\'s own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.'] : []),
-    ...(auth === 'authjs' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),
+    ...(auth === 'authjs' || auth === 'supabase' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),
     ...(auth === 'clerk' ? ['The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: "owner" } when there is no orgId.'] : []),
     ...(auth === 'better-auth' ? ['The setup file uses Better Auth\'s organization plugin: with no active organization, resolveActor returns null and every file route answers 401. Without that plugin, give each user a personal workspace instead: return null when there is no session, and { user: session.user.id, workspace: session.user.id, role: "owner" } otherwise.'] : []),
     ...(mode === 'selfHosted' && framework === 'next' ? [
       `Deploy: run ${migrateRun === 'npm run migrate' ? 'npm run migrate (node scripts/filelayer-migrate.mts)' : migrateRun} before the app starts (on Vercel, as the build command: ${migrateRun} && next build). The setup file has migrations: "deploy", so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).`,
       'Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 3 * * *" }] }, once a day; more often if your Vercel plan allows. Elsewhere, call that route on a schedule with Authorization: Bearer <CRON_SECRET>.',
-      ...(auth === 'clerk' || auth === 'authjs' ? [`Keep /api/cron/filelayer-jobs out of the ${auth === 'clerk' ? 'Clerk' : 'Auth.js'} middleware (its matcher), so the scheduler reaches the route and the route checks the secret itself.`] : []),
+      ...(auth === 'clerk' || auth === 'authjs' || auth === 'supabase' ? [`Keep /api/cron/filelayer-jobs out of the ${auth === 'clerk' ? 'Clerk' : auth === 'authjs' ? 'Auth.js' : 'Supabase'} middleware (its matcher), so the scheduler reaches the route and the route checks the secret itself.`] : []),
     ] : []),
     ...(mode === 'selfHosted' && framework === 'express' ? ['On one long-running server the defaults migrate and clean up by themselves. With several instances: set migrations: "deploy", run migrate(database) in the deploy step, and call fl.jobs.run() on a schedule (npx filelayer example --task deploy --framework express).'] : []),
     'Start the app and run npx filelayer check.',

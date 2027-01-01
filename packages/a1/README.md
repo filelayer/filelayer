@@ -30,7 +30,7 @@ npx filelayer init --apply
 ```
 
 `init` detects your framework (Next.js or Express) and auth library (Clerk,
-Auth.js, Better Auth or your own), writes the setup file, the route that mounts the
+Auth.js, Better Auth, Supabase or your own), writes the setup file, the route that mounts the
 handler and, for Next.js, the migration script and the cleanup route, lists
 the variables in `.env.example`, and prints what is left to do. In an Express
 app it adds the mount to the file that calls `express()` only when that file

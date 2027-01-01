@@ -1419,7 +1419,7 @@ buildTools:
         mode:      {type: string, enum: [managed, selfHosted], description: "Default: selfHosted, unless FILELAYER_API_KEY has a value in the environment or in the project's .env, .env.local or .env.development.local, or managed is true."}
         managed:   {type: boolean, default: false, description: "Same as mode managed."}
         framework: {type: string, enum: [auto, next, express], laterThanA1: [hono, fastify], default: auto}
-        auth:      {type: string, enum: [auto, clerk, authjs, better-auth, custom], laterThanA1: [supabase], default: auto}
+        auth:      {type: string, enum: [auto, clerk, authjs, better-auth, supabase, custom], laterThanA1: [], default: auto}
         apply:     {type: boolean, default: false, description: "Write the files. Without it nothing is written."}
         region:    {type: string, pattern: "^[a-z][a-z0-9-]{0,30}[a-z0-9]$", description: "Managed, with apply and no key yet: where the files of the project init creates are stored, eu or us. Required then, and it cannot be changed later; init stops before creating anything without it. An agent asks the person which one."}
         name:      {type: string, minLength: 1, maxLength: 100, description: "Managed: the name of the project init creates. Default: the app's package name, else its folder."}
@@ -1480,7 +1480,7 @@ buildTools:
       properties:
         task:      {type: string, enum: [setup, setupManaged, upload, list, share, publicAsset, deploy], default: setup}
         framework: {type: string, enum: [next, express], laterThanA1: [hono, fastify], default: next}
-        auth:      {type: string, enum: [clerk, authjs, better-auth, custom], laterThanA1: [supabase], default: custom}
+        auth:      {type: string, enum: [clerk, authjs, better-auth, supabase, custom], laterThanA1: [], default: custom}
     output: {type: object, required: [files], properties: {files: {type: array, items: {type: object, required: [path, code], properties: {path: {type: string}, code: {type: string}}}}}}
 
   login:
@@ -1646,8 +1646,8 @@ guides:
   # of mcp/build-tools.json are generated from here; "*" under a framework means the same code for
   # every auth library. Every path and code below is checked to parse as TypeScript.
   frameworks: [next, express]
-  auths: [clerk, authjs, better-auth, custom]
-  laterThanA1: {frameworks: [hono, fastify], auths: [supabase]}
+  auths: [clerk, authjs, better-auth, supabase, custom]
+  laterThanA1: {frameworks: [hono, fastify], auths: []}
   examples:
     setup:
       summary: Install, say who is asking, mount the handler, on your own Postgres and S3-compatible bucket. The whole quickstart for one framework and one auth library; init writes exactly this.
@@ -1753,6 +1753,41 @@ guides:
                   // request (URL, cookie, header), check the user is a member and take the role from
                   // that membership.
                   return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
+                },
+              });
+          - *next_route
+        supabase:
+          - *next_install
+          - path: lib/filelayer.ts
+            code: |
+              import { filelayer, s3 } from "{{package}}";
+              import { Pool } from "pg";
+              import { createClient } from "@/lib/supabase/server";
+              import { currentWorkspace } from "@/lib/workspaces";
+
+              export const fl = filelayer({
+                database: new Pool({ connectionString: process.env.DATABASE_URL }),
+                storage: s3({
+                  endpoint: process.env.S3_ENDPOINT!,
+                  bucket: process.env.S3_BUCKET!,
+                  region: process.env.S3_REGION ?? "auto",
+                  accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+                  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+                }),
+                publicUrl: process.env.FILELAYER_PUBLIC_URL,
+                // Migrated in the deploy step (npm run migrate), never on a request.
+                migrations: "deploy",
+                resolveActor: async () => {
+                  const supabase = await createClient();
+                  // getUser() asks Supabase Auth to check the session on every call. Never getSession() here: it
+                  // reads the cookie without checking it.
+                  const { data: { user } } = await supabase.auth.getUser();
+                  if (!user) return null;
+                  // Supabase Auth has no organizations: the workspace and the role come from your app's own
+                  // records. If the workspace comes from the request (URL, cookie, header), check the user is a
+                  // member and take the role from that membership.
+                  const workspace = await currentWorkspace(user.id);
+                  return workspace && { user: user.id, workspace: workspace.id, role: workspace.role };
                 },
               });
           - *next_route
@@ -1894,6 +1929,45 @@ guides:
                   return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
                 },
               });
+        supabase:
+          - *express_install
+          - path: src/filelayer.ts
+            code: |
+              import { filelayer, s3 } from "{{package}}";
+              import { Pool } from "pg";
+              import { createServerClient, parseCookieHeader } from "@supabase/ssr";
+              import type { Request } from "express";
+              import { currentWorkspace } from "./workspaces";
+
+              export const fl = filelayer({
+                database: new Pool({ connectionString: process.env.DATABASE_URL }),
+                storage: s3({
+                  endpoint: process.env.S3_ENDPOINT!,
+                  bucket: process.env.S3_BUCKET!,
+                  region: process.env.S3_REGION ?? "auto",
+                  accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+                  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+                }),
+                publicUrl: process.env.FILELAYER_PUBLIC_URL,
+                resolveActor: async (req: Request) => {
+                  const supabase = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+                    cookies: {
+                      getAll: () => parseCookieHeader(req.headers.cookie ?? "").map(({ name, value }) => ({ name, value: value ?? "" })),
+                      // Read only: the client your app creates per request, with its response, refreshes the cookie.
+                      setAll: () => {},
+                    },
+                  });
+                  // getUser() asks Supabase Auth to check the session on every call. Never getSession() here: it
+                  // reads the cookie without checking it.
+                  const { data: { user } } = await supabase.auth.getUser();
+                  if (!user) return null;
+                  // Supabase Auth has no organizations: the workspace and the role come from your app's own
+                  // records. If the workspace comes from the request (URL, cookie, header), check the user is a
+                  // member and take the role from that membership.
+                  const workspace = await currentWorkspace(user.id);
+                  return workspace && { user: user.id, workspace: workspace.id, role: workspace.role };
+                },
+              });
         better-auth:
           - *express_install
           - path: src/filelayer.ts
@@ -2005,6 +2079,29 @@ guides:
                 },
               });
           - *next_route_managed
+        supabase:
+          - *next_install_managed
+          - path: lib/filelayer.ts
+            code: |
+              import { filelayer } from "{{package}}";
+              import { createClient } from "@/lib/supabase/server";
+              import { currentWorkspace } from "@/lib/workspaces";
+
+              export const fl = filelayer({
+                resolveActor: async () => {
+                  const supabase = await createClient();
+                  // getUser() asks Supabase Auth to check the session on every call. Never getSession() here: it
+                  // reads the cookie without checking it.
+                  const { data: { user } } = await supabase.auth.getUser();
+                  if (!user) return null;
+                  // Supabase Auth has no organizations: the workspace and the role come from your app's own
+                  // records. If the workspace comes from the request (URL, cookie, header), check the user is a
+                  // member and take the role from that membership.
+                  const workspace = await currentWorkspace(user.id);
+                  return workspace && { user: user.id, workspace: workspace.id, role: workspace.role };
+                },
+              });
+          - *next_route_managed
         better-auth:
           - *next_install_managed
           - path: lib/filelayer.ts
@@ -2098,6 +2195,35 @@ guides:
                   // request (URL, cookie, header), check the user is a member and take the role from
                   // that membership.
                   return session && { user: session.userId, workspace: session.workspaceId, role: session.role };
+                },
+              });
+        supabase:
+          - *express_install_managed
+          - path: src/filelayer.ts
+            code: |
+              import { filelayer } from "{{package}}";
+              import { createServerClient, parseCookieHeader } from "@supabase/ssr";
+              import type { Request } from "express";
+              import { currentWorkspace } from "./workspaces";
+
+              export const fl = filelayer({
+                resolveActor: async (req: Request) => {
+                  const supabase = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+                    cookies: {
+                      getAll: () => parseCookieHeader(req.headers.cookie ?? "").map(({ name, value }) => ({ name, value: value ?? "" })),
+                      // Read only: the client your app creates per request, with its response, refreshes the cookie.
+                      setAll: () => {},
+                    },
+                  });
+                  // getUser() asks Supabase Auth to check the session on every call. Never getSession() here: it
+                  // reads the cookie without checking it.
+                  const { data: { user } } = await supabase.auth.getUser();
+                  if (!user) return null;
+                  // Supabase Auth has no organizations: the workspace and the role come from your app's own
+                  // records. If the workspace comes from the request (URL, cookie, header), check the user is a
+                  // member and take the role from that membership.
+                  const workspace = await currentWorkspace(user.id);
+                  return workspace && { user: user.id, workspace: workspace.id, role: workspace.role };
                 },
               });
         better-auth:
@@ -2198,6 +2324,8 @@ guides:
         authjs:
           - *next_list_auth
         better-auth:
+          - *next_list_auth
+        supabase:
           - *next_list_auth
         custom:
           - path: app/files/page.tsx
