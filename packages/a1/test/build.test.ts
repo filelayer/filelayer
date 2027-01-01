@@ -851,6 +851,18 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   // B08: versions kept with no rule expiring them, a rule that is disabled, and no rules at all.
   s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>Enabled</Status>', '<Status>Disabled</Status>') } });
   assert.deepEqual(await ids(), ['bucket_versions_kept:warning']);
+  // A rule that is on but expires only current objects (06's T4): older versions are kept.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: '<LifecycleConfiguration><Rule><ID>cur</ID><Status>Enabled</Status><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>' } });
+  assert.deepEqual(await ids(), ['bucket_versions_kept:warning'], 'an Expiration rule does not expire older versions');
+  // A rule that expires older versions under one prefix, in a Filter or the older rule-level form, or for
+  // some tag or size only (06's N2): the rest of the bucket keeps them.
+  for (const narrow of ['<Filter><Prefix>logs/</Prefix></Filter>', '<Prefix>logs/</Prefix>', '<Filter><Tag><Key>k</Key><Value>v</Value></Tag></Filter>', '<Filter><ObjectSizeGreaterThan>1024</ObjectSizeGreaterThan></Filter>']) {
+    s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>', `${narrow}<Status>`) } });
+    assert.deepEqual(await ids(), ['bucket_versions_kept:warning'], `a rule narrowed by ${narrow} covers only part of the bucket`);
+  }
+  // An empty prefix is the whole bucket.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>', '<Filter><Prefix></Prefix></Filter><Status>') } });
+  assert.deepEqual(await ids(), [], 'an empty prefix covers the whole bucket');
   s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { status: 404, code: 'NoSuchLifecycleConfiguration' } });
   assert.deepEqual(await ids(), ['bucket_versions_kept:warning']);
   s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: { body: '<VersioningConfiguration/>' } });
