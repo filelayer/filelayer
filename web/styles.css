@@ -675,3 +675,5 @@ body.doc .masthead, .doc .masthead a { color: var(--on); }
 .earlier a.earlier-go { display: inline-flex; align-items: center; min-height: 50px; padding: 0 2.4rem 0 1.4rem; background: var(--ink); color: #ffffff; font-weight: 700; text-decoration: none; clip-path: polygon(0 0, 100% 0, calc(100% - 1.1em) 100%, 0 100%); }
 .doc .earlier a.earlier-go { color: #ffffff; }
 .earlier p + p, .doc .earlier p + p { border-block: 0; padding-top: 0; background: none; }
+.hd-price { margin-top: 1.1rem; font-size: 0.98rem; }
+.hd-price a { font-weight: 700; }

@@ -1,6 +1,7 @@
 {
   "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging is true: card payments for Pro are on. managed.overageOpen stays false until a spending limit above 0 can be set, and while it is false no month of a plan is shown above its price.",
   "charging": true,
+  "home": { "line": "Filelayer Managed has a Free plan, and Pro at {proPrice} a month. {taxes}", "link": "The plans" },
   "page": {
     "title": "Pricing",
     "description": "Self-hosted Filelayer is free and open source. Filelayer Managed has a Free plan that never charges and a Pro plan with a public monthly price, paid by card.",
@@ -26,7 +27,8 @@
     "name": "Filelayer Managed",
     "overageOpen": false,
     "signup": ["npm i filelayer@next", "npx filelayer init --managed --apply --region eu   # or us"],
-    "status": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Pro is paid by card, on Stripe's page. Extra usage past what Pro includes is billed at the prices below, up to a monthly spending limit you set, between 0 and {spendCap}. A limit above 0 cannot be set yet, so today a month of Pro costs its price, plus the taxes that apply, and no more.",
+    "taxes": "Prices are in US dollars and exclude VAT and other taxes.",
+    "status": "These are its approved prices. {taxes} Pro is paid by card, on Stripe's page. Extra usage past what Pro includes is billed at the prices below, up to a monthly spending limit you set, between 0 and {spendCap}. A limit above 0 cannot be set yet, so today a month of Pro costs its price, plus the taxes that apply, and no more.",
     "plans": {
       "free": {
         "name": "Free",
