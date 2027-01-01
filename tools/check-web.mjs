@@ -32,7 +32,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -603,6 +603,36 @@ function ldClaims(obj) {
 }
 
 // -----------------------------------------------------------------------------
+// 5b. web/_redirects — each retired address goes to a page that is served
+// -----------------------------------------------------------------------------
+// Cloudflare Pages reads this file from the published folder. A rule whose
+// target is not a page sends the reader from one 404 to another, and a rule
+// whose source is still a page never fires (the file wins). Neither shows in a
+// browser test of the pages themselves, so they are checked here, from the
+// same file (1 January 2027, when /integrations was added).
+/** The file that serves a site path, or null: /a -> a.html, /a/ or /a -> a/index.html. */
+const servedFile = (path) => {
+  const clean = path.replace(/[#?].*$/, '').replace(/^\//, '');
+  const tries = clean === '' ? ['index.html'] : clean.endsWith('/') ? [`${clean}index.html`] : [clean, `${clean}.html`, `${clean}/index.html`];
+  return tries.find((t) => existsSync(join(WEB, t)) && statSync(join(WEB, t)).isFile()) ?? null;
+};
+const redirectProblems = (text) => {
+  const out = [];
+  for (const [i, raw] of text.split('\n').entries()) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const [from, to, code, ...rest] = line.split(/\s+/);
+    const at = `web/_redirects:${i + 1}`;
+    if (!from?.startsWith('/') || !to?.startsWith('/') || !/^30[12]$/.test(code ?? '') || rest.length) { out.push(`${at}: a rule is "/from /to 301" (or 302), got "${line}"`); continue; }
+    if (!servedFile(to)) out.push(`${at}: sends ${from} to ${to}, which is not a page in web/`);
+    const shadow = servedFile(from);
+    if (shadow) out.push(`${at}: ${from} is still a page (web/${shadow}), so the rule never applies`);
+  }
+  return out;
+};
+if (existsSync(join(WEB, '_redirects'))) for (const p of redirectProblems(readFileSync(join(WEB, '_redirects'), 'utf8'))) problems.push(p);
+
+// -----------------------------------------------------------------------------
 // 6. Negative controls — a gate that cannot fail is not a gate
 // -----------------------------------------------------------------------------
 const controls = [
@@ -635,6 +665,10 @@ const controls = [
   ['a repo link to a file that does not exist', () => !existsSync(join(ROOT, 'docs/THIS-FILE-DOES-NOT-EXIST.md'))],
   ['an anchor with no matching id', () => !ids.has('there-is-no-such-section-on-this-page')],
   ['a relative link to a missing asset', () => !existsSync(join(WEB, 'no-such-asset.css'))],
+  ['a redirect to a page that is not there', () => redirectProblems('/old /no-such-page 301\n').length === 1],
+  ['a redirect from a page that is still served', () => redirectProblems('/pricing /guides/ 301\n').length === 1],
+  ['a redirect rule with no status', () => redirectProblems('/old /guides/\n').length === 1],
+  ['a correct redirect', () => redirectProblems('# a comment\n/no-such-old-page /guides/ 301\n').length === 0],
   // A COUNT THAT IS WRONG BY CONSTRUCTION.
   //
   // This control used the exact sentence that shipped, "All five run from the
