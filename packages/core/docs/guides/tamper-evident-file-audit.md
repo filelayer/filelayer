@@ -399,7 +399,7 @@ assert.equal(typeof chain.lastHash, 'string');
 
 That block is executed by `npm run check:docs` on every commit.
 
-`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
 
 Its successor, `filelayer` 1.0, in alpha, does not do this. It writes an event
 for each call that reaches an access decision, allowed or refused, with two

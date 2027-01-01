@@ -248,7 +248,7 @@ deployment's own prefix. With `migrations: "deploy"` you call it on a schedule,
 and `npx filelayer init` writes the route for it:
 [Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
-`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
 
 ---
 
