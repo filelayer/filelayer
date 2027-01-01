@@ -9,12 +9,13 @@ import { createClient } from '../src/client.ts';
 import { FilelayerError } from '../src/index.ts';
 import { ManagedCore } from '../src/managed.ts';
 import { generateApiKey } from '../src/keys.ts';
+import { errorResponse } from '../src/handler.ts';
 
-const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const answer = (status: number, body: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: body === undefined ? {} : { 'content-type': 'application/json' } });
 
-async function viaClient(status: number, body: unknown): Promise<FilelayerError> {
+async function viaClient(status: number, body: unknown, reply: () => Response = () => answer(status, body)): Promise<FilelayerError> {
   const was = globalThis.fetch;
-  globalThis.fetch = (async () => answer(status, body)) as typeof fetch;
+  globalThis.fetch = (async () => reply()) as typeof fetch;
   try {
     await createClient({ baseUrl: 'https://app.example/api/filelayer' }).get('file_01jdz3v8k4q2x7m9c5t6w0b1ae');
   } catch (e) {
@@ -56,3 +57,26 @@ for (const [way, call] of [['the browser client', viaClient], ['Managed', viaMan
     assert.equal(e.unknownCode, undefined);
   });
 }
+
+for (const [way, call] of [['the browser client', viaClient], ['Managed', viaManaged]] as const) {
+  test(`${way}: a 502 with no body, as a proxy gives, keeps 502 and is retried, as an unknown answer always was`, async () => {
+    const e = await call(502, undefined);
+    assert.equal(e.code, 'internal');
+    assert.equal(e.status, 502);
+    assert.equal(e.retry, true);
+    assert.equal(e.unknownCode, undefined);
+  });
+}
+
+test('end to end: Managed answers 409 with a code this version does not know, the mounted handler passes it on, and the browser sees 409, the code and retry false', async () => {
+  const fromManaged = await viaManaged(409, { error: { code: 'brand_new_conflict', message: 'From a later version.' } });
+  const sent = errorResponse(fromManaged, 'req_p4');
+  assert.equal(sent.status, 409);
+  const body = await sent.clone().json() as { error: { code: string } };
+  assert.equal(body.error.code, 'brand_new_conflict', 'the body carries the code as it came');
+  const inBrowser = await viaClient(0, null, () => sent);
+  assert.equal(inBrowser.code, 'internal');
+  assert.equal(inBrowser.status, 409);
+  assert.equal(inBrowser.unknownCode, 'brand_new_conflict');
+  assert.equal(inBrowser.retry, false);
+});

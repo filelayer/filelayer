@@ -15,8 +15,13 @@ export interface ErrorOptions {
   unknownCode?: string;
 }
 
-/** Whether to retry an answer by its status alone: when every code with that status is retried, and there is one. */
+/**
+ * Whether to retry an answer by its status alone. A 5xx is retried, as an unknown answer always was (a
+ * proxy's error page, a 502 with no body). A 4xx is retried when every code with that status is, and
+ * there is one: 429 is, 409 is not.
+ */
 export function retryForStatus(status: number): boolean {
+  if (status >= 500) return true;
   const same = Object.values(ERRORS).filter((e) => e.status === status);
   return same.length > 0 && same.every((e) => e.retry);
 }
@@ -50,7 +55,9 @@ export class FilelayerError extends Error {
   toJSON(requestId?: string): { error: Record<string, unknown> } {
     return {
       error: {
-        code: this.code,
+        // A code from a later version goes on as it came, so the client the mounted handler answers
+        // applies the same rule (P4) with the same status, instead of reading internal.
+        code: this.unknownCode ?? this.code,
         message: this.message,
         ...(this.param ? { param: this.param } : {}),
         ...(Object.keys(this.details).length ? { details: this.details } : {}),
