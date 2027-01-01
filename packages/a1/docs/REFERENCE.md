@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 8c2dffa9546c32eb). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 16e76056f99a6173). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 
@@ -1217,7 +1217,7 @@ Example, free:
 Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted.
 
 - HTTP: `PUT /account/plan/spend-limit`
-- Who: the account token, on the pro plan; on free the answer is invalid_argument with param cents, because the free plan has no spend: it stops at its limits
+- Who: the account token, on the pro plan; on free the answer is invalid_argument with param cents, because the free plan has no spend: it stops at its limits. On pro, cents above the account's limits.maxSpend (account.plan) is invalid_argument with param cents too, and the limit stays as it was
 - Audit event: none
 - Errors: only the common ones
 

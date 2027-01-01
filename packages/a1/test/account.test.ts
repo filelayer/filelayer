@@ -701,6 +701,49 @@ test('D166: account set_spend_limit from the CLI: on pro it sets the limit in ce
   }
 });
 
+test('D245: account set_spend_limit from the CLI: 30000 reaches the service as the number 30000; above the account\'s maxSpend the service\'s invalid_argument on cents comes back, asked once, and account plan shows the limit unchanged and the cap', async () => {
+  const { parseArgs } = await import('../src/build-tools/cli.ts');
+  const pro = await startAccountService({ interval: 1, plan: 'pro', maxSpend: 30000 });
+  try {
+    const opts = { cwd: temp(), apiUrl: pro.url, env: { HOME: temp() }, sleep: shortWait, notify: (_page: string, code: string) => { setTimeout(() => pro.approve(code, 'jo@example.com'), 5); } };
+    const call = async (line: string) => { const { tool, input } = parseArgs(line.split(' ')); return run(tool, input, opts); };
+    assert.equal((await call('login')).ok, true);
+    const puts = () => pro.seen.filter((s) => s.method === 'PUT' && s.path === '/v1/account/plan/spend-limit').length;
+    const ok = await call('account set_spend_limit 30000');
+    assert.equal(ok.ok, true, JSON.stringify(ok.output));
+    assert.equal(pro.spendBodies.at(-1), JSON.stringify({ cents: 30000 }), 'the text the CLI read becomes the number, not cut, not rounded');
+    const before = puts();
+    const over = await call('account set_spend_limit 30001');
+    assert.equal(over.ok, false);
+    const e = (over.output as { error: { code: string; param?: string } }).error;
+    assert.equal(e.code, 'invalid_argument');
+    assert.equal(e.param, 'cents');
+    assert.equal(puts() - before, 1, 'invalid_argument is not retried');
+    const shown = (await call('account plan')).output as { limits: Record<string, number | null> };
+    assert.equal(shown.limits['spend'], 30000, 'the refused call left the limit as it was');
+    assert.equal(shown.limits['maxSpend'], 30000);
+  } finally {
+    await pro.close();
+  }
+});
+
+test('D245: the spec says where the cap is. account.plan names limits.maxSpend, setSpendLimit\'s cents and its allowed point to it, and the examples stay within it', async () => {
+  const { parse } = await import('yaml');
+  type Op = { allowed: string; input: { body: { properties: { cents: { maximum: number; description: string } } } }; output: { properties: { limits: { description: string } } }; examples: Array<{ name: string; request: { body?: { cents?: number } }; response: { body: Record<string, unknown> } }> };
+  const spec = parse(readFileSync(join(import.meta.dirname, '..', 'spec', 'filelayer.yaml'), 'utf8')) as { operations: Record<string, Op> };
+  const plan = spec.operations['account.plan']!;
+  const set = spec.operations['account.setSpendLimit']!;
+  assert.match(plan.output.properties.limits.description, /maxSpend: the highest spend account\.setSpendLimit accepts for this account, in cents/);
+  assert.match(set.input.body.properties.cents.description, /limits\.maxSpend \(account\.plan\)/);
+  assert.match(set.allowed, /above the account's limits\.maxSpend \(account\.plan\) is invalid_argument with param cents/);
+  // The cap is Managed's and a price: the library never writes its figure, only where to read it.
+  for (const text of [plan.output.properties.limits.description, set.input.body.properties.cents.description, set.allowed]) assert.doesNotMatch(text, /300|30000|USD/);
+  const pro = plan.examples.find((x) => x.name === 'pro')!.response.body as { limits: { spend: number; maxSpend: number } };
+  assert.ok(pro.limits.spend <= pro.limits.maxSpend, 'the pro example\'s limit is within its cap');
+  for (const x of set.examples) assert.ok((x.request.body?.cents ?? 0) <= pro.limits.maxSpend, `${x.name}: within the example cap`);
+  assert.ok(set.input.body.properties.cents.maximum >= pro.limits.maxSpend, 'the largest number the API reads is not below the cap');
+});
+
 test('N372: wherever a visitor with no account can get plan_limit_reached (share links, public files), the spec says it carries no details and no fix', async () => {
   // The generator has no per-operation error shape, so this holds the text: a route served to anyone
   // (actor none, no credential) that lists plan_limit_reached must say what the visitor does not get.

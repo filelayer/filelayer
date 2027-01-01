@@ -8,6 +8,14 @@ format; each entry says what to change.
 
 Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release refuses file names that can display as a different name, and times the end of a link, an upload, the trash and a retention hold by the database's clock instead of the app server's.
 
+- Managed: `account.plan` shows, on Pro, `limits.maxSpend`: the highest spend
+  limit the account may set, in cents. `account.setSpendLimit` above it answers
+  `400 invalid_argument` with `param: "cents"` and leaves the limit as it was.
+  The specification said only that the limit could go up to 100,000,000 cents;
+  that number stays as the largest the API reads, and Managed sets the cap per
+  account. `npx filelayer account set_spend_limit` and the
+  `account_set_spend_limit` tool send the cents unchanged and show that error
+  as Managed gives it. Nothing to change in an existing app.
 - Breaking: `uploads.create` refuses a `name` with an invisible formatting
   character, with the same `400 invalid_argument` (`param: "body.name"`) as a
   slash or a control character. Refused: bidirectional marks and overrides
