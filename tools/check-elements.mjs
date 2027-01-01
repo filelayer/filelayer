@@ -26,9 +26,17 @@
  *
  * The "two at once" guards of each element are checked by
  * registry/test/sabotage.mjs, with the React components' guards.
+ *
+ * The pinned filelayer is read from registry/node_modules, installed from
+ * registry/package-lock.json with `npm ci --ignore-scripts` when it is not
+ * there, as tools/build-registry.mjs does: npm checks each package against
+ * the lockfile's integrity hash, so the comparison is with the published
+ * 1.0.0-alpha.6 and not with whatever a checkout happens to hold. The first
+ * version of this gate assumed the folder was installed, passed on the
+ * machine that wrote it and failed in CI, whose job had never installed it.
  */
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -105,6 +113,9 @@ function selfTest() {
 if (process.argv.includes('--self-test')) selfTest();
 
 const problems = [];
+if (!existsSync(join(REGISTRY, 'node_modules', '.bin', 'tsc')) || !existsSync(join(PINNED, 'package.json'))) {
+  execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: REGISTRY, stdio: 'pipe' });
+}
 const sources = Object.fromEntries(readdirSync(V1).filter((n) => n.endsWith('.js')).map((n) => [n, readFileSync(join(V1, n), 'utf8')]));
 problems.push(...sourceProblems(sources, readFileSync(join(REGISTRY, 'test', 'elements.test.mjs'), 'utf8')));
 const vendored = Object.fromEntries(walk(join(V1, 'filelayer')).map((f) => [f, readFileSync(join(V1, 'filelayer', f))]));
@@ -115,7 +126,8 @@ try {
 } catch (e) {
   problems.push(`the elements do not typecheck:\n${String(e.stdout || e.message).trim()}`);
 }
-const version = JSON.parse(readFileSync(join(PINNED, 'package.json'), 'utf8')).version;
+const version = existsSync(join(PINNED, 'package.json')) ? JSON.parse(readFileSync(join(PINNED, 'package.json'), 'utf8')).version : null;
+if (!version) problems.push('registry/node_modules/filelayer is not installed after npm ci in registry/: nothing to compare the client copy with');
 if (problems.length) {
   for (const p of problems) console.log(`FAIL  ${p}`);
   process.exit(1);
