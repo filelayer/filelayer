@@ -1,5 +1,5 @@
 {
-  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging is true: card payments for Pro are on. managed.overageOpen stays false until extra usage past a plan can be bought, and while it is false no month of a plan is shown above its price.",
+  "about": "The words of filelayer.dev/pricing. Every price, allowance, unit weight and example comes from web/pricing.json, the frozen pricing definition; tools/build-pricing.mjs renders the page from the two and refuses a figure here. charging is true: card payments for Pro are on. managed.overageOpen stays false until a spending limit above 0 can be set, and while it is false no month of a plan is shown above its price.",
   "charging": true,
   "page": {
     "title": "Pricing",
@@ -25,7 +25,7 @@
   "managed": {
     "name": "Filelayer Managed",
     "overageOpen": false,
-    "status": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Pro is paid by card, on Stripe's page. Extra usage past what Pro includes cannot be bought yet, so a month of Pro costs its price, plus the taxes that apply, and no more.",
+    "status": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Pro is paid by card, on Stripe's page. Extra usage past what Pro includes is billed at the prices below, up to a monthly spending limit you set, between 0 and {spendCap}. A limit above 0 cannot be set yet, so today a month of Pro costs its price, plus the taxes that apply, and no more.",
     "plans": {
       "free": {
         "name": "Free",
@@ -48,15 +48,15 @@
           "label": "Create an account",
           "href": "/guides/add-file-uploads#on-filelayer-managed"
         },
-        "over": "Never more than its price, plus the taxes that apply: extra usage cannot be bought yet. Share links and public files stop when the month's included units are used. Past the included units, requests that would cost more are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsPro} more downloads with your API key, never through share links or public files. Past the included storage, new uploads are refused until there is room."
+        "over": "Extra usage is billed at the prices below, after the month ends, up to a monthly spending limit you set, between 0 and {spendCap}. A limit above 0 cannot be set yet, so today Pro is never more than its price, plus the taxes that apply. Share links and public files stop when the month's included units are used. Past the included units, requests that would cost more are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsPro} more downloads with your API key, never through share links or public files. Past the included storage, new uploads are refused until there is room."
       }
     },
-    "orderText": "What a plan includes is used first. Only what goes past it would be billed, only on Pro, and only once extra usage can be bought.",
-    "limitText": "Until extra usage can be bought, the spending limit on Pro is 0: past what the plan includes, requests that would cost more are refused with an error your app can read, and nothing is deleted. Free has no extra charges at all.",
+    "orderText": "What a plan includes is used first. Only what goes past it is billed, only on Pro, and never past the spending limit you set.",
+    "limitText": "On Pro you set a monthly spending limit for extra usage, between 0 and {spendCap} per account; with 0, nothing past the plan is billed. Past the limit, requests that would cost more are refused with an error your app can read, and nothing is deleted. Until a limit above 0 can be set, it is 0. Free has no extra charges at all.",
     "preview": "Preview (not open yet)",
     "statusLine": "The Free plan of Filelayer Managed is open, and so is Pro.",
     "notOpen": "Not open yet",
-    "overageNotOpen": "Extra usage past what Pro includes cannot be bought yet. These are its approved prices for when it can; until then, a month of Pro costs its price, plus the taxes that apply, and no more."
+    "overageNotOpen": "A spending limit above 0 cannot be set yet. Until it can, extra usage is not billed: a month of Pro costs its price, plus the taxes that apply, and no more."
   },
   "units": {
     "intro": "A unit is how operations are counted. Reading costs one; an upload costs more as the file gets bigger, because storing it costs more.",
@@ -75,7 +75,7 @@
     "loadLabel": "not yet load-tested at this scale",
     "underLoad": "under what a load test on staging sustained on {date}; not a production ceiling",
     "proNotOpen": "Needs Pro, which cannot be bought yet.",
-    "pastPlan": "Past what Pro includes; extra usage cannot be bought yet.",
+    "pastPlan": "Past what Pro includes; a spending limit above 0 cannot be set yet.",
     "noBackup": "None of these is a production setup: Filelayer does not keep a backup copy of your files.",
     "sameFormula": "Past the last one, the same formula keeps applying.",
     "slider": "Kind of product",
@@ -577,11 +577,11 @@
   "faq": [
     {
       "q": "What happens if I go over what my plan includes?",
-      "a": "On Free, nothing is charged. Share links and public files stop at {visitors} of the month's units. Past the included units, requests are refused until the next month. You can still list and delete files, and download up to {downloadsFree} more with your API key, never through share links or public files. Past the included storage, new uploads are refused until files leave the trash for good and make room. A file in the trash counts until its trash period ends: 30 days, unless your app sets another, and never less than 1 day. On Pro, extra usage cannot be bought yet, so nothing past the plan's price and the taxes that apply is charged. Share links and public files stop when the month's included units are used. Past those units, requests that would cost more are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsPro} more downloads with your API key, never through share links or public files. Past its included storage, new uploads are refused until there is room."
+      "a": "On Free, nothing is charged. Share links and public files stop at {visitors} of the month's units. Past the included units, requests are refused until the next month. You can still list and delete files, and download up to {downloadsFree} more with your API key, never through share links or public files. Past the included storage, new uploads are refused until files leave the trash for good and make room. A file in the trash counts until its trash period ends: 30 days, unless your app sets another, and never less than 1 day. On Pro, extra usage is billed at the prices above, up to the monthly spending limit you set, between 0 and {spendCap}. A limit above 0 cannot be set yet, so today nothing past the plan's price and the taxes that apply is charged, and share links and public files stop when the month's included units are used. Past those units, requests that would cost more are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsPro} more downloads with your API key, never through share links or public files. Past its included storage, new uploads are refused until there is room."
     },
     {
       "q": "How am I billed?",
-      "a": "Free is never charged. Pro is paid monthly by card, in US dollars, to Technology Pro Bono S.L., on Stripe's page; Stripe processes the payment and issues the invoice. The first charge covers the days left in the month; from the 1st, it is the plan's price each month, plus the taxes that apply, until you cancel."
+      "a": "Free is never charged. Pro is paid monthly by card, in US dollars, to Technology Pro Bono S.L., on Stripe's page; Stripe processes the payment and issues the invoice. The first charge covers the days left in the month; from the 1st, it is the plan's price each month, plus the taxes that apply, until you cancel. Extra usage, once a limit above 0 can be set, is billed after the month in which it is used."
     },
     {
       "q": "Can I move between self-hosted and Managed?",
