@@ -2027,9 +2027,14 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
     // @filelayer/core 0.37 as if it were the next step: the template sent
     // every 1.0 page's Quickstart and trust links to /quickstart and /trust
     // until 17 December 2026, and no check noticed (N176).
+    //
+    // /trust is no longer such a page. It is TRUST.md, which since 31 December
+    // 2026 opens with filelayer, the current package, and then the earlier
+    // library; so a 1.0 page may link it, and the site footer does (1 January
+    // 2027). /quickstart still teaches only the earlier library.
     if (b.a1) {
-      // Relative or absolute: https://filelayer.dev/trust is the same page.
-      for (const m of b.text.matchAll(/href="(?:https?:\/\/(?:www\.)?filelayer\.dev)?(\/quickstart|\/trust)\/?(?:[#?][^"]*)?"/gi)) {
+      // Relative or absolute: https://filelayer.dev/quickstart is the same page.
+      for (const m of b.text.matchAll(/href="(?:https?:\/\/(?:www\.)?filelayer\.dev)?(\/quickstart)\/?(?:[#?][^"]*)?"/gi)) {
         problems.push(`web/${b.out}: a page about ${A1.spec.info.package} ${A1.version} links to ${m[1]}, a page about @filelayer/core ${VERSION}`);
       }
     }
