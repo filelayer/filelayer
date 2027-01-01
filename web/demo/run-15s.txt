@@ -1,6 +1,13 @@
 A real run of filelayer, recorded on 31 December 2026: the recording's log, line by line.
 The video is /demo/run-15s.mp4 on filelayer.dev. Lines starting with # are notes.
 
+How it was set up. The app's server and its upload script were written before
+recording; npx filelayer init does not write them. Two notes in the video say
+what else was set up: storage on the local disk instead of a bucket, and a demo
+session cookie for alice and bob. With filelayer 1.0.0-alpha.6, Node prints an
+experimental warning when it runs npx filelayer; it was turned off for the
+recording.
+
 $ npm i filelayer@next pg express
 added 83 packages, and audited 84 packages in 2s
 
