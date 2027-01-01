@@ -77,8 +77,8 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 // WHAT FILELAYER DOES NOT DO HAS ONE SOURCE: the LIMITATIONS.md the package ships. The package is
 // found, not named: the one directory under packages/ that holds filelayer's specification,
 // spec/filelayer.yaml (on main its package.json is private, so nothing is
-// published from here; it is mirrored from the tag and compared with npm by check:a1-spec). /trust and /stability carry the list where
-// their markdown has the marker line, from its first "## " section on, one heading level down.
+// published from here; it is mirrored from the tag and compared with npm by check:a1-spec). /stability carries the list where
+// its markdown has the marker line, from its first "## " section on, one heading level down.
 // Until alpha.4 each page kept its own list, and the two said different things.
 export function limitsSource(root = ROOT) {
   const found = readdirSync(join(root, 'packages')).filter((d) => existsSync(join(root, 'packages', d, 'spec', 'filelayer.yaml')));
@@ -87,7 +87,9 @@ export function limitsSource(root = ROOT) {
   return `packages/${found[0]}/LIMITATIONS.md`;
 }
 export const LIMITS_MARKER = '<!-- the list in the package LIMITATIONS.md -->';
-export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
+// One page since 1 January 2027: /trust and /stability both printed the whole list, some 1,500
+// words twice; /trust now links the list on /stability.
+export const LIMITS_PAGES = ['docs/a1-guides/stability.md'];
 // A CORRECTION, NOT A SECOND LIST. The package on npm cannot change until its next release, and
 // Managed can change before that. When a sentence in the published LIMITATIONS.md stops being
 // true, the pages print the corrected sentence in its place, and only that sentence: each entry
@@ -867,7 +869,7 @@ const earlierNote = (src) => {
     (to
       ? `For filelayer 1.0, read <a href="${to.href}">${esc(to.title)}</a>.`
       : `There is no page on this for filelayer 1.0 yet; its quickstart is <a href="${A1_QUICKSTART.href}">${esc(A1_QUICKSTART.title)}</a>.`) +
-    `</p></aside>\n`
+    `</p>${src === 'docs/QUICKSTART.md' ? `<p><a class="earlier-go" href="${A1_QUICKSTART.href}">Start with filelayer 1.0</a></p>` : ''}</aside>\n`
   );
 };
 
@@ -1055,6 +1057,7 @@ ${JSON.stringify(ld, null, 2)}
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/managed/">Managed</a>
       <a href="/pricing">Pricing</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
@@ -1220,6 +1223,10 @@ const sources = [
     slug: null,
     isGuide: false,
     isIndex: false,
+    // The address people and assistants try first for "Filelayer quickstart" is this page, about the
+    // earlier library. Its title on the site says so before anything else (1 January 2027); the markdown
+    // keeps its own, which the npm package of that library ships.
+    retitle: `@filelayer/core ${VERSION} (previous) quickstart: Node and Postgres`,
   },
   // THE USAGE REPORT, because an adopter deciding whether to share one reads
   // what it contains first, and that page should not need GitHub.
@@ -1591,12 +1598,13 @@ if (process.argv.includes('--a1-self-test')) {
   {
     const src = '## Know these first\n\n**A.** a.\n\n## Files\n\n- b.\n';
     const page = `# T\n\nList:\n\n${LIMITS_MARKER}\n\nEnd.\n`;
-    const out = withLimits(page, 'TRUST.md', src, []);
-    if (!out.includes('### Know these first') || !out.includes('### Files') || out.includes(LIMITS_MARKER)) { console.error('  a1 self-test FAILED: the limits list was not put in /trust one level down'); failed++; }
+    const out = withLimits(page, 'docs/a1-guides/stability.md', src, []);
+    if (!out.includes('### Know these first') || !out.includes('### Files') || out.includes(LIMITS_MARKER)) { console.error('  a1 self-test FAILED: the limits list was not put in /stability one level down'); failed++; }
     const refused = [
       ['/stability without the list', () => withLimits('# S\n', 'docs/a1-guides/stability.md', src, [])],
       ['the list on a third page', () => withLimits(page, 'docs/a1-guides/compare.md', src, [])],
-      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'TRUST.md', src, [])],
+      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'docs/a1-guides/stability.md', src, [])],
+      ['the list on /trust again', () => withLimits(page, 'TRUST.md', src, [])],
       ['a LIMITATIONS.md with no section', () => limitsBlock('# Only a title\n', [])],
       ['a correction whose sentence the package no longer has', () => limitsBlock(src, [{ was: 'gone.', now: 'x.' }])],
       ['a correction whose sentence the package has twice', () => limitsBlock(src + '\n- b.\n', [{ was: '- b.', now: 'x.' }])],
@@ -1758,6 +1766,12 @@ for (const s of [...sources, ...a1Sources]) {
   const lede = rendered.lede ?? (/\/(subprocessors|subencargados)\.md$/.test(s.src) ? (s.lang === 'es'
     ? 'Los subencargados de Filelayer Managed: qué hace cada uno, dónde están los datos y en qué se basa la transferencia.'
     : 'The sub-processors of Filelayer Managed: what each one does, where the data is and the basis for any transfer.') : null);
+  if (s.retitle) {
+    const h1 = `<h1>${esc(rendered.title)}</h1>`;
+    if (!rendered.html.includes(h1)) throw new Error(`build-guides: ${s.src} has no <h1> to retitle`);
+    rendered.html = rendered.html.replace(h1, `<h1>${esc(s.retitle)}</h1>`);
+    rendered.title = s.retitle;
+  }
   const title = s.legalVersion ? LEGAL_WORDS[s.legalVersion.lang].title(rendered.title, s.legalVersion.version) : rendered.title;
   const html = s.src.startsWith('legal/managed/') ? underTitle(rendered.html, `${legalLine(s)}\n${legalVersionNote(s)}`, s.src) : s.isIndex ? cardify(rendered.html) : rendered.html;
   built.push({
@@ -1825,8 +1839,10 @@ if (posts.length) {
   });
 }
 
-// THE FILELAYER MANAGED LEGAL INDEX, /managed/: every Managed legal page, by
-// language, with each page's own title. Generated from the manifest; it adds
+// THE FILELAYER MANAGED PAGE, /managed/: what Managed is, in a few lines, and
+// then every Managed legal page, by language, with each page's own title. The
+// header links here (1 January 2027), so a reader who asks "what is Managed"
+// gets the service before its contracts. Generated from the manifest; it adds
 // no legal text of its own.
 if (MANAGED_LEGAL.length) {
   const item = (m) => {
@@ -1835,19 +1851,26 @@ if (MANAGED_LEGAL.length) {
   };
   const lede = 'The terms, privacy policy, data processing agreement, sub-processors and acceptable use policy of Filelayer Managed, sold by Technology Pro Bono S.L. The Spanish text prevails.';
   const body = [
-    '<h1 id="filelayer-managed-legal">Filelayer Managed legal</h1>',
+    '<h1 id="filelayer-managed">Filelayer Managed</h1>',
     // Not part of any approved text: a line about when the texts apply.
     ...(MANAGED_OPEN ? [] : [managedNotice('en')]),
+    '<p>The same filelayer API, run for you. Your app holds one API key; Filelayer runs the database and the storage, and you choose the EU or the US for your files. There is nothing to deploy. The plans and their prices are on <a href="/pricing">the pricing page</a>.</p>',
+    '<p>An account is created from your terminal, in your app\'s folder (<a href="/guides/add-file-uploads#on-filelayer-managed">the guide</a> has every step). The command prints a page to open in your browser. There you enter your email and the code it sends you and, the first time, your business details and your acceptance of the terms, the data processing agreement and the acceptable use policy below. Then it creates a test project:</p>',
+    // The commands are pricing.json's managed.signup, which build-pricing holds to the guide's shell block.
+    `<pre tabindex="0"><code>${JSON.parse(readFileSync(join(ROOT, 'docs/pricing/pricing.json'), 'utf8')).managed.signup.map(esc).join('\n')}</code></pre>`,
+    '<p>Where the data is kept, and what is not: <a href="/managed/data-in-the-eu">Data in the EU</a>.</p>',
+    '<h2 id="filelayer-managed-legal">Legal texts</h2>',
     `<p>${esc(lede)}</p>`,
-    '<h2 id="english">English</h2>',
+    '<h3 id="english">English</h3>',
     '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'en').map(item), '</ul>',
-    '<h2 id="espanol" lang="es">Español</h2>',
+    '<h3 id="espanol" lang="es">Español</h3>',
     '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'es').map(item), '</ul>',
   ].join('\n');
+  const intro = 'Filelayer Managed runs the filelayer API for you: one API key, your files stored in the EU or the US, a Free plan and Pro. Its terms, privacy policy and data processing agreement.';
   built.push({
     src: 'legal/managed/', out: 'managed/index.html', url: `${SITE}/managed/`, slug: null, isGuide: false, isIndex: false,
-    isGeneratedIndex: true, title: 'Filelayer Managed legal', lede, ids: ['filelayer-managed-legal', 'english', 'espanol'],
-    text: page({ url: `${SITE}/managed/`, source: 'legal/managed/', title: 'Filelayer Managed legal', lede, body }),
+    isGeneratedIndex: true, title: 'Filelayer Managed', lede: intro, ids: ['filelayer-managed', 'filelayer-managed-legal', 'english', 'espanol'],
+    text: page({ url: `${SITE}/managed/`, source: 'legal/managed/', title: 'Filelayer Managed', lede: intro, body }),
   });
 }
 
@@ -2017,9 +2040,14 @@ ${feedEntries ? feedEntries + '\n' : ''}</feed>
     // @filelayer/core 0.37 as if it were the next step: the template sent
     // every 1.0 page's Quickstart and trust links to /quickstart and /trust
     // until 17 December 2026, and no check noticed (N176).
+    //
+    // /trust is no longer such a page. It is TRUST.md, which since 31 December
+    // 2026 opens with filelayer, the current package, and then the earlier
+    // library; so a 1.0 page may link it, and the site footer does (1 January
+    // 2027). /quickstart still teaches only the earlier library.
     if (b.a1) {
-      // Relative or absolute: https://filelayer.dev/trust is the same page.
-      for (const m of b.text.matchAll(/href="(?:https?:\/\/(?:www\.)?filelayer\.dev)?(\/quickstart|\/trust)\/?(?:[#?][^"]*)?"/gi)) {
+      // Relative or absolute: https://filelayer.dev/quickstart is the same page.
+      for (const m of b.text.matchAll(/href="(?:https?:\/\/(?:www\.)?filelayer\.dev)?(\/quickstart)\/?(?:[#?][^"]*)?"/gi)) {
         problems.push(`web/${b.out}: a page about ${A1.spec.info.package} ${A1.version} links to ${m[1]}, a page about @filelayer/core ${VERSION}`);
       }
     }

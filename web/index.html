@@ -44,8 +44,9 @@
     - filelayer 1.0's MCP server (npx filelayer mcp) serves the CLI's tools
       (init, check, prove_isolation...), not file operations: never say an
       agent can upload, share or read files through it.
-    - Of Filelayer Managed only the Free plan is open. Nothing on this page may
-      say or imply that Pro can be bought today.
+    - Filelayer Managed has a Free plan and a Pro plan, both open. Extra usage
+      past what Pro includes cannot be bought yet: nothing on this page may say
+      or imply that it can.
     - No figures of lines of code.
     - Nothing on this page may say or imply that somebody runs Filelayer in production.
 
@@ -107,6 +108,7 @@
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/managed/">Managed</a>
       <a href="/pricing">Pricing</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
@@ -134,6 +136,9 @@
           <a class="hd-btn2" href="https://stackblitz.com/github/filelayer/filelayer/tree/main/examples/try?file=demo.mjs">Try it in the browser</a>
           <code>npm install filelayer</code>
         </div>
+        <!-- pricing-line:start -->
+        <p class="hd-price">Filelayer Managed has a Free plan, and Pro at 49 USD a month. Prices are in US dollars and exclude VAT and other taxes. <a href="/pricing">The plans</a></p>
+        <!-- pricing-line:end -->
       </div>
     </div>
     <div class="hd-stage" aria-hidden="true">
@@ -185,7 +190,7 @@
 <!-- ============================ A REAL RUN ============================== -->
 <section class="hd-run hd-sec hd-w" aria-labelledby="real-h">
   <h2 id="real-h" class="hd-big">Fifteen seconds, from install to 404.</h2>
-  <p class="hd-lede">A real run, recorded on 31 December 2026 in a new Node 22 container, with filelayer@next installed from npm and Postgres 17. The app's server and its upload script were written before recording; npx filelayer init does not write them. Two notes in the video say what else was set up: storage on the local disk instead of a bucket, and a demo session cookie for alice and bob. With filelayer 1.0.0-alpha.6, Node prints an experimental warning when it runs npx filelayer; it was turned off for the recording.</p>
+  <p class="hd-lede">A real run, recorded on 31 December 2026 in a new Node 22 container, with filelayer@next installed from npm and Postgres 17. How it was set up is at the top of <a href="/demo/run-15s.txt">the run as text</a>.</p>
   <video controls muted playsinline loop preload="none" width="1280" height="720" poster="/demo/run-15s.png">
     <source src="/demo/run-15s.webm" type="video/webm">
     <source src="/demo/run-15s.mp4" type="video/mp4">
@@ -275,10 +280,13 @@ export async function takeItBack(shareId: string) {
     <h2 class="hd-big" id="run-h">One API, two ways to run it.</h2>
     <div class="hd-ways">
       <div class="hd-way now">
-        <p class="state">Free plan open</p>
+        <p class="state">Free and Pro plans open</p>
         <h3>Filelayer Managed</h3>
         <p>One API key. Filelayer runs the database and the storage, and you choose the EU or the US for your files.</p>
-        <a href="/guides/add-file-uploads#on-filelayer-managed">Create an account</a>
+        <a href="/guides/add-file-uploads#on-filelayer-managed">Create an account from your terminal</a>
+        <pre class="hd-cmd" data-guide="add-file-uploads" tabindex="0"><code>npm i filelayer@next
+npx filelayer init --managed --apply --region eu   # or us</code></pre>
+        <p class="hd-how">It prints a page to open in your browser. There you enter your email and the code it sends you and, the first time, your business details and your acceptance of the terms, the data processing agreement and the acceptable use policy. Then it creates a test project.</p>
       </div>
       <div class="hd-way later">
         <p class="state">Open source</p>
@@ -335,7 +343,7 @@ export async function takeItBack(shareId: string) {
       <div>
         <h3>Project</h3>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="/trust">Trust</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
         </ul>

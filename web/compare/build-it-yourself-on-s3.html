@@ -75,6 +75,7 @@
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/managed/">Managed</a>
       <a href="/pricing">Pricing</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
@@ -86,7 +87,7 @@
 <h1>Filelayer vs building it yourself on S3</h1>
 <h2 id="how-do-i-isolate-files-per-organization-in-s3-for-a-multi-tenant-saas">How do I isolate files per organization in S3 for a multi-tenant SaaS?</h2>
 <p>Keep the bucket private, record which organization each file belongs to, and check it in your server before signing every URL. If you'd rather not write and test that yourself, Filelayer is an alternative for Node.js apps. We make it: it does that check on Filelayer Managed, or on your own Postgres and bucket.</p>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.6</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open. It doesn't keep a backup copy of your files.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.6</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see <a href="/pricing">pricing</a>). It doesn't keep a backup copy of your files.</p></blockquote>
 <p>Most teams that need private user files in a SaaS app don't pick a product. They put the files in S3 or an S3-compatible bucket, hand out presigned URLs, and write the permission checks in their own database. That is the most common alternative to Filelayer, so it comes first.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Building it yourself on S3.</strong> The bucket stays private. Your server checks who is asking, then signs a short-lived URL so the browser uploads or downloads straight from the bucket.</p>
@@ -94,7 +95,7 @@
 <li>Everything above the bucket is your code: which workspace a file belongs to, who may read it, share links, what happens on delete, what gets recorded.</li>
 <li>The same code runs on S3, Cloudflare R2, Backblaze B2 and other S3-compatible stores by changing the endpoint.</li></ul>
 <p><strong>Filelayer.</strong> An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres (in a schema of its own, <code>filelayer</code>) and the bytes in your S3 or R2 bucket. It owns one abstraction: a file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.</p>
-<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month (<a href="/pricing">pricing</a>). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
+<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha. Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month (<a href="/pricing">pricing</a>). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
 <h2 id="what-each-leaves-to-your-code">What each leaves to your code</h2>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th>Building it yourself</th><th>Filelayer</th></tr></thead>
@@ -137,7 +138,7 @@
 <li>Licence: your code is yours; S3 is used under the AWS Customer Agreement. (<a href="https://aws.amazon.com/agreement/" rel="noopener">AWS Customer Agreement</a>, checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
 <ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
-<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free and Pro plans are open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>AWS S3 User Guide, &quot;Download and upload objects with presigned URLs&quot;: https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html (checked 9 Dec 2026)</li>
@@ -209,7 +210,7 @@
       <div>
         <h2>Project</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="/trust">Trust</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
         </ul>

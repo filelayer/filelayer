@@ -69,7 +69,7 @@ in the same commit.
 ## Filelayer Managed
 
 The same API with one key, for teams that would rather not run the database and
-the bucket. Its Free plan is open; Pro is not open yet. The library stays open source under Apache-2.0,
+the bucket. Its Free plan is open, and so is Pro. The library stays open source under Apache-2.0,
 and you can keep running it on your own Postgres and bucket.
 
 ## Not planned

@@ -75,6 +75,7 @@
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/managed/">Managed</a>
       <a href="/pricing">Pricing</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
@@ -84,7 +85,7 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Private files per customer workspace</h1>
-<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.6</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> This guide uses <code>filelayer@1.0.0-alpha.6</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see <a href="/pricing">pricing</a>).</p></blockquote>
 <p>In a B2B SaaS app, each customer has a workspace, and a file uploaded in one workspace must never be readable, listable or downloadable from another. This page explains how Filelayer decides who sees a file, and how to check it in your own app.</p>
 <h2 id="the-model-in-five-rules">The model in five rules</h2>
 <ol><li><strong>Your app says who is asking.</strong> On every request it returns the user, the workspace and the role (<code>viewer</code>, <code>member</code>, <code>admin</code> or <code>owner</code>) from your own session and membership records. Filelayer keeps no member list of its own, so there are never two membership systems to keep in step.</li>
@@ -214,7 +215,7 @@ content-type: application/json
       <div>
         <h2>Project</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="/trust">Trust</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
         </ul>

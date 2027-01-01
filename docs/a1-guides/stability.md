@@ -10,21 +10,13 @@ the earlier library, with a different API. It is an alpha too.
 
 ## What is tested, and how to check it
 
-- **No runtime dependencies.** You install `pg` for your own Postgres.
-- **Run against real storage once a day.** `s3()` is tested once a day against a real Cloudflare R2 bucket, since 18 December 2026. The same daily run, in [proof.yml](https://github.com/filelayer/filelayer/blob/main/.github/workflows/proof.yml), has had a job against a real AWS S3 bucket since 30 December 2026; its first run, that day: 488 passed, 0 failed, 6 skipped, as on R2. Each run tests the code on the a1-core branch, and the dates are UTC. [Every run is public](https://github.com/filelayer/filelayer/blob/proof-history/records.ndjson), failures included.
-- **You can test your own app.** `npx filelayer prove_isolation` uses the sessions of two real users and tries to reach one's file as the other.
-- **Signed provenance on npm.** Every 1.0.0 alpha ties back to the commit and the workflow that built it.
-- **Open source, Apache-2.0**, with a patent grant.
-- **Security advisories are [public](https://github.com/filelayer/filelayer/security/advisories)**, for everyone at the same time.
+What is tested, against what, and how to check it yourself is on [the trust page](/trust#filelayer-the-current-package): no runtime dependencies, a daily run against real storage, `npx filelayer prove_isolation` for your own app, signed provenance on npm, the licence and public security advisories.
 
 | | |
 |---|---|
 | Release | alpha |
 | Licence | Apache-2.0 |
 | Runtime dependencies | **0** |
-| npm downloads, 13 to 19 December 2026 | 468, from [npm](https://api.npmjs.org/downloads/point/2026-12-13:2026-12-19/filelayer) |
-
-npm counts every download, automated ones and our own tests included.
 
 ## What it does not do
 

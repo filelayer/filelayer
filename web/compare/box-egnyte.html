@@ -75,6 +75,7 @@
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/managed/">Managed</a>
       <a href="/pricing">Pricing</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
@@ -84,7 +85,7 @@
 <main id="main" class="wrap">
 <article class="guide">
 <h1>Filelayer vs Box and Egnyte</h1>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.6</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.6</code>, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see <a href="/pricing">pricing</a>).</p></blockquote>
 <p>Box and Egnyte come up when a SaaS team asks where its customers' documents should live. They solve a different problem from Filelayer, and the question is which problem you have.</p>
 <h2 id="what-each-option-is">What each option is</h2>
 <p><strong>Box Platform.</strong> Box's content cloud, which you can build on and embed: previews through embed links that expire after a minute (<a href="https://developer.box.com/guides/embed/box-view/create-preview" rel="noopener">Create a preview</a>), the Box web app inside your app (<a href="https://developer.box.com/guides/embed/box-embed" rel="noopener">Box Embed</a>), and APIs for permissions and retention (<a href="https://www.box.com/platform/app-development" rel="noopener">Box Platform</a>). Your users' files live in Box.</p>
@@ -120,7 +121,7 @@
 <li>Licence: proprietary, under the Egnyte Terms of Service. (<a href="https://www.egnyte.com/terms-of-service/07-2026" rel="noopener">Terms of Service</a>, checked 18 Dec 2026)</li></ul>
 <p><strong>Filelayer.</strong></p>
 <ul><li>Access record: each call by a signed-in user that reaches an access decision writes one audit event, allowed or refused, with the acting user, the workspace and the file, if it is in that workspace; downloads through a share link are recorded, and a refused link about once per link and reason an hour; downloads of a public file are not. Admins and owners read their workspace's trail with audit.list. (<a href="/guides/who-accessed-this-file">Who accessed this file?</a>)</li>
-<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free plan is open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
+<li>Self-hosting: yes, inside your app, on your own Postgres and S3-compatible bucket. Filelayer Managed runs the same API for you, and its Free and Pro plans are open. (<a href="/guides/add-file-uploads">Add file uploads</a>)</li>
 <li>Licence: Apache-2.0. (<a href="https://github.com/filelayer/filelayer/blob/main/LICENSE" rel="noopener">LICENSE</a>)</li></ul>
 <h2 id="sources">Sources</h2>
 <ul><li>Box, Create a preview: https://developer.box.com/guides/embed/box-view/create-preview</li>
@@ -196,7 +197,7 @@
       <div>
         <h2>Project</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="/trust">Trust</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
         </ul>

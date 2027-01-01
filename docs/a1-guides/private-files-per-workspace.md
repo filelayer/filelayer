@@ -7,7 +7,7 @@ replaces: docs/guides/multi-tenant-file-access.md, blog/404-not-403-when-someone
 
 # Private files per customer workspace
 
-> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** This guide uses `filelayer@1.0.0-alpha.6`, running inside your app on your own Postgres and S3-compatible bucket. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see [pricing](/pricing)).
 
 In a B2B SaaS app, each customer has a workspace, and a file uploaded in one workspace must never be readable, listable or downloadable from another. This page explains how Filelayer decides who sees a file, and how to check it in your own app.
 

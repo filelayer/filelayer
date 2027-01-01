@@ -12,7 +12,7 @@ Start with the storage your app already has: Supabase Storage on Supabase, Verce
 
 We make Filelayer, so check what we say: each comparison linked below gives its sources and the dates we read them.
 
-> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.6`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free plan is open.
+> **Alpha.** Filelayer here is `filelayer@1.0.0-alpha.6`. What may still change before 1.0 is in the [stability policy](/stability). Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see [pricing](/pricing)).
 
 ## The short answer
 
@@ -37,7 +37,7 @@ We make Filelayer, so check what we say: each comparison linked below gives its 
 
 In all five, a signed download URL that was already handed out can keep working until it expires. In Filelayer it lasts 60 seconds by default, and never more than 5 minutes on Managed.
 
-**Before you choose Filelayer Managed.** It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month ([pricing](/pricing)). Filelayer doesn't keep a backup copy of your files. Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
+**Before you choose Filelayer Managed.** It is an alpha. Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Filelayer doesn't keep a backup copy of your files. Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
 
 ## Four questions that decide it
 

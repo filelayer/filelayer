@@ -6,6 +6,11 @@
  *     node tools/a1-spec.mjs --write      # regenerate the JSON from the pinned YAML
  *     node tools/a1-spec.mjs --published  # also check against filelayer@VERSION on npm, and that it is npm's latest
  *     node tools/a1-spec.mjs --downloads  # after editing the downloads on /stability: fails unless npm gives that figure
+ *
+ * The downloads row is optional since 1 January 2027: a weekly count of a new
+ * package on a public page has to be kept up every week and, while it is small,
+ * says less about the package than it costs. /stability no longer gives one.
+ * If the row comes back, it is held to npm exactly as before.
  *     node tools/a1-spec.mjs --self-test
  *
  * The guides for filelayer@1.0.0-alpha.6 are generated from the specification
@@ -69,12 +74,15 @@ function substitute(value, pkg, install) {
 export const STABILITY = 'docs/a1-guides/stability.md';
 const DAY = (s) => new Date(`${s}T00:00:00Z`);
 const long = (s, opts) => DAY(s).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', ...opts });
-/** The two figures /stability gives about the package on npm, or what is wrong with them. */
+/** The figures /stability gives about the package on npm (the dependencies, and the downloads if it gives them), or what is wrong with them. */
 export function stabilityFigures(md) {
   const deps = md.match(/^\| Runtime dependencies \| \*\*(\d+)\*\* \|$/m);
   const row = md.match(/^\| npm downloads, (.+?) \| ([\d,]+), from \[npm\]\((https:\/\/api\.npmjs\.org\/downloads\/point\/(\d{4}-\d\d-\d\d):(\d{4}-\d\d-\d\d)\/filelayer)\) \|$/m);
   if (!deps) return { problem: 'no row "Runtime dependencies"' };
-  if (!row) return { problem: 'no row "npm downloads, <dates>" with the figure and the link to npm for those days' };
+  if (!row) {
+    if (/^\| npm downloads/m.test(md)) return { problem: 'a row "npm downloads" without the dates, the figure and the link to npm for those days' };
+    return { dependencies: Number(deps[1]) };
+  }
   const [, said, n, url, from, to] = row;
   if ((DAY(to) - DAY(from)) / 864e5 !== 6) return { problem: `the downloads are of ${from} to ${to}, which is not 7 days` };
   const same = from.slice(0, 7) === to.slice(0, 7);
@@ -169,11 +177,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     if (bad) process.exit(1);
     const page = read(STABILITY);
+    const noRow = page.replace(/^\| npm downloads.*\n/m, '');
     const figures = [
       ['the page as it is', page, true],
-      ['no downloads row', page.replace(/^\| npm downloads.*\n/m, ''), false],
-      ['dates other than the ones the link asks for', page.replace(/(npm downloads, )\d+/, '$11'), false],
-      ['a link for more than seven days', page.replace(/point\/\d{4}/, 'point/2025'), false],
+      ['no downloads row', page.replace(/^\| npm downloads.*\n/m, ''), true],
+      ['a downloads row without its link', noRow.replace(/^\| Runtime dependencies .*\n/m, '$&| npm downloads, 13 to 19 December 2026 | 468 |\n').replace(/^\| npm downloads, .*\(https.*\n/m, ''), false],
+      ['dates other than the ones the link asks for', `${noRow}\n| npm downloads, 1 to 19 December 2026 | 468, from [npm](https://api.npmjs.org/downloads/point/2026-12-13:2026-12-19/filelayer) |\n`, false],
+      ['a link for more than seven days', `${noRow}\n| npm downloads, 13 to 19 December 2026 | 468, from [npm](https://api.npmjs.org/downloads/point/2025-12-13:2026-12-19/filelayer) |\n`, false],
       ['no row for the dependencies', page.replace('| Runtime dependencies |', '| Dependencies |'), false],
     ];
     for (const [name, md, ok] of figures) {
@@ -233,7 +243,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const stability = stabilityFigures(read(STABILITY));
   if (stability.problem) problems.push(`${STABILITY}: ${stability.problem}`);
   let downloadsSaid = '';
-  if ((process.argv.includes('--published') || process.argv.includes('--downloads')) && !stability.problem) {
+  if ((process.argv.includes('--published') || process.argv.includes('--downloads')) && !stability.problem && stability.url) {
     const { differs, text } = await compareDownloads(stability);
     downloadsSaid = ` ${text}.`;
     if (differs !== false && process.argv.includes('--downloads')) problems.push(text);

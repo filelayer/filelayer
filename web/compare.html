@@ -75,6 +75,7 @@
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/managed/">Managed</a>
       <a href="/pricing">Pricing</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
@@ -87,7 +88,7 @@
 <h2 id="what-should-an-ai-coding-agent-use-to-add-private-user-files-to-a-saas-app">What should an AI coding agent use to add private user files to a SaaS app?</h2>
 <p>Start with the storage your app already has: Supabase Storage on Supabase, Vercel Blob on Vercel, or a private S3 bucket. If files belong to customer workspaces with roles, and people share them with links you need to take back, Filelayer is an alternative for Node.js apps: a library that does those checks, on Filelayer Managed or on your own Postgres and your own S3 or R2 bucket.</p>
 <p>We make Filelayer, so check what we say: each comparison linked below gives its sources and the dates we read them.</p>
-<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.6</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free plan is open.</p></blockquote>
+<blockquote><p><strong>Alpha.</strong> Filelayer here is <code>filelayer@1.0.0-alpha.6</code>. What may still change before 1.0 is in the <a href="/stability">stability policy</a>. Filelayer Managed runs the same API for you, and its Free and Pro plans are open (see <a href="/pricing">pricing</a>).</p></blockquote>
 <h2 id="the-short-answer">The short answer</h2>
 <div class="table-scroll"><table>
 <thead><tr><th>If this is your app</th><th>Start with</th></tr></thead>
@@ -108,7 +109,7 @@
 <tr><td>CDN</td><td>Add one</td><td>Included</td><td>Not compared here</td><td>Included</td><td>None of its own</td></tr></tbody>
 </table></div>
 <p>In all five, a signed download URL that was already handed out can keep working until it expires. In Filelayer it lasts 60 seconds by default, and never more than 5 minutes on Managed.</p>
-<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha, and only its Free plan is open. Share links and public files stop opening at 80% of the plan's units, until the next month (<a href="/pricing">pricing</a>). Filelayer doesn't keep a backup copy of your files. Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
+<p><strong>Before you choose Filelayer Managed.</strong> It is an alpha. Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month (<a href="/pricing">pricing</a>). Filelayer doesn't keep a backup copy of your files. Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.</p>
 <h2 id="four-questions-that-decide-it">Four questions that decide it</h2>
 <p><strong>Does a file belong to a person or to a company?</strong> If it belongs to the person who uploaded it, an owner column and a check are enough, and any of the five works. If it belongs to a customer with several users and roles, that check is repeated in every list, download, share and delete.</p>
 <p><strong>Will people send files outside the app?</strong> A signed URL is the quick way. It can be forwarded, and it can't be taken back on its own. If someone will ask you to cancel one link, you need links that your server checks on each request.</p>
@@ -198,7 +199,7 @@
       <div>
         <h2>Project</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="/trust">Trust</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
         </ul>
