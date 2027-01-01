@@ -405,12 +405,14 @@ export async function run(tool: string | undefined, input: Record<string, unknow
       return { output: { code, status: e.status, meaning: e.meaning, fix: e.fix, retry: e.retry }, ok: true };
     }
     case 'example': {
+      // The frameworks and auths the examples have, read from them, so the answer never names one less or one more.
+      const or = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names.join('');
       const task = String(input['task'] ?? 'setup');
       const framework = String(input['framework'] ?? 'next');
       const auth = String(input['auth'] ?? 'custom');
       const byFramework = (EXAMPLES as Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>>)[task]?.[framework];
       const files = byFramework?.[auth] ?? byFramework?.['*'];
-      if (!files) return { output: { error: { code: 'invalid_argument', message: `No example for ${task} with ${framework} and ${auth}.`, fix: `task: ${Object.keys(EXAMPLES).join(', ')}; framework: next or express; auth: clerk, authjs or custom.` } }, ok: false };
+      if (!files) return { output: { error: { code: 'invalid_argument', message: `No example for ${task} with ${framework} and ${auth}.`, fix: `task: ${Object.keys(EXAMPLES).join(', ')}; framework: ${or(Object.keys(EXAMPLES['setup'] ?? {}))}; auth: ${or(Object.keys(EXAMPLES['setup']?.['next'] ?? {}))}.` } }, ok: false };
       return { output: { files }, ok: true };
     }
   }
