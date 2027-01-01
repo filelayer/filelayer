@@ -599,7 +599,10 @@ test('a visitor of a link, a public file or a byte URL gets no details and no fi
       assert.match(String(body.error['requestId']), /^req_/);
       if (code === 'plan_limit_reached' && !path.startsWith('/_get/')) {
         assert.equal(body.error['message'], 'This file is not available right now.', path);
-        const { code: _code, ...rest } = body.error;
+        // Not the requestId: it is 16 random base64url characters, and one in a few thousand spells "pro" or "plan"
+        // (req_CH4CMfQpXRevoprO failed the battery of 02/tope-gasto on 1 Jan 2027). It is checked above, as req_.
+        const { code: _code, requestId: _requestId, ...rest } = body.error;
+        assert.deepEqual(Object.keys(rest), ['message'], path);
         assert.doesNotMatch(JSON.stringify(rest), /plan|limit|period|Pro|spend|5000/i, path);
       }
     }
