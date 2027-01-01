@@ -14,7 +14,7 @@ export interface InitInput {
   /** --managed on the command line: the same as mode managed. */
   managed?: boolean;
   framework?: 'auto' | 'next' | 'express';
-  auth?: 'auto' | 'clerk' | 'authjs' | 'custom';
+  auth?: 'auto' | 'clerk' | 'authjs' | 'better-auth' | 'custom';
   apply?: boolean;
 }
 
@@ -48,6 +48,8 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   const auth = input.auth && input.auth !== 'auto' ? input.auth
     : deps['@clerk/nextjs'] || deps['@clerk/express'] ? 'clerk'
     : deps['next-auth'] || deps['@auth/express'] || deps['@auth/core'] ? 'authjs'
+    // After Clerk and Auth.js, so a project that has one of them as well keeps what init chose before.
+    : deps['better-auth'] ? 'better-auth'
     : 'custom';
 
   // The spec's setup is the self-hosted one, exactly as written here; setupManaged is the same on Managed.
@@ -69,9 +71,12 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
   // "~/" in create-t3-app), and the file its Auth.js auth() is exported from (src/server/auth in
   // T3), so what init writes typechecks there too.
   const alias = framework === 'next' ? projectAlias(cwd, srcDir) : null;
-  const authModule = framework === 'next' && auth === 'authjs' ? findAuthModule(cwd, srcDir) : null;
-  if (framework === 'next' && auth === 'authjs' && !authModule) {
-    next.push(`init found no file that exports auth (${AUTH_CANDIDATES.map((c) => srcDir + c).join(', ')}). In the setup file, import auth from the file that calls NextAuth().`);
+  const authModule = framework === 'next' && (auth === 'authjs' || auth === 'better-auth') ? findAuthModule(cwd, srcDir) : null;
+  if (framework === 'next' && (auth === 'authjs' || auth === 'better-auth') && !authModule) {
+    next.push(`init found no file that exports auth (${AUTH_CANDIDATES.map((c) => srcDir + c).join(', ')}). In the setup file, import auth from the file that calls ${auth === 'authjs' ? 'NextAuth()' : 'betterAuth()'}.`);
+  }
+  if (framework === 'express' && auth === 'better-auth' && !findAuthModule(cwd, 'src/')) {
+    next.push('init found no src/auth.ts that exports auth. In the setup file, import auth from the file that calls betterAuth().');
   }
   for (const file of [...example, ...deploy]) {
     if (file.path.startsWith('(')) continue;
@@ -201,6 +206,7 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     ...(auth === 'custom' ? ['In the setup file, replace getSession with your app\'s own session lookup. It must return the user, the workspace they are working in and their role in it, from your records.'] : []),
     ...(auth === 'authjs' ? ['In the setup file, write currentWorkspace: from your records, the workspace this user is working in and their role in it. If the workspace comes from the request (URL, cookie, header), check the user is a member and take the role from that membership.'] : []),
     ...(auth === 'clerk' ? ['The setup file uses Clerk Organizations: with no active organization, resolveActor returns null and every file route answers 401. Without Organizations, give each user a personal workspace instead: return null when there is no userId, and { user: userId, workspace: userId, role: "owner" } when there is no orgId.'] : []),
+    ...(auth === 'better-auth' ? ['The setup file uses Better Auth\'s organization plugin: with no active organization, resolveActor returns null and every file route answers 401. Without that plugin, give each user a personal workspace instead: return null when there is no session, and { user: session.user.id, workspace: session.user.id, role: "owner" } otherwise.'] : []),
     ...(mode === 'selfHosted' && framework === 'next' ? [
       `Deploy: run ${migrateRun === 'npm run migrate' ? 'npm run migrate (node scripts/filelayer-migrate.mts)' : migrateRun} before the app starts (on Vercel, as the build command: ${migrateRun} && next build). The setup file has migrations: "deploy", so requests never migrate. On Vercel it migrates production builds only: previews share the production database unless you give them their own (then set FILELAYER_MIGRATE_PREVIEW=1 for them).`,
       'Cleanup: set CRON_SECRET (a long random value) in the environment and add to vercel.json: { "crons": [{ "path": "/api/cron/filelayer-jobs", "schedule": "0 3 * * *" }] }, once a day; more often if your Vercel plan allows. Elsewhere, call that route on a schedule with Authorization: Bearer <CRON_SECRET>.',
@@ -262,7 +268,7 @@ function projectAlias(cwd: string, srcDir: string): string {
   return prefixes.includes('@/') ? '@/' : (prefixes[0] ?? '');
 }
 
-/** Where an Auth.js app exports auth(), relative to the app's root, most usual first. */
+/** Where an Auth.js or Better Auth app exports auth, relative to the app's root, most usual first. */
 const AUTH_CANDIDATES = ['auth.ts', 'auth/index.ts', 'server/auth.ts', 'server/auth/index.ts', 'lib/auth.ts'];
 
 /** The module (no extension, no /index) that exports auth, or null. */

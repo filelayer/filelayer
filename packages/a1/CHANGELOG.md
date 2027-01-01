@@ -61,6 +61,17 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   entry with a plain `const app = express()`, and otherwise prints the two
   lines to add. The README said it wrote the route that mounts the handler,
   which an Express app with a JavaScript entry does not get.
+- `init` and the setup examples support Better Auth with its organization
+  plugin. `init` picks it when `better-auth` is a dependency and neither Clerk
+  nor Auth.js is (a project with either keeps what it got before), or with
+  `--auth better-auth`. `resolveActor` reads the session on the server with
+  `auth.api.getSession` and the request's headers; the workspace is the
+  session's active organization and the role comes from
+  `auth.api.getActiveMember`: `owner`, `admin` and `member` map to the same
+  Filelayer roles, the strongest counts when a member holds several, and any
+  other role, or no membership, gets none. `llms-full.txt` and
+  `npx filelayer example --auth better-auth` show it for every task. Nothing
+  to change in an existing app.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 
