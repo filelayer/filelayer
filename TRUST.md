@@ -16,9 +16,7 @@ In alpha. What may still change before 1.0 is in its
 - **Open source, Apache-2.0**, with a patent grant.
 - **Security advisories are [public](https://github.com/filelayer/filelayer/security/advisories)**, for everyone at the same time.
 
-What it does not do, as the package's `LIMITATIONS.md` lists it:
-
-<!-- the list in the package LIMITATIONS.md -->
+What it does not do is listed on its [stability page](https://filelayer.dev/stability#what-it-does-not-do), from the package's `LIMITATIONS.md`, which the package also ships.
 
 ## Where Filelayer Managed keeps your files
 

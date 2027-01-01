@@ -77,8 +77,8 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 // WHAT FILELAYER DOES NOT DO HAS ONE SOURCE: the LIMITATIONS.md the package ships. The package is
 // found, not named: the one directory under packages/ that holds filelayer's specification,
 // spec/filelayer.yaml (on main its package.json is private, so nothing is
-// published from here; it is mirrored from the tag and compared with npm by check:a1-spec). /trust and /stability carry the list where
-// their markdown has the marker line, from its first "## " section on, one heading level down.
+// published from here; it is mirrored from the tag and compared with npm by check:a1-spec). /stability carries the list where
+// its markdown has the marker line, from its first "## " section on, one heading level down.
 // Until alpha.4 each page kept its own list, and the two said different things.
 export function limitsSource(root = ROOT) {
   const found = readdirSync(join(root, 'packages')).filter((d) => existsSync(join(root, 'packages', d, 'spec', 'filelayer.yaml')));
@@ -87,7 +87,9 @@ export function limitsSource(root = ROOT) {
   return `packages/${found[0]}/LIMITATIONS.md`;
 }
 export const LIMITS_MARKER = '<!-- the list in the package LIMITATIONS.md -->';
-export const LIMITS_PAGES = ['TRUST.md', 'docs/a1-guides/stability.md'];
+// One page since 1 January 2027: /trust and /stability both printed the whole list, some 1,500
+// words twice; /trust now links the list on /stability.
+export const LIMITS_PAGES = ['docs/a1-guides/stability.md'];
 // A CORRECTION, NOT A SECOND LIST. The package on npm cannot change until its next release, and
 // Managed can change before that. When a sentence in the published LIMITATIONS.md stops being
 // true, the pages print the corrected sentence in its place, and only that sentence: each entry
@@ -1596,12 +1598,13 @@ if (process.argv.includes('--a1-self-test')) {
   {
     const src = '## Know these first\n\n**A.** a.\n\n## Files\n\n- b.\n';
     const page = `# T\n\nList:\n\n${LIMITS_MARKER}\n\nEnd.\n`;
-    const out = withLimits(page, 'TRUST.md', src, []);
-    if (!out.includes('### Know these first') || !out.includes('### Files') || out.includes(LIMITS_MARKER)) { console.error('  a1 self-test FAILED: the limits list was not put in /trust one level down'); failed++; }
+    const out = withLimits(page, 'docs/a1-guides/stability.md', src, []);
+    if (!out.includes('### Know these first') || !out.includes('### Files') || out.includes(LIMITS_MARKER)) { console.error('  a1 self-test FAILED: the limits list was not put in /stability one level down'); failed++; }
     const refused = [
       ['/stability without the list', () => withLimits('# S\n', 'docs/a1-guides/stability.md', src, [])],
       ['the list on a third page', () => withLimits(page, 'docs/a1-guides/compare.md', src, [])],
-      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'TRUST.md', src, [])],
+      ['the list twice on one page', () => withLimits(page + LIMITS_MARKER, 'docs/a1-guides/stability.md', src, [])],
+      ['the list on /trust again', () => withLimits(page, 'TRUST.md', src, [])],
       ['a LIMITATIONS.md with no section', () => limitsBlock('# Only a title\n', [])],
       ['a correction whose sentence the package no longer has', () => limitsBlock(src, [{ was: 'gone.', now: 'x.' }])],
       ['a correction whose sentence the package has twice', () => limitsBlock(src + '\n- b.\n', [{ was: '- b.', now: 'x.' }])],
