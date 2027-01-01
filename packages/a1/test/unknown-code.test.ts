@@ -50,6 +50,14 @@ for (const [way, call] of [['the browser client', viaClient], ['Managed', viaMan
     assert.equal(busy.retry, true);
   });
 
+  test(`${way}: a status with one code alone does not name an unknown code after it (08, 1 Jan)`, async () => {
+    // 404 is not_found only and 503 storage_unavailable only: the code that came is still unknown.
+    const gone = await call(404, { error: { code: 'brand_new_gone' } });
+    assert.deepEqual([gone.code, gone.status, gone.unknownCode, gone.retry], ['internal', 404, 'brand_new_gone', false]);
+    const down = await call(503, { error: { code: 'brand_new_down' } });
+    assert.deepEqual([down.code, down.status, down.unknownCode, down.retry], ['internal', 503, 'brand_new_down', true]);
+  });
+
   test(`${way}: a code it knows is unchanged, and has no unknownCode`, async () => {
     const e = await call(404, { error: { code: 'not_found', message: 'No such file.' } });
     assert.equal(e.code, 'not_found');
@@ -67,6 +75,19 @@ for (const [way, call] of [['the browser client', viaClient], ['Managed', viaMan
     assert.equal(e.unknownCode, undefined);
   });
 }
+
+test('Managed: an answer with no body, as a HEAD gives, is still named after a status with one code (N338)', async () => {
+  const e = await viaManaged(404, undefined);
+  assert.deepEqual([e.code, e.unknownCode], ['not_found', undefined]);
+});
+
+test('end to end: Managed answers 404 with a code this version does not know, and the browser sees 404 and that code, not not_found', async () => {
+  const sent = errorResponse(await viaManaged(404, { error: { code: 'brand_new_gone' } }), 'req_p4b');
+  assert.equal(sent.status, 404);
+  assert.equal(((await sent.clone().json()) as { error: { code: string } }).error.code, 'brand_new_gone');
+  const inBrowser = await viaClient(0, null, () => sent);
+  assert.deepEqual([inBrowser.code, inBrowser.status, inBrowser.unknownCode], ['internal', 404, 'brand_new_gone']);
+});
 
 test('end to end: Managed answers 409 with a code this version does not know, the mounted handler passes it on, and the browser sees 409, the code and retry false', async () => {
   const fromManaged = await viaManaged(409, { error: { code: 'brand_new_conflict', message: 'From a later version.' } });

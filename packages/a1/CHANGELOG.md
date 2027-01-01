@@ -27,7 +27,11 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   code, now with `status` the answer's (it was always 500), `unknownCode` the
   code it carried, and `retry` true for a 5xx (as before) and, for a 4xx, only
   when every code with that status is retried. The mounted handler passes such
-  a code on to the browser as it came, with its status. So code that branches on `status` handles a newer server's codes,
+  a code on to the browser as it came, with its status. Against Managed, the
+  server SDK used to name such a code after its status when that status has
+  one code only (a 404 became `not_found`, a 503 `storage_unavailable`); it
+  is `internal` now, as in the browser client. An answer with no code, such
+  as a HEAD's, is still named after its status. So code that branches on `status` handles a newer server's codes,
   which is what makes a new error code with a status an operation already
   gives a minor change from 1.0.
 - Files already stored keep their names. Answers now describe a name with
