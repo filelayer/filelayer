@@ -1855,7 +1855,7 @@ if (MANAGED_LEGAL.length) {
     // Not part of any approved text: a line about when the texts apply.
     ...(MANAGED_OPEN ? [] : [managedNotice('en')]),
     '<p>The same filelayer API, run for you. Your app holds one API key; Filelayer runs the database and the storage, and you choose the EU or the US for your files. There is nothing to deploy. The plans and their prices are on <a href="/pricing">the pricing page</a>.</p>',
-    '<p>An account is created from your terminal, in your app\'s folder. It asks for your email, sends you a code and creates a test project (<a href="/guides/add-file-uploads#on-filelayer-managed">the guide</a> has every step):</p>',
+    '<p>An account is created from your terminal, in your app\'s folder (<a href="/guides/add-file-uploads#on-filelayer-managed">the guide</a> has every step). The command prints a page to open in your browser. There you enter your email and the code it sends you and, the first time, your business details and your acceptance of the terms, the data processing agreement and the acceptable use policy below. Then it creates a test project:</p>',
     '<pre tabindex="0"><code>npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us</code></pre>',
     '<p>Where the data is kept, and what is not: <a href="/managed/data-in-the-eu">Data in the EU</a>.</p>',
     '<h2 id="filelayer-managed-legal">Legal texts</h2>',
@@ -1865,7 +1865,7 @@ if (MANAGED_LEGAL.length) {
     '<h3 id="espanol" lang="es">Español</h3>',
     '<ul>', ...MANAGED_LEGAL.filter((m) => m.lang === 'es').map(item), '</ul>',
   ].join('\n');
-  const intro = 'Filelayer Managed runs the filelayer API for you: one API key, the database and storage in the EU or the US, a Free plan and Pro. Its terms, privacy policy and data processing agreement.';
+  const intro = 'Filelayer Managed runs the filelayer API for you: one API key, your files stored in the EU or the US, a Free plan and Pro. Its terms, privacy policy and data processing agreement.';
   built.push({
     src: 'legal/managed/', out: 'managed/index.html', url: `${SITE}/managed/`, slug: null, isGuide: false, isIndex: false,
     isGeneratedIndex: true, title: 'Filelayer Managed', lede: intro, ids: ['filelayer-managed', 'filelayer-managed-legal', 'english', 'espanol'],
