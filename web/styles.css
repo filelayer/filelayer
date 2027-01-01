@@ -677,3 +677,4 @@ body.doc .masthead, .doc .masthead a { color: var(--on); }
 .earlier p + p, .doc .earlier p + p { border-block: 0; padding-top: 0; background: none; }
 .hd-price { margin-top: 1.1rem; font-size: 0.98rem; }
 .hd-price a { font-weight: 700; }
+.pr-scen-mark { margin-left: 0.15em; font-weight: 700; }
