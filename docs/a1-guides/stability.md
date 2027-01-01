@@ -22,9 +22,6 @@ the earlier library, with a different API. It is an alpha too.
 | Release | alpha |
 | Licence | Apache-2.0 |
 | Runtime dependencies | **0** |
-| npm downloads, 13 to 19 December 2026 | 468, from [npm](https://api.npmjs.org/downloads/point/2026-12-13:2026-12-19/filelayer) |
-
-npm counts every download, automated ones and our own tests included.
 
 ## What it does not do
 
