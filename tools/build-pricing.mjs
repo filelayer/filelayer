@@ -199,6 +199,7 @@ export function render(p, c, proofs, pages = compareSources(), sc = scen.readSce
     `    <p class="pr-price"><b>${esc(c.selfHosted.price)}</b></p>`,
     '    <ul class="pr-list">', ...c.selfHosted.points.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
     `    <a class="pr-cta" href="${esc(c.selfHosted.cta.href)}">${esc(c.selfHosted.cta.label)}</a>`, '  </section>');
+  const firstOpen = plans.find(([id]) => c.managed.plans[id]?.open)?.[0];
   for (const [id, plan] of plans) {
     const w = c.managed.plans[id];
     const items = [`${num(plan.included_units)} units included a month`, `${num(plan.included_storage_gb)} GB of storage included`];
@@ -209,7 +210,11 @@ export function render(p, c, proofs, pages = compareSources(), sc = scen.readSce
       `    <h2 id="plan-${id}">${esc(c.managed.name.replace(/^Filelayer /, ''))} ${esc(w.name)}</h2>`, `    <p class="for">${esc(w.for)}</p>`,
       `    <p class="pr-price">${usd(p, plan.price_month).replace(/^[\d.,]+/, '<b>$&</b>')}<small> a month</small></p>`,
       '    <ul class="pr-list">', ...items.map((x) => `      <li>${esc(x)}</li>`), '    </ul>',
-      w.open ? `    <a class="pr-cta" href="${esc(w.open.href)}">${esc(w.open.label)}</a>` : `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`, '  </section>');
+      w.open ? `    <a class="pr-cta" href="${esc(w.open.href)}">${esc(w.open.label)}</a>` : `    <span class="pr-cta" aria-disabled="true">${esc(c.managed.notOpen)}</span>`,
+      // An open plan says how an account is made, which is not a form: the guide's own commands, and one line on what follows.
+      ...(w.open && id === firstOpen && Array.isArray(c.managed.signup) ? [`    <pre class="pr-cmd" tabindex="0"><code>${c.managed.signup.map(esc).join('\n')}</code></pre>`] : []),
+      ...(w.open?.how ? [`    <p class="pr-how">${esc(w.open.how)}</p>`] : []),
+      '  </section>');
   }
   top.push('</div>', `<p class="pr-notice"><strong>${esc(c.managed.statusLine)}</strong> ${esc(fill(p, c.managed.status))}</p>`, '</div>', '</div>', '');
 

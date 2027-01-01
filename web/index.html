@@ -276,10 +276,13 @@ export async function takeItBack(shareId: string) {
     <h2 class="hd-big" id="run-h">One API, two ways to run it.</h2>
     <div class="hd-ways">
       <div class="hd-way now">
-        <p class="state">Free plan open</p>
+        <p class="state">Free and Pro plans open</p>
         <h3>Filelayer Managed</h3>
         <p>One API key. Filelayer runs the database and the storage, and you choose the EU or the US for your files.</p>
-        <a href="/guides/add-file-uploads#on-filelayer-managed">Create an account</a>
+        <a href="/guides/add-file-uploads#on-filelayer-managed">Create an account from your terminal</a>
+        <pre class="hd-cmd" tabindex="0"><code>npm i filelayer@next
+npx filelayer init --managed --apply --region eu   # or us</code></pre>
+        <p class="hd-how">It asks for your email, sends you a code and creates a test project.</p>
       </div>
       <div class="hd-way later">
         <p class="state">Open source</p>

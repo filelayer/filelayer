@@ -25,6 +25,7 @@
   "managed": {
     "name": "Filelayer Managed",
     "overageOpen": false,
+    "signup": ["npm i filelayer@next", "npx filelayer init --managed --apply --region eu   # or us"],
     "status": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Pro is paid by card, on Stripe's page. Extra usage past what Pro includes is billed at the prices below, up to a monthly spending limit you set, between 0 and {spendCap}. A limit above 0 cannot be set yet, so today a month of Pro costs its price, plus the taxes that apply, and no more.",
     "plans": {
       "free": {
@@ -32,8 +33,9 @@
         "for": "Trying it, and small apps",
         "open": {
           "badge": "Open",
-          "label": "Create an account",
-          "href": "/guides/add-file-uploads#on-filelayer-managed"
+          "label": "Create an account from your terminal",
+          "href": "/guides/add-file-uploads#on-filelayer-managed",
+          "how": "It asks for your email, sends you a code and creates a test project."
         },
         "over": "Never charged. Share links and public files stop at {visitors} of the units. Past the included units, requests are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsFree} more downloads with your API key, never through share links or public files. Past the included storage, new uploads are refused until there is room.",
         "notes": [
@@ -45,8 +47,9 @@
         "for": "Apps in production",
         "open": {
           "badge": "Open",
-          "label": "Create an account",
-          "href": "/guides/add-file-uploads#on-filelayer-managed"
+          "label": "Create an account from your terminal",
+          "href": "/guides/add-file-uploads#on-filelayer-managed",
+          "how": "Then choose Pro in your account's panel."
         },
         "over": "Extra usage is billed at the prices below, after the month ends, up to a monthly spending limit you set, between 0 and {spendCap}. A limit above 0 cannot be set yet, so today Pro is never more than its price, plus the taxes that apply. Share links and public files stop when the month's included units are used. Past the included units, requests that would cost more are refused until the next month, except listing and deleting files, reading a file's details, listing and revoking share links, and up to {downloadsPro} more downloads with your API key, never through share links or public files. Past the included storage, new uploads are refused until there is room."
       }

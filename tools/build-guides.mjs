@@ -867,7 +867,7 @@ const earlierNote = (src) => {
     (to
       ? `For filelayer 1.0, read <a href="${to.href}">${esc(to.title)}</a>.`
       : `There is no page on this for filelayer 1.0 yet; its quickstart is <a href="${A1_QUICKSTART.href}">${esc(A1_QUICKSTART.title)}</a>.`) +
-    `</p></aside>\n`
+    `</p>${src === 'docs/QUICKSTART.md' ? `<p><a class="earlier-go" href="${A1_QUICKSTART.href}">Start with filelayer 1.0</a></p>` : ''}</aside>\n`
   );
 };
 
@@ -1220,6 +1220,10 @@ const sources = [
     slug: null,
     isGuide: false,
     isIndex: false,
+    // The address people and assistants try first for "Filelayer quickstart" is this page, about the
+    // earlier library. Its title on the site says so before anything else (1 January 2027); the markdown
+    // keeps its own, which the npm package of that library ships.
+    retitle: `@filelayer/core ${VERSION} (previous) quickstart: Node and Postgres`,
   },
   // THE USAGE REPORT, because an adopter deciding whether to share one reads
   // what it contains first, and that page should not need GitHub.
@@ -1758,6 +1762,12 @@ for (const s of [...sources, ...a1Sources]) {
   const lede = rendered.lede ?? (/\/(subprocessors|subencargados)\.md$/.test(s.src) ? (s.lang === 'es'
     ? 'Los subencargados de Filelayer Managed: qué hace cada uno, dónde están los datos y en qué se basa la transferencia.'
     : 'The sub-processors of Filelayer Managed: what each one does, where the data is and the basis for any transfer.') : null);
+  if (s.retitle) {
+    const h1 = `<h1>${esc(rendered.title)}</h1>`;
+    if (!rendered.html.includes(h1)) throw new Error(`build-guides: ${s.src} has no <h1> to retitle`);
+    rendered.html = rendered.html.replace(h1, `<h1>${esc(s.retitle)}</h1>`);
+    rendered.title = s.retitle;
+  }
   const title = s.legalVersion ? LEGAL_WORDS[s.legalVersion.lang].title(rendered.title, s.legalVersion.version) : rendered.title;
   const html = s.src.startsWith('legal/managed/') ? underTitle(rendered.html, `${legalLine(s)}\n${legalVersionNote(s)}`, s.src) : s.isIndex ? cardify(rendered.html) : rendered.html;
   built.push({

@@ -443,6 +443,9 @@ body.home .hd-sec { padding-block: clamp(64px, 9vw, 150px); }
 .hd-way .state { font-weight: 700; font-size: 0.95rem; }
 .hd-way code, .hd-way a { display: inline-block; margin-top: 1.25rem; }
 .hd-way a { font-weight: 700; padding-block: 0.6rem; }
+.hd-way pre.hd-cmd { margin: 0.6rem 0 0; padding: 0.7rem 0.9rem; font-size: 0.85rem; overflow-x: auto; background: var(--paper-2); color: var(--ink); max-width: 100%; }
+.hd-way pre.hd-cmd code { display: block; margin: 0; }
+.hd-way .hd-how { margin-top: 0.6rem; font-size: 0.95rem; }
 .hd-agents { margin-top: 2.75rem; display: flex; flex-wrap: wrap; gap: 0.2rem 1.5rem; align-items: center; }
 .hd-agents a { font-weight: 700; padding-block: 0.6rem; }
 
@@ -667,3 +670,8 @@ body.doc .masthead, .doc .masthead a { color: var(--on); }
 .pr-calc .pr-range { min-height: 0; padding: 0; border: 0; background: transparent; margin-top: 0.3rem; }
 .pr-scen h3 { margin: 0 0 0.6rem; font: 800 clamp(1.8rem, 3.2vw, 3.2rem)/1 var(--head); letter-spacing: -0.045em; }
 .pr-scen-table th, .pr-scen-table td { padding-right: 0.9rem; }
+.pr-cmd { order: 6; margin: 0; padding: 0.7rem 0.9rem; font-size: 0.85rem; overflow-x: auto; background: rgba(255, 255, 255, 0.08); }
+.pr-how { order: 7; margin: 0 !important; font-size: 0.92rem; }
+.earlier a.earlier-go { display: inline-flex; align-items: center; min-height: 50px; padding: 0 2.4rem 0 1.4rem; background: var(--ink); color: #ffffff; font-weight: 700; text-decoration: none; clip-path: polygon(0 0, 100% 0, calc(100% - 1.1em) 100%, 0 100%); }
+.doc .earlier a.earlier-go { color: #ffffff; }
+.earlier p + p, .doc .earlier p + p { border-block: 0; padding-top: 0; background: none; }
