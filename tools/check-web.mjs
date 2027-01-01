@@ -498,14 +498,15 @@ const OWN_HOST = /https:\/\/([a-z0-9.-]+\.[a-z]{2,})\//g;
 const thirdParty = /^(?:www\.)?(?:github\.com|npmjs\.com|apache\.org|schema\.org|sitemaps\.org|w3\.org|stackblitz\.com)$/;
 // The Managed panel, app.filelayer.dev, is the service's and not the site's
 // (1 January 2027, when the home page linked its sign-up page). It is allowed
-// as that exact host and only as a link target (href); in a src, a stylesheet,
+// as that exact host and only as the href of an <a>; in a src, a <link> (a
+// stylesheet, a preload),
 // a script or any other place it still counts as a second own domain, and so
 // does any other subdomain.
-const PANEL_LINK = /\bhref="https:\/\/app\.filelayer\.dev\//g;
+const PANEL_LINK = /(<a\b[^>]*?\s)href="https:\/\/app\.filelayer\.dev\//g;
 const ownHosts = (texts) => {
   const found = new Set();
   for (const text of texts) {
-    for (const m of text.replace(PANEL_LINK, 'href="/').matchAll(OWN_HOST)) {
+    for (const m of text.replace(PANEL_LINK, '$1href="/').matchAll(OWN_HOST)) {
       if (!thirdParty.test(m[1])) found.add(m[1]);
     }
   }
@@ -705,6 +706,8 @@ const controls = [
   ['the panel\'s sign-up linked from the site', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><a href="https://app.filelayer.dev/signup">x</a>']).size === 1],
   ['the panel\'s host in a script', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><script src="https://app.filelayer.dev/x.js"></script>']).size === 2],
   ['another subdomain linked', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><a href="https://admin.filelayer.dev/">x</a>']).size === 2],
+  ['the panel\'s host as a stylesheet', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><link rel="stylesheet" href="https://app.filelayer.dev/x.css">']).size === 2],
+  ['the panel\'s host as a preload', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><link rel="preload" as="font" href="https://app.filelayer.dev/f.woff2">']).size === 2],
   ['the panel\'s host in text', () => ownHosts(['<link rel="canonical" href="https://filelayer.dev/"><p>https://app.filelayer.dev/signup</p>']).size === 2],
   ['a page whose header leaves out a link', () => navProblems([['web/x.html', HOME_HTML.replace(/<a href="\/pricing">Pricing<\/a>/, '')]], HOME_HTML).length === 1],
   ['a page whose header has its links in another order', () => navProblems([['web/x.html', HOME_HTML.replace(/(<a href="\/guides\/">Guides<\/a>)([\s\S]*?)(<a href="\/pricing">Pricing<\/a>)/, '$3$2$1')]], HOME_HTML).length === 1],
