@@ -372,6 +372,7 @@ ${JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: '
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/managed/">Managed</a>
       <a href="/pricing">Pricing</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>

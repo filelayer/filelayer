@@ -12,8 +12,8 @@
   markdown.
 -->
 
-<title>Filelayer Managed legal · Filelayer</title>
-<meta name="description" content="The terms, privacy policy, data processing agreement, sub-processors and acceptable use policy of Filelayer Managed, sold by Technology Pro Bono S.L. The Spanish text prevails.">
+<title>Filelayer Managed · Filelayer</title>
+<meta name="description" content="Filelayer Managed runs the filelayer API for you: one API key, the database and storage in the EU or the US, a Free plan and Pro. Its terms, privacy policy and data processing…">
 
 <link rel="canonical" href="https://filelayer.dev/managed/">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -23,13 +23,13 @@
 
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/managed/">
-<meta property="og:title" content="Filelayer Managed legal">
-<meta property="og:description" content="The terms, privacy policy, data processing agreement, sub-processors and acceptable use policy of Filelayer Managed, sold by Technology Pro Bono S.L. The Spanish text prevails.">
+<meta property="og:title" content="Filelayer Managed">
+<meta property="og:description" content="Filelayer Managed runs the filelayer API for you: one API key, the database and storage in the EU or the US, a Free plan and Pro. Its terms, privacy policy and data processing…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Filelayer Managed legal">
-<meta name="twitter:description" content="The terms, privacy policy, data processing agreement, sub-processors and acceptable use policy of Filelayer Managed, sold by Technology Pro Bono S.L. The Spanish text prevails.">
+<meta name="twitter:title" content="Filelayer Managed">
+<meta name="twitter:description" content="Filelayer Managed runs the filelayer API for you: one API key, the database and storage in the EU or the US, a Free plan and Pro. Its terms, privacy policy and data processing…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -38,8 +38,8 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Filelayer Managed legal",
-  "description": "The terms, privacy policy, data processing agreement, sub-processors and acceptable use policy of Filelayer Managed, sold by Technology Pro Bono S.L. The Spanish text prevails.",
+  "headline": "Filelayer Managed",
+  "description": "Filelayer Managed runs the filelayer API for you: one API key, the database and storage in the EU or the US, a Free plan and Pro. Its terms, privacy policy and data processing…",
   "url": "https://filelayer.dev/managed/",
   "inLanguage": "en",
   "isPartOf": {
@@ -75,6 +75,7 @@
     <nav class="nav" aria-label="Primary">
       <a href="/guides/">Guides</a>
       <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/managed/">Managed</a>
       <a href="/pricing">Pricing</a>
       <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
     </nav>
@@ -83,9 +84,15 @@
 
 <main id="main" class="wrap">
 <article class="guide">
-<h1 id="filelayer-managed-legal">Filelayer Managed legal</h1>
+<h1 id="filelayer-managed">Filelayer Managed</h1>
+<p>The same filelayer API, run for you. Your app holds one API key; Filelayer runs the database and the storage, and you choose the EU or the US for your files. There is nothing to deploy. The plans and their prices are on <a href="/pricing">the pricing page</a>.</p>
+<p>An account is created from your terminal, in your app's folder. It asks for your email, sends you a code and creates a test project (<a href="/guides/add-file-uploads#on-filelayer-managed">the guide</a> has every step):</p>
+<pre tabindex="0"><code>npm i filelayer@next
+npx filelayer init --managed --apply --region eu   # or us</code></pre>
+<p>Where the data is kept, and what is not: <a href="/managed/data-in-the-eu">Data in the EU</a>.</p>
+<h2 id="filelayer-managed-legal">Legal texts</h2>
 <p>The terms, privacy policy, data processing agreement, sub-processors and acceptable use policy of Filelayer Managed, sold by Technology Pro Bono S.L. The Spanish text prevails.</p>
-<h2 id="english">English</h2>
+<h3 id="english">English</h3>
 <ul>
 <li><a href="/managed/terms">Filelayer Managed terms of service</a></li>
 <li><a href="/managed/privacy">Privacy policy</a></li>
@@ -94,7 +101,7 @@
 <li><a href="/managed/acceptable-use">Acceptable use policy and abuse reporting</a></li>
 <li><a href="/managed/abuse">Part B. How to report illegal content or abuse</a></li>
 </ul>
-<h2 id="espanol" lang="es">Español</h2>
+<h3 id="espanol" lang="es">Español</h3>
 <ul>
 <li><a href="/managed/terminos" hreflang="es" lang="es">Términos de servicio de Filelayer Managed</a></li>
 <li><a href="/managed/privacidad" hreflang="es" lang="es">Política de privacidad</a></li>
@@ -161,7 +168,7 @@
       <div>
         <h2>Project</h2>
         <ul>
-          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="/trust">Trust</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
           <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
         </ul>
