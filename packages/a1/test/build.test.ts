@@ -887,6 +887,9 @@ test('check warns of a bucket open to anyone, a CORS rule for any origin and kep
   // A rule that keeps the newest N older versions (06's N4) keeps them with no end: a purged file's bytes stay.
   s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('</NoncurrentVersionExpiration>', '<NewerNoncurrentVersions>3</NewerNoncurrentVersions></NoncurrentVersionExpiration>') } });
   assert.deepEqual(await ids(), ['bucket_versions_kept:warning'], 'NewerNoncurrentVersions keeps the newest older versions with no end');
+  // The same field in a transition of a rule that expires every older version changes nothing (08, 1 Jan).
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<NoncurrentVersionExpiration>', '<NoncurrentVersionTransition><NoncurrentDays>1</NoncurrentDays><StorageClass>GLACIER</StorageClass><NewerNoncurrentVersions>2</NewerNoncurrentVersions></NoncurrentVersionTransition><NoncurrentVersionExpiration>') } });
+  assert.deepEqual(await ids(), [], 'NewerNoncurrentVersions in a transition is not a kept version');
   // An empty prefix is the whole bucket.
   s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>', '<Filter><Prefix></Prefix></Filter><Status>') } });
   assert.deepEqual(await ids(), [], 'an empty prefix covers the whole bucket');

@@ -70,8 +70,8 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   is off or missing (`bucket_public_access_block_off`), and when it keeps
   older versions with no rule that expires all of them across the whole
   bucket, so a purged file's bytes stay (`bucket_versions_kept`): a rule
-  narrowed by prefix, tag or size, or one with `NewerNoncurrentVersions`,
-  does not count. A setting the keys may not read is
+  narrowed by prefix, tag or size, or one whose `NoncurrentVersionExpiration`
+  has `NewerNoncurrentVersions`, does not count. A setting the keys may not read is
   `bucket_settings_unchecked`, never a pass, and so is a check skipped
   because an earlier one failed. Each CORS question waits 10 seconds. One
   of the six asked from an origin made up for the check that gets no answer
