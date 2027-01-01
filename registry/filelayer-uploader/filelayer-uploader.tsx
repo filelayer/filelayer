@@ -8,8 +8,10 @@
 // One upload at a time: while one is out, a second file is not sent, even
 // from the file input, which stays reachable by keyboard while the button is
 // disabled. Unmounting (going to another page of the app) aborts the upload
-// in flight, which also aborts it on the server, and a late answer reports
-// nothing (onUploaded). Closing or reloading the tab runs no cleanup: that
+// in flight, and a late answer reports nothing (onUploaded). It is aborted on
+// the server too once the server has answered the request that starts it;
+// before that it is stopped only in the browser and stays open until it
+// expires. Closing or reloading the tab runs no cleanup: that
 // upload stays open until it expires and Filelayer's background jobs remove it.
 // There is no Cancel button: a failed upload is not resumed, it starts again.
 import * as React from "react";
