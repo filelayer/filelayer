@@ -227,9 +227,12 @@ your session instead, and `npx filelayer init --apply` writes that for you.
 
 ## @filelayer/core 0.38
 
+Filelayer is developed as [`filelayer`](https://www.npmjs.com/package/filelayer),
+the 1.0 package, in pre-release; each of its versions is on its
+[list of versions on npm](https://www.npmjs.com/package/filelayer?activeTab=versions).
 [`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core) 0.38 is the
-previous library, with a different API. It gets security fixes only, and new
-projects should not start on it. Its documentation is
+library that came before it, with a different API. It stays installable and
+0.38 gets security fixes; new projects start on `filelayer`. Its documentation is
 [`packages/core/README.md`](https://github.com/filelayer/filelayer/blob/main/packages/core/README.md),
 which is also its README on npm.
 

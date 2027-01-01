@@ -300,7 +300,7 @@ The moment somebody asks "can you kill that link?", you need a row.
 [`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
 Filelayer package, is this, packaged: grants as rows, revocation on the next
 request, caps that hold under concurrency, the header set above, and an audit
-trail that records the refusals as well as the reads. It is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+trail that records the refusals as well as the reads. It is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
 
 <!-- doccheck-setup
 import { Filelayer } from '@filelayer/core';

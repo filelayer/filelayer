@@ -384,7 +384,7 @@ And it is not itself audited, deliberately — the event recording it
 would name the person you were asked to remove, which is why the `note` is
 required and a blank one is refused.
 
-`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and now receives security fixes only: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). For `filelayer`, the current package: [Stability](https://filelayer.dev/stability).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
 
 Its successor, `filelayer` 1.0, in alpha, has no chained log, and no call that
 removes a person. It does remove people from files it purges: when `fl.jobs.run()`

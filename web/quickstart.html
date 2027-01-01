@@ -13,7 +13,7 @@
 -->
 
 <title>@filelayer/core 0.38.2 (previous) quickstart: Node and Postgres</title>
-<meta name="description" content="This quickstart is for @filelayer/core. @filelayer/core 0.38 is the previous library, with a different API. It gets security fixes only, and new projects should not start on it.…">
+<meta name="description" content="This quickstart is for @filelayer/core. Filelayer is developed as filelayer, the 1.0 package, in pre-release. @filelayer/core 0.38 is the library that came before it, with a different…">
 
 <link rel="canonical" href="https://filelayer.dev/quickstart">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,12 +24,12 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/quickstart">
 <meta property="og:title" content="@filelayer/core 0.38.2 (previous) quickstart: Node and Postgres">
-<meta property="og:description" content="This quickstart is for @filelayer/core. @filelayer/core 0.38 is the previous library, with a different API. It gets security fixes only, and new projects should not start on it.…">
+<meta property="og:description" content="This quickstart is for @filelayer/core. Filelayer is developed as filelayer, the 1.0 package, in pre-release. @filelayer/core 0.38 is the library that came before it, with a different…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="@filelayer/core 0.38.2 (previous) quickstart: Node and Postgres">
-<meta name="twitter:description" content="This quickstart is for @filelayer/core. @filelayer/core 0.38 is the previous library, with a different API. It gets security fixes only, and new projects should not start on it.…">
+<meta name="twitter:description" content="This quickstart is for @filelayer/core. Filelayer is developed as filelayer, the 1.0 package, in pre-release. @filelayer/core 0.38 is the library that came before it, with a different…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -39,7 +39,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "@filelayer/core 0.38.2 (previous) quickstart: Node and Postgres",
-  "description": "This quickstart is for @filelayer/core. @filelayer/core 0.38 is the previous library, with a different API. It gets security fixes only, and new projects should not start on it.…",
+  "description": "This quickstart is for @filelayer/core. Filelayer is developed as filelayer, the 1.0 package, in pre-release. @filelayer/core 0.38 is the library that came before it, with a different…",
   "url": "https://filelayer.dev/quickstart",
   "inLanguage": "en",
   "isPartOf": {
@@ -86,7 +86,7 @@
 <aside class="earlier"><p>This page is about <code>@filelayer/core</code> 0.38.2, the earlier library, with a different API. For filelayer 1.0, read <a href="/guides/add-file-uploads">Add file uploads to a Next.js app</a>.</p><p><a class="earlier-go" href="/guides/add-file-uploads">Start with filelayer 1.0</a></p></aside>
 <article class="guide">
 <h1>@filelayer/core 0.38.2 (previous) quickstart: Node and Postgres</h1>
-<p>This quickstart is for <code>@filelayer/core</code>. @filelayer/core 0.38 is the previous library, with a different API. It gets security fixes only, and new projects should not start on it. Starting today? Use <code>filelayer</code>: <a href="https://github.com/filelayer/filelayer#readme" rel="noopener">its README</a>.</p>
+<p>This quickstart is for <code>@filelayer/core</code>. Filelayer is developed as <code>filelayer</code>, the 1.0 package, in pre-release. @filelayer/core 0.38 is the library that came before it, with a different API: it stays installable and gets security fixes, and new projects start on <code>filelayer</code>. Starting today? Use <code>filelayer</code>: <a href="https://github.com/filelayer/filelayer#readme" rel="noopener">its README</a>.</p>
 <p>Install <code>@filelayer/core</code>, store a file, and give one user access to it, on your own PostgreSQL and your own bucket, with no service to sign up for. Then ownership, organizations and roles, share links that expire and can be revoked, and an audit trail that records denials.</p>
 <p>Simple first. Each section adds <strong>one</strong> concept. Stop reading at whichever section solves your problem — nothing later is required to make anything earlier work.</p>
 <p>If you are an AI agent implementing an integration: every TypeScript block on this page is extracted and <strong>executed</strong> by <code>tools/check-doc-samples.mjs</code>, which runs in CI on every push. Two blocks are marked as skipped in the markdown source, each with a stated reason. Runnable examples of the same shapes live in <code>examples/tier1-avatar/</code>, <code>examples/tier2-user-files/</code>, <code>examples/tier3-org-roles/</code> and <code>examples/vault/</code>, and <code>examples/starter/</code> is a deployable server against your own Postgres. If a snippet here disagrees with the test suite, the test suite is right and this page is a bug.</p>
