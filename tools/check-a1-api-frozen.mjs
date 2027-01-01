@@ -355,7 +355,6 @@ export function unnamed(added, changelog) {
   });
 }
 
-/** The commits that changed the kept photo, each with "API change:" in its message. */
 // The commits that changed the kept photo, each with whether its message says "API change:". In a shallow
 // clone (CI checks out one commit) git log shows the checked-out commit as a root, with a message of its
 // own, and the history that changed the photo is not there: that is UNVERIFIED, never a pass or a failure
@@ -369,6 +368,12 @@ export function photoCommits(root = ROOT, file = relative(ROOT, KEPT)) {
   } catch (e) {
     return { unverified: `git could not list them (${String(e.message).split('\n')[0]})` };
   }
+}
+
+/** What the gate says of photoCommits' answer: UNVERIFIED lines, and a failure per commit without the line. */
+export function commitsSaid(pc) {
+  if (pc.unverified) return { said: [`UNVERIFIED that every change to packages/a1/api-frozen.json says "API change:": ${pc.unverified}`], fails: [] };
+  return { said: [], fails: pc.commits.filter((c) => !c.ok).map((c) => `commit ${c.sha.slice(0, 8)} changed packages/a1/api-frozen.json without a line "API change: ..."`) };
 }
 
 // ---- the published package ----------------------------------------------------------------------
@@ -429,9 +434,9 @@ async function gate() {
     said.push(report(`against the kept photo (filelayer ${kept.version})`, r));
     for (const b of r.broken) fails.push(`against the kept photo: ${b}`);
     for (const u of unnamed(r.added, changelog)) fails.push(`added and not named in the CHANGELOG's Unreleased section: ${u}`);
-    const pc = photoCommits();
-    if (pc.unverified) said.push(`UNVERIFIED that every change to packages/a1/api-frozen.json says "API change:": ${pc.unverified}`);
-    else for (const c of pc.commits) if (!c.ok) fails.push(`commit ${c.sha.slice(0, 8)} changed packages/a1/api-frozen.json without a line "API change: ..."`);
+    const pc = commitsSaid(photoCommits());
+    said.push(...pc.said);
+    fails.push(...pc.fails);
   } else {
     said.push(`UNVERIFIED against a kept photo: packages/a1/api-frozen.json does not exist until ${FIRST_FROZEN}`);
   }
@@ -567,9 +572,21 @@ async function selfTest() {
   const sr = photoCommits(shallow, 'api-frozen.json');
   const okShallow = !!sr.unverified && !sr.commits;
   rmSync(shallow, { recursive: true, force: true });
-  rmSync(repo, { recursive: true, force: true });
   if (!okShallow) bad++;
   console.log(`  ${okShallow ? 'ok  ' : 'FAIL'}  in a shallow clone the "API change:" rule is UNVERIFIED, neither a pass nor a failure`);
+  // 06's K6: what the gate prints for that answer is an UNVERIFIED line, and no failure.
+  const saidShallow = commitsSaid(sr);
+  const okSaid = saidShallow.fails.length === 0 && saidShallow.said.length === 1 && /^UNVERIFIED .*shallow/.test(saidShallow.said[0]);
+  if (!okSaid) bad++;
+  console.log(`  ${okSaid ? 'ok  ' : 'FAIL'}  the gate prints that shallow clone as an UNVERIFIED line, not a failure and not nothing`);
+  // 06's K5: a git that cannot answer (no repository here) is UNVERIFIED too, never an empty list that passes.
+  const noRepo = mkdtempSync(join(tmpdir(), 'api-frozen-norepo-'));
+  const nr = photoCommits(noRepo, 'api-frozen.json');
+  rmSync(noRepo, { recursive: true, force: true });
+  const okNoGit = !!nr.unverified && !nr.commits && commitsSaid(nr).said.length === 1;
+  if (!okNoGit) bad++;
+  console.log(`  ${okNoGit ? 'ok  ' : 'FAIL'}  git failing is UNVERIFIED, not a pass with no commits`);
+  rmSync(repo, { recursive: true, force: true });
   const okCommits = okFirst && flagged;
   if (!okCommits) bad++;
   console.log(`  ${okCommits ? 'ok  ' : 'FAIL'}  a commit that changes the kept photo without "API change:" is refused, one with it passes`);
@@ -578,7 +595,7 @@ async function selfTest() {
   const okOrder = same([...order].reverse().sort(cmpVersion), order);
   if (!okOrder) bad++;
   console.log(`  ${okOrder ? 'ok  ' : 'FAIL'}  versions sort as semver (alpha.10 after alpha.6, rc before the release)`);
-  const n = cases.length + 9;
+  const n = cases.length + 11;
   console.log(`check-a1-api-frozen --self-test: ${n - bad}/${n} controls behaved`);
   if (bad) process.exitCode = 1;
 }
