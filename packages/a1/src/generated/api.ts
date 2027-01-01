@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 8c2dffa9546c32eb). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 16e76056f99a6173). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -955,7 +955,7 @@ export type AccountPlanResult = {
   plan: string;
   periodStart: Timestamp;
   periodEnd: Timestamp;
-  /** Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units. */
+  /** Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units. On pro, one more key, maxSpend: the highest spend account.setSpendLimit accepts for this account, in cents. */
   limits: {
     [key: string]: number | null;
   };
@@ -976,7 +976,7 @@ export type AccountPlanResult = {
 
 export type AccountSetSpendLimitPath = Record<string, unknown>;
 export type AccountSetSpendLimitOptions = {
-  /** The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now. */
+  /** The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now. At most the account's limits.maxSpend (account.plan), which Managed sets per account; the maximum here is only the largest number the API reads. */
   cents: number;
 };
 export type AccountSetSpendLimitResult = {

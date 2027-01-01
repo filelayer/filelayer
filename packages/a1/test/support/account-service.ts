@@ -21,14 +21,20 @@ export interface AccountService {
   /** Every request: method, path and the Authorization header's scheme and kind, never its value. */
   seen: { method: string; path: string; auth: string; query: string }[];
   keys: Map<string, Key>;
+  /** Each spend-limit request's body, as the service received it. */
+  spendBodies: string[];
   /** A request as the service would have recorded it, for diagnostics.request. */
   record(projectId: string, r: { requestId: string; operation: string | null; status: number; code: string | null }): void;
   close(): Promise<void>;
 }
 
-export async function startAccountService(options: { interval?: number; expiresIn?: number; liveProjects?: number; liveKeys?: number; testProjects?: number; plan?: 'free' | 'pro'; spent?: number } = {}): Promise<AccountService> {
+export async function startAccountService(options: { interval?: number; expiresIn?: number; liveProjects?: number; liveKeys?: number; testProjects?: number; plan?: 'free' | 'pro'; spent?: number; maxSpend?: number } = {}): Promise<AccountService> {
   // D166: the spend limit each account set, in cents (pro only).
   const spendLimits = new Map<string, number>();
+  // D245: the highest limit an account may set, in cents (Managed's cap; 300 USD today).
+  const maxSpend = options.maxSpend ?? 30000;
+  // Each spend-limit request's body as it arrived, to show the CLI and MCP send the cents unchanged.
+  const spendBodies: string[] = [];
   if (process.env['NODE_ENV'] === 'production') throw new Error('the account stand-in is for tests');
   const interval = options.interval ?? 5;
   const devices = new Map<string, Device>();
@@ -151,11 +157,14 @@ export async function startAccountService(options: { interval?: number; expiresI
     if (route === 'GET /v1/account/plan') {
       return send(res, 200, plan === 'free'
         ? { plan, periodStart: now(), periodEnd: now(), limits: { projects: options.liveProjects ?? 2 }, usage: {}, projects: [] }
-        : { plan, periodStart: now(), periodEnd: now(), limits: { spend: spendLimits.get(s.account) ?? 0, downloadsAfterLimit: 200000 }, usage: { spend: spent, downloadsAfterLimit: 0 }, projects: [] });
+        : { plan, periodStart: now(), periodEnd: now(), limits: { spend: spendLimits.get(s.account) ?? 0, maxSpend, downloadsAfterLimit: 200000 }, usage: { spend: spent, downloadsAfterLimit: 0 }, projects: [] });
     }
     if (route === 'PUT /v1/account/plan/spend-limit') {
       if (plan !== 'pro') return error(res, 400, 'invalid_argument', undefined, 'cents');
+      spendBodies.push(raw);
       if (!Number.isInteger(body.cents) || body.cents < 0) return error(res, 400, 'invalid_argument', undefined, 'cents');
+      // D245: Managed caps the limit per account (limits.maxSpend); above it, the limit stays as it was.
+      if (body.cents > maxSpend) return error(res, 400, 'invalid_argument', undefined, 'cents');
       spendLimits.set(s.account, body.cents);
       return send(res, 200, { spend: body.cents, spent, periodEnd: now() });
     }
@@ -169,6 +178,7 @@ export async function startAccountService(options: { interval?: number; expiresI
     deny(userCode) { const d = devices.get(byUserCode.get(userCode) ?? ''); if (d) d.state = 'denied'; },
     seen,
     keys,
+    spendBodies,
     record(projectId, r) { requests.set(r.requestId, { projectId, ...r, region: 'standin', at: new Date().toISOString() }); },
     close: () => new Promise<void>((r) => server.close(() => r())),
   };

@@ -1212,7 +1212,7 @@ operations:
         plan:        {type: string, minLength: 1, maxLength: 50, description: "free or pro."}
         periodStart: {$ref: "#/types/Timestamp"}
         periodEnd:   {$ref: "#/types/Timestamp"}
-        limits:      {type: object, additionalProperties: {type: [integer, "null"], minimum: 0}, description: "Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units."}
+        limits:      {type: object, additionalProperties: {type: [integer, "null"], minimum: 0}, description: "Each limit of the plan, by the names of PlanLimitDetails.limit, in the same units (spend in cents, storage in bytes); null is no limit. spend is the most a period may cost beyond the plan's price, in cents, as set with account.setSpendLimit. One more key, sharedUnits: the month's units at which share links and public files stop opening (on Free, 80% of units); null on Pro, where they stop at the spend limit, and at the included units when the spend limit is 0. Compare it with usage.units. On pro, one more key, maxSpend: the highest spend account.setSpendLimit accepts for this account, in cents."}
         usage:       {type: object, additionalProperties: {type: integer, minimum: 0}, description: "The account's use this period, by the same names and in the same units: spend is what the period has cost beyond the plan's price, in cents (the price and taxes never count; 0 while use stays within what the plan includes), downloadsAfterLimit the units of download used after the plan's limit was reached."}
         projects:
           type: array
@@ -1226,7 +1226,7 @@ operations:
     errors: []
     examples:
       - {name: free, request: {}, response: {status: 200, body: {plan: free, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {projects: 2, units: 100000, downloadsAfterLimit: 10000, sharedUnits: 80000}, usage: {units: 0, downloadsAfterLimit: 0}, projects: []}}}
-      - {name: pro, request: {}, response: {status: 200, body: {plan: pro, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {units: null, storage: null, spend: 10000, downloadsAfterLimit: 200000, sharedUnits: null}, usage: {units: 2500000, storage: 21474836480, spend: 500, downloadsAfterLimit: 0}, projects: [{id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, usage: {units: 2500000, storage: 21474836480}}]}}}
+      - {name: pro, request: {}, response: {status: 200, body: {plan: pro, periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z", limits: {units: null, storage: null, spend: 10000, maxSpend: 30000, downloadsAfterLimit: 200000, sharedUnits: null}, usage: {units: 2500000, storage: 21474836480, spend: 500, downloadsAfterLimit: 0}, projects: [{id: prj_01jdz3v8k5r3y8n0d6v7x1c2bf, usage: {units: 2500000, storage: 21474836480}}]}}}
 
   account.setSpendLimit:
     summary: Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted.
@@ -1235,10 +1235,10 @@ operations:
     sdk: {server: null, client: null}
     http: {method: PUT, path: "/account/plan/spend-limit", success: 200, servedBy: [managed]}
     actor: none
-    allowed: "the account token, on the pro plan; on free the answer is invalid_argument with param cents, because the free plan has no spend: it stops at its limits"
+    allowed: "the account token, on the pro plan; on free the answer is invalid_argument with param cents, because the free plan has no spend: it stops at its limits. On pro, cents above the account's limits.maxSpend (account.plan) is invalid_argument with param cents too, and the limit stays as it was"
     audit: null
     input:
-      body: {required: [cents], properties: {cents: {type: integer, minimum: 0, maximum: 100000000, description: "The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now."}}}
+      body: {required: [cents], properties: {cents: {type: integer, minimum: 0, maximum: 100000000, description: "The most a period may cost beyond the plan's price, in cents; the price and taxes never count. 0 is never more than the plan's price. Lower than what the period has already cost beyond the price: that stays, and nothing more is charged. Higher: it counts from now. At most the account's limits.maxSpend (account.plan), which Managed sets per account; the maximum here is only the largest number the API reads."}}}
     output:
       type: object
       additionalProperties: false

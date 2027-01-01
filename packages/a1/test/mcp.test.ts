@@ -19,12 +19,12 @@ const temp = () => { const d = mkdtempSync(join(tmpdir(), 'fl-mcp-')); dirs.push
 before(async () => { svc = await startAccountService({ interval: 1 }); });
 after(async () => { await svc.close(); for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
-async function connect(cwd: string, home: string): Promise<Client> {
+async function connect(cwd: string, home: string, apiUrl = svc.url): Promise<Client> {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [CLI, 'mcp'],
     cwd,
-    env: { PATH: process.env['PATH'] ?? '', HOME: home, FILELAYER_API_URL: svc.url },
+    env: { PATH: process.env['PATH'] ?? '', HOME: home, FILELAYER_API_URL: apiUrl },
     stderr: 'ignore',
   });
   const client = new Client({ name: 'filelayer-test', version: '0.0.0' });
@@ -92,6 +92,40 @@ test('MCP: login answers the page and the code at once, the person approves, a s
     const plan = (await client.callTool({ name: 'account_plan', arguments: {} })) as CallResult;
     assert.equal(plan.structuredContent!['plan'], 'free');
   } finally { await client.close(); }
+});
+
+test('D245: account_set_spend_limit sends the cents as given (30000 reaches the service unchanged), and above the account\'s maxSpend it shows the service\'s invalid_argument on cents, asked once, the limit unchanged', { timeout: 60_000 }, async () => {
+  const pro = await startAccountService({ interval: 1, plan: 'pro', maxSpend: 30000 });
+  const client = await connect(temp(), temp(), pro.url);
+  try {
+    const first = (await client.callTool({ name: 'login', arguments: {} })) as CallResult;
+    pro.approve((first.structuredContent as { userCode: string }).userCode, 'ida@example.com');
+    let signed = false;
+    for (let i = 0; i < 40 && !signed; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      const r = (await client.callTool({ name: 'login', arguments: {} })) as CallResult;
+      signed = Boolean((r.structuredContent as { signedIn?: string }).signedIn);
+    }
+    assert.ok(signed, 'signed in');
+    const puts = () => pro.seen.filter((s) => s.method === 'PUT' && s.path === '/v1/account/plan/spend-limit').length;
+
+    const ok = (await client.callTool({ name: 'account_set_spend_limit', arguments: { cents: 30000 } })) as CallResult;
+    assert.equal(ok.isError, false, JSON.stringify(ok));
+    assert.equal(pro.spendBodies.at(-1), JSON.stringify({ cents: 30000 }), 'the cents travel as given: not cut, not rounded');
+    assert.equal(ok.structuredContent!['spend'], 30000);
+
+    const before = puts();
+    const over = (await client.callTool({ name: 'account_set_spend_limit', arguments: { cents: 30001 } })) as CallResult;
+    assert.equal(over.isError, true);
+    assert.equal(pro.spendBodies.at(-1), JSON.stringify({ cents: 30001 }), 'the tool does not check the cap itself: the service decides');
+    const text = JSON.stringify(over);
+    assert.match(text, /invalid_argument/);
+    assert.match(text, /cents/);
+    assert.equal(puts() - before, 1, 'invalid_argument is not retried');
+    const plan = ((await client.callTool({ name: 'account_plan', arguments: {} })) as CallResult).structuredContent as { limits: Record<string, number> };
+    assert.equal(plan.limits['spend'], 30000, 'the refused call left the limit as it was');
+    assert.equal(plan.limits['maxSpend'], 30000, 'account_plan shows the cap');
+  } finally { await client.close(); await pro.close(); }
 });
 
 // MCP-1 (06): an agent steered by an injected instruction asks prove_isolation to read the
