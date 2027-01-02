@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 5df6ab2245f189e6). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 5ec8c33a6a031eb5). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -119,7 +119,7 @@ export type ActorContext = {
 /** A label, not a path. Two files may share a name. Control characters, slashes and invisible formatting characters that can make a name display as a different one are refused: bidirectional marks and overrides (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069), zero-width and invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear annotation (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). Joiners (U+200C, U+200D) and variation selectors are allowed: scripts and emoji need them. */
 export type FileName = string;
 
-/** A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0-alpha.7 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it. */
+/** A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it. */
 export type StoredFileName = string;
 
 /** Free key-value data of the application. At most 16 keys and 2048 bytes as JSON. */
@@ -271,7 +271,7 @@ export type Settings = {
   linkLifetimeDefault?: Duration;
   /** Longest lifetime a link may ask for. A link never lives forever. */
   linkLifetimeMax?: Duration;
-  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes. */
+  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. The handler checks its own URLs when a request arrives: a download that started inside the lifetime runs to its end, and a request that arrives after it, a Range request to resume included, answers 404, so a video or audio player that seeks later needs a longer lifetime; a URL the storage signs follows the storage's rule. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes. */
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
@@ -292,7 +292,7 @@ export const SETTING_DEFAULTS = {
   "multipartThresholdBytes": 16777216,
   "linkLifetimeDefault": "7d",
   "linkLifetimeMax": "30d",
-  "downloadUrlLifetime": "60s",
+  "downloadUrlLifetime": "10s",
   "trashRetention": "30d",
   "auditRetention": null,
   "delivery": "redirect"

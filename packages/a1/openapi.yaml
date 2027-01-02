@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 5df6ab2245f189e6). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 5ec8c33a6a031eb5). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -3400,7 +3400,7 @@ components:
       maxLength: 255
       pattern: ^[^\u0000-\u001f\u007f/\\\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]+$
     StoredFileName:
-      description: "A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0-alpha.7 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it."
+      description: "A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it."
       type: string
       minLength: 1
       maxLength: 255
@@ -3830,7 +3830,7 @@ components:
           default: 30d
         downloadUrlLifetime:
           $ref: "#/components/schemas/Duration"
-          default: 60s
+          default: 10s
         trashRetention:
           $ref: "#/components/schemas/Duration"
           default: 30d

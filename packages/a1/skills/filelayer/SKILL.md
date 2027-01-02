@@ -3,7 +3,7 @@ name: filelayer
 description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 5df6ab2245f189e6). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 5ec8c33a6a031eb5). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
@@ -16,7 +16,7 @@ Private user files per workspace: direct uploads, listing, downloads, share link
 Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. For Managed, run `npx filelayer init --managed --apply` with `--region eu` or `--region us` instead: no database or bucket to set up. https://filelayer.dev/pricing says whether sign-ups are open.
 
 ```sh
-npm i filelayer@next pg
+npm i filelayer pg
 npx filelayer init
 ```
 

@@ -161,7 +161,7 @@ function openF2(token: string, secret: string, project: string): Record<string, 
   }
 }
 
-/** The same claims as an f1 token (signed, readable), as alpha.2 and before issued them. */
+/** The same claims as an f1 token (signed, readable), as the alphas up to alpha.3.1 issued them. */
 function f1Of(payload: Record<string, unknown>, secret: string, project: string, kid = '0'): string {
   const signed = `f1.${kid}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
   const key = createHmac('sha256', secret).update(`filelayer-token\0${project}`).digest();
@@ -176,16 +176,9 @@ test("a token made with one project's key, its project changed, does not open in
   const payload = openF2(token, 'shared-signing-secret', PROJECT_A)!;
   assert.ok(payload, 'f2 opens with project A\'s key');
   assert.equal(openF2(token, 'shared-signing-secret', PROJECT_B), null, 'and not with B\'s');
-  const key = (project: string) => createHmac('sha256', 'shared-signing-secret').update(`filelayer-token\0${project}`).digest();
-  const forge = (signWith: string, p = PROJECT_B) => {
-    const signed = `f1.0.${Buffer.from(JSON.stringify({ ...payload, p })).toString('base64url')}`;
-    return `${signed}.${createHmac('sha256', key(signWith)).update(signed).digest('base64url')}`;
-  };
   const at = (t: string) => new Request(d.json.url.replace(encodeURIComponent(token), encodeURIComponent(t)).replace(token, t));
   assert.equal((await b.fetch(at(token))).status, 404, "A's f2 token does not open in B");
-  assert.equal((await b.fetch(at(forge(PROJECT_A)))).status, 404, "A's key cannot speak for B");
-  assert.equal((await b.fetch(at(forge(PROJECT_B)))).status, 404, "even with B's key, an object outside B's prefix is not served");
-  assert.equal((await a.fetch(at(forge(PROJECT_A, PROJECT_A)))).status, 200, 'the forgery has the right shape: re-signed for A, A serves it');
+  assert.equal((await a.fetch(at(token))).status, 200, 'and it opens in A, so the 404 is the project, not the URL');
 });
 
 // D097: the core's tokens say which format and which key made them, so a key or an algorithm can
@@ -241,14 +234,14 @@ test('D097: an upload URL (/_put) is f2 too: neither the name nor the storage ke
   assert.equal((await put(p, u.json.put, new TextEncoder().encode('12345'))).status, 200);
 });
 
-test('D097: f1 tokens (alpha.2 and before) still open during the alphas, never issued; the MAC covers format and kid', async () => {
+test('D097: from 1.0.0, an f1 token (alpha.3.1 and before) is refused, even signed with the current key for this project', async () => {
   const p = project(PROJECT_A);
   const { token, at } = await downloadToken(p, 'f1.txt');
   const payload = openF2(token, 'shared-signing-secret', PROJECT_A)!;
+  assert.equal((await p.fetch(at(token))).status, 200, 'the same claims as f2 open');
   const old = f1Of(payload, 'shared-signing-secret', PROJECT_A);
-  assert.equal((await p.fetch(at(old))).status, 200, 'an f1 URL in flight across the upgrade still works');
   const [, , body, mac] = old.split('.');
-  for (const bad of [`f1.9.${body}.${mac}`, `f1.0.${body}.${mac}.x`, `${body}.${mac}`, `f1..${body}.${mac}`, f1Of(payload, 'another-secret-0123', PROJECT_A)]) {
+  for (const bad of [old, f1Of(payload, 'shared-signing-secret', PROJECT_A, '0'), `f1.9.${body}.${mac}`, `${body}.${mac}`]) {
     assert.equal((await p.fetch(at(bad))).status, 404, bad.slice(0, 12));
   }
 });

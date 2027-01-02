@@ -3,7 +3,7 @@
 // inputs and outputs are generated from it. Nothing here decides who is a member: the app says so
 // on every call, through the actor.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { ROUTES, type ActorContext, type AuditEvent, type AuditExportEvent, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
 import { FilelayerError } from './errors.ts';
 import { decodeId, encodeId, uuidv7 } from './ids.ts';
@@ -797,7 +797,7 @@ export class Core {
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
       // purgeAfter is set on the database's clock, the one the trash listing, files.restore and the purge
       // job compare it with: on this server's clock, a server ahead or behind of the database moved the
-      // purge by the difference (b2, alpha.7). The length comes from this request's settings, as a
+      // purge by the difference (b2, 1.0.0). The length comes from this request's settings, as a
       // parameter, never as SQL text: in Managed, each client's settings differ.
       const retentionSecs = seconds(this.settings.trashRetention);
       // The update decides, not the read above: two deletes at once both read the file as ready. The
@@ -806,7 +806,7 @@ export class Core {
       // The hold is decided in the update, on the database's clock, and only there: a hold set after the
       // read above (the app writes retain_until itself) cannot let the file through, and this server's
       // clock decides nothing (06, 31 Dec 2026). A check of retain_until against Date.now() before it
-      // refused, on a server behind the database, deletes the database already allowed (b2, alpha.7).
+      // refused, on a server behind the database, deletes the database already allowed (b2, 1.0.0).
       const trashed = await inTransaction(this.db, async (tx) => {
         const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = now() + make_interval(secs => $3::double precision), updated_at = now()
                                    WHERE id = $1 AND state = 'ready' AND (retain_until IS NULL OR retain_until <= now()) RETURNING id`, [f.id, p.actorId, retentionSecs]);
@@ -947,7 +947,7 @@ export class Core {
       const multipart = b.size > this.settings.multipartThresholdBytes;
       const partSize = multipart ? Math.max(PART_SIZE, Math.ceil(b.size / MAX_PARTS)) : null;
       const partCount = partSize ? Math.ceil(b.size / partSize) : null;
-      // The upload's lifetime, set on the database's clock in the insert below (b2, alpha.7).
+      // The upload's lifetime, set on the database's clock in the insert below (b2, 1.0.0).
       const lifetimeSecs = (multipart ? MULTIPART_UPLOAD_HOURS : SINGLE_UPLOAD_HOURS) * 3600;
       const key = `${this.#keyPrefix}w/${p.workspaceId}/f/${fileId}/v/${versionId}`;
       // On a signing store even a single PUT is the one part of a multipart upload: completing it
@@ -1255,7 +1255,7 @@ export class Core {
     const declared = Number(u.declared_size);
     const size = part === null ? declared : part < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1);
     // The URL is signed and checked on this server's clock, so its end is this clock's now plus what the
-    // upload has left by the database's clock (b2, alpha.7), never the upload's expiresAt itself, which
+    // upload has left by the database's clock (b2, 1.0.0), never the upload's expiresAt itself, which
     // is a database time: on a server ahead of the database that was already in the past.
     const exp = Date.now() + Math.min(u.remaining_ms, SIGNED_PART_MINUTES * 60_000);
     if (signs(this.storage)) {
@@ -1403,7 +1403,7 @@ export class Core {
           `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
            VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, now() + make_interval(secs => $6::double precision), $7, $8, $9, $10)
            ON CONFLICT (workspace_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id`,
-          // The expiry is on the database's clock, the one links.resolve compares it with (b2, alpha.7).
+          // The expiry is on the database's clock, the one links.resolve compares it with (b2, 1.0.0).
           [id, p.projectId, p.workspaceId, f.id, hash(secret), lifetime, b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
         return r.rows.length ? null : 'taken' as const;
       });
@@ -1448,7 +1448,7 @@ export class Core {
   };
 
   async #share(id: string, url: string | null): Promise<Share> {
-    // unexpired on the database's clock, the one links.resolve decides with (b2, alpha.7).
+    // unexpired on the database's clock, the one links.resolve decides with (b2, 1.0.0).
     const g = (await this.db.query<{ id: string; file_id: string; expires_at: Date; max_downloads: number | null; download_count: number; created_by_ext: string | null; created_at: Date; revoked_at: Date | null; file_state: string; unexpired: boolean }>(
       `SELECT g.*, a.external_id AS created_by_ext, f.state AS file_state, g.expires_at > now() AS unexpired FROM filelayer."grant" g
          JOIN filelayer.file f ON f.id = g.file_id LEFT JOIN filelayer.actor a ON a.id = g.created_by WHERE g.id = $1 AND g.project_id = $2`, [id, this.projectId])).rows[0]!;
@@ -2143,16 +2143,6 @@ export class Core {
     return this.projectId === SELF_HOSTED_PROJECT ? '' : `p/${this.projectId}/`;
   }
 
-  readonly #tokenKeys = new Map<string, Buffer>();
-  /** HMAC-SHA256(secret[kid], "filelayer-token\0" + projectId): a key that signs for one project only. */
-  #tokenKey(kid: string): Buffer | null {
-    const secret = this.#secrets.get(kid);
-    if (!secret) return null;
-    let key = this.#tokenKeys.get(kid);
-    if (!key) this.#tokenKeys.set(kid, key = createHmac('sha256', secret).update(`filelayer-token\0${this.projectId}`).digest());
-    return key;
-  }
-
   readonly #sealKeys = new Map<string, Buffer>();
   /** HKDF-SHA256(secret[kid], no salt, "filelayer-token\0f2\0" + projectId): the f2 key of one project. */
   #sealKey(kid: string): Buffer | null {
@@ -2179,17 +2169,9 @@ export class Core {
     if (parts.length === 5 && parts[0] === TOKEN_FORMAT && parts[1] === 'A256GCM') {
       const key = this.#sealKey(parts[2]!);
       json = key ? unseal(key, `${TOKEN_FORMAT}.A256GCM.${parts[2]}.${this.projectId}`, parts[3]!, parts[4]!) : null;
-    } else if (parts.length === 4 && parts[0] === TOKEN_FORMAT_ALPHA) {
-      // f1, signed but readable: accepted during the alphas for URLs in flight across an upgrade,
-      // removed before 1.0. The format of 1.0.0-alpha.0 (body.mac) was accepted through alpha.1.
-      const macKey = this.#tokenKey(parts[1]!);
-      if (macKey) {
-        // Compared as text: base64url decoding ignores the last character's spare bits, so two spellings would pass.
-        const expected = Buffer.from(createHmac('sha256', macKey).update(parts.slice(0, 3).join('.')).digest('base64url'));
-        const given = Buffer.from(parts[3]!);
-        if (given.length === expected.length && timingSafeEqual(given, expected)) json = Buffer.from(parts[2]!, 'base64url').toString('utf8');
-      }
     }
+    // f1 (signed but readable, issued up to 1.0.0-alpha.3.1) was opened during the alphas and is not from 1.0.0;
+    // the format of 1.0.0-alpha.0 (body.mac) was accepted through alpha.1.
     if (json === null) throw this.#notFound();
     let payload: { k: string; e: number; p?: string; r?: string };
     try { payload = JSON.parse(json); } catch { throw this.#notFound(); }
@@ -2235,8 +2217,6 @@ const requestContext = new AsyncLocalStorage<RequestContext>();
 
 /** The format of the core's own tokens. A new format gets a new name, and both are accepted while URLs of the old one may be in flight. */
 const TOKEN_FORMAT = 'f2';
-/** f1, HMAC-signed and readable: still opened during the alphas, never issued; removed before 1.0. */
-const TOKEN_FORMAT_ALPHA = 'f1';
 const KID = /^[a-z0-9]{1,16}$/;
 
 export type SigningSecret = string | { current: string; keys: Record<string, string> };
@@ -2295,7 +2275,7 @@ interface UploadRow {
   state: 'open' | 'completing' | 'completed' | 'aborted' | 'expired';
   expires_at: Date;
   storage_key: string;
-  /** expires_at has passed, by the database's clock (b2, alpha.7). */
+  /** expires_at has passed, by the database's clock (b2, 1.0.0). */
   lapsed: boolean;
   /** What the upload has left, in ms, by the database's clock; 0 once it has lapsed. */
   remaining_ms: number;
