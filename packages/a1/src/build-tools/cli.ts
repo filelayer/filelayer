@@ -378,7 +378,7 @@ export async function run(tool: string | undefined, input: Record<string, unknow
         }
         const named = String(env['FILELAYER_PROVE_ORIGINS'] ?? '').split(',').map((o) => { try { return new URL(o.trim()).origin; } catch { return null; } });
         if (remote && !named.includes(remote)) {
-          return { output: { error: { code: 'invalid_argument', message: `Through MCP, prove_isolation sends the two sessions only to this machine (localhost, 127.0.0.1, [::1]) or to an origin named in FILELAYER_PROVE_ORIGINS, and baseUrl is ${remote}. Nothing was sent.`, param: 'baseUrl', fix: `Run the app on this machine and pass its localhost URL. If ${remote} is the person's own app, they can add it to FILELAYER_PROVE_ORIGINS in the MCP client's settings for this server, or run npx filelayer prove_isolation in a terminal.` } }, ok: false };
+          return { output: { error: { code: 'invalid_argument', message: `Through MCP, prove_isolation sends the two sessions only to this machine (localhost, a name under .localhost, 127.0.0.0/8, [::1]) or to an origin named in FILELAYER_PROVE_ORIGINS, and baseUrl is ${remote}. Nothing was sent.`, param: 'baseUrl', fix: `Run the app on this machine and pass its localhost URL. If ${remote} is the person's own app, they can add it to FILELAYER_PROVE_ORIGINS in the MCP client's settings for this server, or run npx filelayer prove_isolation in a terminal.` } }, ok: false };
         }
       }
       for (const side of ['a', 'b'] as const) {

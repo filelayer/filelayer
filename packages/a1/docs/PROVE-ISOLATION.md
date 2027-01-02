@@ -38,11 +38,12 @@ the run, with both pages still open.
 ## From an agent, through MCP
 
 An agent calls `prove_isolation` with the two sessions in the call itself; it
-reads no file and no environment variable. It sends them only to this machine
-(`localhost`, a name under `.localhost`, `127.0.0.1` to `127.255.255.255` and
-`[::1]`). To let it run against another origin, such as a deployed preview of
-your app, name that origin in `FILELAYER_PROVE_ORIGINS`, comma separated, in
-the environment your MCP client gives the `npx filelayer mcp` server:
+reads no session from a file or an environment variable. It sends them only to
+this machine (`localhost`, a name under `.localhost`, `127.0.0.1` to
+`127.255.255.255` and `[::1]`). To let it run against another origin, such as
+a deployed preview of your app, name that origin in `FILELAYER_PROVE_ORIGINS`,
+comma separated, in the environment your MCP client gives the
+`npx filelayer mcp` server:
 
 ```json
 { "env": { "FILELAYER_PROVE_ORIGINS": "https://preview.example.com" } }

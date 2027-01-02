@@ -1525,7 +1525,7 @@ buildTools:
         written:     {type: string, description: "The file the key is in, as FILELAYER_API_KEY."}
         project:     {type: object, description: "CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment)."}
         api:         {type: string, description: "The API the key is for: the one of the session of login."}
-        permissions: {type: string, description: "Only when the file existed and others could read it: its permissions were tightened to the owner's, and this says from what to what."}
+        permissions: {type: string, description: "Only when the file existed and writing the key changed its mode: it keeps only the owner's read and write bits, and this says from what to what."}
         warning:     {type: string, description: "Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it."}
   diagnose:
     summary: "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request."
