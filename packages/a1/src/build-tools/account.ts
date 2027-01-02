@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { FilelayerError } from '../errors.ts';
 import { ERRORS, ROUTES, type ErrorCode, type OperationName } from '../generated/api.ts';
+import { SCHEMAS } from '../generated/schemas.ts';
 import { isAccountToken } from '../keys.ts';
 import { appApiUrl } from './diagnose.ts';
 
@@ -125,7 +126,7 @@ export async function accountCallWithKey<T = unknown>(op: OperationName, request
 }
 
 /** One account operation over HTTPS. A token is sent only in Authorization. Errors keep the spec's code. */
-export async function accountCall<T = unknown>(op: OperationName, request: { path?: Record<string, string>; body?: unknown }, options: AccountOptions & { token?: string }): Promise<T> {
+export async function accountCall<T = unknown>(op: OperationName, request: { path?: Record<string, string>; query?: Record<string, string>; body?: unknown }, options: AccountOptions & { token?: string }): Promise<T> {
   const r = ROUTES[op];
   if (r.credential === 'projectKey') throw new Error(`${op} is not an account operation`);
   if (r.credential === 'accountToken' && !options.token) throw new FilelayerError('unauthenticated', 'Sign in first: npx filelayer login.', { details: { reason: 'account_token_required' } });
@@ -134,8 +135,12 @@ export async function accountCall<T = unknown>(op: OperationName, request: { pat
   if (r.credential === 'accountToken') headers['authorization'] = `Bearer ${options.token}`;
   const hasBody = r.method !== 'GET' && r.method !== 'DELETE';
   if (hasBody) headers['content-type'] = 'application/json';
-  const res = await (options.fetch ?? fetch)(`${apiUrlOf(options)}/v1${path}`, { method: r.method, headers, ...(hasBody ? { body: JSON.stringify(request.body ?? {}) } : {}), redirect: 'manual' });
-  if (res.status === r.success) return (res.status === 204 ? undefined : await res.json()) as T;
+  const query = new URLSearchParams(request.query ?? {}).toString();
+  const res = await (options.fetch ?? fetch)(`${apiUrlOf(options)}/v1${path}${query ? `?${query}` : ''}`, { method: r.method, headers, ...(hasBody ? { body: JSON.stringify(request.body ?? {}) } : {}), redirect: 'manual' });
+  // account.requestDeletion succeeds with 202 (link mailed) or 200 (confirmed): the spec lists both.
+  const ok: number | readonly number[] = r.success;
+  const success: readonly number[] = typeof ok === 'number' ? [ok] : ok;
+  if (success.includes(res.status)) return (res.status === 204 ? undefined : await res.json()) as T;
   let body: { error?: { code?: string; message?: string; details?: Record<string, unknown>; param?: string } } = {};
   try { body = await res.json(); } catch { /* not JSON */ }
   const code = body.error?.code;
@@ -395,22 +400,29 @@ export function requireRegion(region: unknown): void {
   if (typeof region !== 'string' || region === '') throw new FilelayerError('invalid_argument', REGION_REQUIRED, { param: 'region' });
 }
 
-/** An account operation by its tool's input: path fields to the path, the rest to the body. */
+/**
+ * An account operation by its tool's input: path fields to the path, the fields the spec puts in the
+ * query (account.usageHistory's limit and cursor) to the query, the rest to the body. Until
+ * usageHistory no account operation had a query, and a GET dropped every field but the path's.
+ */
 export async function accountTool(op: OperationName, input: Record<string, unknown>, options: AccountOptions): Promise<unknown> {
   if (op === 'projects.create') requireRegion(input['region']);
   // The CLI hands every value as text: the spend limit is whole cents.
   if (op === 'account.setSpendLimit' && typeof input['cents'] === 'string' && /^\d+$/.test(input['cents'])) input = { ...input, cents: Number(input['cents']) };
   const c = session(options);
   const names = [...ROUTES[op].path.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]!);
+  const inQuery = Object.keys((SCHEMAS.operations as Record<string, { query: { properties?: Record<string, unknown> } | null } | undefined>)[op]?.query?.properties ?? {});
   const path: Record<string, string> = {};
+  const query: Record<string, string> = {};
   const body: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input)) {
     if (names.includes(k)) path[k] = String(v);
+    else if (inQuery.includes(k)) { if (v !== undefined && v !== null && v !== '') query[k] = String(v); }
     else body[k] = v;
   }
   if (op === 'keys.revoke' && !path['keyId']) throw new FilelayerError('invalid_argument', "keys revoke needs the key's id: npx filelayer keys revoke <keyId>. npx filelayer keys list <projectId> shows the ids of a project's keys.", { param: 'keyId' });
   for (const n of names) if (!path[n]) throw new FilelayerError('invalid_argument', `${n} is required.`, { param: n });
-  const out = await accountCall(op, { path, body }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
+  const out = await accountCall(op, { path, query, body }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
   // N65 (06): a listed key never carries the key, whatever the service answers.
   if (op === 'keys.list' && out && typeof out === 'object' && Array.isArray((out as { keys?: unknown }).keys)) {
     return { ...(out as object), keys: (out as { keys: Array<Record<string, unknown>> }).keys.map(({ key: _key, ...k }) => k) };

@@ -61,6 +61,16 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   entry with a plain `const app = express()`, and otherwise prints the two
   lines to add. The README said it wrote the route that mounts the handler,
   which an Express app with a JavaScript entry does not get.
+- Three account operations, for Filelayer Managed: `account.usageHistory`
+  (units and downloads after the limit of the periods that have ended, newest
+  first, by cursor; the plan of a period before Managed recorded it is null),
+  `projects.rename` (only the name changes) and `account.requestDeletion`
+  (the account's email typed to ask; Managed mails a confirmation link and
+  answers 202, the request is valid once confirmed from that link, and the
+  account and its content are deleted from active systems within 30 calendar
+  days of the day it was confirmed; an agent cannot complete a deletion).
+  Account commands accept every success status the spec lists for them. The CLI runs them as `account usage_history`, `projects rename` and
+  `account request_deletion`, and the MCP server lists them as tools.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 

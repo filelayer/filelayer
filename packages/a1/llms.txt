@@ -46,11 +46,14 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - `auth.revokeSession` (`DELETE /auth/sessions/{sessionId}`): Revoke one account token, such as one on a lost laptop. It fails on its next call.
 - `projects.create` (`POST /projects`): Create a project. A test project (the default) gets fl_test_ keys and does not count toward the plan's projects; an account has up to 20 of them.
 - `projects.list` (`GET /projects`): The account's projects.
+- `projects.rename` (`PATCH /projects/{projectId}`): Rename a project. Only the name changes; its id, region, environment and keys stay as they are.
 - `keys.create` (`POST /projects/{projectId}/keys`): Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment.
 - `keys.list` (`GET /projects/{projectId}/keys`): The project's keys, without the keys themselves.
 - `keys.revoke` (`DELETE /keys/{keyId}`): Revoke an API key. It is refused from the very next request.
 - `account.plan` (`GET /account/plan`): The account's plan, its limits and what each project used this period.
 - `account.setSpendLimit` (`PUT /account/plan/spend-limit`): Set the account's spend limit, the most a period may cost beyond the plan's price, in cents. At the limit, a call that would cost more is refused with plan_limit_reached, uploads included; listing and deleting files go on; downloads with the project's key (files.content, files.downloadUrl) go on until downloadsAfterLimit is used; share links and public files stop. With a limit of 0, all of this happens at the plan's included units. Nothing is deleted.
+- `account.usageHistory` (`GET /account/usage`): The account's use in the periods that have ended, newest first, as units and downloads after the limit. The current period, with its limits and spend, is in account.plan.
+- `account.requestDeletion` (`POST /account/deletion`): Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. The account and its customer content (its projects, their files and their records) are deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. What the law requires Managed to keep, such as invoices, stays for the periods its privacy notice gives. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves.
 
 ## More
 
@@ -58,4 +61,4 @@ Install: `npm i filelayer@next pg`, then `npx filelayer init --apply`: it writes
 - [REFERENCE.md](docs/REFERENCE.md): the same, as a reference page.
 - [openapi.yaml](openapi.yaml): the HTTP API.
 
-<!-- Generated from spec/filelayer.yaml (sha256 8c2dffa9546c32eb). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 929520f04f3a8494). Do not edit: change the spec and run npm run generate. -->

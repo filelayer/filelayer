@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 8c2dffa9546c32eb). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 929520f04f3a8494). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -573,11 +573,14 @@ export type OperationName =
   | "auth.revokeSession"
   | "projects.create"
   | "projects.list"
+  | "projects.rename"
   | "keys.create"
   | "keys.list"
   | "keys.revoke"
   | "account.plan"
-  | "account.setSpendLimit";
+  | "account.setSpendLimit"
+  | "account.usageHistory"
+  | "account.requestDeletion";
 
 /** Start an upload. The answer carries what the browser sends: put, one PUT, or parts, the requests for the first parts of a multipart upload. With a store that signs URLs (s3(), and Filelayer Managed) they are signed requests to the bucket, and the app's server never receives the bytes; with one that does not (the r2() binding, disk(), memory()) they go to the app's mounted handler, which writes the bytes to the store. */
 
@@ -918,6 +921,16 @@ export type ProjectsListResult = {
   projects: Array<Project>;
 };
 
+/** Rename a project. Only the name changes; its id, region, environment and keys stay as they are. */
+
+export type ProjectsRenamePath = {
+  projectId: ProjectId;
+};
+export type ProjectsRenameOptions = {
+  name: string;
+};
+export type ProjectsRenameResult = Project;
+
 /** Create an API key for a project. The whole key is in this answer only; put it in FILELAYER_API_KEY. Its prefix is the project's environment. */
 
 export type KeysCreatePath = {
@@ -985,6 +998,42 @@ export type AccountSetSpendLimitResult = {
   /** What this period has cost beyond the plan's price, in cents, on the same base as spend. */
   spent: number;
   periodEnd: Timestamp;
+};
+
+/** The account's use in the periods that have ended, newest first, as units and downloads after the limit. The current period, with its limits and spend, is in account.plan. */
+
+export type AccountUsageHistoryPath = Record<string, unknown>;
+export type AccountUsageHistoryOptions = {
+  limit?: number;
+  cursor?: string;
+};
+export type AccountUsageHistoryResult = {
+  periods: Array<{
+    /** The account's plan at the last use recorded in that period: free or pro. null for a period before Managed recorded it. */
+    plan: string | null;
+    periodStart: Timestamp;
+    periodEnd: Timestamp;
+    /** The account's use in that period, in the units of account.plan's usage. A past period shows no spend and no storage. */
+    usage: {
+      units: number;
+      downloadsAfterLimit: number;
+    };
+  }>;
+  nextCursor: string | null;
+};
+
+/** Ask for the account and its content to be deleted. The request is valid once it is confirmed from the account's email address. Managed mails a link to that address, and only whoever reads that email can confirm, so an agent cannot complete a deletion. The account and its customer content (its projects, their files and their records) are deleted from active systems within 30 calendar days of requestedOn, the day it was confirmed, without waiting for an export period to end. What the law requires Managed to keep, such as invoices, stays for the periods its privacy notice gives. Until it is deleted the account works and its data can be exported, but the deletion can come on any day within those 30, and after it the content can no longer be exported. Asking again before the confirmation mails a new link; after it, the answer is the same and no date moves. */
+
+export type AccountRequestDeletionPath = Record<string, unknown>;
+export type AccountRequestDeletionOptions = {
+  /** The account's email address, typed by the person who asks, compared without regard to case or surrounding spaces. It guards against asking by mistake and does not confirm anything: the link mailed to that address does. Anything else is invalid_argument with param confirm and nothing is mailed. An agent asks the person for it and never fills it in itself. */
+  confirm: string;
+};
+export type AccountRequestDeletionResult = {
+  /** confirmation_sent (202): a link was mailed to the account's email address and nothing will be deleted until it is confirmed from there. confirmed (200): the request is valid. */
+  status: "confirmation_sent" | "confirmed";
+  /** The day the request was confirmed, at 00:00 UTC: the 30 calendar days count from it. null while status is confirmation_sent. */
+  requestedOn: Timestamp | null;
 };
 
 /** Method, path, success status, whether an actor is needed, the audit event and the errors of each operation. */
@@ -1541,6 +1590,24 @@ export const ROUTES = {
     "internal": false,
     "handler": false
   },
+  "projects.rename": {
+    "method": "PATCH",
+    "path": "/projects/{projectId}",
+    "managedPath": "/projects/{projectId}",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "not_found"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
   "keys.create": {
     "method": "POST",
     "path": "/projects/{projectId}/keys",
@@ -1624,6 +1691,45 @@ export const ROUTES = {
     "credential": "accountToken",
     "audit": null,
     "errors": [],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "account.usageHistory": {
+    "method": "GET",
+    "path": "/account/usage",
+    "managedPath": "/account/usage",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": 200,
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "bad_cursor"
+    ],
+    "idempotent": false,
+    "bytes": false,
+    "internal": false,
+    "handler": false
+  },
+  "account.requestDeletion": {
+    "method": "POST",
+    "path": "/account/deletion",
+    "managedPath": "/account/deletion",
+    "managedHeaders": {},
+    "managedQueryHeaders": {},
+    "success": [
+      202,
+      200
+    ],
+    "actor": "none",
+    "credential": "accountToken",
+    "audit": null,
+    "errors": [
+      "invalid_argument"
+    ],
     "idempotent": false,
     "bytes": false,
     "internal": false,

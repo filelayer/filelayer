@@ -42,7 +42,7 @@ function packageVersion(): string | null {
 }
 
 /** The field a bare word fills: npx filelayer keys revoke key_... */
-const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', account_set_spend_limit: 'cents', diagnose: 'code' };
+const POSITIONAL: Record<string, string> = { explain_error: 'code', projects_create: 'name', projects_rename: 'projectId', keys_create: 'projectId', keys_list: 'projectId', keys_revoke: 'keyId', revoke_session: 'sessionId', account_set_spend_limit: 'cents', diagnose: 'code' };
 
 export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each tool prints JSON; init a summary, --json for all of it)
 
@@ -63,12 +63,18 @@ export const USAGE = `Usage: npx filelayer <tool> [--name value ...]   (each too
   projects create   Managed: a project (--name and --region eu or us; a test project unless
                     --environment live)
   projects list     Managed: the account's projects
+  projects rename <projectId>  Managed: a project's new name (--name); nothing else changes
   keys create <projectId>  Managed: a key for a project, written to .env (FILELAYER_API_KEY), never
                     shown. Without the id: the account's only project, if it has one
   keys list <projectId>    Managed: a project's keys, without the keys (the same default)
   keys revoke <keyId>      Managed: revoke a key (refused from its next request)
   account plan      Managed: the plan, its limits and this period's use
   account set_spend_limit  Managed, Pro: the most a period may cost, in cents
+  account usage_history    Managed: the use of the periods that have ended, newest first
+  account request_deletion Managed: ask for the account to be deleted, with --confirm and
+                    the account's email; it is valid once confirmed from the link mailed
+                    to that address; the account and its content are deleted from
+                    active systems within 30 calendar days of that
   sessions          Managed: where this account is signed in; revoke session ses_... ends one
   diagnose          why a call failed: the error's fix and what in this setup causes it
   dashboard         Managed: a read-only page of the plan, its use, the projects, their keys

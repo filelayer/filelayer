@@ -122,6 +122,9 @@ const OUT: Record<string, string> = {
   'keys.revoke': 'Managed account, no file',
   'account.plan': 'Managed account, no file',
   'account.setSpendLimit': 'Managed account, the spend limit, no file',
+  'account.usageHistory': 'Managed account, the use of past periods, no file',
+  'account.requestDeletion': 'Managed account, asks for its deletion, no file',
+  'projects.rename': 'Managed account, a project name, no file',
 };
 
 test('D167: every route is either asked through fileAccess (and driven here) or declared out with its reason; a new route fails until someone decides', () => {
