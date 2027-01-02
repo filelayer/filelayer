@@ -23,7 +23,7 @@
     "build": "npm run build --prefix packages/core",
     "check:language": "node tools/check-internal-language.mjs",
     "check:error-wording": "node tools/check-error-wording.mjs && node tools/check-error-wording.mjs --self-test",
-    "check:ui-registry": "node tools/build-registry.mjs --self-test && node tools/build-registry.mjs && node registry/test/sabotage.mjs",
+    "check:ui-registry": "node tools/check-elements.mjs --self-test && node tools/check-elements.mjs && node tools/build-registry.mjs --self-test && node tools/build-registry.mjs && node registry/test/sabotage.mjs",
     "test:mcp": "cd packages/mcp && npm test",
     "check:docs": "node tools/check-doc-samples.mjs",
     "check:guides-published": "node tools/check-doc-samples.mjs --published",
