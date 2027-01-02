@@ -102,7 +102,7 @@ release's behaviour with another's: only their types.
   show and that can make two names look the same: the joiners (U+200C,
   U+200D), the soft hyphen (U+00AD), U+180E, U+2065 and the variation
   selectors. Escape a name when you display it, and decide nothing from how
-  it looks. A file uploaded before 1.0.0-alpha.7 keeps the name it was given,
+  it looks. A file uploaded before 1.0.0 keeps the name it was given,
   which may hold one of the characters refused now, and its downloads carry
   that name as stored.
 - The FileName pattern in `openapi.yaml` and the spec names the tag

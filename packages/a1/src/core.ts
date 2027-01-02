@@ -797,7 +797,7 @@ export class Core {
       if (refusal) return this.#deny(p, action, this.#forbidden(refusal), { fileId: f.id });
       // purgeAfter is set on the database's clock, the one the trash listing, files.restore and the purge
       // job compare it with: on this server's clock, a server ahead or behind of the database moved the
-      // purge by the difference (b2, alpha.7). The length comes from this request's settings, as a
+      // purge by the difference (b2, 1.0.0). The length comes from this request's settings, as a
       // parameter, never as SQL text: in Managed, each client's settings differ.
       const retentionSecs = seconds(this.settings.trashRetention);
       // The update decides, not the read above: two deletes at once both read the file as ready. The
@@ -806,7 +806,7 @@ export class Core {
       // The hold is decided in the update, on the database's clock, and only there: a hold set after the
       // read above (the app writes retain_until itself) cannot let the file through, and this server's
       // clock decides nothing (06, 31 Dec 2026). A check of retain_until against Date.now() before it
-      // refused, on a server behind the database, deletes the database already allowed (b2, alpha.7).
+      // refused, on a server behind the database, deletes the database already allowed (b2, 1.0.0).
       const trashed = await inTransaction(this.db, async (tx) => {
         const r = await tx.query(`UPDATE filelayer.file SET state = 'trashed', trashed_at = now(), trashed_by = $2, purge_after = now() + make_interval(secs => $3::double precision), updated_at = now()
                                    WHERE id = $1 AND state = 'ready' AND (retain_until IS NULL OR retain_until <= now()) RETURNING id`, [f.id, p.actorId, retentionSecs]);
@@ -947,7 +947,7 @@ export class Core {
       const multipart = b.size > this.settings.multipartThresholdBytes;
       const partSize = multipart ? Math.max(PART_SIZE, Math.ceil(b.size / MAX_PARTS)) : null;
       const partCount = partSize ? Math.ceil(b.size / partSize) : null;
-      // The upload's lifetime, set on the database's clock in the insert below (b2, alpha.7).
+      // The upload's lifetime, set on the database's clock in the insert below (b2, 1.0.0).
       const lifetimeSecs = (multipart ? MULTIPART_UPLOAD_HOURS : SINGLE_UPLOAD_HOURS) * 3600;
       const key = `${this.#keyPrefix}w/${p.workspaceId}/f/${fileId}/v/${versionId}`;
       // On a signing store even a single PUT is the one part of a multipart upload: completing it
@@ -1255,7 +1255,7 @@ export class Core {
     const declared = Number(u.declared_size);
     const size = part === null ? declared : part < u.part_count! ? Number(u.part_size) : declared - Number(u.part_size) * (u.part_count! - 1);
     // The URL is signed and checked on this server's clock, so its end is this clock's now plus what the
-    // upload has left by the database's clock (b2, alpha.7), never the upload's expiresAt itself, which
+    // upload has left by the database's clock (b2, 1.0.0), never the upload's expiresAt itself, which
     // is a database time: on a server ahead of the database that was already in the past.
     const exp = Date.now() + Math.min(u.remaining_ms, SIGNED_PART_MINUTES * 60_000);
     if (signs(this.storage)) {
@@ -1403,7 +1403,7 @@ export class Core {
           `INSERT INTO filelayer."grant" (id, project_id, workspace_id, file_id, subject_type, capabilities, secret_hash, expires_at, max_downloads, created_by, idempotency_key, request_hash)
            VALUES ($1, $2, $3, $4, 'link', ARRAY['read'], $5, now() + make_interval(secs => $6::double precision), $7, $8, $9, $10)
            ON CONFLICT (workspace_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING id`,
-          // The expiry is on the database's clock, the one links.resolve compares it with (b2, alpha.7).
+          // The expiry is on the database's clock, the one links.resolve compares it with (b2, 1.0.0).
           [id, p.projectId, p.workspaceId, f.id, hash(secret), lifetime, b.maxDownloads ?? null, p.actorId, meta.idempotencyKey ?? null, requestHash]);
         return r.rows.length ? null : 'taken' as const;
       });
@@ -1448,7 +1448,7 @@ export class Core {
   };
 
   async #share(id: string, url: string | null): Promise<Share> {
-    // unexpired on the database's clock, the one links.resolve decides with (b2, alpha.7).
+    // unexpired on the database's clock, the one links.resolve decides with (b2, 1.0.0).
     const g = (await this.db.query<{ id: string; file_id: string; expires_at: Date; max_downloads: number | null; download_count: number; created_by_ext: string | null; created_at: Date; revoked_at: Date | null; file_state: string; unexpired: boolean }>(
       `SELECT g.*, a.external_id AS created_by_ext, f.state AS file_state, g.expires_at > now() AS unexpired FROM filelayer."grant" g
          JOIN filelayer.file f ON f.id = g.file_id LEFT JOIN filelayer.actor a ON a.id = g.created_by WHERE g.id = $1 AND g.project_id = $2`, [id, this.projectId])).rows[0]!;
@@ -2275,7 +2275,7 @@ interface UploadRow {
   state: 'open' | 'completing' | 'completed' | 'aborted' | 'expired';
   expires_at: Date;
   storage_key: string;
-  /** expires_at has passed, by the database's clock (b2, alpha.7). */
+  /** expires_at has passed, by the database's clock (b2, 1.0.0). */
   lapsed: boolean;
   /** What the upload has left, in ms, by the database's clock; 0 once it has lapsed. */
   remaining_ms: number;
