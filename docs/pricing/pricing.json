@@ -24,7 +24,7 @@
   },
   "managed": {
     "name": "Filelayer Managed",
-    "statusNotCharging": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Card payments are not switched on, so no account is charged until they are; when they are, this page says so.",
+    "statusNotCharging": "These are its approved prices. Prices are in US dollars and exclude VAT and other taxes. Until Pro opens, no customer account is charged; when it opens, this page says so.",
     "plans": {
       "free": {
         "name": "Free",
@@ -573,7 +573,7 @@
     },
     {
       "q": "How am I billed?",
-      "a": "Monthly, in US dollars, by Technology Pro Bono S.L., with payments processed by Stripe. Card payments are not switched on yet; until they are, no account is charged."
+      "a": "Monthly, in US dollars, by Technology Pro Bono S.L., with payments processed by Stripe. Pro cannot be bought yet, so no customer account is charged."
     },
     {
       "q": "Can I move between self-hosted and Managed?",
