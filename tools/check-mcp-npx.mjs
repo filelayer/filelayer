@@ -56,7 +56,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { documentedClientConfig, ROOT } from './documented-client-config.mjs';
-import { freePort } from './free-port.mjs';
 
 const CORE = join(ROOT, 'packages', 'core');
 const requireFromCore = createRequire(join(CORE, 'package.json'));
@@ -97,9 +96,8 @@ async function cleanup() {
   rmSync(work, { recursive: true, force: true });
 }
 
-let pgPort = null;
 function die(msg) {
-  console.error(`\ncheck-mcp-npx: ${msg}\n${pgPort ? `  (the embedded PostgreSQL was given port ${pgPort} on 127.0.0.1)\n` : ''}`);
+  console.error(`\ncheck-mcp-npx: ${msg}\n`);
   return cleanup().then(() => process.exit(1));
 }
 
@@ -118,9 +116,7 @@ async function database() {
     adminUrl = given;
   } else {
     const { default: EmbeddedPostgres } = await importFromCore('embedded-postgres');
-    // A port the system says is free, not a random one (tools/free-port.mjs says why).
-    const port = await freePort();
-    pgPort = port;
+    const port = 57000 + Math.floor(Math.random() * 2000);
     const log = [];
     embedded = new EmbeddedPostgres({
       databaseDir: join(work, 'pg'),

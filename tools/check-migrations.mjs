@@ -93,7 +93,6 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePort } from './free-port.mjs';
 import { randomUUID } from 'node:crypto';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
@@ -239,7 +238,6 @@ process.on('SIGINT', () => cleanup().then(() => process.exit(130)));
 const problems = [];
 const ran = [];
 let harnessLog = [];
-let pgPort = null;
 
 try {
   if (process.argv.includes('--list')) {
@@ -268,9 +266,7 @@ try {
     await cleanup();
     process.exit(1);
   }
-  // A port the system says is free, not a random one (tools/free-port.mjs says why).
-  const port = await freePort();
-  pgPort = port;
+  const port = 55000 + Math.floor(Math.random() * 2000);
   // THE SERVER'S OWN LOG IS CAPTURED, NOT PRINTED. `initdb` writes twenty lines
   // about locales and `postgres` logs every guard this gate deliberately
   // triggers as an ERROR, so the default is a wall of text in which the five
@@ -542,7 +538,7 @@ if (process.argv.includes('--self-test')) {
 }
 
 if (problems.length) {
-  console.error(`\ncheck-migrations: FAILED${pgPort ? ` (embedded PostgreSQL on 127.0.0.1:${pgPort})` : ''}\n`);
+  console.error('\ncheck-migrations: FAILED\n');
   for (const p of problems) console.error(`  - ${p}\n`);
   const tail = harnessLog.filter((l) => /ERROR|FATAL|PANIC/.test(l)).slice(-25);
   if (tail.length) {
