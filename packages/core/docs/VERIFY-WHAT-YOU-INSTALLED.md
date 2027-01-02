@@ -78,7 +78,7 @@ Four details in there are load-bearing:
 | | as a normal user |
 |---|---|
 | tests | 908 |
-| pass | 869 |
+| pass | 870 |
 | fail | **0** |
 | skipped | 38 |
 | suites | 179 |
