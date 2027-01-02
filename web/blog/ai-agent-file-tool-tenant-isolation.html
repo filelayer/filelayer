@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!--
+  GENERATED FILE. DO NOT EDIT.
+  Source: blog/ai-agent-file-tool-tenant-isolation.md
+  Built by tools/build-guides.mjs, and `npm run check:guides` fails the build
+  if this file differs by one byte from what that source renders to. Edit the
+  markdown.
+-->
+
+<title>An AI agent's file tool and tenant isolation</title>
+<meta name="description" content="You add an assistant to your SaaS app, and it needs to read the files your users upload, say to summarise a contract or answer questions about a PDF. So you give it a tool, read_file,…">
+
+<link rel="canonical" href="https://filelayer.dev/blog/ai-agent-file-tool-tenant-isolation">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<meta name="theme-color" content="#0a0f0c">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://filelayer.dev/blog/ai-agent-file-tool-tenant-isolation">
+<meta property="og:title" content="Your AI agent's file tool should not hold a key that opens every tenant's files">
+<meta property="og:description" content="You add an assistant to your SaaS app, and it needs to read the files your users upload, say to summarise a contract or answer questions about a PDF. So you give it a tool, read_file,…">
+<meta property="og:image" content="https://filelayer.dev/og.png">
+<meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Your AI agent's file tool should not hold a key that opens every tenant's files">
+<meta name="twitter:description" content="You add an assistant to your SaaS app, and it needs to read the files your users upload, say to summarise a contract or answer questions about a PDF. So you give it a tool, read_file,…">
+<meta name="twitter:image" content="https://filelayer.dev/og.png">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Your AI agent's file tool should not hold a key that opens every tenant's files",
+  "description": "You add an assistant to your SaaS app, and it needs to read the files your users upload, say to summarise a contract or answer questions about a PDF. So you give it a tool, read_file,…",
+  "url": "https://filelayer.dev/blog/ai-agent-file-tool-tenant-isolation",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Filelayer",
+    "url": "https://filelayer.dev/"
+  },
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "Filelayer",
+    "alternateName": "@filelayer/core",
+    "codeRepository": "https://github.com/filelayer/filelayer",
+    "softwareVersion": "0.38.2"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Jorge Urios",
+    "url": "https://github.com/jorgeurios"
+  },
+  "datePublished": "2027-01-04"
+}
+</script>
+</head>
+<body class="doc">
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Filelayer home">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0a0f0c" d="M2 4h28v6.5H2zM2 12.75h12.6l-3 6.5H2zM19 12.75h11v6.5H16zM2 21.5h28V28H2z"/></svg>
+      Filelayer
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/guides/">Guides</a>
+      <a href="/guides/add-file-uploads">Quickstart</a>
+      <a href="/pricing">Pricing</a>
+      <a class="nav-gh" href="https://github.com/filelayer/filelayer">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main" class="wrap">
+<article class="guide">
+<h1>Your AI agent's file tool should not hold a key that opens every tenant's files</h1>
+<p class="byline">By Jorge Urios · <time datetime="2027-01-04">4 January 2027</time></p>
+<p>You add an assistant to your SaaS app, and it needs to read the files your users upload, say to summarise a contract or answer questions about a PDF. So you give it a tool, <code>read_file</code>, through MCP or your framework's function calling: the model asks for a file id, your code fetches the bytes, and the model gets the text.</p>
+<p>The quickest way to write that tool is also the dangerous one. Your server already has a bucket key and a database connection that see every file of every customer, so the tool takes the id the model sends, looks it up and fetches it.</p>
+<p>The model chooses that id, and what the model reads can steer what it chooses. A document a user uploaded can carry an instruction, and so can an email the assistant summarises or a web page it was asked to read. Prompt injection comes with putting untrusted text in front of a model that can call tools, and no single patch removes it. If the tool will fetch any id with a key that opens everything, one injected line is enough to make it read another customer's file and repeat it in the chat.</p>
+<h2 id="the-tool-acts-as-the-signed-in-user">The tool acts as the signed-in user</h2>
+<p>What stops this is a tool with no more power than the person using it.</p>
+<p>When a user clicks download in your app, your server does not decide what they may open from the URL they typed. It takes the user from their session and asks whether that user may read that file. The agent's tool should do the same: the user, their workspace and their role come from the session your app already trusts, and the model only supplies the file id, which the check then answers yes or no.</p>
+<pre><code class="lang-ts">// The actor comes from the signed-in session, never from the model's arguments.
+async function readFileTool({ fileId }: { fileId: string }, session: Session) {
+  const actor = { user: session.userId, workspace: session.workspaceId, role: session.role };
+  try {
+    const { url } = await fl.files.downloadUrl(fileId, { actor });
+    const res = await fetch(url);
+    return { text: await res.text() };
+  } catch (e) {
+    if (e instanceof FilelayerError &amp;&amp; e.code === 'not_found') return { error: 'No such file.' };
+    throw e;
+  }
+}</code></pre>
+<p>That is Filelayer's API, and you can write the same thing with anything else. The check happens below the tool, in the layer that owns the files, with the user's identity, so the tool cannot ask for more than the user could.</p>
+<h2 id="what-the-model-learns-when-it-asks-for-the-wrong-file">What the model learns when it asks for the wrong file</h2>
+<p>Suppose an injected instruction makes the model ask for a file in another customer's workspace. If the answer is &quot;403 Forbidden&quot;, the model has learned that the id exists and belongs to someone else, and a model that can be steered can also be steered to try ids one after another and report which ones are real.</p>
+<p>So the answer to &quot;a file in a workspace you are not in&quot; should be identical to the answer to &quot;a file that does not exist&quot;. In Filelayer both are <code>404 not_found</code>, with the same message. Run against filelayer@1.0.0-alpha.6 from npm, with a user of one workspace asking for another workspace's file and then for an id that was never issued, the two errors have the same code, the same status and the same message, and the tool above returns <code>{ error: 'No such file.' }</code> for both. An earlier article covers <a href="/blog/404-not-403-when-someone-loses-access">404 instead of 403</a> for people; with an agent it matters more, because the agent can be made to ask many times.</p>
+<h2 id="the-audit-trail-records-the-attempt">The audit trail records the attempt</h2>
+<p>The workspace that owns the file should still find out about the attempt, even though the asker learns nothing.</p>
+<p>In Filelayer the attempt lands in two places in the audit trail. The asking user's workspace records a refused <code>file.download</code> without the file id. The file's own workspace records the same refusal with the file id, marked <code>external</code>, with no user and no workspace of origin, so the owner sees that someone from outside tried to open that file and learns nothing about who. An admin reviewing what the assistant touched this week gets an answer that does not depend on the model telling the truth about itself.</p>
+<h2 id="do-not-hand-the-model-a-url">Do not hand the model a URL</h2>
+<p>The tool above fetches the file itself and returns text; it does not give the model the URL.</p>
+<p>A signed download URL is a bearer token: anyone holding it can use it until it expires, signed in or not. In the same run, the URL <code>downloadUrl</code> returned downloads the file with no session at all, and it lives 60 seconds by default. Inside your server that is fine. Given to a model, it can end up in the chat transcript or in a reply shown to a different user. Keep the URL on your side and give the model the content.</p>
+<h2 id="testing-it">Testing it</h2>
+<p>None of this is visible from inside the tool, so test it from outside. Make two users in two workspaces, upload a file as the first, and have the second ask your assistant for it by id. The assistant should say it found nothing, and your audit trail should show the attempt in the first workspace. That test is the one that covers the tool. Below it, Filelayer's CLI has <code>npx filelayer prove_isolation</code>, which takes two users' sessions and tries every way through the mounted handler for one to reach the other's file. It does not call your agent's tools, so it does not replace the test above, but it keeps the layer under them honest as the app grows.</p>
+<aside class="author-note">
+<p>Jorge Urios maintains Filelayer, an open-source Node library for user files in SaaS apps (per-file permissions, revocable links, audit log).</p>
+</aside>
+</article>
+
+<footer class="guide-foot">
+  <p>
+    This page is generated from
+    <a href="https://github.com/filelayer/filelayer/blob/main/blog/ai-agent-file-tool-tenant-isolation.md" rel="noopener"><code>blog/ai-agent-file-tool-tenant-isolation.md</code></a>
+    in a public repository.
+  </p>
+  <p>
+    <a href="/guides/add-file-uploads">Quickstart</a> ·
+    <a href="/blog/">All articles</a> ·
+    <a href="/">Filelayer</a> ·
+    <a href="/trust">What is tested</a>
+  </p>
+  <p class="fine">
+    filelayer 1.0.0-alpha.6 · <a href="/quickstart">@filelayer/core 0.38.2</a>. Apache-2.0, with a patent grant.
+    Copyright 2026 Technology Pro Bono S.L. ·
+    <a href="/legal">Legal notice</a> ·
+    <a href="/privacy">Privacy</a> ·
+    <a href="/terms">Terms</a> ·
+    <a href="/managed/">Filelayer Managed legal</a>
+  </p>
+</footer>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h2>Start</h2>
+        <ul>
+          <li><a href="/guides/add-file-uploads">Quickstart</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/compare">Compare</a></li>
+          <li><a href="/climb/">Dispatches</a></li>
+          <li><a href="https://www.npmjs.com/package/filelayer">npm</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Reference</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/docs/REFERENCE.md">API reference</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/openapi.yaml">OpenAPI 3.1</a></li>
+          <li><a href="/stability">Stability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For agents</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/filelayer-v1.0.0-alpha.6/packages/a1/llms.txt">llms.txt</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/skills/filelayer/SKILL.md">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/a1/mcp/build-tools.json">MCP tool definitions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/TRUST.md">Trust</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>@filelayer/core 0.38 (previous)</h2>
+        <ul>
+          <li><a href="/skill">Agent Skill</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/SEMANTICS.md">Semantics</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/schema.sql">Schema</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/MIGRATIONS.md">Migrations</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/packages/core/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/filelayer/filelayer/blob/main/llms.txt">llms.txt</a></li>
+          <li><a href="/usage-report">Usage report</a></li>
+          <li><a href="https://www.npmjs.com/package/@filelayer/core">npm</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
