@@ -8,9 +8,12 @@
  * examples/try is what the README's "Open in StackBlitz" link opens (D225). StackBlitz installs it
  * from npm with its lockfile, so this check does the same, with npm ci, and holds four things:
  *
- *   1. THE PIN. package.json pins filelayer to one exact version, and it must be the version
- *      packages/a1/package.json mirrors: main moves that mirror once a version is on npm, and this
- *      is what notices a demo left behind. examples/in-the-browser stayed on @filelayer/core
+ *   1. THE PIN. package.json pins filelayer to one exact version, and it must be the published
+ *      version the guides are pinned to (VERSION in tools/a1-spec.mjs): main moves that pin once a
+ *      version is on npm, and this is what notices a demo left behind. Until 2 January 2027 it
+ *      was packages/a1/package.json's version, which was the same number while main only
+ *      mirrored; from 1.0.0 main prepares the next release there before npm has it, and a demo
+ *      pinned to it could not install (tools/a1-spec.mjs, "TWO STATES"). examples/in-the-browser stayed on @filelayer/core
  *      0.38.2 while the README sold filelayer; that is the defect this file exists for.
  *   2. THE LOCKFILE. package-lock.json must resolve filelayer to that same version, from
  *      registry.npmjs.org, or StackBlitz installs something the pin does not say.
@@ -32,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DEMO = join(ROOT, 'examples', 'try');
-const MIRROR = join(ROOT, 'packages', 'a1', 'package.json');
+const { VERSION: PUBLISHED } = await import('./a1-spec.mjs');
 
 const run = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 300_000, ...opts });
@@ -60,7 +63,7 @@ export function readmeBlock(readme) {
 export function pinProblems(demoPkg, mirrorPkg, lock) {
   const out = [];
   const pinned = demoPkg.dependencies?.filelayer;
-  if (pinned !== mirrorPkg.version) out.push(`examples/try/package.json pins filelayer ${pinned}; packages/a1 mirrors ${mirrorPkg.version}`);
+  if (pinned !== mirrorPkg.version) out.push(`examples/try/package.json pins filelayer ${pinned}; the published version the guides are pinned to is ${mirrorPkg.version}`);
   const locked = lock.packages?.['node_modules/filelayer'];
   if (locked?.version !== pinned) out.push(`examples/try/package-lock.json resolves filelayer ${locked?.version}; package.json pins ${pinned}`);
   else if (!String(locked.resolved ?? '').startsWith('https://registry.npmjs.org/filelayer/-/')) out.push(`examples/try/package-lock.json resolves filelayer from ${locked.resolved}, not registry.npmjs.org`);
@@ -107,7 +110,7 @@ function runDemo(work, mutateDemo) {
 
 const demoPkg = JSON.parse(readFileSync(join(DEMO, 'package.json'), 'utf8'));
 const lock = JSON.parse(readFileSync(join(DEMO, 'package-lock.json'), 'utf8'));
-const mirrorPkg = JSON.parse(readFileSync(MIRROR, 'utf8'));
+const mirrorPkg = { version: PUBLISHED };
 const readme = readFileSync(join(DEMO, 'README.md'), 'utf8');
 const works = [];
 const work = () => { const w = mkdtempSync(join(tmpdir(), 'filelayer-try-demo-')); works.push(w); return w; };
