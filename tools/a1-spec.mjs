@@ -43,7 +43,7 @@
  * merge until VERSION and PIN move to the release npm now serves), PUBLISHED
  * (from then until the next release is prepared, which is NEXT again).
  * Anything else (private with another version, public at VERSION with another
- * spec, public and older than VERSION) fails. The guides stay pinned to VERSION in both states: they describe what
+ * spec, public and older than VERSION) fails. The guides stay pinned to VERSION in all three states: they describe what
  * npm installs, and move only when the pin moves.
  */
 import { createHash } from 'node:crypto';
@@ -96,7 +96,9 @@ export function versionOrder(a, b) {
   }
   return 0;
 }
-/** 'mirror', 'next', or what is wrong with packages/a1 on main (see the header). */
+/** Whether --published holds packages/a1's MIRRORED files to the tarball in this state. */
+export const comparesMirrored = (state) => state === 'mirror' || state === 'published';
+/** 'mirror', 'next', 'published', or what is wrong with packages/a1 on main (see the header). */
 export function a1State(pkg, specHash) {
   if (pkg.name !== 'filelayer') return { problem: `packages/a1/package.json names ${pkg.name}, not filelayer` };
   if (pkg.private === true) {
@@ -224,6 +226,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ['public at an older version', { name: 'filelayer', version: '1.0.0-alpha.5' }, 'other', null],
       ['another name', { name: '@filelayer/a1-dev', version: '1.0.0' }, 'other', null],
     ];
+    const compares = [['mirror', true], ['published', true], ['next', false], [undefined, false]];
+    for (const [state, want] of compares) {
+      if (comparesMirrored(state) !== want) { bad++; console.error(`  self-test FAILED: in state ${state} --published ${want ? 'skips' : 'makes'} the comparison of MIRRORED with the tarball`); }
+    }
     for (const [name, pkg, hash, want] of states) {
       const got = a1State(pkg, hash).state ?? null;
       if (got !== want) { bad++; console.error(`  self-test FAILED: packages/a1 as ${name} gave ${got}, not ${want}`); }
@@ -268,7 +274,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (got.differs !== differs) { bad++; console.error(`  self-test FAILED: ${name} gave differs: ${got.differs}`); }
     }
     if (bad) process.exit(1);
-    console.log(`a1-spec --self-test: ${cases.length + latestCases.length + figures.length + npm.length + 1} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
+    console.log(`a1-spec --self-test: ${cases.length + latestCases.length + figures.length + npm.length + 1 + order.length + states.length + compares.length} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
     process.exit(0);
   }
 
@@ -324,7 +330,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       for (const v of VENDORED) {
         if (!readFileSync(join(dir, 'package', v.inPackage)).equals(readFileSync(join(ROOT, v.file)))) problems.push(`${v.file} is not byte for byte the ${v.inPackage} that filelayer@${VERSION} ships`);
       }
-      for (const f of a1.state === 'next' ? [] : MIRRORED) {
+      for (const f of comparesMirrored(a1.state) ? MIRRORED : []) {
         if (!readFileSync(join(dir, 'package', f)).equals(readFileSync(join(ROOT, 'packages/a1', f)))) problems.push(`packages/a1/${f} is not byte for byte the ${f} that filelayer@${VERSION} ships`);
       }
       const deps = Object.keys(JSON.parse(readFileSync(join(dir, 'package/package.json'), 'utf8')).dependencies ?? {});
