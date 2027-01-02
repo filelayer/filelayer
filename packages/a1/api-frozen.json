@@ -1,0 +1,4312 @@
+{
+ "package": "filelayer",
+ "version": "1.0.0",
+ "entry": {
+  "exports": {
+   ".": {
+    "types": "./dist/index.d.ts",
+    "default": "./dist/index.js"
+   },
+   "./client": {
+    "types": "./dist/client.d.ts",
+    "default": "./dist/client.js"
+   },
+   "./build": {
+    "types": "./dist/build-tools/index.d.ts",
+    "default": "./dist/build-tools/index.js"
+   },
+   "./content-types": {
+    "types": "./dist/content-types.d.ts",
+    "default": "./dist/content-types.js"
+   },
+   "./package.json": "./package.json"
+  },
+  "bin": {
+   "filelayer": "./dist/cli.js"
+  },
+  "type": "module",
+  "engines": {
+   "node": ">=22.18"
+  }
+ },
+ "dts": {
+  ".": {
+   "API_VERSION": {
+    "kind": "BlockScopedVariable",
+    "generated": true
+   },
+   "Access": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AccountPlanOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AccountPlanPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AccountPlanResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AccountSetSpendLimitOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AccountSetSpendLimitPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AccountSetSpendLimitResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ActorContext": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ApiKey": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AppId": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditAction": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditEvent": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditExportEvent": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditExportOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditExportPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditExportResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditListOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditListPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditListResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthDeviceStartOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthDeviceStartPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthDeviceStartResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthDeviceTokenOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthDeviceTokenPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthDeviceTokenResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthLogoutOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthLogoutPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthLogoutResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthRevokeSessionOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthRevokeSessionPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthRevokeSessionResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthSessionsOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthSessionsPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuthSessionsResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "CheckInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "CheckResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "DiagnoseInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "DiagnoseResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "DiagnosticsRequestOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "DiagnosticsRequestPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "DiagnosticsRequestResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "DiskStorage": {
+    "kind": "Class",
+    "generated": false,
+    "members": {
+     "#private": "#private;",
+     "provider": "readonly provider = \"disk\";",
+     "write": "write(key: string, body: ReadableStream<Uint8Array>, _contentType: string, limit: number): Promise<number>;",
+     "head": "head(key: string): Promise<StoredObject | null>;",
+     "read": "read(key: string, range?: ByteRange): Promise<ReadableStream<Uint8Array>>;",
+     "delete": "delete(key: string): Promise<void>;"
+    },
+    "optional": {
+     "#private": false,
+     "provider": false,
+     "write": false,
+     "head": false,
+     "read": false,
+     "delete": false
+    },
+    "heritage": "implements StorageAdapter",
+    "isClass": true
+   },
+   "Duration": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ERRORS": {
+    "kind": "BlockScopedVariable",
+    "generated": true
+   },
+   "Environment": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ErrorCode": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ExampleInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ExampleResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ExplainErrorInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ExplainErrorResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ExportInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ExportResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ExpressMiddleware": {
+    "kind": "TypeAlias",
+    "generated": false,
+    "text": "export type ExpressMiddleware = (req: ExpressRequestLike, res: ServerResponse, next: (error?: unknown) => void) => void;"
+   },
+   "ExpressRequestLike": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "originalUrl": "originalUrl?: string;",
+     "body": "body?: unknown;"
+    },
+    "optional": {
+     "originalUrl": true,
+     "body": true
+    },
+    "heritage": "extends IncomingMessage",
+    "isClass": false
+   },
+   "FileAccess": {
+    "kind": "TypeAlias",
+    "generated": false,
+    "text": "export type FileAccess = (query: FileAccessQuery) => boolean | { allow: false; reason: string; } | Promise<boolean | { allow: false; reason: string; }>;"
+   },
+   "FileAccessAction": {
+    "kind": "TypeAlias",
+    "generated": false,
+    "text": "export type FileAccessAction = 'read' | 'download' | 'share' | 'manage';"
+   },
+   "FileAccessQuery": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "actor": "actor: { user: string; workspace: string; role: Role | null; } | null;",
+     "action": "action: FileAccessAction;",
+     "file": "file: { id: string; workspace: string; uploadedBy: string | null; access: 'private' | 'workspace' | 'public'; name: string; contentType: string; metadata: Record<string, unknown>; };"
+    },
+    "optional": {
+     "actor": false,
+     "action": false,
+     "file": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "FileId": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FileName": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FileObject": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilelayerError": {
+    "kind": "Class",
+    "generated": false,
+    "members": {
+     "code": "readonly code: ErrorCode;",
+     "status": "readonly status: number | null;",
+     "retry": "readonly retry: boolean;",
+     "fix": "readonly fix: string;",
+     "param": "readonly param: string | undefined;",
+     "details": "readonly details: Record<string, unknown>;",
+     "retryAfter": "readonly retryAfter: string | undefined;",
+     "unknownCode": "readonly unknownCode: string | undefined;",
+     "toJSON": "toJSON(requestId?: string): { error: Record<string, unknown>; };"
+    },
+    "optional": {
+     "code": false,
+     "status": false,
+     "retry": false,
+     "fix": false,
+     "param": false,
+     "details": false,
+     "retryAfter": false,
+     "unknownCode": false,
+     "toJSON": false
+    },
+    "heritage": "extends Error",
+    "isClass": true
+   },
+   "FilelayerOptions": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "apiKey": "apiKey?: string;",
+     "apiUrl": "apiUrl?: string;",
+     "database": "database?: Database;",
+     "storage": "storage?: StorageAdapter;",
+     "publicUrl": "publicUrl?: string;",
+     "allowedOrigins": "allowedOrigins?: string[];",
+     "mount": "mount?: string;",
+     "resolveActor": "resolveActor: ResolveActor;",
+     "fileAccess": "fileAccess?: FileAccess;",
+     "fileAccessTimeoutMs": "fileAccessTimeoutMs?: number;",
+     "settings": "settings?: Settings;",
+     "signingSecret": "signingSecret?: SigningSecret | undefined;",
+     "migrations": "migrations?: 'auto' | 'deploy';"
+    },
+    "optional": {
+     "apiKey": true,
+     "apiUrl": true,
+     "database": true,
+     "storage": true,
+     "publicUrl": true,
+     "allowedOrigins": true,
+     "mount": true,
+     "resolveActor": false,
+     "fileAccess": true,
+     "fileAccessTimeoutMs": true,
+     "settings": true,
+     "signingSecret": true,
+     "migrations": true
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "FilesContentOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesContentPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesContentResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesDeleteOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesDeletePath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesDeleteResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesDownloadUrlOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesDownloadUrlPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesDownloadUrlResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesGetOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesGetPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesGetResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesListOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesListPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesListResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesRestoreOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesRestorePath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesRestoreResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesSetAccessOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesSetAccessPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilesSetAccessResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "GLOBAL_ERRORS": {
+    "kind": "BlockScopedVariable",
+    "generated": true
+   },
+   "InitInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "InitResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "JobsResult": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "purged": "purged: number;",
+     "expired": "expired: number;",
+     "orphans": "orphans: number;",
+     "audit": "audit: number;",
+     "bytesRemoved": "bytesRemoved: number;",
+     "storeFailures": "storeFailures: number;",
+     "more": "more: boolean;",
+     "oldestPendingAt": "oldestPendingAt: string | null;"
+    },
+    "optional": {
+     "purged": false,
+     "expired": false,
+     "orphans": false,
+     "audit": false,
+     "bytesRemoved": false,
+     "storeFailures": false,
+     "more": false,
+     "oldestPendingAt": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "KeyId": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysCreateOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysCreatePath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysCreateResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysCreateToolInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysCreateToolResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysListOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysListPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysListResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysRevokeOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysRevokePath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "KeysRevokeResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "LinksContentOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "LinksContentPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "LinksContentResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "LoginInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "LoginResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "LogoutInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "LogoutResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "MemoryStorage": {
+    "kind": "Class",
+    "generated": false,
+    "members": {
+     "#private": "#private;",
+     "provider": "readonly provider = \"memory\";",
+     "write": "write(key: string, body: ReadableStream<Uint8Array>, contentType: string, limit: number): Promise<number>;",
+     "head": "head(key: string): Promise<StoredObject | null>;",
+     "read": "read(key: string, range?: ByteRange): Promise<ReadableStream<Uint8Array>>;",
+     "delete": "delete(key: string): Promise<void>;"
+    },
+    "optional": {
+     "#private": false,
+     "provider": false,
+     "write": false,
+     "head": false,
+     "read": false,
+     "delete": false
+    },
+    "heritage": "implements StorageAdapter",
+    "isClass": true
+   },
+   "Metadata": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "NewApiKey": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "OperationName": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "PlanLimitDetails": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Project": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProjectId": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProjectsCreateOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProjectsCreatePath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProjectsCreateResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProjectsListOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProjectsListPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProjectsListResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProveIsolationInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ProveIsolationResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "PublicContentOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "PublicContentPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "PublicContentResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "R2BucketLike": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "put": "put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | null, options?: { httpMetadata?: { contentType?: string; }; }): Promise<unknown>;",
+     "head": "head(key: string): Promise<{ size: number; httpMetadata?: { contentType?: string; }; } | null>;",
+     "get": "get(key: string, options?: { range?: { offset: number; length: number; }; }): Promise<{ body: ReadableStream<Uint8Array>; } | null>;",
+     "delete": "delete(key: string): Promise<void>;"
+    },
+    "optional": {
+     "put": false,
+     "head": false,
+     "get": false,
+     "delete": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "R2Storage": {
+    "kind": "Class",
+    "generated": false,
+    "members": {
+     "#private": "#private;",
+     "provider": "readonly provider = \"r2\";",
+     "write": "write(key: string, body: ReadableStream<Uint8Array>, contentType: string, limit: number): Promise<number>;",
+     "head": "head(key: string): Promise<StoredObject | null>;",
+     "read": "read(key: string, range?: ByteRange): Promise<ReadableStream<Uint8Array>>;",
+     "delete": "delete(key: string): Promise<void>;"
+    },
+    "optional": {
+     "#private": false,
+     "provider": false,
+     "write": false,
+     "head": false,
+     "read": false,
+     "delete": false
+    },
+    "heritage": "implements StorageAdapter",
+    "isClass": true
+   },
+   "ROUTES": {
+    "kind": "BlockScopedVariable",
+    "generated": true
+   },
+   "Region": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "RequestId": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "RequestRecord": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Role": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "S3Options": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "endpoint": "endpoint: string;",
+     "bucket": "bucket: string;",
+     "region": "region: string;",
+     "accessKeyId": "accessKeyId: string;",
+     "secretAccessKey": "secretAccessKey: string;",
+     "sessionToken": "sessionToken?: string;",
+     "pathStyle": "pathStyle?: boolean;",
+     "provider": "provider?: string;",
+     "prefix": "prefix?: string;"
+    },
+    "optional": {
+     "endpoint": false,
+     "bucket": false,
+     "region": false,
+     "accessKeyId": false,
+     "secretAccessKey": false,
+     "sessionToken": true,
+     "pathStyle": true,
+     "provider": true,
+     "prefix": true
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "S3Storage": {
+    "kind": "Class",
+    "generated": false,
+    "members": {
+     "#private": "#private;",
+     "provider": "readonly provider: string;",
+     "signs": "readonly signs: true;",
+     "signPut": "signPut(key: string, size: number, contentType: string, expiresIn: number): SignedPut;",
+     "signPart": "signPart(key: string, uploadId: string, partNumber: number, size: number, expiresIn: number): SignedPut;",
+     "signGet": "signGet(key: string, expiresIn: number, response: { contentType: string; disposition: string; }): string;",
+     "copiesOnUnsignedHeader": "copiesOnUnsignedHeader(): Promise<boolean>;",
+     "probeCopyHeader": "probeCopyHeader(): Promise<boolean>;",
+     "createMultipart": "createMultipart(key: string, contentType: string): Promise<string>;",
+     "listParts": "listParts(key: string, uploadId: string): Promise<UploadedPart[]>;",
+     "completeMultipart": "completeMultipart(key: string, uploadId: string, parts: UploadedPart[]): Promise<void>;",
+     "abortMultipart": "abortMultipart(key: string, uploadId: string): Promise<void>;",
+     "write": "write(key: string, body: ReadableStream<Uint8Array>, contentType: string, limit: number): Promise<number>;",
+     "head": "head(key: string): Promise<StoredObject | null>;",
+     "read": "read(key: string, range?: ByteRange): Promise<ReadableStream<Uint8Array>>;",
+     "delete": "delete(key: string): Promise<void>;",
+     "listKeys": "listKeys(prefix?: string): Promise<string[]>;",
+     "listOpenUploads": "listOpenUploads(prefix?: string): Promise<Array<{ key: string; uploadId: string; initiated: Date; }>>;"
+    },
+    "optional": {
+     "#private": false,
+     "provider": false,
+     "signs": false,
+     "signPut": false,
+     "signPart": false,
+     "signGet": false,
+     "copiesOnUnsignedHeader": false,
+     "probeCopyHeader": false,
+     "createMultipart": false,
+     "listParts": false,
+     "completeMultipart": false,
+     "abortMultipart": false,
+     "write": false,
+     "head": false,
+     "read": false,
+     "delete": false,
+     "listKeys": false,
+     "listOpenUploads": false
+    },
+    "heritage": "implements SigningStorage",
+    "isClass": true
+   },
+   "SETTING_DEFAULTS": {
+    "kind": "BlockScopedVariable",
+    "generated": true
+   },
+   "Session": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SessionId": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Settings": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SettingsRegisterOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SettingsRegisterPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SettingsRegisterResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Share": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "ShareId": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesLinkOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesLinkPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesLinkResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesListOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesListPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesListResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesRevokeOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesRevokePath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SharesRevokeResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SignedPart": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SignedRequest": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "SigningSecret": {
+    "kind": "TypeAlias",
+    "generated": false,
+    "text": "export type SigningSecret = string | { current: string; keys: Record<string, string>; };"
+   },
+   "StorageAdapter": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "provider": "readonly provider: string;",
+     "write": "write(key: string, body: ReadableStream<Uint8Array>, contentType: string, limit: number): Promise<number>;",
+     "head": "head(key: string): Promise<StoredObject | null>;",
+     "read": "read(key: string, range?: ByteRange): Promise<ReadableStream<Uint8Array>>;",
+     "delete": "delete(key: string): Promise<void>;"
+    },
+    "optional": {
+     "provider": false,
+     "write": false,
+     "head": false,
+     "read": false,
+     "delete": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "StoredFileName": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Timestamp": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "TimestampInput": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Upload": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadId": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsAbortOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsAbortPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsAbortResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsCompleteOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsCompletePath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsCompleteResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsCreateOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsCreatePath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsCreateResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsGetOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsGetPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsGetResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsSignPartsOptions": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsSignPartsPath": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadsSignPartsResult": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "disk": {
+    "kind": "BlockScopedVariable",
+    "generated": false,
+    "text": "(root: string) => StorageAdapter"
+   },
+   "filelayer": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(options: FilelayerOptions) => { uploads: { create: (options: unknown, meta?: Meta) => Promise<Upload>; get: (uploadId: unknown, options: unknown) => Promise<Upload>; signParts: (uploadId: unknown, options: unknown) => Promise<{ parts: SignedPart[] & object; }>; complete: (uploadId: unknown, options: unknown) => Promise<FileObject>; abort: (uploadId: unknown, options: unknown) => Promise<void>; }; files: { list: (options: unknown) => Promise<{ files: FileObject[]; nextCursor: string; }>; get: (fileId: unknown, options: unknown) => Promise<FileObject>; downloadUrl: (fileId: unknown, options: unknown) => Promise<{ url: string; expiresAt: string; }>; content: (fileId: unknown, options: unknown, range: string) => Promise<Delivery>; delete: (fileId: unknown, options: unknown) => Promise<void>; restore: (fileId: unknown, options: unknown) => Promise<FileObject>; setAccess: (fileId: unknown, options: unknown) => Promise<FileObject>; }; shares: { link: (fileId: unknown, options: unknown, meta?: Meta) => Promise<Share>; list: (fileId: unknown, options: unknown) => Promise<{ shares: Share[]; }>; revoke: (shareId: unknown, options: unknown) => Promise<void>; }; links: { resolve: (secret: string, method: \"GET\" | \"HEAD\", range: string) => Promise<Delivery>; }; jobs: { run: (options?: unknown) => Promise<JobsResult>; } | { run: () => Promise<JobsResult>; }; trash: { empty: (options: unknown) => Promise<TrashEmptyResult>; }; audit: { list: (options: unknown) => Promise<{ events: AuditEvent[]; nextCursor: string; }>; export: (options?: unknown) => AsyncIterable<AuditExportEvent>; }; handlers: { fetch: Method; next: Record<\"GET\" | \"HEAD\" | \"PUT\" | \"POST\" | \"DELETE\", Method>; express: ExpressMiddleware; }; actor: (request?: any) => Promise<ActorContext>; options: { mount: string; settings: Settings | ResolvedSettings; }; ready: () => Promise<void>; }"
+   },
+   "memory": {
+    "kind": "BlockScopedVariable",
+    "generated": false,
+    "text": "() => StorageAdapter"
+   },
+   "migrate": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(database: Database) => Promise<void>"
+   },
+   "r2": {
+    "kind": "BlockScopedVariable",
+    "generated": false,
+    "text": "(bucket: R2BucketLike) => StorageAdapter"
+   },
+   "s3": {
+    "kind": "BlockScopedVariable",
+    "generated": false,
+    "text": "(options: S3Options) => SigningStorage"
+   },
+   "signingSecretFrom": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(env: { SIGNING_KEYS?: string; SIGNING_KID?: string; SIGNING_SECRET?: string; }) => SigningSecret"
+   }
+  },
+  "./client": {
+   "Access": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "AuditClient": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "list": "list(query?: Omit<AuditListOptions, 'actor'>): Promise<{ events: AuditEvent[]; nextCursor: string | null; }>;"
+    },
+    "optional": {
+     "list": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "AuditEvent": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Client": {
+    "kind": "TypeAlias",
+    "generated": false,
+    "text": "export type Client = FilesClient & { readonly files: FilesClient; readonly audit: AuditClient; };"
+   },
+   "ClientOptions": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "baseUrl": "baseUrl?: string;"
+    },
+    "optional": {
+     "baseUrl": true
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "FileObject": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "FilelayerError": {
+    "kind": "Class",
+    "generated": false,
+    "members": {
+     "code": "readonly code: ErrorCode;",
+     "status": "readonly status: number | null;",
+     "retry": "readonly retry: boolean;",
+     "fix": "readonly fix: string;",
+     "param": "readonly param: string | undefined;",
+     "details": "readonly details: Record<string, unknown>;",
+     "retryAfter": "readonly retryAfter: string | undefined;",
+     "unknownCode": "readonly unknownCode: string | undefined;",
+     "toJSON": "toJSON(requestId?: string): { error: Record<string, unknown>; };"
+    },
+    "optional": {
+     "code": false,
+     "status": false,
+     "retry": false,
+     "fix": false,
+     "param": false,
+     "details": false,
+     "retryAfter": false,
+     "unknownCode": false,
+     "toJSON": false
+    },
+    "heritage": "extends Error",
+    "isClass": true
+   },
+   "FilesClient": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "upload": "upload(file: Blob, options?: UploadOptions): UploadTask;",
+     "resume": "resume(uploadId: string, file: Blob, options?: Pick<UploadOptions, 'onProgress' | 'signal'>): UploadTask;",
+     "list": "list(query?: { limit?: number; cursor?: string; uploadedBy?: string; state?: 'ready' | 'trashed'; }): Promise<{ files: FileObject[]; nextCursor: string | null; }>;",
+     "get": "get(fileId: string): Promise<FileObject>;",
+     "contentUrl": "contentUrl(fileId: string, options?: { disposition?: 'attachment' | 'inline'; }): string;",
+     "downloadUrl": "downloadUrl(fileId: string, options?: { disposition?: 'attachment' | 'inline'; }): Promise<{ url: string; expiresAt: string; }>;",
+     "delete": "delete(fileId: string): Promise<void>;",
+     "restore": "restore(fileId: string): Promise<FileObject>;",
+     "setAccess": "setAccess(fileId: string, access: Access, options?: { revokeLinks?: boolean; }): Promise<FileObject>;",
+     "share": "share(fileId: string, options?: { expiresIn?: number | string; maxDownloads?: number | null; }): Promise<Share>;",
+     "shares": "shares(fileId: string): Promise<Share[]>;",
+     "unshare": "unshare(shareId: string): Promise<void>;"
+    },
+    "optional": {
+     "upload": false,
+     "resume": false,
+     "list": false,
+     "get": false,
+     "contentUrl": false,
+     "downloadUrl": false,
+     "delete": false,
+     "restore": false,
+     "setAccess": false,
+     "share": false,
+     "shares": false,
+     "unshare": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "Metadata": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Share": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "Upload": {
+    "kind": "TypeAlias",
+    "generated": true
+   },
+   "UploadOptions": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "name": "name?: string;",
+     "contentType": "contentType?: string;",
+     "access": "access?: Access;",
+     "metadata": "metadata?: Metadata;",
+     "onProgress": "onProgress?: (sent: number, total: number) => void;",
+     "signal": "signal?: AbortSignal;"
+    },
+    "optional": {
+     "name": true,
+     "contentType": true,
+     "access": true,
+     "metadata": true,
+     "onProgress": true,
+     "signal": true
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "UploadTask": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "abort": "abort(): Promise<void>;",
+     "uploadId": "readonly uploadId: Promise<string>;"
+    },
+    "optional": {
+     "abort": false,
+     "uploadId": false
+    },
+    "heritage": "extends Promise<FileObject>",
+    "isClass": false
+   },
+   "createClient": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(options?: ClientOptions) => Client"
+   }
+  },
+  "./build": {
+   "Check": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "id": "id: string;",
+     "name": "name: string;",
+     "pass": "pass: boolean;",
+     "request": "request?: string;",
+     "response": "response?: string;"
+    },
+    "optional": {
+     "id": false,
+     "name": false,
+     "pass": false,
+     "request": true,
+     "response": true
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "CheckInput": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "baseUrl": "baseUrl?: string;"
+    },
+    "optional": {
+     "baseUrl": true
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "CheckOutput": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "ok": "ok: boolean;",
+     "findings": "findings: Finding[];",
+     "analysis": "analysis: 'typescript' | 'limited';"
+    },
+    "optional": {
+     "ok": false,
+     "findings": false,
+     "analysis": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "Finding": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "id": "id: string;",
+     "severity": "severity: 'error' | 'warning';",
+     "file": "file?: string;",
+     "line": "line?: number;",
+     "message": "message: string;",
+     "fix": "fix: string;"
+    },
+    "optional": {
+     "id": false,
+     "severity": false,
+     "file": true,
+     "line": true,
+     "message": false,
+     "fix": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "InitInput": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "mode": "mode?: 'managed' | 'selfHosted';",
+     "managed": "managed?: boolean;",
+     "framework": "framework?: 'auto' | 'next' | 'express';",
+     "auth": "auth?: 'auto' | 'clerk' | 'authjs' | 'custom';",
+     "apply": "apply?: boolean;"
+    },
+    "optional": {
+     "mode": true,
+     "managed": true,
+     "framework": true,
+     "auth": true,
+     "apply": true
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "InitOutput": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "applied": "applied: boolean;",
+     "files": "files: Array<{ path: string; action: 'create' | 'modify'; diff?: string; }>;",
+     "env": "env: string[];",
+     "next": "next: string[];"
+    },
+    "optional": {
+     "applied": false,
+     "files": false,
+     "env": false,
+     "next": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "ProveInput": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "baseUrl": "baseUrl?: string;",
+     "mount": "mount?: string;",
+     "a": "a: { headers: Record<string, string>; };",
+     "b": "b: { headers: Record<string, string>; };"
+    },
+    "optional": {
+     "baseUrl": true,
+     "mount": true,
+     "a": false,
+     "b": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "ProveOutput": {
+    "kind": "Interface",
+    "generated": false,
+    "members": {
+     "passed": "passed: boolean;",
+     "checks": "checks: Check[];",
+     "leaves": "leaves: string[];"
+    },
+    "optional": {
+     "passed": false,
+     "checks": false,
+     "leaves": false
+    },
+    "heritage": "",
+    "isClass": false
+   },
+   "check": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(input?: CheckInput, options?: { cwd?: string; env?: Record<string, string>; }) => Promise<CheckOutput>"
+   },
+   "init": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(input?: InitInput, options?: { cwd?: string; env?: Record<string, string>; }) => InitOutput"
+   },
+   "proveIsolation": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(input: ProveInput) => Promise<ProveOutput>"
+   }
+  },
+  "./content-types": {
+   "normalizeContentType": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(raw: string) => string"
+   },
+   "servesInline": {
+    "kind": "Function",
+    "generated": false,
+    "text": "(stored: string) => boolean"
+   }
+  }
+ },
+ "operations": {
+  "uploads.create": {
+   "http": {
+    "method": "POST",
+    "path": "/uploads",
+    "success": 201
+   },
+   "actor": "required",
+   "input": {
+    "body": {
+     "properties": {
+      "access": {
+       "$ref": "Access"
+      },
+      "contentType": {
+       "default": "application/octet-stream",
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "metadata": {
+       "$ref": "Metadata"
+      },
+      "name": {
+       "$ref": "FileName"
+      },
+      "size": {
+       "minimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "name",
+      "size"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "Upload"
+   },
+   "errors": [
+    "forbidden",
+    "idempotency_key_reused",
+    "payload_too_large",
+    "plan_limit_reached",
+    "public_access_disabled",
+    "storage_unavailable",
+    "storage_unsafe",
+    "unsupported_media_type"
+   ]
+  },
+  "uploads.get": {
+   "http": {
+    "method": "GET",
+    "path": "/uploads/{uploadId}",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "path": {
+     "properties": {
+      "uploadId": {
+       "$ref": "UploadId"
+      }
+     },
+     "required": [
+      "uploadId"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "Upload"
+   },
+   "errors": [
+    "not_found",
+    "upload_lost"
+   ]
+  },
+  "uploads.signParts": {
+   "http": {
+    "method": "POST",
+    "path": "/uploads/{uploadId}/parts",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "body": {
+     "properties": {
+      "partNumbers": {
+       "items": {
+        "maximum": 10000,
+        "minimum": 1,
+        "type": "integer"
+       },
+       "maxItems": 100,
+       "minItems": 1,
+       "type": "array",
+       "uniqueItems": true
+      }
+     },
+     "required": [
+      "partNumbers"
+     ]
+    },
+    "path": {
+     "properties": {
+      "uploadId": {
+       "$ref": "UploadId"
+      }
+     },
+     "required": [
+      "uploadId"
+     ]
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "parts": {
+      "items": {
+       "$ref": "SignedPart"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "parts"
+    ],
+    "type": "object"
+   },
+   "errors": [
+    "not_found",
+    "storage_unavailable",
+    "storage_unsafe",
+    "upload_closed",
+    "upload_expired"
+   ]
+  },
+  "uploads.complete": {
+   "http": {
+    "method": "POST",
+    "path": "/uploads/{uploadId}/complete",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "path": {
+     "properties": {
+      "uploadId": {
+       "$ref": "UploadId"
+      }
+     },
+     "required": [
+      "uploadId"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "FileObject"
+   },
+   "errors": [
+    "not_found",
+    "plan_limit_reached",
+    "storage_unavailable",
+    "storage_unsafe",
+    "upload_closed",
+    "upload_expired",
+    "upload_incomplete",
+    "upload_lost",
+    "upload_size_mismatch"
+   ]
+  },
+  "uploads.abort": {
+   "http": {
+    "method": "DELETE",
+    "path": "/uploads/{uploadId}",
+    "success": 204
+   },
+   "actor": "required",
+   "input": {
+    "path": {
+     "properties": {
+      "uploadId": {
+       "$ref": "UploadId"
+      }
+     },
+     "required": [
+      "uploadId"
+     ]
+    }
+   },
+   "output": null,
+   "errors": [
+    "not_found",
+    "upload_closed"
+   ]
+  },
+  "files.list": {
+   "http": {
+    "method": "GET",
+    "path": "/files",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "query": {
+     "properties": {
+      "cursor": {
+       "maxLength": 512,
+       "minLength": 1,
+       "type": "string"
+      },
+      "limit": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "state": {
+       "default": "ready",
+       "enum": [
+        "ready",
+        "trashed"
+       ],
+       "type": "string"
+      },
+      "uploadedBy": {
+       "$ref": "AppId"
+      }
+     }
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "files": {
+      "items": {
+       "$ref": "FileObject"
+      },
+      "type": "array"
+     },
+     "nextCursor": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "files",
+     "nextCursor"
+    ],
+    "type": "object"
+   },
+   "errors": [
+    "bad_cursor"
+   ]
+  },
+  "files.get": {
+   "http": {
+    "method": "GET",
+    "path": "/files/{fileId}",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      }
+     },
+     "required": [
+      "fileId"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "FileObject"
+   },
+   "errors": [
+    "not_found"
+   ]
+  },
+  "files.downloadUrl": {
+   "http": {
+    "method": "POST",
+    "path": "/files/{fileId}/download-url",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "body": {
+     "properties": {
+      "disposition": {
+       "default": "attachment",
+       "enum": [
+        "attachment",
+        "inline"
+       ],
+       "type": "string"
+      }
+     }
+    },
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      }
+     },
+     "required": [
+      "fileId"
+     ]
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "expiresAt": {
+      "$ref": "Timestamp"
+     },
+     "url": {
+      "format": "uri",
+      "type": "string"
+     }
+    },
+    "required": [
+     "expiresAt",
+     "url"
+    ],
+    "type": "object"
+   },
+   "errors": [
+    "not_found",
+    "plan_limit_reached"
+   ]
+  },
+  "files.content": {
+   "http": {
+    "method": "GET",
+    "path": "/files/{fileId}/content",
+    "success": [
+     302,
+     200,
+     206
+    ]
+   },
+   "actor": "required",
+   "input": {
+    "headers": {
+     "Range": "optional, one byte range"
+    },
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      }
+     },
+     "required": [
+      "fileId"
+     ]
+    },
+    "query": {
+     "properties": {
+      "disposition": {
+       "default": "attachment",
+       "enum": [
+        "attachment",
+        "inline"
+       ],
+       "type": "string"
+      }
+     }
+    }
+   },
+   "output": "bytes",
+   "errors": [
+    "not_found",
+    "plan_limit_reached",
+    "range_not_satisfiable"
+   ]
+  },
+  "files.delete": {
+   "http": {
+    "method": "DELETE",
+    "path": "/files/{fileId}",
+    "success": 204
+   },
+   "actor": "required",
+   "input": {
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      }
+     },
+     "required": [
+      "fileId"
+     ]
+    }
+   },
+   "output": null,
+   "errors": [
+    "forbidden",
+    "not_found",
+    "retention_hold"
+   ]
+  },
+  "files.restore": {
+   "http": {
+    "method": "POST",
+    "path": "/files/{fileId}/restore",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      }
+     },
+     "required": [
+      "fileId"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "FileObject"
+   },
+   "errors": [
+    "forbidden",
+    "not_found"
+   ]
+  },
+  "files.setAccess": {
+   "http": {
+    "method": "PUT",
+    "path": "/files/{fileId}/access",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "body": {
+     "properties": {
+      "access": {
+       "$ref": "Access"
+      },
+      "revokeLinks": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "access"
+     ]
+    },
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      }
+     },
+     "required": [
+      "fileId"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "FileObject"
+   },
+   "errors": [
+    "forbidden",
+    "not_found",
+    "public_access_disabled"
+   ]
+  },
+  "public.content": {
+   "http": {
+    "method": "GET",
+    "path": "/p/{fileId}/{name}",
+    "success": [
+     200,
+     206,
+     302
+    ]
+   },
+   "actor": "none",
+   "input": {
+    "headers": {
+     "Range": "optional, one byte range"
+    },
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      },
+      "name": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     "required": [
+      "fileId",
+      "name"
+     ]
+    }
+   },
+   "output": "bytes",
+   "errors": [
+    "not_found",
+    "plan_limit_reached",
+    "range_not_satisfiable"
+   ]
+  },
+  "shares.link": {
+   "http": {
+    "method": "POST",
+    "path": "/files/{fileId}/shares",
+    "success": 201
+   },
+   "actor": "required",
+   "input": {
+    "body": {
+     "properties": {
+      "expiresIn": {
+       "$ref": "Duration"
+      },
+      "maxDownloads": {
+       "default": null,
+       "oneOf": [
+        {
+         "maximum": 1000000,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      }
+     },
+     "required": [
+      "fileId"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "Share"
+   },
+   "errors": [
+    "forbidden",
+    "idempotency_key_reused",
+    "not_found"
+   ]
+  },
+  "shares.list": {
+   "http": {
+    "method": "GET",
+    "path": "/files/{fileId}/shares",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "path": {
+     "properties": {
+      "fileId": {
+       "$ref": "FileId"
+      }
+     },
+     "required": [
+      "fileId"
+     ]
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "shares": {
+      "items": {
+       "$ref": "Share"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "shares"
+    ],
+    "type": "object"
+   },
+   "errors": [
+    "forbidden",
+    "not_found"
+   ]
+  },
+  "shares.revoke": {
+   "http": {
+    "method": "DELETE",
+    "path": "/shares/{shareId}",
+    "success": 204
+   },
+   "actor": "required",
+   "input": {
+    "path": {
+     "properties": {
+      "shareId": {
+       "$ref": "ShareId"
+      }
+     },
+     "required": [
+      "shareId"
+     ]
+    }
+   },
+   "output": null,
+   "errors": [
+    "forbidden",
+    "not_found"
+   ]
+  },
+  "links.content": {
+   "http": {
+    "method": "GET",
+    "path": "/l/{secret}",
+    "success": [
+     302,
+     200,
+     206
+    ]
+   },
+   "actor": "none",
+   "input": {
+    "headers": {
+     "Range": "optional, one byte range"
+    },
+    "path": {
+     "properties": {
+      "secret": {
+       "pattern": "^[A-Za-z0-9_-]{43}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "secret"
+     ]
+    }
+   },
+   "output": "bytes",
+   "errors": [
+    "not_found",
+    "plan_limit_reached",
+    "range_not_satisfiable"
+   ]
+  },
+  "audit.list": {
+   "http": {
+    "method": "GET",
+    "path": "/audit",
+    "success": 200
+   },
+   "actor": "required",
+   "input": {
+    "query": {
+     "properties": {
+      "action": {
+       "$ref": "AuditAction"
+      },
+      "cursor": {
+       "maxLength": 512,
+       "minLength": 1,
+       "type": "string"
+      },
+      "decision": {
+       "enum": [
+        "allow",
+        "deny"
+       ],
+       "type": "string"
+      },
+      "fileId": {
+       "$ref": "FileId"
+      },
+      "limit": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "since": {
+       "$ref": "TimestampInput"
+      },
+      "until": {
+       "$ref": "TimestampInput"
+      },
+      "user": {
+       "$ref": "AppId"
+      }
+     }
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "events": {
+      "items": {
+       "$ref": "AuditEvent"
+      },
+      "type": "array"
+     },
+     "nextCursor": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "events",
+     "nextCursor"
+    ],
+    "type": "object"
+   },
+   "errors": [
+    "bad_cursor",
+    "forbidden"
+   ]
+  },
+  "audit.export": {
+   "http": {
+    "method": "GET",
+    "path": "/audit/export",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {
+    "query": {
+     "properties": {
+      "after": {
+       "pattern": "^aud_[0-9]{1,19}$",
+       "type": "string"
+      },
+      "limit": {
+       "default": 10000,
+       "maximum": 100000,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "until": {
+       "$ref": "TimestampInput"
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "string"
+   },
+   "errors": []
+  },
+  "settings.register": {
+   "http": {
+    "method": "PUT",
+    "path": "/settings/{hash}",
+    "success": 204
+   },
+   "actor": "none",
+   "input": {
+    "body": {
+     "$ref": "#/settings"
+    },
+    "path": {
+     "properties": {
+      "hash": {
+       "pattern": "^sha256-[0-9a-f]{64}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "hash"
+     ]
+    }
+   },
+   "output": null,
+   "errors": []
+  },
+  "diagnostics.request": {
+   "http": {
+    "method": "GET",
+    "path": "/requests/{requestId}",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {
+    "path": {
+     "properties": {
+      "requestId": {
+       "$ref": "RequestId"
+      }
+     },
+     "required": [
+      "requestId"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "RequestRecord"
+   },
+   "errors": [
+    "not_found"
+   ]
+  },
+  "auth.deviceStart": {
+   "http": {
+    "method": "POST",
+    "path": "/auth/device",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {
+    "body": {
+     "properties": {
+      "client": {
+       "maxLength": 60,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "client"
+     ]
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "deviceCode": {
+      "maxLength": 128,
+      "minLength": 32,
+      "type": "string"
+     },
+     "expiresIn": {
+      "maximum": 600,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "interval": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "userCode": {
+      "pattern": "^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$",
+      "type": "string"
+     },
+     "verificationUri": {
+      "format": "uri",
+      "type": "string"
+     },
+     "verificationUriComplete": {
+      "format": "uri",
+      "type": "string"
+     }
+    },
+    "required": [
+     "deviceCode",
+     "expiresIn",
+     "interval",
+     "userCode",
+     "verificationUri",
+     "verificationUriComplete"
+    ],
+    "type": "object"
+   },
+   "errors": []
+  },
+  "auth.deviceToken": {
+   "http": {
+    "method": "POST",
+    "path": "/auth/device/token",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {
+    "body": {
+     "properties": {
+      "deviceCode": {
+       "maxLength": 128,
+       "minLength": 32,
+       "type": "string"
+      }
+     },
+     "required": [
+      "deviceCode"
+     ]
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "account": {
+      "additionalProperties": false,
+      "properties": {
+       "email": {
+        "maxLength": 320,
+        "minLength": 3,
+        "type": "string"
+       },
+       "id": {
+        "pattern": "^act_[0-9a-hjkmnp-tv-z]{26}$",
+        "type": "string"
+       }
+      },
+      "required": [
+       "email",
+       "id"
+      ],
+      "type": "object"
+     },
+     "accountToken": {
+      "pattern": "^fl_acct_[0-9A-Za-z]{38}$",
+      "type": "string"
+     },
+     "expiresAt": {
+      "$ref": "Timestamp"
+     }
+    },
+    "required": [
+     "account",
+     "accountToken",
+     "expiresAt"
+    ],
+    "type": "object"
+   },
+   "errors": [
+    "access_denied",
+    "authorization_pending",
+    "expired_token",
+    "slow_down"
+   ]
+  },
+  "auth.logout": {
+   "http": {
+    "method": "POST",
+    "path": "/auth/logout",
+    "success": 204
+   },
+   "actor": "none",
+   "input": {},
+   "output": null,
+   "errors": []
+  },
+  "auth.sessions": {
+   "http": {
+    "method": "GET",
+    "path": "/auth/sessions",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {},
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "sessions": {
+      "items": {
+       "$ref": "Session"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "sessions"
+    ],
+    "type": "object"
+   },
+   "errors": []
+  },
+  "auth.revokeSession": {
+   "http": {
+    "method": "DELETE",
+    "path": "/auth/sessions/{sessionId}",
+    "success": 204
+   },
+   "actor": "none",
+   "input": {
+    "path": {
+     "properties": {
+      "sessionId": {
+       "$ref": "SessionId"
+      }
+     },
+     "required": [
+      "sessionId"
+     ]
+    }
+   },
+   "output": null,
+   "errors": [
+    "not_found"
+   ]
+  },
+  "projects.create": {
+   "http": {
+    "method": "POST",
+    "path": "/projects",
+    "success": 201
+   },
+   "actor": "none",
+   "input": {
+    "body": {
+     "properties": {
+      "environment": {
+       "$ref": "Environment",
+       "default": "test"
+      },
+      "name": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "region": {
+       "$ref": "Region"
+      }
+     },
+     "required": [
+      "name",
+      "region"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "Project"
+   },
+   "errors": [
+    "forbidden",
+    "plan_limit_reached"
+   ]
+  },
+  "projects.list": {
+   "http": {
+    "method": "GET",
+    "path": "/projects",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {},
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "projects": {
+      "items": {
+       "$ref": "Project"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "projects"
+    ],
+    "type": "object"
+   },
+   "errors": []
+  },
+  "keys.create": {
+   "http": {
+    "method": "POST",
+    "path": "/projects/{projectId}/keys",
+    "success": 201
+   },
+   "actor": "none",
+   "input": {
+    "body": {
+     "properties": {
+      "name": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    },
+    "path": {
+     "properties": {
+      "projectId": {
+       "$ref": "ProjectId"
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    }
+   },
+   "output": {
+    "$ref": "NewApiKey"
+   },
+   "errors": [
+    "forbidden",
+    "not_found",
+    "plan_limit_reached"
+   ]
+  },
+  "keys.list": {
+   "http": {
+    "method": "GET",
+    "path": "/projects/{projectId}/keys",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {
+    "path": {
+     "properties": {
+      "projectId": {
+       "$ref": "ProjectId"
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "keys": {
+      "items": {
+       "$ref": "ApiKey"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "keys"
+    ],
+    "type": "object"
+   },
+   "errors": [
+    "not_found"
+   ]
+  },
+  "keys.revoke": {
+   "http": {
+    "method": "DELETE",
+    "path": "/keys/{keyId}",
+    "success": 204
+   },
+   "actor": "none",
+   "input": {
+    "path": {
+     "properties": {
+      "keyId": {
+       "$ref": "KeyId"
+      }
+     },
+     "required": [
+      "keyId"
+     ]
+    }
+   },
+   "output": null,
+   "errors": [
+    "not_found"
+   ]
+  },
+  "account.plan": {
+   "http": {
+    "method": "GET",
+    "path": "/account/plan",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {},
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "limits": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": [
+        "integer",
+        "null"
+       ]
+      },
+      "type": "object"
+     },
+     "periodEnd": {
+      "$ref": "Timestamp"
+     },
+     "periodStart": {
+      "$ref": "Timestamp"
+     },
+     "plan": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "projects": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "$ref": "ProjectId"
+        },
+        "usage": {
+         "additionalProperties": {
+          "minimum": 0,
+          "type": "integer"
+         },
+         "type": "object"
+        }
+       },
+       "required": [
+        "id",
+        "usage"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "usage": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "limits",
+     "periodEnd",
+     "periodStart",
+     "plan",
+     "projects",
+     "usage"
+    ],
+    "type": "object"
+   },
+   "errors": []
+  },
+  "account.setSpendLimit": {
+   "http": {
+    "method": "PUT",
+    "path": "/account/plan/spend-limit",
+    "success": 200
+   },
+   "actor": "none",
+   "input": {
+    "body": {
+     "properties": {
+      "cents": {
+       "maximum": 100000000,
+       "minimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "cents"
+     ]
+    }
+   },
+   "output": {
+    "additionalProperties": false,
+    "properties": {
+     "periodEnd": {
+      "$ref": "Timestamp"
+     },
+     "spend": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "spent": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "periodEnd",
+     "spend",
+     "spent"
+    ],
+    "type": "object"
+   },
+   "errors": []
+  }
+ },
+ "errors": {
+  "invalid_argument": {
+   "status": 400,
+   "retry": false
+  },
+  "bad_cursor": {
+   "status": 400,
+   "retry": false
+  },
+  "unauthenticated": {
+   "status": 401,
+   "retry": false
+  },
+  "plan_limit_reached": {
+   "status": 402,
+   "retry": false
+  },
+  "public_access_disabled": {
+   "status": 403,
+   "retry": false
+  },
+  "cross_site_request": {
+   "status": 403,
+   "retry": false
+  },
+  "config_allowed_origins": {
+   "status": null,
+   "retry": false
+  },
+  "forbidden": {
+   "status": 403,
+   "retry": false
+  },
+  "not_found": {
+   "status": 404,
+   "retry": false
+  },
+  "idempotency_key_reused": {
+   "status": 409,
+   "retry": false
+  },
+  "upload_incomplete": {
+   "status": 409,
+   "retry": true
+  },
+  "upload_size_mismatch": {
+   "status": 409,
+   "retry": false
+  },
+  "upload_closed": {
+   "status": 409,
+   "retry": false
+  },
+  "retention_hold": {
+   "status": 409,
+   "retry": false
+  },
+  "settings_not_registered": {
+   "status": 409,
+   "retry": false
+  },
+  "upload_expired": {
+   "status": 410,
+   "retry": false
+  },
+  "upload_lost": {
+   "status": 410,
+   "retry": false
+  },
+  "payload_too_large": {
+   "status": 413,
+   "retry": false
+  },
+  "unsupported_media_type": {
+   "status": 415,
+   "retry": false
+  },
+  "range_not_satisfiable": {
+   "status": 416,
+   "retry": false
+  },
+  "authorization_pending": {
+   "status": 400,
+   "retry": true
+  },
+  "slow_down": {
+   "status": 400,
+   "retry": true
+  },
+  "expired_token": {
+   "status": 400,
+   "retry": false
+  },
+  "access_denied": {
+   "status": 400,
+   "retry": false
+  },
+  "rate_limited": {
+   "status": 429,
+   "retry": true
+  },
+  "internal": {
+   "status": 500,
+   "retry": true
+  },
+  "storage_unavailable": {
+   "status": 503,
+   "retry": true
+  },
+  "storage_unsafe": {
+   "status": 500,
+   "retry": false
+  },
+  "config_api_key": {
+   "status": null,
+   "retry": false
+  },
+  "config_api_url": {
+   "status": null,
+   "retry": false
+  },
+  "config_no_backend": {
+   "status": null,
+   "retry": false
+  },
+  "actor_role_missing": {
+   "status": 500,
+   "retry": false
+  },
+  "config_no_resolve_actor": {
+   "status": null,
+   "retry": false
+  },
+  "config_public_url": {
+   "status": null,
+   "retry": false
+  }
+ },
+ "globalErrors": [
+  "actor_role_missing",
+  "cross_site_request",
+  "internal",
+  "invalid_argument",
+  "not_found",
+  "rate_limited",
+  "settings_not_registered",
+  "storage_unavailable",
+  "unauthenticated"
+ ],
+ "settings": {
+  "properties": {
+   "adminPrivateAccess": {
+    "default": "none",
+    "enum": [
+     "none",
+     "read"
+    ],
+    "type": "string"
+   },
+   "allowPublic": {
+    "default": false,
+    "type": "boolean"
+   },
+   "allowedContentTypes": {
+    "default": null,
+    "items": {
+     "type": "string"
+    },
+    "type": [
+     "array",
+     "null"
+    ]
+   },
+   "auditRetention": {
+    "default": null,
+    "oneOf": [
+     {
+      "pattern": "^([3-9][0-9]|[1-9][0-9]{2,5})d$",
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "defaultAccess": {
+    "default": "private",
+    "enum": [
+     "private",
+     "workspace"
+    ],
+    "type": "string"
+   },
+   "delivery": {
+    "default": "redirect",
+    "enum": [
+     "proxy",
+     "redirect"
+    ],
+    "type": "string"
+   },
+   "downloadUrlLifetime": {
+    "$ref": "Duration",
+    "default": "10s"
+   },
+   "linkLifetimeDefault": {
+    "$ref": "Duration",
+    "default": "7d"
+   },
+   "linkLifetimeMax": {
+    "$ref": "Duration",
+    "default": "30d"
+   },
+   "linkSharing": {
+    "default": "owner",
+    "enum": [
+     "members",
+     "owner"
+    ],
+    "type": "string"
+   },
+   "maxUploadBytes": {
+    "default": 5368709120,
+    "maximum": 5492189429760,
+    "minimum": 1,
+    "type": "integer"
+   },
+   "multipartThresholdBytes": {
+    "default": 16777216,
+    "minimum": 5242880,
+    "type": "integer"
+   },
+   "trashRetention": {
+    "$ref": "Duration",
+    "default": "30d"
+   }
+  },
+  "type": "object"
+ },
+ "ids": {
+  "pattern": "^[a-z]{3,4}_[0-9a-hjkmnp-tv-z]{26}$",
+  "prefixes": {
+   "file": "file",
+   "upload": "upl",
+   "share": "shr",
+   "workspace": "wsp",
+   "collection": "col",
+   "version": "ver",
+   "location": "loc",
+   "project": "prj",
+   "actor": "act",
+   "event": "evt",
+   "key": "key",
+   "session": "ses"
+  }
+ },
+ "types": {
+  "FileId": {
+   "pattern": "^file_[0-9a-hjkmnp-tv-z]{26}$",
+   "type": "string"
+  },
+  "UploadId": {
+   "pattern": "^upl_[0-9a-hjkmnp-tv-z]{26}$",
+   "type": "string"
+  },
+  "ShareId": {
+   "pattern": "^shr_[0-9a-hjkmnp-tv-z]{26}$",
+   "type": "string"
+  },
+  "AppId": {
+   "maxLength": 255,
+   "minLength": 1,
+   "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+   "type": "string"
+  },
+  "Role": {
+   "enum": [
+    "admin",
+    "member",
+    "owner",
+    "viewer"
+   ],
+   "type": "string"
+  },
+  "Access": {
+   "enum": [
+    "private",
+    "public",
+    "workspace"
+   ],
+   "type": "string"
+  },
+  "Duration": {
+   "oneOf": [
+    {
+     "minimum": 1,
+     "type": "integer"
+    },
+    {
+     "pattern": "^[1-9][0-9]{0,8}(s|m|h|d)$",
+     "type": "string"
+    }
+   ]
+  },
+  "Timestamp": {
+   "format": "date-time",
+   "type": "string"
+  },
+  "ProjectId": {
+   "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$",
+   "type": "string"
+  },
+  "PlanLimitDetails": {
+   "additionalProperties": false,
+   "properties": {
+    "limit": {
+     "enum": [
+      "downloadsAfterLimit",
+      "keys",
+      "members",
+      "projects",
+      "spend",
+      "storage",
+      "testProjects",
+      "units"
+     ],
+     "type": "string"
+    },
+    "max": {
+     "minimum": 0,
+     "type": "integer"
+    },
+    "periodEnd": {
+     "$ref": "Timestamp"
+    },
+    "used": {
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "limit",
+    "max",
+    "used"
+   ],
+   "type": "object"
+  },
+  "RequestId": {
+   "maxLength": 128,
+   "minLength": 1,
+   "pattern": "^[A-Za-z0-9._:-]+$",
+   "type": "string"
+  },
+  "RequestRecord": {
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "$ref": "Timestamp"
+    },
+    "code": {
+     "maxLength": 100,
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "operation": {
+     "pattern": "^[a-z][a-zA-Z]{0,30}\\.[a-z][a-zA-Z]{0,40}$",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "region": {
+     "$ref": "Region"
+    },
+    "requestId": {
+     "$ref": "RequestId"
+    },
+    "status": {
+     "maximum": 599,
+     "minimum": 100,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "at",
+    "code",
+    "operation",
+    "region",
+    "requestId",
+    "status"
+   ],
+   "type": "object"
+  },
+  "KeyId": {
+   "pattern": "^key_[0-9a-hjkmnp-tv-z]{26}$",
+   "type": "string"
+  },
+  "SessionId": {
+   "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$",
+   "type": "string"
+  },
+  "Region": {
+   "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$",
+   "type": "string"
+  },
+  "Environment": {
+   "enum": [
+    "live",
+    "test"
+   ],
+   "type": "string"
+  },
+  "Project": {
+   "additionalProperties": false,
+   "properties": {
+    "createdAt": {
+     "$ref": "Timestamp"
+    },
+    "environment": {
+     "$ref": "Environment"
+    },
+    "id": {
+     "$ref": "ProjectId"
+    },
+    "name": {
+     "maxLength": 100,
+     "minLength": 1,
+     "type": "string"
+    },
+    "region": {
+     "$ref": "Region"
+    }
+   },
+   "required": [
+    "createdAt",
+    "environment",
+    "id",
+    "name",
+    "region"
+   ],
+   "type": "object"
+  },
+  "ApiKey": {
+   "additionalProperties": false,
+   "properties": {
+    "createdAt": {
+     "$ref": "Timestamp"
+    },
+    "environment": {
+     "$ref": "Environment"
+    },
+    "id": {
+     "$ref": "KeyId"
+    },
+    "lastUsedAt": {
+     "oneOf": [
+      {
+       "$ref": "Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "maxLength": 100,
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "projectId": {
+     "$ref": "ProjectId"
+    },
+    "revokedAt": {
+     "oneOf": [
+      {
+       "$ref": "Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "visible": {
+     "pattern": "^[0-9A-Za-z]{8}$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "createdAt",
+    "environment",
+    "id",
+    "lastUsedAt",
+    "name",
+    "projectId",
+    "revokedAt",
+    "visible"
+   ],
+   "type": "object"
+  },
+  "NewApiKey": {
+   "additionalProperties": false,
+   "properties": {
+    "createdAt": {
+     "$ref": "Timestamp"
+    },
+    "environment": {
+     "$ref": "Environment"
+    },
+    "id": {
+     "$ref": "KeyId"
+    },
+    "key": {
+     "pattern": "^fl_(live|test)_[0-9A-Za-z]{38}$",
+     "type": "string"
+    },
+    "lastUsedAt": {
+     "oneOf": [
+      {
+       "$ref": "Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "maxLength": 100,
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "projectId": {
+     "$ref": "ProjectId"
+    },
+    "revokedAt": {
+     "oneOf": [
+      {
+       "$ref": "Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "visible": {
+     "pattern": "^[0-9A-Za-z]{8}$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "createdAt",
+    "environment",
+    "id",
+    "key",
+    "lastUsedAt",
+    "name",
+    "projectId",
+    "revokedAt",
+    "visible"
+   ],
+   "type": "object"
+  },
+  "Session": {
+   "additionalProperties": false,
+   "properties": {
+    "client": {
+     "maxLength": 60,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+     "type": "string"
+    },
+    "createdAt": {
+     "$ref": "Timestamp"
+    },
+    "current": {
+     "type": "boolean"
+    },
+    "expiresAt": {
+     "$ref": "Timestamp"
+    },
+    "id": {
+     "$ref": "SessionId"
+    },
+    "lastUsedAt": {
+     "$ref": "Timestamp"
+    }
+   },
+   "required": [
+    "client",
+    "createdAt",
+    "current",
+    "expiresAt",
+    "id",
+    "lastUsedAt"
+   ],
+   "type": "object"
+  },
+  "TimestampInput": {
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$",
+   "type": "string"
+  },
+  "ActorContext": {
+   "additionalProperties": false,
+   "properties": {
+    "role": {
+     "oneOf": [
+      {
+       "$ref": "Role"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "user": {
+     "$ref": "AppId"
+    },
+    "workspace": {
+     "$ref": "AppId"
+    }
+   },
+   "required": [
+    "role",
+    "user",
+    "workspace"
+   ],
+   "type": "object"
+  },
+  "FileName": {
+   "maxLength": 255,
+   "minLength": 1,
+   "pattern": "^[^\\u0000-\\u001f\\u007f/\\\\\\u061c\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff\\ufff9-\\ufffb\\u{e0000}-\\u{e007f}]+$",
+   "type": "string"
+  },
+  "StoredFileName": {
+   "maxLength": 255,
+   "minLength": 1,
+   "pattern": "^[^\\u0000-\\u001f\\u007f/\\\\]+$",
+   "type": "string"
+  },
+  "Metadata": {
+   "additionalProperties": {
+    "type": [
+     "string",
+     "number",
+     "boolean"
+    ]
+   },
+   "maxProperties": 16,
+   "type": "object"
+  },
+  "FileObject": {
+   "additionalProperties": false,
+   "properties": {
+    "access": {
+     "$ref": "Access"
+    },
+    "contentType": {
+     "type": "string"
+    },
+    "createdAt": {
+     "$ref": "Timestamp"
+    },
+    "id": {
+     "$ref": "FileId"
+    },
+    "metadata": {
+     "$ref": "Metadata"
+    },
+    "name": {
+     "$ref": "StoredFileName"
+    },
+    "openLinks": {
+     "minimum": 0,
+     "type": "integer"
+    },
+    "publicUrl": {
+     "format": "uri",
+     "type": "string"
+    },
+    "purgeAfter": {
+     "$ref": "Timestamp"
+    },
+    "size": {
+     "minimum": 0,
+     "type": "integer"
+    },
+    "state": {
+     "enum": [
+      "ready",
+      "trashed"
+     ],
+     "type": "string"
+    },
+    "trashedAt": {
+     "$ref": "Timestamp"
+    },
+    "updatedAt": {
+     "$ref": "Timestamp"
+    },
+    "uploadedBy": {
+     "oneOf": [
+      {
+       "$ref": "AppId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "version": {
+     "minimum": 1,
+     "type": "integer"
+    },
+    "workspace": {
+     "$ref": "AppId"
+    }
+   },
+   "required": [
+    "access",
+    "contentType",
+    "createdAt",
+    "id",
+    "metadata",
+    "name",
+    "size",
+    "state",
+    "updatedAt",
+    "uploadedBy",
+    "version",
+    "workspace"
+   ],
+   "type": "object"
+  },
+  "SignedRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "expiresAt": {
+     "$ref": "Timestamp"
+    },
+    "headers": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "method": {
+     "enum": [
+      "PUT"
+     ],
+     "type": "string"
+    },
+    "url": {
+     "format": "uri",
+     "type": "string"
+    }
+   },
+   "required": [
+    "expiresAt",
+    "headers",
+    "method",
+    "url"
+   ],
+   "type": "object"
+  },
+  "SignedPart": {
+   "additionalProperties": false,
+   "properties": {
+    "partNumber": {
+     "maximum": 10000,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "put": {
+     "$ref": "SignedRequest"
+    },
+    "size": {
+     "minimum": 1,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "partNumber",
+    "put",
+    "size"
+   ],
+   "type": "object"
+  },
+  "Upload": {
+   "additionalProperties": false,
+   "properties": {
+    "expiresAt": {
+     "$ref": "Timestamp"
+    },
+    "fileId": {
+     "$ref": "FileId"
+    },
+    "id": {
+     "$ref": "UploadId"
+    },
+    "partCount": {
+     "maximum": 10000,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "partSize": {
+     "minimum": 5242880,
+     "type": "integer"
+    },
+    "parts": {
+     "items": {
+      "$ref": "SignedPart"
+     },
+     "type": "array"
+    },
+    "put": {
+     "$ref": "SignedRequest"
+    },
+    "received": {
+     "items": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "size": {
+     "minimum": 0,
+     "type": "integer"
+    },
+    "state": {
+     "enum": [
+      "aborted",
+      "completed",
+      "expired",
+      "open"
+     ],
+     "type": "string"
+    },
+    "strategy": {
+     "enum": [
+      "multipart",
+      "single"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "expiresAt",
+    "fileId",
+    "id",
+    "size",
+    "state",
+    "strategy"
+   ],
+   "type": "object"
+  },
+  "Share": {
+   "additionalProperties": false,
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "createdAt": {
+     "$ref": "Timestamp"
+    },
+    "createdBy": {
+     "oneOf": [
+      {
+       "$ref": "AppId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "downloadCount": {
+     "minimum": 0,
+     "type": "integer"
+    },
+    "expiresAt": {
+     "$ref": "Timestamp"
+    },
+    "fileId": {
+     "$ref": "FileId"
+    },
+    "id": {
+     "$ref": "ShareId"
+    },
+    "kind": {
+     "enum": [
+      "link"
+     ],
+     "type": "string"
+    },
+    "maxDownloads": {
+     "oneOf": [
+      {
+       "maximum": 1000000,
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "revokedAt": {
+     "oneOf": [
+      {
+       "$ref": "Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "url": {
+     "format": "uri",
+     "type": "string"
+    }
+   },
+   "required": [
+    "active",
+    "createdAt",
+    "createdBy",
+    "downloadCount",
+    "expiresAt",
+    "fileId",
+    "id",
+    "kind",
+    "maxDownloads",
+    "revokedAt"
+   ],
+   "type": "object"
+  },
+  "AuditAction": {
+   "enum": [
+    "audit.export",
+    "audit.list",
+    "audit.retention",
+    "file.access",
+    "file.download",
+    "file.get",
+    "file.list",
+    "file.purge",
+    "file.restore",
+    "file.trash",
+    "link.download",
+    "settings.register",
+    "share.create",
+    "share.list",
+    "share.revoke",
+    "trash.empty",
+    "upload.abort",
+    "upload.complete",
+    "upload.create",
+    "upload.expire"
+   ],
+   "type": "string"
+  },
+  "AuditEvent": {
+   "additionalProperties": false,
+   "properties": {
+    "action": {
+     "$ref": "AuditAction"
+    },
+    "actor": {
+     "oneOf": [
+      {
+       "$ref": "AppId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at": {
+     "$ref": "Timestamp"
+    },
+    "decision": {
+     "enum": [
+      "allow",
+      "deny"
+     ],
+     "type": "string"
+    },
+    "external": {
+     "type": "boolean"
+    },
+    "fileId": {
+     "oneOf": [
+      {
+       "$ref": "FileId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "pattern": "^aud_[0-9a-hjkmnp-tv-z]{26}$",
+     "type": "string"
+    },
+    "private": {
+     "type": "boolean"
+    },
+    "reason": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "requestId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "shareId": {
+     "oneOf": [
+      {
+       "$ref": "ShareId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "uploadId": {
+     "oneOf": [
+      {
+       "$ref": "UploadId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "workspace": {
+     "$ref": "AppId"
+    }
+   },
+   "required": [
+    "action",
+    "actor",
+    "at",
+    "decision",
+    "external",
+    "fileId",
+    "id",
+    "private",
+    "reason",
+    "requestId",
+    "shareId",
+    "uploadId",
+    "workspace"
+   ],
+   "type": "object"
+  },
+  "AuditExportEvent": {
+   "additionalProperties": false,
+   "properties": {
+    "action": {
+     "$ref": "AuditAction"
+    },
+    "actor": {
+     "oneOf": [
+      {
+       "$ref": "AppId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at": {
+     "$ref": "Timestamp"
+    },
+    "decision": {
+     "enum": [
+      "allow",
+      "deny"
+     ],
+     "type": "string"
+    },
+    "external": {
+     "type": "boolean"
+    },
+    "fileId": {
+     "oneOf": [
+      {
+       "$ref": "FileId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "pattern": "^aud_[0-9]{1,19}$",
+     "type": "string"
+    },
+    "reason": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "requestId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "shareId": {
+     "oneOf": [
+      {
+       "$ref": "ShareId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "uploadId": {
+     "oneOf": [
+      {
+       "$ref": "UploadId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "workspace": {
+     "oneOf": [
+      {
+       "$ref": "AppId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "action",
+    "actor",
+    "at",
+    "decision",
+    "external",
+    "fileId",
+    "id",
+    "reason",
+    "requestId",
+    "shareId",
+    "uploadId",
+    "workspace"
+   ],
+   "type": "object"
+  }
+ },
+ "http": {
+  "POST /uploads": [
+   "201"
+  ],
+  "GET /uploads/{uploadId}": [
+   "200"
+  ],
+  "DELETE /uploads/{uploadId}": [
+   "204"
+  ],
+  "POST /uploads/{uploadId}/parts": [
+   "200"
+  ],
+  "POST /uploads/{uploadId}/complete": [
+   "200"
+  ],
+  "GET /files": [
+   "200"
+  ],
+  "GET /files/{fileId}": [
+   "200"
+  ],
+  "DELETE /files/{fileId}": [
+   "204"
+  ],
+  "POST /files/{fileId}/download-url": [
+   "200"
+  ],
+  "GET /files/{fileId}/content": [
+   "200",
+   "206"
+  ],
+  "POST /files/{fileId}/restore": [
+   "200"
+  ],
+  "PUT /files/{fileId}/access": [
+   "200"
+  ],
+  "GET /p/{fileId}/{name}": [
+   "200",
+   "206"
+  ],
+  "POST /files/{fileId}/shares": [
+   "201"
+  ],
+  "GET /files/{fileId}/shares": [
+   "200"
+  ],
+  "DELETE /shares/{shareId}": [
+   "204"
+  ],
+  "GET /l/{secret}": [
+   "200",
+   "206"
+  ],
+  "GET /audit": [
+   "200"
+  ],
+  "GET /audit/export": [
+   "200"
+  ],
+  "PUT /settings/{hash}": [
+   "204"
+  ],
+  "GET /requests/{requestId}": [
+   "200"
+  ],
+  "POST /auth/device": [
+   "200"
+  ],
+  "POST /auth/device/token": [
+   "200"
+  ],
+  "POST /auth/logout": [
+   "204"
+  ],
+  "GET /auth/sessions": [
+   "200"
+  ],
+  "DELETE /auth/sessions/{sessionId}": [
+   "204"
+  ],
+  "POST /projects": [
+   "201"
+  ],
+  "GET /projects": [
+   "200"
+  ],
+  "POST /projects/{projectId}/keys": [
+   "201"
+  ],
+  "GET /projects/{projectId}/keys": [
+   "200"
+  ],
+  "DELETE /keys/{keyId}": [
+   "204"
+  ],
+  "GET /account/plan": [
+   "200"
+  ],
+  "PUT /account/plan/spend-limit": [
+   "200"
+  ]
+ },
+ "schema": {
+  "version": 7,
+  "minReader": 6,
+  "history": [
+   {
+    "version": 1,
+    "minReader": 1
+   },
+   {
+    "version": 2,
+    "minReader": 2
+   },
+   {
+    "version": 3,
+    "minReader": 3
+   },
+   {
+    "version": 4,
+    "minReader": 4
+   },
+   {
+    "version": 5,
+    "minReader": 5
+   },
+   {
+    "version": 6,
+    "minReader": 6
+   },
+   {
+    "version": 7,
+    "minReader": 6
+   }
+  ]
+ },
+ "env": [
+  "BUCKET",
+  "CRON_SECRET",
+  "DATABASE_URL",
+  "FILELAYER_ALLOWED_ORIGINS",
+  "FILELAYER_API_KEY",
+  "FILELAYER_API_URL",
+  "FILELAYER_CREDENTIALS",
+  "FILELAYER_MIGRATE_PREVIEW",
+  "FILELAYER_PROVE_ORIGINS",
+  "FILELAYER_PUBLIC_URL",
+  "HOME",
+  "PORT",
+  "S3_ACCESS_KEY_ID",
+  "S3_BUCKET",
+  "S3_ENDPOINT",
+  "S3_PREFIX",
+  "S3_REGION",
+  "S3_SECRET_ACCESS_KEY",
+  "VERCEL_ENV"
+ ],
+ "cli": {
+  "commands": [
+   "account plan",
+   "account set_spend_limit",
+   "check",
+   "dashboard",
+   "diagnose",
+   "example",
+   "explain_error",
+   "export",
+   "init",
+   "keys create",
+   "keys list",
+   "keys revoke",
+   "login",
+   "logout",
+   "mcp",
+   "projects create",
+   "projects list",
+   "prove_isolation",
+   "sessions"
+  ],
+  "exitCodes": [
+   0,
+   1,
+   2
+  ]
+ },
+ "mcp": {
+  "init": {
+   "additionalProperties": false,
+   "properties": {
+    "apply": {
+     "default": false,
+     "type": "boolean"
+    },
+    "auth": {
+     "default": "auto",
+     "enum": [
+      "authjs",
+      "auto",
+      "clerk",
+      "custom"
+     ],
+     "type": "string"
+    },
+    "framework": {
+     "default": "auto",
+     "enum": [
+      "auto",
+      "express",
+      "next"
+     ],
+     "type": "string"
+    },
+    "live": {
+     "default": false,
+     "type": "boolean"
+    },
+    "managed": {
+     "default": false,
+     "type": "boolean"
+    },
+    "mode": {
+     "enum": [
+      "managed",
+      "selfHosted"
+     ],
+     "type": "string"
+    },
+    "name": {
+     "maxLength": 100,
+     "minLength": 1,
+     "type": "string"
+    },
+    "region": {
+     "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "check": {
+   "additionalProperties": false,
+   "properties": {
+    "baseUrl": {
+     "format": "uri",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "prove_isolation": {
+   "additionalProperties": false,
+   "properties": {
+    "a": {
+     "properties": {
+      "headers": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      }
+     },
+     "required": [
+      "headers"
+     ],
+     "type": "object"
+    },
+    "b": {
+     "properties": {
+      "headers": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      }
+     },
+     "required": [
+      "headers"
+     ],
+     "type": "object"
+    },
+    "baseUrl": {
+     "format": "uri",
+     "type": "string"
+    },
+    "mount": {
+     "default": "/api/filelayer",
+     "pattern": "^/(?!/)",
+     "type": "string"
+    }
+   },
+   "required": [
+    "a",
+    "b"
+   ],
+   "type": "object"
+  },
+  "explain_error": {
+   "additionalProperties": false,
+   "properties": {
+    "code": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code"
+   ],
+   "type": "object"
+  },
+  "example": {
+   "additionalProperties": false,
+   "properties": {
+    "auth": {
+     "default": "custom",
+     "enum": [
+      "authjs",
+      "clerk",
+      "custom"
+     ],
+     "type": "string"
+    },
+    "framework": {
+     "default": "next",
+     "enum": [
+      "express",
+      "next"
+     ],
+     "type": "string"
+    },
+    "task": {
+     "default": "setup",
+     "enum": [
+      "deploy",
+      "list",
+      "publicAsset",
+      "setup",
+      "setupManaged",
+      "share",
+      "upload"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "login": {
+   "additionalProperties": false,
+   "properties": {
+    "client": {
+     "maxLength": 60,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9 ._()+/-]+$",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "logout": {
+   "additionalProperties": false,
+   "properties": {},
+   "type": "object"
+  },
+  "keys_create": {
+   "additionalProperties": false,
+   "properties": {
+    "envFile": {
+     "default": ".env",
+     "type": "string"
+    },
+    "name": {
+     "maxLength": 100,
+     "minLength": 1,
+     "type": "string"
+    },
+    "projectId": {
+     "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "projectId"
+   ],
+   "type": "object"
+  },
+  "diagnose": {
+   "additionalProperties": false,
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "details": {
+     "type": "object"
+    },
+    "message": {
+     "type": "string"
+    },
+    "requestId": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "sessions": {
+   "additionalProperties": false,
+   "properties": {},
+   "type": "object"
+  },
+  "revoke_session": {
+   "additionalProperties": false,
+   "properties": {
+    "sessionId": {
+     "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "sessionId"
+   ],
+   "type": "object"
+  },
+  "projects_create": {
+   "additionalProperties": false,
+   "properties": {
+    "environment": {
+     "default": "test",
+     "enum": [
+      "live",
+      "test"
+     ],
+     "type": "string"
+    },
+    "name": {
+     "maxLength": 100,
+     "minLength": 1,
+     "type": "string"
+    },
+    "region": {
+     "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "region"
+   ],
+   "type": "object"
+  },
+  "projects_list": {
+   "additionalProperties": false,
+   "properties": {},
+   "type": "object"
+  },
+  "keys_list": {
+   "additionalProperties": false,
+   "properties": {
+    "projectId": {
+     "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "projectId"
+   ],
+   "type": "object"
+  },
+  "keys_revoke": {
+   "additionalProperties": false,
+   "properties": {
+    "keyId": {
+     "pattern": "^key_[0-9a-hjkmnp-tv-z]{26}$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "keyId"
+   ],
+   "type": "object"
+  },
+  "account_plan": {
+   "additionalProperties": false,
+   "properties": {},
+   "type": "object"
+  },
+  "account_set_spend_limit": {
+   "additionalProperties": false,
+   "properties": {
+    "cents": {
+     "maximum": 100000000,
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "cents"
+   ],
+   "type": "object"
+  }
+ }
+}

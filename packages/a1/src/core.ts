@@ -3,7 +3,7 @@
 // inputs and outputs are generated from it. Nothing here decides who is a member: the app says so
 // on every call, through the actor.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { ROUTES, type ActorContext, type AuditEvent, type AuditExportEvent, type FileObject, type Settings, type Share, type Upload, type Access, type Role, type SignedRequest } from './generated/api.ts';
 import { FilelayerError } from './errors.ts';
 import { decodeId, encodeId, uuidv7 } from './ids.ts';
@@ -2143,16 +2143,6 @@ export class Core {
     return this.projectId === SELF_HOSTED_PROJECT ? '' : `p/${this.projectId}/`;
   }
 
-  readonly #tokenKeys = new Map<string, Buffer>();
-  /** HMAC-SHA256(secret[kid], "filelayer-token\0" + projectId): a key that signs for one project only. */
-  #tokenKey(kid: string): Buffer | null {
-    const secret = this.#secrets.get(kid);
-    if (!secret) return null;
-    let key = this.#tokenKeys.get(kid);
-    if (!key) this.#tokenKeys.set(kid, key = createHmac('sha256', secret).update(`filelayer-token\0${this.projectId}`).digest());
-    return key;
-  }
-
   readonly #sealKeys = new Map<string, Buffer>();
   /** HKDF-SHA256(secret[kid], no salt, "filelayer-token\0f2\0" + projectId): the f2 key of one project. */
   #sealKey(kid: string): Buffer | null {
@@ -2179,17 +2169,9 @@ export class Core {
     if (parts.length === 5 && parts[0] === TOKEN_FORMAT && parts[1] === 'A256GCM') {
       const key = this.#sealKey(parts[2]!);
       json = key ? unseal(key, `${TOKEN_FORMAT}.A256GCM.${parts[2]}.${this.projectId}`, parts[3]!, parts[4]!) : null;
-    } else if (parts.length === 4 && parts[0] === TOKEN_FORMAT_ALPHA) {
-      // f1, signed but readable: accepted during the alphas for URLs in flight across an upgrade,
-      // removed before 1.0. The format of 1.0.0-alpha.0 (body.mac) was accepted through alpha.1.
-      const macKey = this.#tokenKey(parts[1]!);
-      if (macKey) {
-        // Compared as text: base64url decoding ignores the last character's spare bits, so two spellings would pass.
-        const expected = Buffer.from(createHmac('sha256', macKey).update(parts.slice(0, 3).join('.')).digest('base64url'));
-        const given = Buffer.from(parts[3]!);
-        if (given.length === expected.length && timingSafeEqual(given, expected)) json = Buffer.from(parts[2]!, 'base64url').toString('utf8');
-      }
     }
+    // f1 (signed but readable, issued up to 1.0.0-alpha.3.1) was opened during the alphas and is not from 1.0.0;
+    // the format of 1.0.0-alpha.0 (body.mac) was accepted through alpha.1.
     if (json === null) throw this.#notFound();
     let payload: { k: string; e: number; p?: string; r?: string };
     try { payload = JSON.parse(json); } catch { throw this.#notFound(); }
@@ -2235,8 +2217,6 @@ const requestContext = new AsyncLocalStorage<RequestContext>();
 
 /** The format of the core's own tokens. A new format gets a new name, and both are accepted while URLs of the old one may be in flight. */
 const TOKEN_FORMAT = 'f2';
-/** f1, HMAC-signed and readable: still opened during the alphas, never issued; removed before 1.0. */
-const TOKEN_FORMAT_ALPHA = 'f1';
 const KID = /^[a-z0-9]{1,16}$/;
 
 export type SigningSecret = string | { current: string; keys: Record<string, string> };

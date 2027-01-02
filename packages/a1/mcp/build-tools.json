@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 5df6ab2245f189e6). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 fd85d21c53e2a0fa). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -1339,7 +1339,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1353,7 +1353,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1367,7 +1367,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1383,7 +1383,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1393,7 +1393,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1403,7 +1403,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1417,7 +1417,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1431,7 +1431,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1445,7 +1445,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1461,7 +1461,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1471,7 +1471,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1481,7 +1481,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",

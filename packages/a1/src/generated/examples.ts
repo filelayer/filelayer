@@ -1,9 +1,9 @@
-// Generated from spec/filelayer.yaml (sha256 5df6ab2245f189e6). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 fd85d21c53e2a0fa). Do not edit: change the spec and run npm run generate.
 
 export const PACKAGE = "filelayer";
 
 /** What to type after npm i: name@next while this version is a pre-release. */
-export const INSTALL = "filelayer@next";
+export const INSTALL = "filelayer";
 
 export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path: string; code: string }>>>> = {
   "setup": {
@@ -11,7 +11,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "clerk": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -25,7 +25,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "authjs": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -39,7 +39,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "custom": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -55,7 +55,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "clerk": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
         },
         {
           "path": "src/filelayer.ts",
@@ -65,7 +65,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "authjs": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
         },
         {
           "path": "src/filelayer.ts",
@@ -75,7 +75,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "custom": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+          "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
         },
         {
           "path": "src/filelayer.ts",
@@ -89,7 +89,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "clerk": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+          "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -103,7 +103,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "authjs": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+          "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -117,7 +117,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "custom": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+          "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "lib/filelayer.ts",
@@ -133,7 +133,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "clerk": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+          "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "src/filelayer.ts",
@@ -143,7 +143,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "authjs": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+          "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "src/filelayer.ts",
@@ -153,7 +153,7 @@ export const EXAMPLES: Record<string, Record<string, Record<string, Array<{ path
       "custom": [
         {
           "path": "(shell)",
-          "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+          "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
         },
         {
           "path": "src/filelayer.ts",

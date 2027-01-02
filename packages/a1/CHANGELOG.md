@@ -1,13 +1,33 @@
 # Changelog
 
-Pre-releases of `filelayer` 1.0, published under the `next` dist-tag. Until
-1.0.0, any of them may change an operation, a setting, an error code or a
-format; each entry says what to change.
+From 1.0.0, `filelayer` follows semantic versioning: a change that breaks
+what 1.0.0 gives comes only in 2.0.0. The README's Stability section says what
+that covers. The 1.0.0 alphas before it, published under the `next` dist-tag,
+could change an operation, a setting, an error code or a format; their entries
+below say what to change.
 
-## Unreleased
+## 1.0.0 (3 January 2027)
 
-Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release refuses file names that can display as a different name, and times the end of a link, an upload, the trash and a retention hold by the database's clock instead of the app server's.
+Filelayer is an open source TypeScript library for the files your users upload to a SaaS app. It runs inside your app, on the Postgres you already use and an S3 compatible bucket, or on Filelayer Managed, the hosted version with the same API. Every file belongs to a workspace and a file from another workspace answers 404, share links can expire, have a download limit and be revoked one by one, and it keeps an audit trail. 1.0.0 is the first stable release: from this version the API follows semantic versioning, so a change that breaks it means 2.0.0.
 
+Since 1.0.0-alpha.6:
+
+- Breaking: a signed download URL lives 10 seconds by default, down from 60,
+  so a URL handed out just before a link is revoked or a file is trashed
+  stops sooner. `downloadUrlLifetime` still sets it. The handler checks its
+  own URLs when a request arrives: a download that started inside the
+  lifetime runs to its end, however long it takes, and a request that
+  arrives after it answers 404, a Range request to resume included. What to
+  change: nothing for a link or a button that opens the URL at once; for a
+  video or audio player that seeks with Range requests, or anything that
+  stores the URL and opens it later, set `downloadUrlLifetime` longer. In
+  Filelayer Managed a download URL lives 60 seconds by default, not 10, and
+  Managed does not lower it without telling its customers first.
+- Breaking: a `/_get/` or `/_put/` URL in format f1, the signed but readable
+  format that the alphas up to 1.0.0-alpha.3.1 issued, answers 404. The
+  alphas still opened one, for URLs in flight across an upgrade; no release
+  has issued one since 1.0.0-alpha.4, which issues f2. What to change: ask
+  for a new URL.
 - Breaking: `uploads.create` refuses a `name` with an invisible formatting
   character, with the same `400 invalid_argument` (`param: "body.name"`) as a
   slash or a control character. Refused: bidirectional marks and overrides
@@ -754,9 +774,9 @@ published tarball, without credentials, so these were not tried.
 - The README published with the package is written for people who install
   it.
 - Every install line (README, `llms.txt`, `llms-full.txt`, the Agent Skill,
-  the MCP examples and the output of `npx filelayer init`) says
-  `npm i filelayer@next` while 1.0 is a pre-release. Without `@next`, npm
-  installs the `latest` dist-tag, not this version.
+  the MCP examples and the output of `npx filelayer init`) installs
+  `filelayer@next` while 1.0 is a pre-release. Without `@next`, npm installs
+  the `latest` dist-tag, not this version.
 - `npx filelayer init` with Next.js and Clerk: when the middleware protects
   every route except a list of public ones, init adds `/api/filelayer/(.*)`
   (and, self-hosted, the cleanup route) to that list. When the list has

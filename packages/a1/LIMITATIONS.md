@@ -32,9 +32,11 @@ private file is its uploader's: `adminPrivateAccess` is `none` by default, and
 admins and owners see someone else's private file only once you set it to
 `read`.
 
-**This is a pre-release.** Until 1.0.0, any alpha may change an operation, a
-setting, an error code, the schema or a format; CHANGELOG.md says what changed
-and what to do. `migrate()` updates the schema in place.
+**The API follows semantic versioning from 1.0.0, and only the API.** The
+README's Stability section lists what that covers. The database tables, the
+text the CLI prints and the format of the project archive `export` writes are
+not covered; `migrate()` updates the schema in place. No check compares one
+release's behaviour with another's: only their types.
 
 ## Sharing
 
@@ -43,7 +45,7 @@ and what to do. `migrate()` updates the schema in place.
 - A link's download limit counts every GET. A mail or chat service that opens
   links to check them uses a download, and a link with `maxDownloads: 1` can be
   used up before the person opens it. HEAD does not count.
-- A signed download URL keeps working for `downloadUrlLifetime` (60 seconds by
+- A signed download URL keeps working for `downloadUrlLifetime` (10 seconds by
   default) after it was issued, even if the file is trashed or the link is
   revoked in that time. Self-hosted with `delivery: "proxy"`, links,
   `files.content` and public files are streamed by the handler and checked on
@@ -55,6 +57,8 @@ and what to do. `migrate()` updates the schema in place.
   download, each Range request of a video player too. A `files.downloadUrl`
   URL still keeps its lifetime. Managed's content domain does not check
   revocations: its URLs live `downloadUrlLifetime`, at most 5 minutes.
+- In Filelayer Managed a download URL lives 60 seconds by default, not 10,
+  and Managed does not lower it without telling its customers first.
 - Changing a file to private from workspace or public revokes its links,
   unless `files.setAccess` is given `revokeLinks: false`. Setting private on a
   file already private, or making a file workspace or public, keeps them,
@@ -73,7 +77,7 @@ and what to do. `migrate()` updates the schema in place.
 - It only takes access away. It cannot give access that Filelayer's rules do
   not, and it is not a way to share with specific people.
 - A signed download URL issued while the rule allowed keeps working for
-  `downloadUrlLifetime` (60 seconds by default), even if the rule would refuse
+  `downloadUrlLifetime` (10 seconds by default), even if the rule would refuse
   by then.
 - No cache: it is asked on every access, and for every row of every page of
   `files.list`. A page can come back shorter than `limit`, or empty with a
