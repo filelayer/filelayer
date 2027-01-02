@@ -282,14 +282,19 @@ export function ensureGitignored(cwd: string, name = '.env'): boolean {
   return true;
 }
 
-/** FILELAYER_API_KEY=<key> in .env (or file): replaces an empty or old line, keeps every other line. Mode 600 when it creates the file. */
-export function writeEnvKey(cwd: string, key: string, file = '.env'): void {
+/**
+ * FILELAYER_API_KEY=<key> in .env (or file): replaces an empty or old line, keeps every other line.
+ * Mode 600 when it creates the file. D250 (area 4, finding 3): an existing file keeps only its
+ * owner's read and write bits, since it now holds the key; when that changes its mode, `tightened`
+ * says from what to what.
+ */
+export function writeEnvKey(cwd: string, key: string, file = '.env'): { tightened?: string } {
   const path = join(cwd, file);
   const line = `FILELAYER_API_KEY=${key}`;
   if (!existsSync(path)) {
     const fd = openSync(path, 'wx', 0o600);
     try { writeSync(fd, `${line}\n`); } finally { closeSync(fd); }
-    return;
+    return {};
   }
   const text = readFileSync(path, 'utf8');
   const lines = text.split('\n');
@@ -301,9 +306,13 @@ export function writeEnvKey(cwd: string, key: string, file = '.env'): void {
   }
   const tmp = `${path}.${process.pid}.tmp`;
   rmSync(tmp, { force: true });
-  const fd = openSync(tmp, 'wx', statSync(path).mode & 0o777);
+  const before = statSync(path).mode & 0o777;
+  const fd = openSync(tmp, 'wx', before & 0o600);
   try { writeSync(fd, lines.join('\n')); } finally { closeSync(fd); }
   renameSync(tmp, path);
+  const after = statSync(path).mode & 0o777;
+  const octal = (m: number) => `0${m.toString(8).padStart(3, '0')}`;
+  return after !== before ? { tightened: `Permissions of ${file} tightened from ${octal(before)} to ${octal(after)}: it holds the key now, so only you can read it.` } : {};
 }
 
 export interface ProvisionResult {
@@ -311,6 +320,8 @@ export interface ProvisionResult {
   key: { id: string; visible: string };
   gitignore: 'added' | 'already';
   env: '.env';
+  /** When .env existed and others could read it: its mode was tightened (writeEnvKey). */
+  permissions?: string;
 }
 
 /**
@@ -329,7 +340,7 @@ export async function provisionManaged(input: { cwd: string; name: string; regio
   const added = ensureIgnoredOrStop(input.cwd, '.env') === 'added';
   const project = await accountCall<ProvisionResult['project']>('projects.create', { body: { name: input.name.slice(0, 100) || 'app', ...(input.region ? { region: input.region } : {}), environment: input.live ? 'live' : 'test' } }, { ...options, apiUrl, token: c.accountToken });
   const key = await createKeyInto({ cwd: input.cwd, projectId: project.id, name: 'init' }, options);
-  return { project, key: { id: key.id, visible: key.visible }, gitignore: added ? 'added' : 'already', env: '.env' };
+  return { project, key: { id: key.id, visible: key.visible }, gitignore: added ? 'added' : 'already', env: '.env', ...(key.permissions ? { permissions: key.permissions } : {}) };
 }
 
 /** The session of login for this API, or the error that says to sign in. */
@@ -351,13 +362,13 @@ function envFileOf(file: string | undefined): string {
  * keys_create: the file listed in .gitignore first, then the key created and written to it. The key
  * goes from the API's answer to the file and is not returned.
  */
-export async function createKeyInto(input: { cwd: string; projectId: string; name?: string; envFile?: string }, options: AccountOptions): Promise<{ id: string; projectId: string; environment: 'live' | 'test'; visible: string; written: string; api: string; warning?: string }> {
+export async function createKeyInto(input: { cwd: string; projectId: string; name?: string; envFile?: string }, options: AccountOptions): Promise<{ id: string; projectId: string; environment: 'live' | 'test'; visible: string; written: string; api: string; warning?: string; permissions?: string }> {
   const c = session(options);
   const file = envFileOf(input.envFile);
   assertPlainFiles(input.cwd, file);
   ensureIgnoredOrStop(input.cwd, file);
   const k = await accountCall<{ id: string; projectId: string; environment: 'live' | 'test'; key: string; visible: string }>('keys.create', { path: { projectId: input.projectId }, body: input.name ? { name: input.name } : {} }, { ...options, apiUrl: c.apiUrl, token: c.accountToken });
-  writeEnvKey(input.cwd, k.key, file);
+  const written = writeEnvKey(input.cwd, k.key, file);
   // Which API the key is for, and a warning when the app's SDK will call another one.
   const app = appApiUrl(input.cwd, options.env ?? process.env);
   const api = c.apiUrl.replace(/\/+$/, '');
@@ -365,7 +376,7 @@ export async function createKeyInto(input: { cwd: string; projectId: string; nam
   const warning = api !== app.api
     ? `This key is for ${key}, the API of the session of filelayer login, but the app's SDK calls ${sdk} (${app.from})${shell ? `; this shell sets FILELAYER_API_URL to ${shell}, which only an app started from this shell gets` : ''}, and ${sdk} will refuse it as unauthenticated. Sign in to ${sdk} and create the key again, or set FILELAYER_API_URL in the app's .env.`
     : undefined;
-  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file, api: key, ...(warning ? { warning } : {}) };
+  return { id: k.id, projectId: k.projectId, environment: k.environment, visible: k.visible, written: file, api: key, ...(warning ? { warning } : {}), ...(written.tightened ? { permissions: written.tightened } : {}) };
 }
 
 /**

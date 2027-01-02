@@ -18,6 +18,43 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   (U+200C, U+200D) and variation selectors are allowed: Persian, Indic
   scripts and emoji need them. What to change: remove those characters from a
   name before the upload, or show the user the error.
+- Breaking: `prove_isolation` called by an agent, through MCP, sends the two
+  sessions only to this machine (`localhost`, a name under `.localhost`,
+  `127.0.0.0/8`, `[::1]`) or to an origin named in `FILELAYER_PROVE_ORIGINS`
+  in the MCP server's environment, and answers `invalid_argument`
+  (`param: "baseUrl"`) for any other, before sending anything. No call can
+  name the origin itself. At the CLI and through MCP, every request that
+  carries a session goes to `baseUrl`'s origin: `mount` is a path that starts
+  with one `/`, and one such as `@evil.example` is `invalid_argument`
+  (`param: "mount"`). The upload of the test file's bytes goes to the URL the
+  app answers, with no session. In
+  1.0.0-alpha.6 an instruction injected into the agent could change `baseUrl`,
+  or set `mount` to `@` and a host, and send two users' sessions to a host of
+  its own. What to change: to run it from an agent against a deployed app, add
+  that origin to `FILELAYER_PROVE_ORIGINS` in the MCP client's settings for
+  the server. `npx filelayer prove_isolation` in a terminal still sends them
+  to any `--baseUrl`.
+- `npx filelayer init --apply` writes only inside the project's folder. In
+  1.0.0-alpha.6, a `package.json` whose `main` was `../outside.ts` or an
+  absolute path made it edit that file, outside the project, if it called
+  `express()`; a link inside the project that led out of it (the entry, a
+  folder such as `src`, or a dangling link) was followed too. init now skips
+  such an entry, and says of any file it would have written through such a
+  path that it did not write it. Nothing to change.
+- `keys create` and `init --managed --apply` tighten an existing `.env` (or
+  the `envFile` given) to the owner's read and write bits when they write the
+  key into it, and the answer's new `permissions` field says from what to
+  what, such as `0644` to `0600`; `init` also prints it first. In
+  1.0.0-alpha.6 an existing file kept its mode, so a `.env` others could read
+  held the key readable by them. A file it creates was already `0600`.
+  Nothing to change.
+- With a store that cannot sign (`memory()`, `disk()`, `r2()`), a part of a
+  multipart upload that arrives after the upload was completed or aborted is
+  `409 upload_closed` and leaves nothing in the store. In 1.0.0-alpha.6 such a
+  part answered 200 and its `.part-N` object stayed for good, and so did one
+  that landed while `uploads.complete` was between deleting the parts and
+  marking the upload completed: complete now deletes them after. The
+  completed file's bytes were never affected. Nothing to change.
 - Breaking: `COPY_PROBE_PREFIX` is no longer exported from `filelayer`. It
   was the folder name `filelayer check` and the S3 store use for their probe,
   and not meant as API; it stays `filelayer-probe/` in the bucket. What to

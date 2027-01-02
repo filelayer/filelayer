@@ -25,9 +25,27 @@ export interface ProveOutput {
 
 interface Answer { status: number; code?: string; json: any; line: string }
 
+/**
+ * D250 (area 4, finding 1): the origin of a baseUrl that is not this machine, or null for
+ * localhost, a name under .localhost, 127.0.0.0/8 and [::1]. Through MCP, prove_isolation sends the
+ * sessions only to this machine or to an origin the person named in FILELAYER_PROVE_ORIGINS (cli.ts).
+ * Throws a TypeError for a baseUrl that is not a URL.
+ */
+export function remoteOrigin(baseUrl: string): string | null {
+  const u = new URL(baseUrl);
+  const h = u.hostname.toLowerCase();
+  const local = h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+  return local ? null : u.origin;
+}
+
 export async function proveIsolation(input: ProveInput): Promise<ProveOutput> {
   const base = (input.baseUrl ?? 'http://localhost:3000').replace(/\/+$/, '');
   const mount = (input.mount ?? '/api/filelayer').replace(/\/+$/, '');
+  // Every request goes to base + mount + a path: its origin must be baseUrl's. A mount such as
+  // "@evil.example" made http://localhost:3000@evil.example, whose host is evil.example (06, C4.1).
+  const origin = new URL(base).origin;
+  const requested = new URL(`${base}${mount}/uploads`).origin;
+  if (requested !== origin) throw new TypeError(`mount sends the requests to ${requested}, not to baseUrl's ${origin}. Nothing was sent. mount is a path that starts with one "/", such as /api/filelayer.`);
   const checks: Check[] = [];
   const api = async (who: Record<string, string> | null, method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<Answer> => {
     const line = `${method} ${mount}${path}`;

@@ -220,3 +220,110 @@ test('D167: export is CLI only. It is not in mcp/build-tools.json, the MCP serve
   const { readdirSync } = await import('node:fs');
   assert.ok(!readdirSync(cwd).includes('exp'), 'nothing written');
 });
+
+// D250 (Codex area 4, finding 1; 06 triage C4.1): an instruction injected into the agent changes
+// baseUrl, and prove_isolation sends the two users' sessions there. Through MCP the sessions go to
+// this machine only, or to an origin named in FILELAYER_PROVE_ORIGINS in the server's environment.
+import { remoteOrigin } from '../src/build-tools/prove-isolation.ts';
+
+async function withFetchSpy<T>(fn: (calls: string[]) => Promise<T>): Promise<T> {
+  const calls: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string | URL | Request) => { calls.push(String(u instanceof Request ? u.url : u)); return new Response('{}', { status: 500 }); }) as typeof fetch;
+  try { return await fn(calls); } finally { globalThis.fetch = real; }
+}
+
+test('D250 C4.1: remoteOrigin says which baseUrls are this machine, and lookalikes are not', () => {
+  for (const local of ['http://localhost:3000', 'http://LOCALHOST', 'http://app.localhost:5173', 'http://127.0.0.1:8787', 'http://127.1.2.3', 'http://[::1]:3000', 'http://2130706433/']) assert.equal(remoteOrigin(local), null, local);
+  for (const [url, origin] of [['https://app.example.com/x', 'https://app.example.com'], ['http://localhost.evil.example', 'http://localhost.evil.example'], ['http://127.0.0.1.evil.example:81', 'http://127.0.0.1.evil.example:81'], ['http://10.0.0.5:3000', 'http://10.0.0.5:3000'], ['http://169.254.169.254', 'http://169.254.169.254'], ['http://0.0.0.0:3000', 'http://0.0.0.0:3000']]) assert.equal(remoteOrigin(url!), origin, url);
+  assert.throws(() => remoteOrigin('not a url'), TypeError);
+});
+
+test('D250 C4.1: through MCP, prove_isolation sends no session to another host unless the server environment names its origin; the CLI does', async () => {
+  const a = { headers: { cookie: 'session=a' } };
+  const b = { headers: { cookie: 'session=b' } };
+  const home = temp();
+  await withFetchSpy(async (calls) => {
+    for (const baseUrl of ['https://app.example.com', 'http://localhost.evil.example:3000', 'http://10.0.0.5:3000']) {
+      const out = await run('prove_isolation', { baseUrl, a, b }, { via: 'mcp', env: { HOME: home } });
+      assert.equal(out.ok, false, baseUrl);
+      const error = (out.output as { error: { code: string; param: string; message: string } }).error;
+      assert.equal(error.code, 'invalid_argument');
+      assert.equal(error.param, 'baseUrl');
+      assert.match(error.message, /only to this machine .* or to an origin named in FILELAYER_PROVE_ORIGINS/);
+      assert.ok(!JSON.stringify(out).includes('session='), 'no session in the answer');
+    }
+    const bad = await run('prove_isolation', { baseUrl: 'not a url', a, b }, { via: 'mcp', env: { HOME: home } });
+    assert.match((bad.output as { error: { message: string } }).error.message, /baseUrl is not a URL/);
+    // Another origin named, or the same host on another port or scheme, is still refused.
+    const other = await run('prove_isolation', { baseUrl: 'https://app.example.com', a, b }, { via: 'mcp', env: { HOME: home, FILELAYER_PROVE_ORIGINS: 'https://other.example.com, http://app.example.com, https://app.example.com:8443' } });
+    assert.equal(other.ok, false);
+    assert.deepEqual(calls, [], 'nothing was sent');
+  });
+  // Named by the person (with a path and a trailing slash, as pasted from a browser): the run goes there.
+  await withFetchSpy(async (calls) => {
+    const out = await run('prove_isolation', { baseUrl: 'https://app.example.com', a, b }, { via: 'mcp', env: { HOME: home, FILELAYER_PROVE_ORIGINS: 'https://staging.example.com,https://app.example.com/' } });
+    assert.equal((out.output as { error?: unknown }).error, undefined);
+    assert.equal(calls[0], 'https://app.example.com/api/filelayer/uploads');
+  });
+  // This machine needs nothing named.
+  await withFetchSpy(async (calls) => {
+    await run('prove_isolation', { baseUrl: 'http://127.0.0.1:9', a, b }, { via: 'mcp', env: { HOME: home } });
+    assert.equal(calls[0], 'http://127.0.0.1:9/api/filelayer/uploads');
+  });
+  // The CLI is the person's own: it sends the sessions where baseUrl says, as before.
+  await withFetchSpy(async (calls) => {
+    await run('prove_isolation', { baseUrl: 'https://app.example.com', a, b }, { env: { HOME: home } });
+    assert.equal(calls[0], 'https://app.example.com/api/filelayer/uploads');
+  });
+});
+
+test('D250 C4.1: an MCP call cannot name the origin itself: FILELAYER_PROVE_ORIGINS is not an argument of prove_isolation', { timeout: 30_000 }, async () => {
+  const client = await connect(temp(), temp());
+  try {
+    await assert.rejects(client.callTool({ name: 'prove_isolation', arguments: { baseUrl: 'https://app.example.com', FILELAYER_PROVE_ORIGINS: 'https://app.example.com', a: { headers: {} }, b: { headers: {} } } }), /not an argument of this tool/);
+    const refused = (await client.callTool({ name: 'prove_isolation', arguments: { baseUrl: 'https://app.example.com', a: { headers: { cookie: 'session=a' } }, b: { headers: { cookie: 'session=b' } } } })) as CallResult;
+    assert.equal(refused.isError, true);
+    assert.match(JSON.stringify(refused), /FILELAYER_PROVE_ORIGINS/);
+  } finally { await client.close(); }
+});
+
+// 06 (C4.1, review of 9e9134a5): only baseUrl was checked, and mount "@evil.example" made the URL
+// http://localhost:3000@evil.example/..., whose host is evil.example. Every request now goes to
+// baseUrl's origin, and mount is a path that starts with one "/".
+import { proveIsolation } from '../src/build-tools/index.ts';
+
+test('C4.1 mount: a mount that names a host is refused at the CLI and through MCP, and the library sends nothing to another origin', async () => {
+  const a = { headers: { cookie: 'session=a' } };
+  const b = { headers: { cookie: 'session=b' } };
+  const home = temp();
+  await withFetchSpy(async (calls) => {
+    for (const mount of ['@evil.example', '@evil.example/api', '//evil.example', 'evil.example', 'api/filelayer']) {
+      for (const via of ['mcp', 'cli'] as const) {
+        const out = await run('prove_isolation', { baseUrl: 'http://localhost:3000', mount, a, b }, { via, env: { HOME: home } });
+        assert.equal(out.ok, false, `${via} ${mount}`);
+        const error = (out.output as { error: { code: string; param: string } }).error;
+        assert.deepEqual([error.code, error.param], ['invalid_argument', 'mount'], `${via} ${mount}`);
+      }
+    }
+    // The library itself, which the CLI's format rule does not guard: the origin actually requested.
+    for (const mount of ['@evil.example', '@evil.example/api', ':1@evil.example']) {
+      await assert.rejects(proveIsolation({ baseUrl: 'http://localhost:3000', mount, a, b }), /mount sends the requests to http:\/\/evil\.example, not to baseUrl's http:\/\/localhost:3000\. Nothing was sent\./, mount);
+    }
+    assert.deepEqual(calls, [], 'nothing was sent');
+  });
+  // A mount that is a path goes to baseUrl's origin.
+  await withFetchSpy(async (calls) => {
+    await run('prove_isolation', { baseUrl: 'http://127.0.0.1:9', mount: '/custom/fl', a, b }, { via: 'mcp', env: { HOME: home } });
+    assert.equal(calls[0], 'http://127.0.0.1:9/custom/fl/uploads');
+  });
+});
+
+test('C4.1 mount: the MCP schema refuses a mount that does not start with one "/"', { timeout: 30_000 }, async () => {
+  const client = await connect(temp(), temp());
+  try {
+    for (const mount of ['@evil.example', '//evil.example']) {
+      await assert.rejects(client.callTool({ name: 'prove_isolation', arguments: { baseUrl: 'http://localhost:3000', mount, a: { headers: {} }, b: { headers: {} } } }), /arguments\.mount does not have the expected form/, mount);
+    }
+  } finally { await client.close(); }
+});
