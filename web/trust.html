@@ -160,7 +160,7 @@
 <p>Filelayer follows an explicit engineering and release process.</p>
 <p>GitHub requires:</p>
 <ul><li>Every change to <code>main</code> must arrive through a pull request.</li>
-<li>CI must pass before changes can be merged; it runs every check of <code>npm run verify</code> except a local release stamp (62 checks).</li>
+<li>CI must pass before changes can be merged; it runs every check of <code>npm run verify</code> except a local release stamp (64 checks).</li>
 <li>Every npm release waits for approval from the maintainer's account.</li></ul>
 <p>Our process adds:</p>
 <ul><li>Every change is also reviewed by an audit agent that did not author it.</li>
@@ -175,7 +175,7 @@
 <p>It receives security fixes only. Everything in this section is about it, at version 0.38.2.</p>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th></th></tr></thead>
-<tbody><tr><td>Tests</td><td>907 across 179 suites, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17</td></tr>
+<tbody><tr><td>Tests</td><td>908 across 179 suites, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17</td></tr>
 <tr><td>Adversarial suite</td><td>Our own 26 attacks find no breach in the current version (<a href="https://github.com/filelayer/filelayer/security/advisories" rel="noopener">advisories</a>)</td></tr>
 <tr><td>Live Cloudflare R2</td><td>14 tests every commit, and 15 once a day</td></tr>
 <tr><td>Live AWS S3</td><td>14 tests every commit, and 15 once a day, <code>eu-north-1</code> only</td></tr>
