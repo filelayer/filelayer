@@ -285,7 +285,7 @@ types:
   StoredFileName:
     description: >-
       A file's name as stored, in an answer. The same as FileName, except that a file uploaded before
-      1.0.0-alpha.7 may hold an invisible formatting character FileName now refuses: it is kept and
+      1.0.0 may hold an invisible formatting character FileName now refuses: it is kept and
       shown as it was, never changed. Escape a name when you display it.
     type: string
     minLength: 1

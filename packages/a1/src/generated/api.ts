@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 fd85d21c53e2a0fa). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 5ec8c33a6a031eb5). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -119,7 +119,7 @@ export type ActorContext = {
 /** A label, not a path. Two files may share a name. Control characters, slashes and invisible formatting characters that can make a name display as a different one are refused: bidirectional marks and overrides (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069), zero-width and invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear annotation (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). Joiners (U+200C, U+200D) and variation selectors are allowed: scripts and emoji need them. */
 export type FileName = string;
 
-/** A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0-alpha.7 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it. */
+/** A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it. */
 export type StoredFileName = string;
 
 /** Free key-value data of the application. At most 16 keys and 2048 bytes as JSON. */
