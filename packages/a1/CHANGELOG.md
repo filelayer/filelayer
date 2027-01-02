@@ -43,6 +43,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   1.0.0-alpha.6 an existing file kept its mode, so a `.env` others could read
   held the key readable by them. A file it creates was already `0600`.
   Nothing to change.
+- With a store that cannot sign (`memory()`, `disk()`, `r2()`), a part of a
+  multipart upload that arrives after the upload was completed or aborted is
+  `409 upload_closed` and leaves nothing in the store. In 1.0.0-alpha.6 such a
+  part answered 200 and its `.part-N` object stayed for good, and so did one
+  that landed while `uploads.complete` was between deleting the parts and
+  marking the upload completed: complete now deletes them after. The
+  completed file's bytes were never affected. Nothing to change.
 - Files already stored keep their names. Answers now describe a name with
   `StoredFileName`, which is `FileName` without the new refusals, so a file
   uploaded before this release still lists, reads and downloads.

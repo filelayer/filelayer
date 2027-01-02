@@ -169,6 +169,13 @@ and what to do. `migrate()` updates the schema in place.
   `jobs.run` does not look for them. One is safe to delete once its upload has
   completed, been aborted or expired, unless `filelayer.file_version.storage_key`
   names it.
+- With a store that cannot sign, the parts of a multipart upload are objects
+  named like the file's key followed by `.part-` and the part's number.
+  Completing or aborting the upload deletes them, and a part that arrives
+  after that deletes itself. A process that ends between claiming the upload
+  and deleting them, or between writing a part and checking the upload again,
+  leaves them, and `jobs.run` does not look for them either. They are safe to
+  delete once their upload has completed, been aborted or expired.
 - With `s3()`, moving a file's bytes has no time limit: the upload's bytes
   that the app sends on to the store, and a download's bytes read from it.
   Every other call to the store is limited to 10 seconds (completing an
