@@ -50,9 +50,18 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const UA = { 'user-agent': 'filelayer-check-mcp-registry-live' };
 
-const serverJson = JSON.parse(readFileSync(join(ROOT, 'server.json'), 'utf8'));
+// --server <dir> reads <dir>/server.json and <dir>/package.json instead of the root entry and
+// packages/core (packages/a1 for dev.filelayer/filelayer). --version <v> asks a narrower question,
+// the one the release job asks right after publishing: is THIS version in the registry, active?
+// isLatest is printed, not required: the registry decides it (for a pre-release of a new name it
+// is expected, never assumed).
+const argAfter = (flag) => { const i = process.argv.indexOf(flag); return i < 0 ? null : process.argv[i + 1] ?? ''; };
+const SERVER_DIR = argAfter('--server');
+const WANT_VERSION = argAfter('--version');
+if (SERVER_DIR === '' || WANT_VERSION === '') { console.error('check-mcp-registry-live: --server and --version each need a value'); process.exit(2); }
+const serverJson = JSON.parse(readFileSync(join(ROOT, SERVER_DIR ?? '.', 'server.json'), 'utf8'));
 const NAME = serverJson.name;
-const PKG = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8')).name;
+const PKG = JSON.parse(readFileSync(join(ROOT, SERVER_DIR ?? 'packages/core', 'package.json'), 'utf8')).name;
 
 /** The MCP registry's entry for our name, or a reason it could not be read. */
 async function mcpEntry() {
@@ -95,6 +104,13 @@ async function mcpEntry() {
   }
 
   const OFFICIAL = 'io.modelcontextprotocol.registry/official';
+  if (WANT_VERSION !== null) {
+    const exact = mine.filter((x) => x.server.version === WANT_VERSION);
+    if (exact.length !== 1) return { error: `${exact.length} entr(ies) of ${NAME} are at ${WANT_VERSION}; versions present: ${mine.map((x) => x.server.version).join(', ')}` };
+    const meta = exact[0].meta[OFFICIAL] ?? {};
+    if (meta.status !== 'active') return { error: `${NAME} ${WANT_VERSION} is in the registry with status ${JSON.stringify(meta.status ?? null)}, not active` };
+    return { version: WANT_VERSION, isLatest: meta.isLatest ?? null };
+  }
   const latest = mine.filter((x) => x.meta[OFFICIAL]?.isLatest === true);
   if (latest.length !== 1) {
     return {
@@ -166,6 +182,11 @@ const entry = await mcpEntry();
 if (entry.error) {
   console.error(`\ncheck-mcp-registry-live: ${entry.error}\n`);
   process.exit(1);
+}
+
+if (WANT_VERSION !== null) {
+  console.log(`check-mcp-registry-live: clean. The MCP registry has ${NAME} ${entry.version}, status active; isLatest is ${JSON.stringify(entry.isLatest)}.`);
+  process.exit(0);
 }
 
 let latest;

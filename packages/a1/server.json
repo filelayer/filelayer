@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.filelayer/filelayer",
+  "title": "Filelayer (1.0 alpha)",
+  "description": "Set up, check and prove private file uploads per customer workspace in Next.js or Express. Alpha.",
+  "websiteUrl": "https://filelayer.dev",
+  "repository": {
+    "url": "https://github.com/filelayer/filelayer",
+    "source": "github",
+    "subfolder": "packages/a1"
+  },
+  "version": "1.0.0-alpha.6",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "filelayer",
+      "version": "1.0.0-alpha.6",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "FILELAYER_API_URL",
+          "description": "The Filelayer Managed API the account tools call: https, or http to localhost only.",
+          "default": "https://api.filelayer.dev"
+        },
+        {
+          "name": "FILELAYER_CREDENTIALS",
+          "description": "The file where login saves the Managed session and the account tools read it.",
+          "default": "~/.config/filelayer/credentials"
+        }
+      ]
+    }
+  ]
+}

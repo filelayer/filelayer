@@ -61,6 +61,10 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   entry with a plain `const app = express()`, and otherwise prints the two
   lines to add. The README said it wrote the route that mounts the handler,
   which an Express app with a JavaScript entry does not get.
+- `package.json` carries `mcpName` (`dev.filelayer/filelayer`), the name the
+  MCP registry reads from the published package to check that an entry for
+  `npx filelayer mcp` belongs to it. The entry `dev.filelayer/core` stays the
+  one for `@filelayer/core`. Nothing to change.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 

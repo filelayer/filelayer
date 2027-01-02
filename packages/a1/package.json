@@ -1,6 +1,7 @@
 {
   "name": "filelayer",
   "version": "1.0.0-alpha.6",
+  "mcpName": "dev.filelayer/filelayer",
   "description": "The file layer for SaaS applications: private uploads, workspace permissions, expiring share links and audit, on your own Postgres and S3-compatible bucket.",
   "license": "Apache-2.0",
   "repository": {

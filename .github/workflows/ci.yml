@@ -296,6 +296,12 @@ jobs:
       - name: The filelayer tarball's README and install lines are for people who install it
         run: npm run check:a1-package-docs
 
+      # filelayer's entry in the official MCP registry (dev.filelayer/filelayer): packages/a1/server.json
+      # names the version, the package and the variables the server reads, and the tarball's
+      # package.json carries the mcpName the registry checks against it.
+      - name: filelayer's MCP registry entry agrees with the package it names
+        run: npm run check:a1-registry
+
       # The A1 guides are generated from the specification filelayer@1.0.0-alpha.1
       # was built from, pinned in docs/a1-guides/spec by the hash the published
       # package names. This also downloads that version from npm and checks that

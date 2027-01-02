@@ -18,6 +18,11 @@
  * npm has accepted becomes visible within minutes, so the guard now waits for
  * it, a bounded time, and still refuses if it never appears.
  *
+ * --prefer-online, because npm caches the packument it fetched: on a long wait
+ * (the filelayer package appears only after a maintainer approves its staged
+ * version) every ask after the first could be answered from that cache, without
+ * the version, until the cache expired.
+ *
  * The lookup is injectable so --self-test can show the loop failing on a version
  * that never becomes visible, passing on one that appears late, and respecting
  * its bound, without touching the network.
@@ -26,7 +31,7 @@ import { execFile } from 'node:child_process';
 
 function npmView(pkg, version) {
   return new Promise((resolve) => {
-    execFile('npm', ['view', `${pkg}@${version}`, 'version'], { timeout: 60_000 }, (err, stdout, stderr) => {
+    execFile('npm', ['view', `${pkg}@${version}`, 'version', '--prefer-online'], { timeout: 60_000 }, (err, stdout, stderr) => {
       const out = String(stdout).trim();
       if (!err && out === version) return resolve({ ok: true, said: out });
       const lines = String(stderr || stdout || (err && err.message) || '')
