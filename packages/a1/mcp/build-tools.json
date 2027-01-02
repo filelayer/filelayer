@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 66e48d040806015b). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 3313df746e648573). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -550,6 +550,10 @@
           "api": {
             "type": "string",
             "description": "The API the key is for: the one of the session of login."
+          },
+          "permissions": {
+            "type": "string",
+            "description": "Only when the file existed and others could read it: its permissions were tightened to the owner's, and this says from what to what."
           },
           "warning": {
             "type": "string",

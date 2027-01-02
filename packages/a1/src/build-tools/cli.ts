@@ -316,6 +316,8 @@ export async function run(tool: string | undefined, input: Record<string, unknow
       }
       const { name: _n, region: _r, live: _l, ...initInput } = input;
       const out = init(initInput as Parameters<typeof init>[0], { cwd, env: provisioned ? { ...env, FILELAYER_API_KEY: 'set' } : env });
+      const tightened = (provisioned as { permissions?: string } | null)?.permissions;
+      if (tightened) out.next.unshift(tightened);
       return { output: provisioned ? { ...out, managed: provisioned } : out, ok: true };
     }
     case 'login': {

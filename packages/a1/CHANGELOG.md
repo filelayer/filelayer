@@ -36,6 +36,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   folder such as `src`, or a dangling link) was followed too. init now skips
   such an entry, and says of any file it would have written through such a
   path that it did not write it. Nothing to change.
+- `keys create` and `init --managed --apply` tighten an existing `.env` (or
+  the `envFile` given) to the owner's read and write bits when they write the
+  key into it, and the answer's new `permissions` field says from what to
+  what, such as `0644` to `0600`; `init` also prints it first. In
+  1.0.0-alpha.6 an existing file kept its mode, so a `.env` others could read
+  held the key readable by them. A file it creates was already `0600`.
+  Nothing to change.
 - Files already stored keep their names. Answers now describe a name with
   `StoredFileName`, which is `FileName` without the new refusals, so a file
   uploaded before this release still lists, reads and downloads.
