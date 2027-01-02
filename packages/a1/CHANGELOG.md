@@ -12,6 +12,10 @@ Filelayer is an open source TypeScript library for the files your users upload t
 
 Since 1.0.0-alpha.6:
 
+- Breaking: a `/_get/` or `/_put/` URL in format f1, the signed but readable
+  format that 1.0.0-alpha.2 and earlier issued, answers 404. The alphas
+  still opened one, for URLs in flight across an upgrade; no release has
+  issued one since alpha.2. What to change: ask for a new URL.
 - Breaking: `uploads.create` refuses a `name` with an invisible formatting
   character, with the same `400 invalid_argument` (`param: "body.name"`) as a
   slash or a control character. Refused: bidirectional marks and overrides

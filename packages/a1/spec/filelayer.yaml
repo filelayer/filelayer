@@ -1284,7 +1284,7 @@ sdk:
             format: they carry the storage key in the path and, on download, the name in the
             disposition parameter. A random 96-bit IV per URL keeps one key safe for about 2^32 URLs;
             rotate well before that. URLs of format f1 (signed but readable, issued up to
-            1.0.0-alpha.2) are still accepted during the alphas and not after 1.0.
+            1.0.0-alpha.2) were accepted during the alphas and are refused from 1.0.0.
           oneOf:
             - {type: string, minLength: 16}
             - type: object
