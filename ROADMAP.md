@@ -32,7 +32,7 @@ in the same commit.
 - <a id="doc-cors-reads"></a>**The reference says what the mounted handler does
   with CORS:** it sends no CORS headers, so a page on another origin cannot read
   what it answers, and it refuses changes from other origins. By
-  1.0.0-alpha.7, 9 January 2027.
+  1.1.0, 7 January 2027.
 - <a id="check-public-bucket"></a>**`filelayer check` warns about a bucket
   anyone can read**, by reading a test object without credentials.
   1.1.0, 7 January 2027.
