@@ -1,5 +1,5 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 3a6301995759d880). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 5df6ab2245f189e6). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
@@ -199,7 +199,7 @@
     },
     {
       "name": "prove_isolation",
-      "description": "Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it. The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored. Every request goes to baseUrl's origin: mount is a path that starts with one /. Through MCP that origin is this machine (localhost, a name under .localhost, 127.0.0.0/8 and [::1]) or one named in FILELAYER_PROVE_ORIGINS in the MCP server's environment; the CLI sends them to baseUrl.",
+      "description": "Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it. The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored. Every request that carries a session goes to baseUrl's origin (mount is a path that starts with one /); the upload of the test file's bytes goes to the URL the app answers, with no session. Through MCP that origin is this machine (localhost, a name under .localhost, 127.0.0.0/8 and [::1]) or one named in FILELAYER_PROVE_ORIGINS in the MCP server's environment; the CLI sends them to baseUrl.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

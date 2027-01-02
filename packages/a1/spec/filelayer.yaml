@@ -1451,8 +1451,9 @@ buildTools:
       complete and abort A's upload, restore and change access of A's file; it also checks that a
       revoked link and the link of a trashed file stop on the next request, that a private file is
       not served at the public path, that a file taken back from public stops being served, and
-      that a workspace named in the request is ignored. Every request goes to baseUrl's origin: mount is a
-      path that starts with one /. Through MCP that origin is this machine (localhost, a name under
+      that a workspace named in the request is ignored. Every request that carries a session goes to
+      baseUrl's origin (mount is a path that starts with one /); the upload of the test file's bytes goes
+      to the URL the app answers, with no session. Through MCP that origin is this machine (localhost, a name under
       .localhost, 127.0.0.0/8 and [::1]) or one named in FILELAYER_PROVE_ORIGINS in the MCP server's
       environment; the CLI sends them to baseUrl.
     input:

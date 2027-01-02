@@ -23,9 +23,11 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   `127.0.0.0/8`, `[::1]`) or to an origin named in `FILELAYER_PROVE_ORIGINS`
   in the MCP server's environment, and answers `invalid_argument`
   (`param: "baseUrl"`) for any other, before sending anything. No call can
-  name the origin itself. At the CLI and through MCP, every request goes to
-  `baseUrl`'s origin: `mount` is a path that starts with one `/`, and one such
-  as `@evil.example` is `invalid_argument` (`param: "mount"`). In
+  name the origin itself. At the CLI and through MCP, every request that
+  carries a session goes to `baseUrl`'s origin: `mount` is a path that starts
+  with one `/`, and one such as `@evil.example` is `invalid_argument`
+  (`param: "mount"`). The upload of the test file's bytes goes to the URL the
+  app answers, with no session. In
   1.0.0-alpha.6 an instruction injected into the agent could change `baseUrl`,
   or set `mount` to `@` and a host, and send two users' sessions to a host of
   its own. What to change: to run it from an agent against a deployed app, add
