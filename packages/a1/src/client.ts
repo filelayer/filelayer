@@ -286,8 +286,11 @@ function sizeOf(part: number, partSize: number, total: number): number {
 /** The API's error body as a FilelayerError; the code is the one to branch on. */
 function toError(status: number, data: unknown): FilelayerError {
   const e = (data as { error?: { code?: string; message?: string; param?: string; details?: Record<string, unknown> } } | undefined)?.error;
-  const code = e?.code && Object.hasOwn(ERRORS, e.code) ? (e.code as ErrorCode) : 'internal';
-  return new FilelayerError(code, e?.message ?? `The handler answered ${status}.`, { ...(e?.param ? { param: e.param } : {}), ...(e?.details ? { details: e.details } : {}) });
+  const known = !!e?.code && Object.hasOwn(ERRORS, e.code);
+  const code = known ? (e!.code as ErrorCode) : 'internal';
+  // A code this version does not know is its status (P4): internal by code, with the answer's status kept.
+  const unknown = known ? {} : { status, ...(typeof e?.code === 'string' ? { unknownCode: e.code.slice(0, 100) } : {}) };
+  return new FilelayerError(code, e?.message ?? `The handler answered ${status}.`, { ...(e?.param ? { param: e.param } : {}), ...(e?.details ? { details: e.details } : {}), ...unknown });
 }
 
 function isSameOrigin(url: string): boolean {
