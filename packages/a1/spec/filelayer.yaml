@@ -1451,16 +1451,17 @@ buildTools:
       complete and abort A's upload, restore and change access of A's file; it also checks that a
       revoked link and the link of a trashed file stop on the next request, that a private file is
       not served at the public path, that a file taken back from public stops being served, and
-      that a workspace named in the request is ignored. Through MCP it sends the sessions only to this machine
-      (localhost, a name under .localhost, 127.0.0.0/8 and [::1]) or to an origin named in
-      FILELAYER_PROVE_ORIGINS in the MCP server's environment; the CLI sends them to baseUrl.
+      that a workspace named in the request is ignored. Every request goes to baseUrl's origin: mount is a
+      path that starts with one /. Through MCP that origin is this machine (localhost, a name under
+      .localhost, 127.0.0.0/8 and [::1]) or one named in FILELAYER_PROVE_ORIGINS in the MCP server's
+      environment; the CLI sends them to baseUrl.
     input:
       type: object
       additionalProperties: false
       required: [a, b]
       properties:
         baseUrl: {type: string, format: uri}
-        mount:   {type: string, default: /api/filelayer, description: "Where the handler is mounted, when it is not the default."}
+        mount:   {type: string, default: /api/filelayer, pattern: "^/(?!/)", description: "Where the handler is mounted, when it is not the default: a path that starts with one /."}
         a: {type: object, required: [headers], properties: {headers: {type: object, additionalProperties: {type: string}}}}
         b: {type: object, required: [headers], properties: {headers: {type: object, additionalProperties: {type: string}}}}
     output:
@@ -1525,7 +1526,7 @@ buildTools:
         written:     {type: string, description: "The file the key is in, as FILELAYER_API_KEY."}
         project:     {type: object, description: "CLI only, when projectId was left out: the account's only project, which was used (id, name, region, environment)."}
         api:         {type: string, description: "The API the key is for: the one of the session of login."}
-        permissions: {type: string, description: "Only when the file existed and writing the key changed its mode: it keeps only the owner's read and write bits, and this says from what to what."}
+        permissions: {type: string, description: "Only when the file existed and its mode was tightened to the owner's read and write bits: from what to what."}
         warning:     {type: string, description: "Only when the app's SDK will call another API (FILELAYER_API_URL from the app's .env files in the order next dev reads them, else the default), which will refuse this key. A value set only in this shell is named in it."}
   diagnose:
     summary: "Find why a call failed, without a ticket: what the error means and its fix, what in this setup causes it (key, API URL, session, .env and .gitignore), and, with a requestId on Managed, what the service recorded about that request."

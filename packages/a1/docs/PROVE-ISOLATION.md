@@ -51,7 +51,9 @@ comma separated, in the environment your MCP client gives the
 
 Only the scheme, host and port count, so `https://preview.example.com/` and
 `https://preview.example.com` are the same origin, and `http://` or another
-port is a different one. No call can name an origin itself, so an instruction
-injected into the agent cannot send the sessions to a host of its own. In a
-terminal, `npx filelayer prove_isolation` sends them to whatever `--baseUrl`
-you give.
+port is a different one. No call can name an origin itself, and every request
+goes to `baseUrl`'s origin: `mount` is a path that starts with one `/`, so a
+value such as `@evil.example` or `//evil.example` is refused before anything
+is sent. So an instruction injected into the agent cannot send the sessions to
+a host of its own. In a terminal, `npx filelayer prove_isolation` sends them to
+whatever `--baseUrl` you give, under the same rule for `--mount`.

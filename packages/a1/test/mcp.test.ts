@@ -287,3 +287,43 @@ test('D250 C4.1: an MCP call cannot name the origin itself: FILELAYER_PROVE_ORIG
     assert.match(JSON.stringify(refused), /FILELAYER_PROVE_ORIGINS/);
   } finally { await client.close(); }
 });
+
+// 06 (C4.1, review of 9e9134a5): only baseUrl was checked, and mount "@evil.example" made the URL
+// http://localhost:3000@evil.example/..., whose host is evil.example. Every request now goes to
+// baseUrl's origin, and mount is a path that starts with one "/".
+import { proveIsolation } from '../src/build-tools/index.ts';
+
+test('C4.1 mount: a mount that names a host is refused at the CLI and through MCP, and the library sends nothing to another origin', async () => {
+  const a = { headers: { cookie: 'session=a' } };
+  const b = { headers: { cookie: 'session=b' } };
+  const home = temp();
+  await withFetchSpy(async (calls) => {
+    for (const mount of ['@evil.example', '@evil.example/api', '//evil.example', 'evil.example', 'api/filelayer']) {
+      for (const via of ['mcp', 'cli'] as const) {
+        const out = await run('prove_isolation', { baseUrl: 'http://localhost:3000', mount, a, b }, { via, env: { HOME: home } });
+        assert.equal(out.ok, false, `${via} ${mount}`);
+        const error = (out.output as { error: { code: string; param: string } }).error;
+        assert.deepEqual([error.code, error.param], ['invalid_argument', 'mount'], `${via} ${mount}`);
+      }
+    }
+    // The library itself, which the CLI's format rule does not guard: the origin actually requested.
+    for (const mount of ['@evil.example', '@evil.example/api', ':1@evil.example']) {
+      await assert.rejects(proveIsolation({ baseUrl: 'http://localhost:3000', mount, a, b }), /mount sends the requests to http:\/\/evil\.example, not to baseUrl's http:\/\/localhost:3000\. Nothing was sent\./, mount);
+    }
+    assert.deepEqual(calls, [], 'nothing was sent');
+  });
+  // A mount that is a path goes to baseUrl's origin.
+  await withFetchSpy(async (calls) => {
+    await run('prove_isolation', { baseUrl: 'http://127.0.0.1:9', mount: '/custom/fl', a, b }, { via: 'mcp', env: { HOME: home } });
+    assert.equal(calls[0], 'http://127.0.0.1:9/custom/fl/uploads');
+  });
+});
+
+test('C4.1 mount: the MCP schema refuses a mount that does not start with one "/"', { timeout: 30_000 }, async () => {
+  const client = await connect(temp(), temp());
+  try {
+    for (const mount of ['@evil.example', '//evil.example']) {
+      await assert.rejects(client.callTool({ name: 'prove_isolation', arguments: { baseUrl: 'http://localhost:3000', mount, a: { headers: {} }, b: { headers: {} } } }), /arguments\.mount does not have the expected form/, mount);
+    }
+  } finally { await client.close(); }
+});

@@ -359,6 +359,11 @@ export async function run(tool: string | undefined, input: Record<string, unknow
           return { output: { error: { code: 'invalid_argument', message: `--${side} puts a session on the command line, where the shell's history and the process list keep it. It was not read.`, fix: `Write the headers, as JSON such as {"cookie":"..."}, to a file and pass --${side}-file, or set FILELAYER_${side.toUpperCase()}_HEADERS. Delete the file when done.` } }, ok: false };
         }
       }
+      // A mount is a path on the app, never a host: "@evil.example" or "//evil.example" would send the
+      // sessions elsewhere (06, C4.1). Refused at the CLI and through MCP.
+      if (input['mount'] !== undefined && !/^\/(?!\/)/.test(String(input['mount']))) {
+        return { output: { error: { code: 'invalid_argument', message: 'mount is a path that starts with one "/", such as /api/filelayer. Nothing was sent.', param: 'mount', fix: 'Pass where the handler is mounted on the app, such as /api/filelayer, or leave mount out for that default.' } }, ok: false };
+      }
       // MCP-1 (06): through MCP only sessions given in the call itself. A file or the environment is
       // the person's way: an agent steered by an injected instruction could point it at any file,
       // such as the credentials of filelayer login, and send it to any baseUrl.

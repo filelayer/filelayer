@@ -18,17 +18,20 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   (U+200C, U+200D) and variation selectors are allowed: Persian, Indic
   scripts and emoji need them. What to change: remove those characters from a
   name before the upload, or show the user the error.
-- Breaking, through MCP only: `prove_isolation` called by an agent sends the
-  two sessions only to this machine (`localhost`, a name under `.localhost`,
+- Breaking: `prove_isolation` called by an agent, through MCP, sends the two
+  sessions only to this machine (`localhost`, a name under `.localhost`,
   `127.0.0.0/8`, `[::1]`) or to an origin named in `FILELAYER_PROVE_ORIGINS`
   in the MCP server's environment, and answers `invalid_argument`
-  (`param: "baseUrl"`) for any other, before sending anything. In
-  1.0.0-alpha.6 an instruction injected into the agent could change `baseUrl`
-  and send two users' sessions to a host of its own. No call can name the
-  origin itself. What to change: to run it from an agent against a deployed
-  app, add that origin to `FILELAYER_PROVE_ORIGINS` in the MCP client's
-  settings for the server. `npx filelayer prove_isolation`
-  in a terminal is unchanged.
+  (`param: "baseUrl"`) for any other, before sending anything. No call can
+  name the origin itself. At the CLI and through MCP, every request goes to
+  `baseUrl`'s origin: `mount` is a path that starts with one `/`, and one such
+  as `@evil.example` is `invalid_argument` (`param: "mount"`). In
+  1.0.0-alpha.6 an instruction injected into the agent could change `baseUrl`,
+  or set `mount` to `@` and a host, and send two users' sessions to a host of
+  its own. What to change: to run it from an agent against a deployed app, add
+  that origin to `FILELAYER_PROVE_ORIGINS` in the MCP client's settings for
+  the server. `npx filelayer prove_isolation` in a terminal still sends them
+  to any `--baseUrl`.
 - `npx filelayer init --apply` writes only inside the project's folder. In
   1.0.0-alpha.6, a `package.json` whose `main` was `../outside.ts` or an
   absolute path made it edit that file, outside the project, if it called

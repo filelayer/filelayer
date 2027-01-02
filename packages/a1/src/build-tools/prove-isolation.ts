@@ -41,6 +41,11 @@ export function remoteOrigin(baseUrl: string): string | null {
 export async function proveIsolation(input: ProveInput): Promise<ProveOutput> {
   const base = (input.baseUrl ?? 'http://localhost:3000').replace(/\/+$/, '');
   const mount = (input.mount ?? '/api/filelayer').replace(/\/+$/, '');
+  // Every request goes to base + mount + a path: its origin must be baseUrl's. A mount such as
+  // "@evil.example" made http://localhost:3000@evil.example, whose host is evil.example (06, C4.1).
+  const origin = new URL(base).origin;
+  const requested = new URL(`${base}${mount}/uploads`).origin;
+  if (requested !== origin) throw new TypeError(`mount sends the requests to ${requested}, not to baseUrl's ${origin}. Nothing was sent. mount is a path that starts with one "/", such as /api/filelayer.`);
   const checks: Check[] = [];
   const api = async (who: Record<string, string> | null, method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<Answer> => {
     const line = `${method} ${mount}${path}`;
