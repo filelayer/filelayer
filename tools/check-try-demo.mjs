@@ -60,10 +60,10 @@ export function readmeBlock(readme) {
   return readme.slice(open + 4, close);
 }
 
-export function pinProblems(demoPkg, mirrorPkg, lock) {
+export function pinProblems(demoPkg, publishedPkg, lock) {
   const out = [];
   const pinned = demoPkg.dependencies?.filelayer;
-  if (pinned !== mirrorPkg.version) out.push(`examples/try/package.json pins filelayer ${pinned}; the published version the guides are pinned to is ${mirrorPkg.version}`);
+  if (pinned !== publishedPkg.version) out.push(`examples/try/package.json pins filelayer ${pinned}; the published version the guides are pinned to is ${publishedPkg.version}`);
   const locked = lock.packages?.['node_modules/filelayer'];
   if (locked?.version !== pinned) out.push(`examples/try/package-lock.json resolves filelayer ${locked?.version}; package.json pins ${pinned}`);
   else if (!String(locked.resolved ?? '').startsWith('https://registry.npmjs.org/filelayer/-/')) out.push(`examples/try/package-lock.json resolves filelayer from ${locked.resolved}, not registry.npmjs.org`);
@@ -110,7 +110,7 @@ function runDemo(work, mutateDemo) {
 
 const demoPkg = JSON.parse(readFileSync(join(DEMO, 'package.json'), 'utf8'));
 const lock = JSON.parse(readFileSync(join(DEMO, 'package-lock.json'), 'utf8'));
-const mirrorPkg = { version: PUBLISHED };
+const publishedPkg = { version: PUBLISHED };
 const readme = readFileSync(join(DEMO, 'README.md'), 'utf8');
 const works = [];
 const work = () => { const w = mkdtempSync(join(tmpdir(), 'filelayer-try-demo-')); works.push(w); return w; };
@@ -122,11 +122,11 @@ try {
       if (!ok) bad++;
       console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}`);
     };
-    control('the real pin and lockfile pass', pinProblems(demoPkg, mirrorPkg, lock).length === 0);
-    control('a pin that is not the mirrored version is refused', pinProblems({ dependencies: { filelayer: '0.0.1' } }, mirrorPkg, lock).some((p) => p.includes('pins filelayer 0.0.1')));
+    control('the real pin and lockfile pass', pinProblems(demoPkg, publishedPkg, lock).length === 0);
+    control('a pin that is not the mirrored version is refused', pinProblems({ dependencies: { filelayer: '0.0.1' } }, publishedPkg, lock).some((p) => p.includes('pins filelayer 0.0.1')));
     const otherLock = structuredClone(lock);
     otherLock.packages['node_modules/filelayer'].version = '0.0.1';
-    control('a lockfile on another version is refused', pinProblems(demoPkg, mirrorPkg, otherLock).some((p) => p.includes('resolves filelayer 0.0.1')));
+    control('a lockfile on another version is refused', pinProblems(demoPkg, publishedPkg, otherLock).some((p) => p.includes('resolves filelayer 0.0.1')));
     const real = runDemo(work());
     control('the real demo matches the real README', outputProblems(real, readme).length === 0);
     control('an edited README line is refused', outputProblems(real, readme.replace('2 events', '3 events')).some((p) => p.startsWith('README and demo differ')));
@@ -145,7 +145,7 @@ try {
     process.exit(bad ? 1 : 0);
   }
 
-  const problems = pinProblems(demoPkg, mirrorPkg, lock);
+  const problems = pinProblems(demoPkg, publishedPkg, lock);
   problems.push(...outputProblems(runDemo(work()), readme));
   if (problems.length) {
     console.error(problems.map((p) => `  - ${p}`).join('\n'));
@@ -153,7 +153,7 @@ try {
     process.exit(1);
   }
   console.log(
-    `check-try-demo: clean. examples/try pins filelayer ${mirrorPkg.version} with a lockfile from npm, ` +
+    `check-try-demo: clean. examples/try pins filelayer ${publishedPkg.version} with a lockfile from npm, ` +
       'installs it with npm ci, and prints exactly what its README shows (file id and link secret aside).',
   );
 } finally {
