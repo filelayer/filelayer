@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 948b2716b2eab360). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 5ec8c33a6a031eb5). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -1042,7 +1042,7 @@ paths:
   /files/{fileId}/access:
     put:
       operationId: files.setAccess
-      summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request, though a copy cached as public, max-age=300 (without fileAccess) can be served for up to 5 minutes. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks).
+      summary: Change who may read a file. Making it public needs allowPublic and returns its publicUrl; taking it back stops serving it on the next request. When the handler streams the bytes (delivery proxy, disk(), memory(), the r2() binding), a copy cached as public, max-age=300 (without fileAccess) can still be served for up to 5 minutes; with the default redirect on a store that signs, the handler answers 302 private, no-store, and a signed URL already issued keeps working for downloadUrlLifetime. Changing a file to private from workspace or public revokes its links, unless revokeLinks is false; a file already private keeps its links, and revokeLinks set to true revokes them on any call. A revoked link is refused from its next request, but a download URL already issued through it keeps working for downloadUrlLifetime, at most 5 minutes in Managed. The answer says how many of the file's links are still open (openLinks).
       tags:
         - files
       parameters:
@@ -3288,7 +3288,7 @@ components:
         visible:
           type: string
           pattern: ^[0-9A-Za-z]{8}$
-          description: The first 8 random characters, to tell keys apart in a list.
+          description: "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
         createdAt:
           $ref: "#/components/schemas/Timestamp"
         lastUsedAt:
@@ -3328,11 +3328,11 @@ components:
         key:
           type: string
           pattern: ^fl_(live|test)_[0-9A-Za-z]{38}$
-          description: "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash."
+          description: "The whole key. Only in the answer to keys.create, and never shown again: Filelayer keeps a hash. After the prefix come 32 random characters and 6 of a CRC32 checksum over everything before them, which catches a key copied wrong; it is not a secret and proves nothing."
         visible:
           type: string
           pattern: ^[0-9A-Za-z]{8}$
-          description: The first 8 random characters, to tell keys apart in a list.
+          description: "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
         createdAt:
           $ref: "#/components/schemas/Timestamp"
         lastUsedAt:
@@ -3394,7 +3394,13 @@ components:
             - $ref: "#/components/schemas/Role"
             - type: "null"
     FileName:
-      description: A label, not a path. Two files may share a name.
+      description: "A label, not a path. Two files may share a name. Control characters, slashes and invisible formatting characters that can make a name display as a different one are refused: bidirectional marks and overrides (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069), zero-width and invisible characters (U+200B, U+2060-U+2064, U+FEFF), interlinear annotation (U+FFF9-U+FFFB) and tags (U+E0000-U+E007F). Joiners (U+200C, U+200D) and variation selectors are allowed: scripts and emoji need them."
+      type: string
+      minLength: 1
+      maxLength: 255
+      pattern: ^[^\u0000-\u001f\u007f/\\\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]+$
+    StoredFileName:
+      description: "A file's name as stored, in an answer. The same as FileName, except that a file uploaded before 1.0.0 may hold an invisible formatting character FileName now refuses: it is kept and shown as it was, never changed. Escape a name when you display it."
       type: string
       minLength: 1
       maxLength: 255
@@ -3428,7 +3434,7 @@ components:
         id:
           $ref: "#/components/schemas/FileId"
         name:
-          $ref: "#/components/schemas/FileName"
+          $ref: "#/components/schemas/StoredFileName"
         size:
           type: integer
           minimum: 0
@@ -3824,7 +3830,7 @@ components:
           default: 30d
         downloadUrlLifetime:
           $ref: "#/components/schemas/Duration"
-          default: 60s
+          default: 10s
         trashRetention:
           $ref: "#/components/schemas/Duration"
           default: 30d

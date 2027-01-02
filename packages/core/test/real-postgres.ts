@@ -177,7 +177,7 @@ export async function probeRealPostgres(): Promise<{ ok: true } | { ok: false; w
     // package: a Linux environment had installed into that checkout nine days
     // earlier, so every suite needing a real server skipped there while
     // running everywhere else.
-    const msg = (e as Error).message;
+    const msg = reasonFrom(e);
     const platform = /@embedded-postgres\/([a-z0-9-]+)/.exec(msg);
     if (platform) {
       return {
@@ -192,6 +192,18 @@ export async function probeRealPostgres(): Promise<{ ok: true } | { ok: false; w
     }
     return { ok: false, why: `no server answered: ${msg}` };
   }
+}
+
+/**
+ * The text of whatever a failed connection attempt threw. It is not always an
+ * Error: an attempt has rejected with `undefined`, and reading `.message` off
+ * that threw a TypeError out of the probe, which took the whole suite file down
+ * instead of skipping the suites that need a real server.
+ */
+export function reasonFrom(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (e === undefined) return 'the attempt failed without saying why';
+  return String(e);
 }
 
 /** node-postgres speaks `rowCount`; `Queryable` speaks `affectedRows`. */

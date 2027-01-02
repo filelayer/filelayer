@@ -73,7 +73,7 @@ Filelayer follows an explicit engineering and release process.
 GitHub requires:
 
 - Every change to `main` must arrive through a pull request.
-- CI must pass before changes can be merged; it runs every check of `npm run verify` except a local release stamp (62 checks).
+- CI must pass before changes can be merged; it runs every check of `npm run verify` except a local release stamp (64 checks).
 - Every npm release waits for approval from the maintainer's account.
 
 Our process adds:
@@ -100,7 +100,7 @@ version 0.38.2.
 
 | | |
 |---|---|
-| Tests | 907 across 179 suites, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17 |
+| Tests | 908 across 179 suites, every commit. Most run on PGlite (PostgreSQL 17 compiled to WebAssembly); the concurrency, audit retention and MCP server suites run against a real PostgreSQL 17 |
 | Adversarial suite | Our own 26 attacks find no breach in the current version ([advisories](https://github.com/filelayer/filelayer/security/advisories)) |
 | Live Cloudflare R2 | 14 tests every commit, and 15 once a day |
 | Live AWS S3 | 14 tests every commit, and 15 once a day, `eu-north-1` only |

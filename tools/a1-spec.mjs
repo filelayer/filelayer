@@ -22,6 +22,29 @@
  *
  * --published downloads the package from the registry and checks that its
  * examples name the pinned hash and equal guides.examples in the JSON.
+ *
+ * THREE STATES OF packages/a1 ON MAIN, and until 2 January 2027 this knew one.
+ * Until then main only mirrored a version published from a1-core: private, the
+ * pinned specification, its files byte for byte the tarball's. For 1.0.0,
+ * tools/check-a1-release-tag.mjs publishes a final version only from a commit
+ * on main, so main must hold the release being prepared, which npm cannot have
+ * yet. Holding that to the published files asks "does this checkout match what
+ * is published?" before a publish, which has no answer (AGENTS.md), and it
+ * failed the merge of a1-core into main. So packages/a1 is either:
+ *   - the MIRROR of VERSION: private, version VERSION, the pinned spec, and
+ *     with --published its MIRRORED files equal to the tarball's; or
+ *   - the NEXT RELEASE: named filelayer, not private, a version newer than
+ *     VERSION. Nothing here compares it with npm; check:a1 holds its generated
+ *     files to its own spec, and check:a1-api-frozen compares its API; or
+ *   - the PUBLISHED release: not private, version VERSION, the pinned spec, and
+ *     with --published its MIRRORED files equal to the tarball's. The mirror
+ *     without "private": main holds exactly what npm serves.
+ * Main goes MIRROR (until the merge of a1-core for 1.0.0), NEXT (from that
+ * merge until VERSION and PIN move to the release npm now serves), PUBLISHED
+ * (from then until the next release is prepared, which is NEXT again).
+ * Anything else (private with another version, public at VERSION with another
+ * spec, public and older than VERSION) fails. The guides stay pinned to VERSION in all three states: they describe what
+ * npm installs, and move only when the pin moves.
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -32,9 +55,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '1.0.0-alpha.6';
-export const TAG = 'filelayer-v1.0.0-alpha.6';
-export const PIN = '948b2716b2eab360';
+// The published release (version, tag, spec hash) lives in tools/a1-published.mjs, which imports nothing.
+import { VERSION, TAG, PIN } from './a1-published.mjs';
+export { VERSION, TAG, PIN };
 export const YAML_PATH = 'docs/a1-guides/spec/filelayer.yaml';
 export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 
@@ -53,6 +76,43 @@ export const VENDORED = [
 // to it; --published also compares these with the files filelayer@VERSION ships.
 export const MIRRORED = ['llms.txt', 'llms-full.txt', 'README.md', 'LIMITATIONS.md', 'openapi.yaml', 'skills/filelayer/SKILL.md', 'docs/REFERENCE.md', 'mcp/build-tools.json'];
 export const A1_SPEC = 'packages/a1/spec/filelayer.yaml';
+
+/** Orders two versions the way semver does, pre-releases before their release. */
+export function versionOrder(a, b) {
+  const split = (v) => { const [core, pre] = v.split('-', 2); return [core.split('.').map(Number), pre]; };
+  const [ca, pa] = split(a); const [cb, pb] = split(b);
+  for (let i = 0; i < 3; i++) if (ca[i] !== cb[i]) return ca[i] - cb[i];
+  if (pa === pb) return 0;
+  if (pa === undefined) return 1;
+  if (pb === undefined) return -1;
+  const xa = pa.split('.'); const xb = pb.split('.');
+  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
+    if (xa[i] === undefined) return -1;
+    if (xb[i] === undefined) return 1;
+    const na = /^\d+$/.test(xa[i]); const nb = /^\d+$/.test(xb[i]);
+    if (na && nb && Number(xa[i]) !== Number(xb[i])) return Number(xa[i]) - Number(xb[i]);
+    if (na !== nb) return na ? -1 : 1;
+    if (xa[i] !== xb[i]) return xa[i] < xb[i] ? -1 : 1;
+  }
+  return 0;
+}
+/** Whether --published holds packages/a1's MIRRORED files to the tarball in this state. */
+export const comparesMirrored = (state) => state === 'mirror' || state === 'published';
+/** 'mirror', 'next', 'published', or what is wrong with packages/a1 on main (see the header). */
+export function a1State(pkg, specHash) {
+  if (pkg.name !== 'filelayer') return { problem: `packages/a1/package.json names ${pkg.name}, not filelayer` };
+  if (pkg.private === true) {
+    if (pkg.version !== VERSION) return { problem: `packages/a1/package.json says filelayer@${pkg.version} and private; a private folder mirrors filelayer@${VERSION}` };
+    if (specHash !== PIN) return { problem: `${A1_SPEC} has sha256 ${specHash}; filelayer@${VERSION} was built from ${PIN}. Copy ${YAML_PATH} over it and run npm run --prefix packages/a1 generate.` };
+    return { state: 'mirror' };
+  }
+  if (pkg.version === VERSION) {
+    if (specHash !== PIN) return { problem: `packages/a1/package.json says filelayer@${VERSION}, the published version, and ${A1_SPEC} has sha256 ${specHash}, not ${PIN}: the published release must be the specification it was built from` };
+    return { state: 'published' };
+  }
+  if (versionOrder(pkg.version, VERSION) < 0) return { problem: `packages/a1/package.json says filelayer@${pkg.version}, not private; older than the published filelayer@${VERSION}` };
+  return { state: 'next' };
+}
 
 // The YAML parser packages/a1 already depends on (installed for check:a1).
 const { parse } = createRequire(join(ROOT, 'packages/a1/package.json'))('yaml');
@@ -152,6 +212,28 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ['latest moved on, next still cited', { latest: '9.9.9', next: VERSION }, false],
       ['no latest at all', { next: VERSION }, false],
     ];
+    const order = [['1.0.0', '1.0.0-alpha.6', 1], ['1.0.0-alpha.6', '1.0.0-alpha.10', -1], ['1.0.0-alpha.6', '1.0.0-alpha.6', 0], ['1.1.0', '1.0.9', 1], ['1.0.0-alpha.3.1', '1.0.0-alpha.3', 1], ['1.0.0-rc.1', '1.0.0-alpha.9', 1]];
+    for (const [a, b, sign] of order) {
+      if (Math.sign(versionOrder(a, b)) !== sign) { bad++; console.error(`  self-test FAILED: ${a} against ${b} ordered ${versionOrder(a, b)}, not ${sign}`); }
+    }
+    const states = [
+      ['the mirror', { name: 'filelayer', version: VERSION, private: true }, PIN, 'mirror'],
+      ['the next release', { name: 'filelayer', version: '1.0.0' }, 'other', 'next'],
+      ['a mirror of another version', { name: 'filelayer', version: '1.0.0', private: true }, PIN, null],
+      ['a mirror whose spec is not the pinned one', { name: 'filelayer', version: VERSION, private: true }, 'other', null],
+      ['public at the published version, pinned spec', { name: 'filelayer', version: VERSION }, PIN, 'published'],
+      ['public at the published version, another spec', { name: 'filelayer', version: VERSION }, 'other', null],
+      ['public at an older version', { name: 'filelayer', version: '1.0.0-alpha.5' }, 'other', null],
+      ['another name', { name: '@filelayer/a1-dev', version: '1.0.0' }, 'other', null],
+    ];
+    const compares = [['mirror', true], ['published', true], ['next', false], [undefined, false]];
+    for (const [state, want] of compares) {
+      if (comparesMirrored(state) !== want) { bad++; console.error(`  self-test FAILED: in state ${state} --published ${want ? 'skips' : 'makes'} the comparison of MIRRORED with the tarball`); }
+    }
+    for (const [name, pkg, hash, want] of states) {
+      const got = a1State(pkg, hash).state ?? null;
+      if (got !== want) { bad++; console.error(`  self-test FAILED: packages/a1 as ${name} gave ${got}, not ${want}`); }
+    }
     for (const [name, tags, ok] of latestCases) {
       if ((latestProblem(JSON.stringify(tags)) === null) !== ok) { bad++; console.error(`  self-test FAILED: dist-tags with ${name} was ${ok ? 'refused' : 'accepted'}`); }
     }
@@ -192,7 +274,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (got.differs !== differs) { bad++; console.error(`  self-test FAILED: ${name} gave differs: ${got.differs}`); }
     }
     if (bad) process.exit(1);
-    console.log(`a1-spec --self-test: ${cases.length + latestCases.length + figures.length + npm.length + 1} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
+    console.log(`a1-spec --self-test: ${cases.length + latestCases.length + figures.length + npm.length + 1 + order.length + states.length + compares.length} cases; the pin refuses any other file, and the JSON must be the YAML's.`);
     process.exit(0);
   }
 
@@ -204,12 +286,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   const problems = problemsOf(read(YAML_PATH), read(JSON_PATH));
   const a1Spec = hashOf(read(A1_SPEC)).slice(0, 16);
-  if (a1Spec !== PIN) problems.push(`${A1_SPEC} has sha256 ${a1Spec}; filelayer@${VERSION} was built from ${PIN}. Copy ${YAML_PATH} over it and run npm run --prefix packages/a1 generate.`);
-  // packages/a1/package.json on main said "@filelayer/a1-dev, not published" until 27 Dec 2026, long after
-  // filelayer was published from a1-core. It names the package and the version this folder mirrors now, and stays
-  // private so nothing is published from main; this holds it to VERSION so it moves with each pin.
+  // packages/a1/package.json on main said "@filelayer/a1-dev, not published" until 27 Dec 2026. Since
+  // 2 January 2027 it is the mirror of VERSION, the next release or the published one (the header).
   const a1Pkg = JSON.parse(read('packages/a1/package.json'));
-  if (a1Pkg.name !== 'filelayer' || a1Pkg.version !== VERSION || a1Pkg.private !== true) problems.push(`packages/a1/package.json says ${a1Pkg.name}@${a1Pkg.version}${a1Pkg.private === true ? '' : ', not private'}; this folder mirrors filelayer@${VERSION} and must stay private.`);
+  const a1 = a1State(a1Pkg, a1Spec);
+  if (a1.problem) problems.push(a1.problem);
   for (const v of VENDORED) {
     const got = hashOf(readFileSync(join(ROOT, v.file)));
     if (got !== v.sha256) problems.push(`${v.file} has sha256 ${got.slice(0, 16)}; the one filelayer@${VERSION} ships is ${v.sha256.slice(0, 16)}. It is served verbatim, so it is not edited here.`);
@@ -249,7 +330,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       for (const v of VENDORED) {
         if (!readFileSync(join(dir, 'package', v.inPackage)).equals(readFileSync(join(ROOT, v.file)))) problems.push(`${v.file} is not byte for byte the ${v.inPackage} that filelayer@${VERSION} ships`);
       }
-      for (const f of MIRRORED) {
+      for (const f of comparesMirrored(a1.state) ? MIRRORED : []) {
         if (!readFileSync(join(dir, 'package', f)).equals(readFileSync(join(ROOT, 'packages/a1', f)))) problems.push(`packages/a1/${f} is not byte for byte the ${f} that filelayer@${VERSION} ships`);
       }
       const deps = Object.keys(JSON.parse(readFileSync(join(dir, 'package/package.json'), 'utf8')).dependencies ?? {});

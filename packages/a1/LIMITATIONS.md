@@ -32,9 +32,11 @@ private file is its uploader's: `adminPrivateAccess` is `none` by default, and
 admins and owners see someone else's private file only once you set it to
 `read`.
 
-**This is a pre-release.** Until 1.0.0, any alpha may change an operation, a
-setting, an error code, the schema or a format; CHANGELOG.md says what changed
-and what to do. `migrate()` updates the schema in place.
+**The API follows semantic versioning from 1.0.0, and only the API.** The
+README's Stability section lists what that covers. The database tables, the
+text the CLI prints and the format of the project archive `export` writes are
+not covered; `migrate()` updates the schema in place. No check compares one
+release's behaviour with another's: only their types.
 
 ## Sharing
 
@@ -43,7 +45,7 @@ and what to do. `migrate()` updates the schema in place.
 - A link's download limit counts every GET. A mail or chat service that opens
   links to check them uses a download, and a link with `maxDownloads: 1` can be
   used up before the person opens it. HEAD does not count.
-- A signed download URL keeps working for `downloadUrlLifetime` (60 seconds by
+- A signed download URL keeps working for `downloadUrlLifetime` (10 seconds by
   default) after it was issued, even if the file is trashed or the link is
   revoked in that time. Self-hosted with `delivery: "proxy"`, links,
   `files.content` and public files are streamed by the handler and checked on
@@ -55,6 +57,8 @@ and what to do. `migrate()` updates the schema in place.
   download, each Range request of a video player too. A `files.downloadUrl`
   URL still keeps its lifetime. Managed's content domain does not check
   revocations: its URLs live `downloadUrlLifetime`, at most 5 minutes.
+- In Filelayer Managed a download URL lives 60 seconds by default, not 10,
+  and Managed does not lower it without telling its customers first.
 - Changing a file to private from workspace or public revokes its links,
   unless `files.setAccess` is given `revokeLinks: false`. Setting private on a
   file already private, or making a file workspace or public, keeps them,
@@ -73,7 +77,7 @@ and what to do. `migrate()` updates the schema in place.
 - It only takes access away. It cannot give access that Filelayer's rules do
   not, and it is not a way to share with specific people.
 - A signed download URL issued while the rule allowed keeps working for
-  `downloadUrlLifetime` (60 seconds by default), even if the rule would refuse
+  `downloadUrlLifetime` (10 seconds by default), even if the rule would refuse
   by then.
 - No cache: it is asked on every access, and for every row of every page of
   `files.list`. A page can come back shorter than `limit`, or empty with a
@@ -91,6 +95,21 @@ and what to do. `migrate()` updates the schema in place.
 ## Files
 
 - Uploads are not scanned for malware.
+- A file name is a label, kept as the uploader sent it. Uploads refuse
+  invisible formatting characters that make a name display as another (the
+  list is in the reference, FileName), but a name can still hold characters
+  that look like others (homoglyphs) and characters that most screens do not
+  show and that can make two names look the same: the joiners (U+200C,
+  U+200D), the soft hyphen (U+00AD), U+180E, U+2065 and the variation
+  selectors. Escape a name when you display it, and decide nothing from how
+  it looks. A file uploaded before 1.0.0 keeps the name it was given,
+  which may hold one of the characters refused now, and its downloads carry
+  that name as stored.
+- The FileName pattern in `openapi.yaml` and the spec names the tag
+  characters as `\u{e0000}-\u{e007f}`, which only a Unicode-aware regular
+  expression engine (the `u` flag in JavaScript) reads. A client generated
+  from `openapi.yaml` by a tool that compiles patterns without it may fail to
+  compile this one or check it wrongly; the package itself always uses `u`.
 - The content type is the one the uploader declares. `allowedContentTypes`
   checks that declaration, not the bytes. Downloads served by the handler
   (delivery `"proxy"`, disk storage and the `r2()` binding) are sent with
@@ -123,6 +142,10 @@ and what to do. `migrate()` updates the schema in place.
   `migrations: 'deploy'`, when you call it. A short-lived process, such as a
   serverless function, may never run them: call `jobs.run` on a schedule. A backup of your database keeps the
   names of files purged after it was taken.
+- Two clocks decide time. The database's decides when a link, an upload,
+  the trash and a retention hold end. The clock of the server that signs them
+  decides when a signed URL (a download, an upload's PUT) and the handler's
+  own tokens stop working: keep that server's clock synchronized.
 
 ## Storage
 
@@ -150,6 +173,13 @@ and what to do. `migrate()` updates the schema in place.
   `jobs.run` does not look for them. One is safe to delete once its upload has
   completed, been aborted or expired, unless `filelayer.file_version.storage_key`
   names it.
+- With a store that cannot sign, the parts of a multipart upload are objects
+  named like the file's key followed by `.part-` and the part's number.
+  Completing or aborting the upload deletes them, and a part that arrives
+  after that deletes itself. A process that ends between claiming the upload
+  and deleting them, or between writing a part and checking the upload again,
+  leaves them, and `jobs.run` does not look for them either. They are safe to
+  delete once their upload has completed, been aborted or expired.
 - With `s3()`, moving a file's bytes has no time limit: the upload's bytes
   that the app sends on to the store, and a download's bytes read from it.
   Every other call to the store is limited to 10 seconds (completing an
@@ -162,6 +192,16 @@ and what to do. `migrate()` updates the schema in place.
   or writes on, until the store or the client gives up. A limit on a transfer that stops making progress is
   not built yet. `r2()`, the Worker binding, sets no time limit of its own on
   any call.
+
+## Setting up (`npx filelayer init`)
+
+- In an Express app, init edits the file that calls `express()` only when it
+  is TypeScript (`.ts` or `.mts`), is not CommonJS, creates the app with a
+  plain `const app = express()`, sets up any session middleware on single
+  lines and, with Clerk, already uses `clerkMiddleware()`. Otherwise, a
+  JavaScript entry included, it changes nothing there and prints the import
+  and the `app.use(fl.options.mount, fl.handlers.express)` line to add after
+  the session middleware.
 
 ## Leaving (`npx filelayer export`)
 
@@ -190,3 +230,8 @@ and what to do. `migrate()` updates the schema in place.
   and audit records, are stored there; some data of every project is stored in
   the EU (https://filelayer.dev/managed/dpa, clause 6).
 - https://filelayer.dev/pricing says whether sign-ups are open.
+- `npx filelayer dashboard` only reads. Creating and revoking keys and the
+  spend limit stay in the CLI and in MCP. Its page opens with a link the
+  terminal prints, which works once and within 60 seconds; reloading the page
+  ends its session, and Enter in the terminal prints a new link. It closes
+  after an hour without use.

@@ -5,7 +5,8 @@ direct uploads, listing, downloads, share links, public assets and trash, with
 the access check and the audit record built in. It runs in your app, on your
 Postgres and an S3-compatible bucket (tested on Cloudflare R2).
 
-This is a pre-release of 1.0, published under the `next` dist-tag.
+This is filelayer 1.0. From 1.0.0 its API follows semantic versioning:
+[Stability](#stability) says what that covers.
 
 ## Know these first
 
@@ -17,7 +18,9 @@ This is a pre-release of 1.0, published under the `next` dist-tag.
   than the audit window, never one less than 30 days old.
 - Admins do not read other members' private files unless you set
   `adminPrivateAccess` to `read`.
-- Until 1.0.0, any alpha may change the API, the schema or a format.
+- The API follows semantic versioning from 1.0.0. The behaviour behind it is
+  a promise kept by the suite, not something a check compares between
+  versions.
 
 The whole list, with what is not there yet: [LIMITATIONS.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/LIMITATIONS.md),
 also in this package.
@@ -25,14 +28,17 @@ also in this package.
 ## Install
 
 ```sh
-npm i filelayer@next pg
+npm i filelayer pg
 npx filelayer init --apply
 ```
 
 `init` detects your framework (Next.js or Express) and auth library (Clerk,
 Auth.js or your own), writes the setup file, the route that mounts the
 handler and, for Next.js, the migration script and the cleanup route, lists
-the variables in `.env.example`, and prints what is left to do. Without
+the variables in `.env.example`, and prints what is left to do. In an Express
+app it adds the mount to the file that calls `express()` only when that file
+is TypeScript and creates the app with a plain `const app = express()`;
+otherwise it prints the two lines to add there. Without
 `--apply` it only shows the files it would write.
 
 ## Say who is asking
@@ -105,6 +111,9 @@ where the project's files are stored. https://filelayer.dev/pricing says whether
 are open and what the plan includes. Filelayer does not keep a
 backup copy of the files: keep your own copy of any file you cannot afford to
 lose.
+`npx filelayer dashboard` shows the plan, its use, the projects, their keys
+(never a whole key) and where you are signed in, in a read-only page on this
+computer.
 
 ## Check it before you ship
 
@@ -129,14 +138,44 @@ them from the browser: `docs/PROVE-ISOLATION.md` in this package.
 
 ## Stability
 
-Until 1.0.0, any `1.0.0-alpha` release may change an operation, a setting, an
-error code or a format. Each change, and what to do about it, is listed in
-[CHANGELOG.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md).
-From 1.0.0 the API follows semantic versioning.
+From 1.0.0 the API follows semantic versioning: a minor or patch release does
+not take away or change what 1.0.0 gives, and a change that does comes only in
+2.0.0. What that covers is what the project's API check holds still from one
+release to the next:
 
-The 0.x library,
-[`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core), is a
-different API, and an alpha too.
+- the package's entry points (`exports`, `bin`, `engines`) and every name that
+  `filelayer`, `filelayer/client` and `filelayer/build` export;
+- every operation with its input, its output and its errors with their status,
+  the errors every operation can give, the settings with their defaults, the
+  id prefixes and the types the operations use;
+- the mounted handler's HTTP paths and methods;
+- the oldest database schema a release can read;
+- the environment variables the package reads;
+- the CLI's commands and its exit codes: 0 when the command did what was
+  asked, 1 when it answered a failure or refused its arguments, 2 when it
+  stopped on an unexpected error;
+- the MCP tools with their input schemas.
+
+A minor release may add operations, optional inputs, output fields, error
+codes with a status the operation already gave, CLI commands, MCP tools,
+environment variables and settings whose default keeps today's behaviour. It
+does not add or change an exit code, and does not make an error code one that
+every operation gives. Anything else on the list above, such as taking
+something away, renaming it, making an input stricter, changing a default or
+raising the oldest schema a release can read, waits for 2.0.0.
+
+Not covered: the text the CLI prints, the descriptions of operations and MCP
+tools (their JSON is covered), the database tables themselves, which
+`migrate()` updates in place, and the project archive that `export` writes,
+whose format is not fixed yet. The check compares types, not behaviour: that a
+change of behaviour with the same types also waits for 2.0.0 is this project's
+policy, held by its test suite, and no check compares one release's behaviour
+with another's. Every change, and what to do about it, is in
+[CHANGELOG.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md).
+
+[`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core) 0.38 is the
+library that came before it, with a different API. It stays installable and
+0.38 gets security fixes.
 
 ## License
 
