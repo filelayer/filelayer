@@ -10,6 +10,8 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { filelayer, MemoryStorage, type ActorContext } from '../src/index.ts';
 import { init, check, proveIsolation } from '../src/build-tools/index.ts';
+import { PREFLIGHT } from '../src/build-tools/check.ts';
+import { run } from '../src/build-tools/cli.ts';
 import { migrate } from '../src/core.ts';
 import { SCHEMA_VERSION } from '../src/schema.ts';
 import { generateApiKey } from '../src/keys.ts';
@@ -656,7 +658,7 @@ test('check calls the bucket with the app\'s keys: wrong keys and a missing buck
   await s3.listen(0);
   // In front: the CORS preflight the bucket would answer, then everything else to the signing store.
   const front = createServer((req, res) => {
-    if (req.method === 'OPTIONS') { res.writeHead(200, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT, GET, HEAD' }); res.end(); return; }
+    if (req.method === 'OPTIONS') { res.writeHead(200, { ...(req.headers.origin === base ? { 'access-control-allow-origin': base } : {}), 'access-control-allow-methods': 'PUT, GET, HEAD' }); res.end(); return; }
     s3.server.emit('request', req, res);
   });
   await new Promise<void>((r) => front.listen(0, '127.0.0.1', () => r()));
@@ -699,6 +701,247 @@ test('check calls the bucket with the app\'s keys: wrong keys and a missing buck
   s3.injectFault({ key: '', method: 'GET', status: 401, code: 'Unauthorized' });
   assert.match((await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_access_denied')!.message, /401 Unauthorized/);
   s3.clearFaults();
+});
+
+/**
+ * The CORS rule an S3 bucket applies to a preflight, as the S3 documentation says (read 30 Dec 2026):
+ * https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html, "How does Amazon S3 evaluate the CORS
+ * configuration on a bucket?": "uses the first CORSRule rule that matches", where the Origin must match
+ * AllowedOrigins, the Access-Control-Request-Method must match AllowedMethods, and "The headers listed in the
+ * Access-Control-Request-Headers header in a pre-flight request must match the headers in the AllowedHeaders
+ * element". https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManageCorsUsing.html, "AllowedHeaders
+ * element": "Each header name in the Access-Control-Request-Headers header must match a corresponding entry"
+ * and "Each AllowedHeaders string ... can contain at most one * wildcard character. For example,
+ * <AllowedHeader>x-amz-*</AllowedHeader> will enable all Amazon-specific headers." Origins here are exact or
+ * "*"; the documentation's one-wildcard origins (http://*.example.com) are not modelled. Case: the pages do not
+ * say; header names are compared lower-cased, as HTTP header names are case-insensitive.
+ * filelayer check's split of info and warning (D194 C01) is tested against this, not against AWS or R2
+ * (LIMITATIONS says so), so it is pinned by a test of its own.
+ */
+type Rule = { origins: string[]; methods: string[]; headers: string[]; expose?: string[]; credentials?: boolean; echo?: boolean };
+function corsRuleFor(rules: Rule[], origin: string, method: string, asked: string[]): Rule | undefined {
+  const header = (entry: string, h: string) => {
+    const [head, tail] = entry.toLowerCase().split('*', 2) as [string, string | undefined];
+    return tail === undefined ? h === head : h.length >= head.length + tail.length && h.startsWith(head) && h.endsWith(tail);
+  };
+  return rules.find((r) => (r.origins.includes('*') || r.origins.includes(origin)) && r.methods.includes(method) && asked.every((h) => r.headers.some((e) => header(e, h.toLowerCase()))));
+}
+
+test('the S3 stand-in picks a CORS rule as the S3 documentation says: the first whose origin, method and every header match', () => {
+  const a: Rule = { origins: ['https://app.example'], methods: ['PUT'], headers: ['content-type'] };
+  const b: Rule = { origins: ['*'], methods: ['GET', 'PUT'], headers: ['x-amz-*'] };
+  assert.equal(corsRuleFor([a, b], 'https://app.example', 'PUT', ['content-type']), a, 'the first rule that matches');
+  assert.equal(corsRuleFor([b, a], 'https://app.example', 'PUT', []), b, 'order decides, not how specific a rule is');
+  assert.equal(corsRuleFor([a], 'https://other.example', 'PUT', ['content-type']), undefined, 'origin must match');
+  assert.equal(corsRuleFor([a], 'https://app.example', 'DELETE', []), undefined, 'method must be listed');
+  assert.equal(corsRuleFor([a], 'https://app.example', 'PUT', ['content-type', 'x-other']), undefined, 'every requested header must match an entry');
+  assert.equal(corsRuleFor([a, b], 'https://app.example', 'PUT', ['content-type', 'x-other']), undefined, 'no rule then, not a partial one');
+  assert.equal(corsRuleFor([b], 'https://x.example', 'GET', ['x-amz-meta-filelayer-check', 'X-Amz-Date']), b, 'x-amz-* matches every x-amz- header, in any case');
+  assert.equal(corsRuleFor([b], 'https://x.example', 'GET', ['x-amz']), undefined, 'the wildcard stands after the prefix, not instead of it');
+  const any: Rule = { ...b, headers: ['*'] };
+  assert.equal(corsRuleFor([any], 'https://x.example', 'GET', ['anything']), any, '"*" alone matches any header');
+  const mid: Rule = { ...b, headers: ['x-*-check'] };
+  assert.equal(corsRuleFor([mid], 'https://x.example', 'GET', ['x-amz-meta-filelayer-check']), mid, 'a wildcard in the middle matches what lies between');
+  assert.equal(corsRuleFor([mid], 'https://x.example', 'GET', ['x-check']), undefined, 'but the prefix and the suffix do not overlap');
+});
+
+test('check warns of a bucket open to anyone, a CORS rule for any origin and kept versions, and says what it could not read (D194)', async () => {
+  const base = await serve(goodApp);
+  const fresh = new PGlite();
+  await migrate(fresh as never);
+  (globalThis as Record<string, unknown>)['__fl_check_db3'] = fresh;
+  const s3 = createLocalS3({ accessKeyId: 'AKCHECK', secretAccessKey: 'right-secret-value', bucket: 'files' });
+  await s3.listen(0);
+  // A bucket's CORS rules, answered by corsRuleFor (below, and its own test) the way the S3 documentation
+  // describes. echo: answer the asking origin instead of "*" (R2 and others do).
+  const appRule: Rule = { origins: [base], methods: ['PUT', 'GET', 'HEAD'], headers: ['content-type'], expose: ['etag'] };
+  const uploadOnly: Rule = { origins: ['*'], methods: ['PUT'], headers: ['content-type'], expose: ['etag'] };
+  // The rules the app should have: its own origin, and nothing for any other.
+  let rules: Rule[] = [appRule];
+  // hang: preflights from this origin get no answer, as a bucket that drops them; hangMethod, only those for it.
+  let hang: string | null = null;
+  let hangMethod: string | null = null;
+  const front = createServer((req, res) => {
+    if (req.method === 'OPTIONS') {
+      const origin = String(req.headers.origin);
+      const method = String(req.headers['access-control-request-method']);
+      if (origin === hang && (hangMethod === null || method === hangMethod)) return;
+      const asked = String(req.headers['access-control-request-headers'] ?? '').toLowerCase().split(',').map((h) => h.trim()).filter(Boolean);
+      const rule = corsRuleFor(rules, origin, method, asked);
+      res.writeHead(rule ? 200 : 403, rule ? { 'access-control-allow-origin': rule.origins.includes('*') && !rule.echo ? '*' : origin, 'access-control-allow-methods': rule.methods.join(', '), 'access-control-allow-headers': asked.join(', '), ...(rule.expose ? { 'access-control-expose-headers': rule.expose.join(', ') } : {}), ...(rule.credentials ? { 'access-control-allow-credentials': 'true' } : {}) } : {});
+      res.end(); return;
+    }
+    s3.server.emit('request', req, res);
+  });
+  await new Promise<void>((r) => front.listen(0, '127.0.0.1', () => r()));
+  servers.push(front, s3.server);
+  const endpoint = `http://127.0.0.1:${(front.address() as { port: number }).port}`;
+  const dir = project(withPg({ 'lib/filelayer.ts': goodSetup.replace('filelayer({', 'filelayer({ database: pool, storage: s3({}),') }, '__fl_check_db3'));
+  const env = { DATABASE_URL: 'postgres://h/db', S3_ENDPOINT: endpoint, S3_BUCKET: 'files', S3_ACCESS_KEY_ID: 'AKCHECK', S3_SECRET_ACCESS_KEY: 'right-secret-value', FILELAYER_PUBLIC_URL: base };
+  const ids = async () => (await check({ baseUrl: base }, { cwd: dir, env })).findings.filter((x) => x.id.startsWith('bucket_')).map((x) => `${x.id}:${x.severity}`).sort();
+  const PAB = (v: boolean[]) => ({ body: `<PublicAccessBlockConfiguration><BlockPublicAcls>${v[0]}</BlockPublicAcls><IgnorePublicAcls>${v[1]}</IgnorePublicAcls><BlockPublicPolicy>${v[2]}</BlockPublicPolicy><RestrictPublicBuckets>${v[3]}</RestrictPublicBuckets></PublicAccessBlockConfiguration>` });
+  const VERSIONED = { body: '<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>' };
+  const EXPIRES = { body: '<LifecycleConfiguration><Rule><ID>old</ID><Status>Enabled</Status><NoncurrentVersionExpiration><NoncurrentDays>7</NoncurrentDays></NoncurrentVersionExpiration></Rule></LifecycleConfiguration>' };
+
+  // A private bucket with a CORS rule for the app only, on a service without those settings (501): nothing.
+  assert.deepEqual(await ids(), []);
+  // The same with every setting right, as AWS answers them: nothing.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: EXPIRES });
+  assert.deepEqual(await ids(), []);
+
+  // 06's N1: preflights from any origin that get no answer end in time, and say so; they are not a pass.
+  hang = 'https://filelayer-check.invalid'; PREFLIGHT.ms = 300;
+  try {
+    const t0 = Date.now();
+    assert.deepEqual(await ids(), ['bucket_cors_unchecked:warning']);
+    assert.ok(Date.now() - t0 < 10_000, 'each preflight ends at its timeout');
+    // The app's own origin unanswered is the endpoint not answering (08, 1 Jan): an error, in time too.
+    hang = base; const t1 = Date.now();
+    assert.deepEqual(await ids(), ['bucket_settings_unchecked:warning', 'bucket_unreachable:error'], 'and the checks after it say they were skipped');
+    assert.ok(Date.now() - t1 < 10_000, 'the app origin preflight ends at its timeout');
+  } finally { hang = null; PREFLIGHT.ms = 10_000; }
+
+  // C01 (ROADMAP check-bucket-cors-wildcard), asked from an origin nobody owns. The upload-only rule for
+  // every origin (PUT, content-type only, ETag only, no credentials) is information, not a problem.
+  const anyOrigin = async () => (await check({ baseUrl: base }, { cwd: dir, env })).findings.filter((x) => x.id.startsWith('bucket_cors'));
+  rules = [appRule, uploadOnly];
+  assert.deepEqual((await anyOrigin()).map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin_uploads:info']);
+  // 06's N1c: one preflight unanswered and a rule open to every origin: both are said.
+  hang = 'https://filelayer-check.invalid'; hangMethod = 'DELETE'; PREFLIGHT.ms = 300;
+  try {
+    const both = await anyOrigin();
+    assert.deepEqual(both.map((x) => `${x.id}:${x.severity}`), ['bucket_cors_unchecked:warning', 'bucket_cors_any_origin_uploads:info']);
+    assert.match(both[0]!.message, /^1 of 6 CORS preflights/);
+  } finally { hang = null; hangMethod = null; PREFLIGHT.ms = 10_000; }
+  assert.equal((await check({ baseUrl: base }, { cwd: dir, env })).ok, true);
+  // 06 (D194, point 2): severity info is not a problem wherever the output goes. run() is what both
+  // consumers in this package read: the CLI's exit code (src/cli.ts, ok ? 0 : 1) and the MCP server's
+  // isError (!ok). An output whose only finding is info is ok, and nothing in it is an error. run('check')
+  // reads the folder and the environment of the process (src/build-tools/cli.ts), as the CLI and the MCP
+  // server do, so they are set for the call and put back.
+  const was = { cwd: process.cwd(), env: { ...process.env } };
+  let viaRun: Awaited<ReturnType<typeof run>>;
+  try {
+    process.chdir(dir);
+    Object.assign(process.env, env);
+    viaRun = await run('check', { baseUrl: base });
+  } finally {
+    process.chdir(was.cwd);
+    for (const k of Object.keys(env)) if (was.env[k] === undefined) delete process.env[k]; else process.env[k] = was.env[k];
+  }
+  const severities = (viaRun.output as { findings: Array<{ severity: string }> }).findings.map((f) => f.severity);
+  assert.deepEqual([viaRun.ok, (viaRun.output as { ok: boolean }).ok, severities], [true, true, ['info']], JSON.stringify(viaRun.output));
+  rules = [appRule, { ...uploadOnly, echo: true }];
+  assert.deepEqual((await anyOrigin()).map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin_uploads:info'], 'echoing the origin is the same rule');
+  // Any more than that is a warning, each saying what is more: "*" with GET; GET for every origin in a
+  // rule of its own, with no PUT; credentials; any header; another exposed header; a rule that repeats
+  // whatever origin asks.
+  const warned = async (rule: Rule[]) => { rules = rule; const f = await anyOrigin(); assert.deepEqual(f.map((x) => `${x.id}:${x.severity}`), ['bucket_cors_any_origin:warning'], JSON.stringify(rule)); return f[0]!.message; };
+  assert.match(await warned([appRule, { ...uploadOnly, methods: ['PUT', 'GET', 'HEAD'] }]), /GET, so any site can read.*other methods \(HEAD\)/);
+  assert.match(await warned([appRule, { origins: ['*'], methods: ['GET'], headers: [] }]), /^(?!.*other methods).*GET, so any site can read/);
+  assert.match(await warned([appRule, { ...uploadOnly, credentials: true }]), /credentials/);
+  assert.match(await warned([appRule, { ...uploadOnly, headers: ['*'] }]), /headers beyond a closed list/);
+  // 10: a wildcard inside a header name is no closed list either.
+  assert.match(await warned([appRule, { ...uploadOnly, headers: ['content-type', 'x-amz-*'] }]), /headers beyond a closed list/);
+  assert.match(await warned([appRule, { ...uploadOnly, headers: ['content-type', 'x-amz-meta-*'] }]), /headers beyond a closed list/);
+  rules = [appRule, { ...uploadOnly, headers: ['content-type', 'x-app-*'] }];
+  assert.deepEqual((await anyOrigin()).map((x) => x.severity), ['info'], 'a wildcard the made-up header does not match is not seen, as LIMITATIONS says');
+  // 10: a rule for every origin with no PUT and no GET, only HEAD, POST or DELETE, is seen too.
+  for (const m of ['HEAD', 'POST', 'DELETE']) assert.match(await warned([appRule, { origins: ['*'], methods: [m], headers: [] }]), new RegExp(`other methods \\(${m}\\)`));
+  assert.match(await warned([appRule, { ...uploadOnly, expose: ['etag', 'x-amz-meta-owner'] }]), /exposed headers other than ETag \(x-amz-meta-owner\)/);
+  assert.match(await warned([{ ...appRule, origins: ['*'], echo: true }]), /filelayer-check\.invalid, an origin made up/);
+  // The question is asked whatever the app's own origin got: no PUT for the app (an error) does not hide
+  // GET for everyone, and the bucket checks after it still run.
+  rules = [{ origins: ['*'], methods: ['GET'], headers: [] }];
+  s3.setAnonymous({ read: true });
+  assert.deepEqual(await ids(), ['bucket_cors:error', 'bucket_cors_any_origin:warning', 'bucket_public_read:warning']);
+  s3.setAnonymous({});
+  rules = [appRule];
+
+  // B01 and B04/B06: with no credentials, a read and a listing.
+  s3.setAnonymous({ read: true });
+  assert.deepEqual(await ids(), ['bucket_public_read:warning']);
+  s3.setAnonymous({ list: true });
+  assert.deepEqual(await ids(), ['bucket_public_list:warning']);
+  s3.setAnonymous({});
+
+  // B02: one setting off, or no block on the bucket at all.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, false, true]), versioning: VERSIONED, lifecycle: EXPIRES });
+  const off = (await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_public_access_block_off');
+  assert.match(off?.message ?? '', /BlockPublicPolicy off/);
+  s3.setBucketSettings({ publicAccessBlock: { status: 404, code: 'NoSuchPublicAccessBlockConfiguration' }, versioning: VERSIONED, lifecycle: EXPIRES });
+  assert.deepEqual(await ids(), ['bucket_public_access_block_off:warning']);
+
+  // B08: versions kept with no rule expiring them, a rule that is disabled, and no rules at all.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>Enabled</Status>', '<Status>Disabled</Status>') } });
+  assert.deepEqual(await ids(), ['bucket_versions_kept:warning']);
+  // A rule that is on but expires only current objects (06's T4): older versions are kept.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: '<LifecycleConfiguration><Rule><ID>cur</ID><Status>Enabled</Status><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>' } });
+  assert.deepEqual(await ids(), ['bucket_versions_kept:warning'], 'an Expiration rule does not expire older versions');
+  // A rule that expires older versions under one prefix, in a Filter or the older rule-level form, or for
+  // some tag or size only (06's N2): the rest of the bucket keeps them.
+  for (const narrow of ['<Filter><Prefix>logs/</Prefix></Filter>', '<Prefix>logs/</Prefix>', '<Filter><Tag><Key>k</Key><Value>v</Value></Tag></Filter>', '<Filter><ObjectSizeGreaterThan>1024</ObjectSizeGreaterThan></Filter>']) {
+    s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>', `${narrow}<Status>`) } });
+    assert.deepEqual(await ids(), ['bucket_versions_kept:warning'], `a rule narrowed by ${narrow} covers only part of the bucket`);
+  }
+  // A rule that keeps the newest N older versions (06's N4) keeps them with no end: a purged file's bytes stay.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('</NoncurrentVersionExpiration>', '<NewerNoncurrentVersions>3</NewerNoncurrentVersions></NoncurrentVersionExpiration>') } });
+  assert.deepEqual(await ids(), ['bucket_versions_kept:warning'], 'NewerNoncurrentVersions keeps the newest older versions with no end');
+  // The same field in a transition of a rule that expires every older version changes nothing (08, 1 Jan).
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<NoncurrentVersionExpiration>', '<NoncurrentVersionTransition><NoncurrentDays>1</NoncurrentDays><StorageClass>GLACIER</StorageClass><NewerNoncurrentVersions>2</NewerNoncurrentVersions></NoncurrentVersionTransition><NoncurrentVersionExpiration>') } });
+  assert.deepEqual(await ids(), [], 'NewerNoncurrentVersions in a transition is not a kept version');
+  // An empty prefix is the whole bucket.
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { body: EXPIRES.body.replace('<Status>', '<Filter><Prefix></Prefix></Filter><Status>') } });
+  assert.deepEqual(await ids(), [], 'an empty prefix covers the whole bucket');
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { status: 404, code: 'NoSuchLifecycleConfiguration' } });
+  assert.deepEqual(await ids(), ['bucket_versions_kept:warning']);
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: { body: '<VersioningConfiguration/>' } });
+  assert.deepEqual(await ids(), [], 'never versioned: no lifecycle needed');
+
+  // A setting these keys may not read is said, never a pass.
+  s3.setBucketSettings({ publicAccessBlock: { status: 403, code: 'AccessDenied' }, versioning: { status: 403, code: 'AccessDenied' } });
+  const denied = (await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_settings_unchecked');
+  assert.equal(denied?.severity, 'warning');
+  assert.match(denied!.message, /public access block .*GetBucketPublicAccessBlock.*versioning .*GetBucketVersioning.*not a pass/);
+  s3.setBucketSettings({ publicAccessBlock: PAB([true, true, true, true]), versioning: VERSIONED, lifecycle: { status: 403, code: 'AccessDenied' } });
+  assert.match((await check({ baseUrl: base }, { cwd: dir, env })).findings.find((x) => x.id === 'bucket_settings_unchecked')?.message ?? '', /GetLifecycleConfiguration/);
+  s3.setBucketSettings({});
+
+  // Nothing is left in the bucket, and the warnings do not make check fail.
+  assert.deepEqual([...s3.objects.keys()].filter((k) => k.startsWith('filelayer-probe/')), []);
+  s3.setAnonymous({ read: true, list: true });
+  rules = [{ ...appRule, origins: ['*'] }];
+  const all = await check({ baseUrl: base }, { cwd: dir, env });
+  assert.deepEqual(all.findings.filter((x) => x.id.startsWith('bucket_')).map((x) => x.id).sort(), ['bucket_cors_any_origin', 'bucket_public_list', 'bucket_public_read']);
+  assert.ok(all.findings.every((x) => !x.id.startsWith('bucket_') || x.severity === 'warning'));
+  assert.ok(!JSON.stringify(all).includes('right-secret-value') && !JSON.stringify(all).includes('AKCHECK'));
+  s3.setAnonymous({});
+  rules = [appRule];
+
+  // 06: when the bucket acts on unsigned copy headers, check writes nothing more to it and skips these
+  // checks; the output says so, since the files already in the bucket may still be readable.
+  s3.setAnonymous({ read: true });
+  s3.setCopySource('copy');
+  const unsafe = await check({ baseUrl: base }, { cwd: dir, env });
+  assert.deepEqual(unsafe.findings.filter((x) => x.id.startsWith('bucket_') || x.id === 'storage_unsafe').map((x) => `${x.id}:${x.severity}`).sort(), ['bucket_settings_unchecked:warning', 'storage_unsafe:error']);
+  assert.match(unsafe.findings.find((x) => x.id === 'bucket_settings_unchecked')!.message, /no credentials.*storage_unsafe.*not a pass/);
+  s3.setCopySource('ignore');
+  s3.setAnonymous({});
+
+  // 06 (D194, point 3): no CORS rule for the app (bucket_cors, an error) does not stop the checks after it,
+  // since the app's own signed calls do not go through CORS. With keys that may not read the settings, they
+  // come out unchecked, naming what was denied, and not as a pass; and an open bucket is still found.
+  rules = [];
+  s3.setBucketSettings({ publicAccessBlock: { status: 403, code: 'AccessDenied' }, versioning: { status: 403, code: 'AccessDenied' } });
+  const noCors = await check({ baseUrl: base }, { cwd: dir, env });
+  assert.deepEqual(noCors.findings.filter((x) => x.id.startsWith('bucket_')).map((x) => `${x.id}:${x.severity}`).sort(), ['bucket_cors:error', 'bucket_settings_unchecked:warning'], JSON.stringify(noCors.findings));
+  assert.match(noCors.findings.find((x) => x.id === 'bucket_settings_unchecked')!.message, /GetBucketPublicAccessBlock.*GetBucketVersioning.*not a pass/);
+  assert.equal(noCors.ok, false);
+  s3.setAnonymous({ read: true });
+  assert.deepEqual(await ids(), ['bucket_cors:error', 'bucket_public_read:warning', 'bucket_settings_unchecked:warning']);
+  s3.setAnonymous({});
+  s3.setBucketSettings({});
+  rules = [appRule];
 });
 
 test('a refused S3 call says "failed with <status> <code>": the text check reads the answer from', async () => {

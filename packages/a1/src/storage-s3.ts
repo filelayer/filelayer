@@ -320,6 +320,36 @@ export class S3Storage implements SigningStorage {
     if (!res.ok && res.status !== 404) throw await s3Error('DeleteObject', res);
   }
 
+  /** For filelayer check (D194): what the bucket gives a caller with no credentials at all. Writes a canary
+   *  under filelayer-probe/ (the copy probe's prefix, so a run cut short is swept the same way), asks for it
+   *  and for a listing without signing, and removes it. The two statuses are returned as answered. */
+  async anonymousAccess(): Promise<{ read: number; list: number }> {
+    await this.#sweepCopyProbes();
+    const key = `${COPY_PROBE_PREFIX}${Date.now()}-${crypto.randomUUID()}/public`;
+    const canary = crypto.getRandomValues(new Uint8Array(16));
+    await this.write(key, new Blob([canary]).stream(), 'application/octet-stream', canary.length);
+    const ask = async (url: URL) => {
+      const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+      await r.body?.cancel().catch(() => undefined);
+      return r.status;
+    };
+    try {
+      const list = this.#objectUrl('').url; list.search = 'list-type=2&max-keys=1';
+      return { read: await ask(this.#objectUrl(key).url), list: await ask(list) };
+    } finally {
+      await this.delete(key).catch(() => undefined);
+    }
+  }
+
+  /** For filelayer check (D194): one of the bucket's own settings, read with a signed GET ?<name>. The
+   *  status, the S3 error code if any, and the body, as answered: a service without the setting answers
+   *  an error, and the caller decides what that means. */
+  async bucketSetting(name: 'publicAccessBlock' | 'versioning' | 'lifecycle'): Promise<{ status: number; code: string | null; xml: string }> {
+    const res = await this.#fetch('GET', '', { [name]: '' });
+    const xml = await readText(res);
+    return { status: res.status, code: res.ok ? null : xmlTag(xml, 'Code') ?? null, xml };
+  }
+
   /** Keys under a prefix of this store (after its own prefix). For checks and cleanup, not for serving. */
   async listKeys(prefix = ''): Promise<string[]> {
     const keys: string[] = [];

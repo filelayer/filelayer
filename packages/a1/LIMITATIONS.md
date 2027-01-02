@@ -155,6 +155,23 @@ and what to do. `migrate()` updates the schema in place.
   object into their own upload. Filelayer tests the storage before the first
   upload in each process and refuses uploads to a store that copies
   (`storage_unsafe`); `npx filelayer check` tells you if yours is one.
+- `npx filelayer check` warns of a bucket that serves or lists objects to a
+  request with no credentials, a CORS rule that lets any origin do more than
+  a signed upload needs, an AWS
+  public access block that is off, and versions kept with no rule that
+  expires them. It reads only what the app's own keys and no keys can read:
+  it does not see an R2 bucket's r2.dev URL or custom domain, the AWS
+  account's own public access block, or a bucket policy that opens part of
+  the bucket. A setting the keys may not read is reported as not checked.
+  It finds a wildcard among a CORS rule's allowed headers by asking for one
+  header made up for the check, `x-amz-meta-filelayer-check`: a wildcard that
+  header does not match, such as `x-app-*`, is not seen. Which CORS rules it
+  reports as information and which as a warning has been tested against a
+  stand-in that answers as the S3 documentation describes, not against AWS S3
+  or R2. One possible difference, a service that sends
+  `access-control-allow-credentials` for a rule open to every origin, would
+  make the upload-only rule a warning instead of information: one warning too
+  many, not one too few.
 - Uploads skip your server only with a store that signs URLs (`s3()`, and
   Filelayer Managed). With `r2()` (the Worker binding), `disk()` or `memory()`
   the browser sends every upload's bytes to your mounted handler, which writes

@@ -96,6 +96,11 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
   let copySource = 'ignore';
   /** N325: what 'refuse' answers. silo 2026-09-16 answers 400 AccessDenied; R2 answered 403 in staging. */
   let refusal = { status: 400, code: 'AccessDenied' };
+  /** D194: what a caller with NO credentials may do (a public bucket). Off by default: an unsigned request is 403. */
+  let anonymous = { read: false, list: false };
+  /** D194: the bucket's own settings, as a signed GET ?<name> answers them. A name not set answers 501
+   *  NotImplemented, as R2 and MinIO do for the ones they lack, so check says nothing about it. */
+  let settings = {};
   const etagOf = (buf) => `"${crypto.createHash('md5').update(buf).digest('hex')}"`;
 
   /** Recompute the signature over the request AS RECEIVED. */
@@ -215,7 +220,19 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
       at: now(),
     });
 
-    const v = verify(req, rawPath, rawQuery, body);
+    const unsigned = !req.headers.authorization && !q.has('X-Amz-Signature');
+    if (unsigned && req.method === 'GET' && reqBucket === bucket) {
+      const listing = key === '' && q.get('list-type') === '2';
+      if (listing ? !anonymous.list : key === '' || !anonymous.read) return xml(res, 403, 'AccessDenied', 'anonymous');
+      if (!listing) {
+        const o = objects.get(key);
+        if (!o) return xml(res, 404, 'NoSuchKey', '');
+        res.writeHead(200, { 'content-type': o.contentType ?? 'application/octet-stream', 'content-length': String(o.body.length) });
+        return res.end(o.body);
+      }
+    }
+    const v = unsigned && req.method === 'GET' && key === '' && q.get('list-type') === '2' && anonymous.list && reqBucket === bucket
+      ? { ok: true, presigned: false, query: q } : verify(req, rawPath, rawQuery, body);
     if (!v.ok) {
       if (v.code === 'SignatureDoesNotMatch') {
         // Surfaced to the test runner, because a silent 403 in a signing test is
@@ -233,6 +250,17 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
         // `times`: a fault that passes after that many requests, as a passing error does (N325).
         if (f.times !== undefined && --f.times <= 0) faults = faults.filter((x) => x !== f);
         return xml(res, f.status ?? 500, f.code ?? 'InternalError', 'injected fault');
+      }
+    }
+
+    for (const name of ['publicAccessBlock', 'versioning', 'lifecycle']) {
+      if (req.method === 'GET' && key === '' && q.has(name)) {
+        const set = settings[name];
+        if (!set) return xml(res, 501, 'NotImplemented', name);
+        if (set.code) return xml(res, set.status ?? 403, set.code, name);
+        const b = Buffer.from(set.body);
+        res.writeHead(200, { 'content-type': 'application/xml', 'content-length': String(b.length) });
+        return res.end(b);
       }
     }
 
@@ -468,6 +496,9 @@ export function createLocalS3({ accessKeyId, secretAccessKey, bucket = 'test-buc
     activateAccessKey: (id) => { credentials.get(id).active = true; },
     injectFault: (f) => { faults.push(f); },
     clearFaults: () => { faults = []; },
+    setAnonymous: (a) => { anonymous = { read: false, list: false, ...a }; },
+    /** { publicAccessBlock?, versioning?, lifecycle? }: each { body } (200) or { status, code } (an S3 error). */
+    setBucketSettings: (x) => { settings = { ...x }; },
     setCopySource: (mode, answer) => { copySource = mode; refusal = answer ?? { status: 400, code: 'AccessDenied' }; },
   };
 }

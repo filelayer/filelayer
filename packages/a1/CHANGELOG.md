@@ -6,7 +6,7 @@ format; each entry says what to change.
 
 ## Unreleased
 
-Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release refuses file names that can display as a different name, and times the end of a link, an upload, the trash and a retention hold by the database's clock instead of the app server's.
+Filelayer is a TypeScript library that stores the files your app's users upload, in your own bucket or in Filelayer Managed, and decides who may open each one. The next release refuses file names that can display as a different name, times the end of a link, an upload, the trash and a retention hold by the database's clock instead of the app server's, and makes `npx filelayer check` warn of a bucket that people without keys can read.
 
 - Breaking: `uploads.create` refuses a `name` with an invisible formatting
   character, with the same `400 invalid_argument` (`param: "body.name"`) as a
@@ -61,6 +61,32 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   entry with a plain `const app = express()`, and otherwise prints the two
   lines to add. The README said it wrote the route that mounts the handler,
   which an Express app with a JavaScript entry does not get.
+- `npx filelayer check` warns (it does not fail) when the bucket serves an
+  object or a listing to a request with no credentials
+  (`bucket_public_read`, `bucket_public_list`), when its CORS rules let
+  every origin do more than a signed upload needs (`bucket_cors_any_origin`:
+  GET, other methods or headers, credentials, or an exposed header other than
+  ETag), when its AWS public access block
+  is off or missing (`bucket_public_access_block_off`), and when it keeps
+  older versions with no rule that expires all of them across the whole
+  bucket, so a purged file's bytes stay (`bucket_versions_kept`): a rule
+  narrowed by prefix, tag or size, or one whose `NoncurrentVersionExpiration`
+  has `NewerNoncurrentVersions`, does not count. A setting the keys may not read is
+  `bucket_settings_unchecked`, never a pass, and so is a check skipped
+  because an earlier one failed. Each CORS question waits 10 seconds. One
+  of the six asked from an origin made up for the check that gets no answer
+  is `bucket_cors_unchecked`, also never a pass; no answer to the one asked
+  from the app's origin is `bucket_unreachable`, an error. It writes one object under
+  `filelayer-probe/` and removes it. What it cannot see is in LIMITATIONS.
+- Breaking: a finding of `npx filelayer check` can now have severity `info`: found and
+  reported, not a problem. The first is `bucket_cors_any_origin_uploads`, a
+  CORS rule for every origin that allows PUT only, with `content-type`, no
+  credentials and only ETag exposed, which is what signed uploads from a
+  browser need. If your code reads `severity`, accept `info`: a
+  `switch` over `Finding['severity']` that ends in `never`, or a `Record`
+  keyed by it, no longer compiles until it does. `ok` does not change for it.
+- The skill's description no longer says "direct uploads" for every store:
+  uploads go straight to the bucket with `s3()` or Managed.
 
 ## 1.0.0-alpha.6 (29 December 2026)
 

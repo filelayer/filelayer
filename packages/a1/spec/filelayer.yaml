@@ -21,7 +21,7 @@ info:
     assets and trash, with the access check and the audit record built in. It runs in your app, on your
     Postgres and an S3-compatible bucket. Filelayer Managed runs the database and the storage for you, behind one API key: https://filelayer.dev/pricing says whether sign-ups are open.
   install: "Install: `npm i {{install}} pg`, then `npx filelayer init --apply`: it writes the setup for your Postgres and S3-compatible bucket. For Managed, `npm i {{install}}` and `npx filelayer init --managed --apply` with `--region eu` or `--region us`, where the project's files are stored: it signs you in, creates a test project and writes its key to .env. https://filelayer.dev/pricing says whether sign-ups are open."
-  skillDescription: "Add user files to a SaaS app with {{package}}: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
+  skillDescription: "Add user files to a SaaS app with {{package}}: uploads straight to the bucket with s3() or Managed, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
   apiVersion: v1
   # The package name is not final. Every generated sample takes it from this one field.
   package: "filelayer"     # every {{package}} in this file is replaced by this value
@@ -1441,7 +1441,7 @@ buildTools:
       properties:
         ok: {type: boolean}
         analysis: {type: string, enum: [typescript, limited], description: "typescript: resolveActor was read with the TypeScript parser of the project, following variables inside it. limited: the project has no typescript, so it was read line by line: a workspace read on one line and used on another, or a role fallback split over several lines, can be missed."}
-        findings: {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning]}, file: {type: string}, line: {type: integer}, message: {type: string}, fix: {type: string}}}}
+        findings: {type: array, items: {type: object, required: [id, severity, message, fix], properties: {id: {type: string}, severity: {type: string, enum: [error, warning, info], description: "error: something to fix, and ok is false. warning: worth fixing, ok stays true. info: found and reported, not a problem."}, file: {type: string}, line: {type: integer}, message: {type: string}, fix: {type: string}}}}
   prove_isolation:
     summary: Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it.
     details: >-

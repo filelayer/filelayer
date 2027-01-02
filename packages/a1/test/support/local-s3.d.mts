@@ -26,6 +26,8 @@ export interface LocalS3 {
   injectFault(f: { key?: string; method?: string; header?: string; presigned?: boolean; times?: number; status?: number; code?: string }): void;
   clearFaults(): void;
   /** N323: what an unsigned x-amz-copy-source on a PUT does: kept body (default), a copy, or a 400. */
+  setAnonymous(a: { read?: boolean; list?: boolean }): void;
+  setBucketSettings(x: Partial<Record<'publicAccessBlock' | 'versioning' | 'lifecycle', { body: string } | { status?: number; code: string }>>): void;
   setCopySource(mode: 'ignore' | 'copy' | 'refuse' | 'mangle', refusal?: { status: number; code: string | null }): void;
 }
 export function createLocalS3(opts: {

@@ -1,9 +1,9 @@
 ---
 name: filelayer
-description: "Add user files to a SaaS app with filelayer: direct uploads, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
+description: "Add user files to a SaaS app with filelayer: uploads straight to the bucket with s3() or Managed, private files per workspace, share links, public assets, trash. Use when an app needs file uploads, downloads or sharing."
 ---
 
-<!-- Generated from spec/filelayer.yaml (sha256 8c2dffa9546c32eb). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 a37fde733de27bf4). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer
 
