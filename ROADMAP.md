@@ -29,10 +29,6 @@ how to check it, is in
 Each entry names the release it is planned for. If a date moves, it moves here
 in the same commit.
 
-- <a id="doc-cors-reads"></a>**The reference says what the mounted handler does
-  with CORS:** it sends no CORS headers, so a page on another origin cannot read
-  what it answers, and it refuses changes from other origins. By
-  1.1.0, 7 January 2027.
 - <a id="check-public-bucket"></a>**`filelayer check` warns about a bucket
   anyone can read**, by reading a test object without credentials.
   1.1.0, 7 January 2027.
