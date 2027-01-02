@@ -39,6 +39,7 @@
  * for the handful of properties that only exist when two backends collide.
  */
 
+import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -90,11 +91,26 @@ const SCHEMA_SQL = join(dirname(fileURLToPath(import.meta.url)), '..', 'schema.s
 let embedded: { stop(): Promise<void>; url: string } | null = null;
 let startingEmbedded: Promise<{ stop(): Promise<void>; url: string }> | null = null;
 
+/** A TCP port on 127.0.0.1 that nothing listens on, asked of the system (port 0). */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => resolve(port));
+    });
+  });
+}
+
 async function startEmbedded(): Promise<{ stop(): Promise<void>; url: string }> {
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
-  // A high, randomised port: two test files running in parallel must not fight
-  // over one, and a developer's own Postgres on 5432 must not be touched.
-  const port = 55000 + Math.floor(Math.random() * 2000);
+  // A port the system says is free: two test files running in parallel must not
+  // fight over one, a developer's own Postgres on 5432 must not be touched, and
+  // (2 January 2027) a random port in a fixed range can already be held by
+  // another process, which then answers the client and closes the connection.
+  const port = await freePort();
   const databaseDir = join('/tmp', `filelayer-pg-${randomUUID()}`);
   const server = new EmbeddedPostgres({
     databaseDir,
