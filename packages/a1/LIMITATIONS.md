@@ -57,6 +57,9 @@ release's behaviour with another's: only their types.
   download, each Range request of a video player too. A `files.downloadUrl`
   URL still keeps its lifetime. Managed's content domain does not check
   revocations: its URLs live `downloadUrlLifetime`, at most 5 minutes.
+- In Filelayer Managed the default of 10 seconds applies only once the
+  Managed server is updated to this version. Until then a download URL there
+  lives 60 seconds, unless the app sets `downloadUrlLifetime`.
 - Changing a file to private from workspace or public revokes its links,
   unless `files.setAccess` is given `revokeLinks: false`. Setting private on a
   file already private, or making a file workspace or public, keeps them,
