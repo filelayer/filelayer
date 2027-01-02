@@ -55,9 +55,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '1.0.0-alpha.6';
-export const TAG = 'filelayer-v1.0.0-alpha.6';
-export const PIN = '948b2716b2eab360';
+// The published release (version, tag, spec hash) lives in tools/a1-published.mjs, which imports nothing.
+import { VERSION, TAG, PIN } from './a1-published.mjs';
+export { VERSION, TAG, PIN };
 export const YAML_PATH = 'docs/a1-guides/spec/filelayer.yaml';
 export const JSON_PATH = 'docs/a1-guides/spec/filelayer.json';
 

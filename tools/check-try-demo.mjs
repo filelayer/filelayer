@@ -9,11 +9,12 @@
  * from npm with its lockfile, so this check does the same, with npm ci, and holds four things:
  *
  *   1. THE PIN. package.json pins filelayer to one exact version, and it must be the published
- *      version the guides are pinned to (VERSION in tools/a1-spec.mjs): main moves that pin once a
+ *      version the guides are pinned to (VERSION in tools/a1-published.mjs): main moves that pin once a
  *      version is on npm, and this is what notices a demo left behind. Until 2 January 2027 it
  *      was packages/a1/package.json's version, which was the same number while main only
  *      mirrored; from 1.0.0 main prepares the next release there before npm has it, and a demo
- *      pinned to it could not install (tools/a1-spec.mjs, "TWO STATES"). examples/in-the-browser stayed on @filelayer/core
+ *      pinned to it could not install (tools/a1-spec.mjs, "THREE STATES"). It imports
+ *      tools/a1-published.mjs, not a1-spec.mjs, which needs packages/a1 installed. examples/in-the-browser stayed on @filelayer/core
  *      0.38.2 while the README sold filelayer; that is the defect this file exists for.
  *   2. THE LOCKFILE. package-lock.json must resolve filelayer to that same version, from
  *      registry.npmjs.org, or StackBlitz installs something the pin does not say.
@@ -35,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DEMO = join(ROOT, 'examples', 'try');
-const { VERSION: PUBLISHED } = await import('./a1-spec.mjs');
+const { VERSION: PUBLISHED } = await import('./a1-published.mjs');
 
 const run = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 300_000, ...opts });
