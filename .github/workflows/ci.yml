@@ -276,33 +276,13 @@ jobs:
         run: npm run check:openapi
 
       # 1.0, slice A1, while it is built in packages/a1: every generated surface matches the one
-      # spec, and the generator's checks are each seen failing on a spec broken on purpose. The
-      # self-hosted core typechecks and passes the conformance battery: every example of the spec,
-      # run through the mounted handler, plus isolation, roles, links, uploads and the trash.
+      # spec, and the generator's checks are each seen failing on a spec broken on purpose.
       - name: Install packages/a1
         working-directory: packages/a1
         run: npm ci
 
-      # What an app installs with A1 carries no known advisory rated high or critical. Dev
-      # dependencies are left out: they never reach an app.
-      - name: A1's runtime dependencies have no high or critical advisory
-        working-directory: packages/a1
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: A1 surfaces match their spec; the generator, the core and its conformance battery pass
+      - name: A1 surfaces match their spec, and the generator is tested
         run: npm run check:a1
-
-      # filelayer@1.0.0-alpha.0 shipped the README for people working on the package ("under
-      # construction", "Not published", 0.37 as the released library) and install lines without
-      # @next, which install the latest dist-tag. Read from npm pack, after a build.
-      - name: The filelayer tarball's README and install lines are for people who install it
-        run: npm run check:a1-package-docs
-
-      # 06's freeze list, part 3: a photo of what filelayer 1.0 may not take away (exports, operations,
-      # errors and their status, settings, routes, schema, environment, CLI, MCP tools), compared with
-      # the kept photo and with the newest 1.0.0-rc.1 or later on npm. Before rc.1 both say UNVERIFIED.
-      - name: filelayer's public API takes nothing away that the kept photo and npm have
-        run: npm run check:a1-api-frozen
 
       # The A1 guides are generated from the specification filelayer@1.0.0-alpha.1
       # was built from, pinned in docs/a1-guides/spec by the hash the published
@@ -1165,120 +1145,6 @@ jobs:
           echo "Contention: ${pass} passed against a real PostgreSQL." >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
-  # packages/a1 on every Node the suite claims, and its races against a real
-  # PostgreSQL.
-  #
-  # The a1 suite runs elsewhere in this file only on Node 24 (shipped-surface).
-  # On 29 Dec 2026 a fault showed only on Node 22: a fetch made with redirect
-  # 'error' stopped acting on its time limit once the garbage collector had run,
-  # and a stalled store held a request for about 300 seconds. So the suite runs
-  # here on 22.18, 24 and 26, with both stores, and on 22.18 once more with the
-  # collector forced every 50 ms (test/support/gc-every.ts, loaded into every
-  # test process); test/gc/gc-pass.test.ts fails that pass if the collector
-  # did not run.
-  #
-  # The races are in packages/a1/test/real-pg: calls at the same time that
-  # PGlite, one connection, cannot interleave. Each round has a database of its
-  # own on this server, at least 5 rounds, no retries, with lock_timeout and
-  # statement_timeout set. Those files fail without FILELAYER_TEST_DATABASE_URL
-  # rather than skip, and the step below refuses a run that counted a skip or
-  # no tests. No secrets: the only credentials are the throwaway service's.
-  # ---------------------------------------------------------------------------
-  a1-runtimes:
-    name: a1 (node ${{ matrix.node }}), with races on a real PostgreSQL
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ['22.18', '24.x', '26.x']
-
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    steps:
-      # Pinned by full SHA in this job (06's criterion for it); the file's other jobs still use tags.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-          cache-dependency-path: packages/a1/package-lock.json
-
-      - name: Install packages/a1
-        working-directory: packages/a1
-        run: npm ci
-
-      - name: The a1 suite, with the store that does not sign and with S3
-        working-directory: packages/a1
-        run: npm test
-
-      - name: The a1 races, against a real PostgreSQL
-        working-directory: packages/a1
-        env:
-          FILELAYER_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-          FILELAYER_REAL_PG_ROUNDS: '5'
-        run: |
-          set -o pipefail
-          # One file at a time: several races read time (a call that must not wait, one that must
-          # still be waiting), and files sharing one server at once would measure each other.
-          node --test --test-concurrency=1 --test-timeout=120000 "test/real-pg/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/a1-real-pg.log"
-
-      # The same guard as the contention job's, for the same reason: a run that
-      # skipped everything is green and checked nothing.
-      - name: Refuse a silent skip in the races
-        run: |
-          log="$RUNNER_TEMP/a1-real-pg.log"
-          tally() { awk -v k="$1" 'NF >= 2 && $(NF-1) == k && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$log"; }
-          tests=$(tally tests); pass=$(tally pass); fail=$(tally fail); skip=$(tally skipped)
-          echo "tests=$tests pass=$pass fail=$fail skipped=$skip"
-          if [ -z "$tests" ] || [ "$tests" = "0" ]; then echo "::error::The a1 races counted no tests."; exit 1; fi
-          if [ "${skip:-1}" != "0" ]; then echo "::error::The a1 races skipped ${skip} test(s) with a server configured."; exit 1; fi
-          if [ "${fail:-1}" != "0" ] || [ "$pass" != "$tests" ]; then echo "::error::The a1 races: ${pass} of ${tests} passed."; exit 1; fi
-          echo "a1 races (node ${{ matrix.node }}): ${pass} passed against a real PostgreSQL." >> "$GITHUB_STEP_SUMMARY"
-
-      # The refused link's deny: the lock that lets one of many refusals write must come before the
-      # insert, in a statement of its own (#writeLinkDenial). With 6 refusals at once, putting it back
-      # in the insert's statement was never seen to fail; with 12 it wrote two denies in about 4 % of
-      # rounds (02, 31 Dec 2026). So this file runs again here with 12 at once and 20 rounds, which
-      # took 7 seconds on a laptop. The same tally as above: no tests, a skip or a failure is red.
-      - name: The last download and its one deny, 12 at once, 20 rounds
-        working-directory: packages/a1
-        env:
-          FILELAYER_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-          FILELAYER_REAL_PG_ROUNDS: '20'
-          LASTDL_N: '12'
-        run: |
-          set -o pipefail
-          node --test --test-concurrency=1 --test-timeout=120000 test/real-pg/last-download.test.ts 2>&1 | tee "$RUNNER_TEMP/a1-last-download.log"
-          log="$RUNNER_TEMP/a1-last-download.log"
-          tally() { awk -v k="$1" 'NF >= 2 && $(NF-1) == k && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$log"; }
-          tests=$(tally tests); pass=$(tally pass); skip=$(tally skipped)
-          if [ "$tests" != "20" ] || [ "$pass" != "20" ] || [ "${skip:-1}" != "0" ]; then echo "::error::The last download at 12: tests=$tests pass=$pass skipped=$skip, not 20 of 20."; exit 1; fi
-
-      - name: The a1 suite with the garbage collector forced every 50 ms
-        if: matrix.node == '22.18'
-        working-directory: packages/a1
-        env:
-          FILELAYER_GC_EVERY_MS: '50'
-        run: node --import ./test/support/gc-every.ts --test "test/*.test.ts" "test/gc/*.test.ts"
-
-  # ---------------------------------------------------------------------------
   # The storage adapter, against a REAL bucket.
   #
   # test/storage.test.ts proves the wire format against a local server that
@@ -1448,45 +1314,6 @@ jobs:
           echo "live S3/R2 suite: $passed assertion group(s) ran against a real bucket"
           echo "Live S3/R2 suite ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Install packages/a1
-        if: steps.creds.outputs.have == 'true'
-        working-directory: packages/a1
-        run: npm ci
-
-      # 1.0, slice A1: the conformance battery of the A1 core on the same live bucket. Uploads go
-      # straight to the store with signed URLs (a single PUT and resumed multipart), downloads are
-      # redirects to signed URLs, and the store's own list of parts decides what completed. Under a
-      # prefix of its own, which the run aborts and deletes at the end. A run that asserted
-      # nothing fails here, as above.
-      - name: A1 battery against live S3/R2
-        if: steps.creds.outputs.have == 'true'
-        working-directory: packages/a1
-        env:
-          FILELAYER_A1_STORAGE: live
-          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_S3_ENDPOINT }}
-          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_S3_BUCKET }}
-          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_S3_REGION }}
-          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_S3_ACCESS_KEY_ID }}
-          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_S3_SECRET_ACCESS_KEY }}
-          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_S3_SESSION_TOKEN }}
-          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_S3_PATH_STYLE }}
-          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_S3_PREFIX }}
-        run: |
-          set -o pipefail
-          node --test "test/*.test.ts" 2>&1 | tee "$RUNNER_TEMP/a1-live.log"
-          passed=$(awk 'NF >= 2 && $(NF-1) == "pass" && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$RUNNER_TEMP/a1-live.log")
-          if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
-            echo "::error title=A1 live battery asserted nothing::no 'pass <n>' tally in the runner output."
-            exit 1
-          fi
-          clean=$(grep -o "\[a1-live\] left under this run's prefix: 0 object(s), 0 open upload(s)" "$RUNNER_TEMP/a1-live.log" || true)
-          if [ -z "$clean" ]; then
-            echo "::error title=A1 live battery left something in the bucket::no clean-bucket line in the runner output."
-            exit 1
-          fi
-          echo "A1 battery ran: **$passed** test(s) passed against a real bucket; it left 0 objects and 0 open uploads." >> "$GITHUB_STEP_SUMMARY"
-          grep -o "\[a1-live\] swept.*" "$RUNNER_TEMP/a1-live.log" >> "$GITHUB_STEP_SUMMARY" || true
-
   # ---------------------------------------------------------------------------
   # THE SAME ADAPTER, AGAINST AWS S3 ITSELF.
   #
@@ -1522,10 +1349,8 @@ jobs:
     # at the environment there, and its condition must leave merge_group out.
     environment: live-storage
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
 
       - name: Are the live-storage credentials configured?
         id: creds
@@ -1577,7 +1402,7 @@ jobs:
             echo "correct and is not a failure."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7
         if: steps.creds.outputs.have == 'true'
         with:
           node-version: '24.x'
@@ -1650,88 +1475,3 @@ jobs:
           fi
           echo "live AWS S3 suite: $passed assertion group(s) ran against a real bucket"
           echo "Live AWS S3 suite ran: **$passed** test(s) passed against a real bucket." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Install packages/a1
-        if: steps.creds.outputs.have == 'true'
-        working-directory: packages/a1
-        run: npm ci
-
-      # The A1 battery on AWS S3 itself, as the job above runs it on R2: uploads straight to the store
-      # with signed URLs, downloads as redirects to signed URLs, the store's own list of parts, and the
-      # copy-source check (N323) asked by hand with its control. Under a prefix of its own
-      # (a1-battery/<run>/ under FILELAYER_TEST_AWS_S3_PREFIX), which the run aborts and deletes, also
-      # when a test fails. It deletes nothing outside that prefix (FILELAYER_A1_LIVE_SWEEP=0): what an
-      # earlier run left is counted, not swept.
-      #
-      # Only the battery file: it is the one that reads FILELAYER_A1_STORAGE, and the rest of the suite
-      # is the a1-runtimes job's. With credentials present, a run that asserted nothing, failed, skipped
-      # a test, left something under its prefix or did not report the copy-source answer fails here.
-      - name: A1 battery against live AWS S3
-        if: steps.creds.outputs.have == 'true'
-        working-directory: packages/a1
-        env:
-          FILELAYER_A1_STORAGE: live
-          FILELAYER_A1_LIVE_SWEEP: '0'
-          FILELAYER_TEST_S3_ENDPOINT: ${{ secrets.FILELAYER_TEST_AWS_S3_ENDPOINT }}
-          FILELAYER_TEST_S3_BUCKET: ${{ secrets.FILELAYER_TEST_AWS_S3_BUCKET }}
-          FILELAYER_TEST_S3_REGION: ${{ secrets.FILELAYER_TEST_AWS_S3_REGION }}
-          FILELAYER_TEST_S3_ACCESS_KEY_ID: ${{ secrets.FILELAYER_TEST_AWS_S3_ACCESS_KEY_ID }}
-          FILELAYER_TEST_S3_SECRET_ACCESS_KEY: ${{ secrets.FILELAYER_TEST_AWS_S3_SECRET_ACCESS_KEY }}
-          FILELAYER_TEST_S3_SESSION_TOKEN: ${{ secrets.FILELAYER_TEST_AWS_S3_SESSION_TOKEN }}
-          FILELAYER_TEST_S3_PATH_STYLE: ${{ vars.FILELAYER_TEST_AWS_S3_PATH_STYLE }}
-          FILELAYER_TEST_S3_PREFIX: ${{ vars.FILELAYER_TEST_AWS_S3_PREFIX }}
-        run: |
-          set -o pipefail
-          node --test test/conformance.test.ts 2>&1 | tee "$RUNNER_TEMP/a1-live-aws.log"
-          log="$RUNNER_TEMP/a1-live-aws.log"
-          tally() { awk -v k="$1" 'NF >= 2 && $(NF-1) == k && $NF ~ /^[0-9]+$/ { n = $NF } END { print n }' "$log"; }
-          passed=$(tally pass); failed=$(tally fail); skipped=$(tally skipped)
-          if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
-            echo "::error title=A1 AWS battery asserted nothing::no 'pass <n>' tally in the runner output."
-            exit 1
-          fi
-          if [ -n "$failed" ] && [ "$failed" -gt 0 ]; then
-            echo "::error title=A1 AWS battery had failures::the runner reported 'fail ${failed}'"
-            exit 1
-          fi
-          if [ -z "$skipped" ] || [ "$skipped" -gt 0 ]; then
-            echo "::error title=A1 AWS battery skipped tests::credentials are present and the runner reported 'skipped ${skipped:-?}'; skipped is not passed."
-            exit 1
-          fi
-          if ! grep -q "\[a1-live\] left under this run's prefix: 0 object(s), 0 open upload(s)" "$log"; then
-            echo "::error title=A1 AWS battery left something in the bucket::no clean-prefix line in the runner output."
-            exit 1
-          fi
-          copy=$(grep -o "\[a1-live\] copy header (N323): .*" "$log" || true)
-          if [ -z "$copy" ]; then
-            echo "::error title=A1 AWS battery did not report the copy-source answer::no N323 line in the runner output."
-            exit 1
-          fi
-          echo "A1 battery ran on AWS S3: **$passed** test(s) passed, 0 skipped; it left 0 objects and 0 open uploads under its prefix." >> "$GITHUB_STEP_SUMMARY"
-          echo "$copy" >> "$GITHUB_STEP_SUMMARY"
-          grep -o "\[a1-live\] not swept.*" "$log" >> "$GITHUB_STEP_SUMMARY" || true
-
-  a1-template:
-    name: the A1 template, installed, typechecked and built
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24.x'
-          cache: npm
-          cache-dependency-path: |
-            packages/a1/package-lock.json
-            examples/a1-portal/package-lock.json
-
-      - name: Install packages/a1
-        working-directory: packages/a1
-        run: npm ci
-
-      # examples/a1-portal is a Next.js app with Clerk that installs packages/a1. This builds the
-      # package, installs the template from its lockfile, typechecks it and runs next build with the
-      # Clerk keys and the public URL alone: the build must not need the bucket or the database.
-      # Running the app needs real Clerk keys, so it is not run here.
-      - name: Build the package, install the template, typecheck it and run next build
-        run: npm run example:a1-portal

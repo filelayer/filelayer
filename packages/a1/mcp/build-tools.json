@@ -1,10 +1,10 @@
 {
-  "$generated": "Generated from spec/filelayer.yaml (sha256 fd85d21c53e2a0fa). Do not edit: change the spec and run npm run generate.",
+  "$generated": "Generated from spec/filelayer.yaml (sha256 948b2716b2eab360). Do not edit: change the spec and run npm run generate.",
   "package": "filelayer",
   "tools": [
     {
       "name": "init",
-      "description": "Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler (in Express, the edit to the file that calls express(), or the two lines to add when init cannot edit it) and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.",
+      "description": "Detect the framework and the auth library, and show the Filelayer setup file, the route that mounts the handler and the environment variables to set. Writes the files only with apply true; by default it writes nothing and returns what it would write.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -199,7 +199,7 @@
     },
     {
       "name": "prove_isolation",
-      "description": "Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it. The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored. Every request that carries a session goes to baseUrl's origin (mount is a path that starts with one /); the upload of the test file's bytes goes to the URL the app answers, with no session. Through MCP that origin is this machine (localhost, a name under .localhost, 127.0.0.0/8 and [::1]) or one named in FILELAYER_PROVE_ORIGINS in the MCP server's environment; the CLI sends them to baseUrl.",
+      "description": "Run the isolation suite against the running app, signed in as two real users of two different workspaces, and report each check with the request and the answer that proves it. The caller supplies the two sessions (the headers or cookies of user A in workspace A and of user B in workspace B), created through the app's own sign-up or seed. The suite uploads as A and then tries, as B and with no session: list, get, download, trash, share, list shares, complete and abort A's upload, restore and change access of A's file; it also checks that a revoked link and the link of a trashed file stop on the next request, that a private file is not served at the public path, that a file taken back from public stops being served, and that a workspace named in the request is ignored.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -215,8 +215,7 @@
           "mount": {
             "type": "string",
             "default": "/api/filelayer",
-            "pattern": "^/(?!/)",
-            "description": "Where the handler is mounted, when it is not the default: a path that starts with one /."
+            "description": "Where the handler is mounted, when it is not the default."
           },
           "a": {
             "type": "object",
@@ -551,10 +550,6 @@
           "api": {
             "type": "string",
             "description": "The API the key is for: the one of the session of login."
-          },
-          "permissions": {
-            "type": "string",
-            "description": "Only when the file existed and its mode was tightened to the owner's read and write bits: from what to what."
           },
           "warning": {
             "type": "string",
@@ -942,7 +937,7 @@
                 "visible": {
                   "type": "string",
                   "pattern": "^[0-9A-Za-z]{8}$",
-                  "description": "The first 8 of the key's 32 random characters, to tell keys apart in a list. It is not secret: the other 24 (about 143 bits) are never shown again, and visible alone does not authenticate."
+                  "description": "The first 8 random characters, to tell keys apart in a list."
                 },
                 "createdAt": {
                   "type": "string",
@@ -1339,7 +1334,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1353,7 +1348,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1367,7 +1362,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1383,7 +1378,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1393,7 +1388,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1403,7 +1398,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
+            "code": "npm i filelayer@next pg\nnpm i -D @types/pg\nnpx filelayer init --apply\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1417,7 +1412,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1431,7 +1426,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1445,7 +1440,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "lib/filelayer.ts",
@@ -1461,7 +1456,7 @@
         "clerk": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1471,7 +1466,7 @@
         "authjs": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",
@@ -1481,7 +1476,7 @@
         "custom": [
           {
             "path": "(shell)",
-            "code": "npm i filelayer\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
+            "code": "npm i filelayer@next\nnpx filelayer init --managed --apply --region eu   # or us: ask the user\n"
           },
           {
             "path": "src/filelayer.ts",

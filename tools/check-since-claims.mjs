@@ -31,18 +31,6 @@
  * the files, so a new "since" sentence fails the build until somebody writes
  * down what it asserts -- the alternative is a hand-written list that silently
  * stops covering the page it was written for.
- *
- * What it cannot check yet, said here so that its silence is not read as a
- * pass. PKG is @filelayer/core, and SINCE reads "since 1.0.0-alpha.6" as
- * "since 1.0.0": it knows neither the `filelayer` package nor a pre-release
- * suffix. On 2 January 2027 that made it read two sentences of
- * packages/a1/CHANGELOG.md, "Since 1.0.0-alpha.6:" and "no release has issued
- * one since 1.0.0-alpha.4", as claims about a @filelayer/core 1.0.0 that does
- * not exist. packages/a1/CHANGELOG.md is now declared below for the reason
- * packages/core/CHANGELOG.md always was. A "since 1.0.0-alpha.N" on any other
- * surface of `filelayer` (its README, llms files, guides) would still be read
- * wrongly: probing against the package a sentence names, with the suffix
- * kept, is the change this gate still needs.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -73,7 +61,6 @@ const PKG = '@filelayer/core';
 const NOT_A_SURFACE = new Map([
   // History by construction: every heading dates something on purpose.
   ['packages/core/CHANGELOG.md', 'the changelog IS dated claims; checking them here would re-check every release'],
-  ['packages/a1/CHANGELOG.md', 'the changelog IS dated claims; checking them here would re-check every release'],
   ['packages/core/MIGRATIONS.md', 'each entry names the versions it moves between, which is its whole job'],
   // Written for us, not for an adopter, and not shipped.
   ['AGENTS.md', 'instructions to whoever is working on this, not a claim to a reader'],

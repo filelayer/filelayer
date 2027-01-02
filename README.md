@@ -57,7 +57,7 @@ What is tested, and how to check it yourself: [`TRUST.md`](https://github.com/fi
 ## Using Clerk or Better Auth?
 
 ```sh
-npm install filelayer pg
+npm install filelayer@next pg
 npx filelayer init --apply
 ```
 
@@ -137,7 +137,7 @@ go through your app's handler.
 ## Start
 
 ```sh
-npm install filelayer pg
+npm install filelayer@next pg
 npx filelayer init --apply
 ```
 
@@ -150,7 +150,7 @@ Filelayer Managed runs the database and the storage for you, behind one API
 key. The calls are the same:
 
 ```sh
-npm install filelayer
+npm install filelayer@next
 npx filelayer init --managed --apply --region eu
 ```
 
@@ -166,9 +166,11 @@ in with Clerk, and
 with Supabase Auth, keeping the files in Supabase Storage. The Supabase one has
 been tried against a local `supabase start`, not a hosted project.
 
-The package is [`filelayer`](https://www.npmjs.com/package/filelayer). From
-1.0.0 its API follows semantic versioning:
-[what that covers](https://github.com/filelayer/filelayer/blob/main/packages/a1/README.md#stability).
+The package is [`filelayer`](https://www.npmjs.com/package/filelayer), a
+pre-release of 1.0. Its alphas are published under the `next` dist-tag, and
+`latest` points to an alpha as well, so `npm install filelayer` without
+`@next` installs one too. Until 1.0.0, any alpha may change the API, the
+schema or a format.
 
 ## Try it locally, without a database
 
@@ -176,7 +178,7 @@ Postgres in process (PGlite) and storage in memory, so nothing to set up: an
 upload, a share link that answers 200, and the same link after it is revoked.
 
 ```sh
-npm init -y && npm install filelayer @electric-sql/pglite
+npm init -y && npm install filelayer@next @electric-sql/pglite
 ```
 
 <!-- filelayer: run -->

@@ -29,41 +29,42 @@ how to check it, is in
 Each entry names the release it is planned for. If a date moves, it moves here
 in the same commit.
 
+- <a id="doc-cors-reads"></a>**The reference says what the mounted handler does
+  with CORS:** it sends no CORS headers, so a page on another origin cannot read
+  what it answers, and it refuses changes from other origins. By
+  1.0.0-alpha.7, 9 January 2027.
 - <a id="check-public-bucket"></a>**`filelayer check` warns about a bucket
   anyone can read**, by reading a test object without credentials.
-  1.1.0, 7 January 2027.
+  1.0.0-alpha.7, 9 January 2027.
 - <a id="check-listable-bucket"></a>**`filelayer check` warns about a bucket
-  anyone can list**, by listing it without credentials. 1.1.0,
-  7 January 2027.
+  anyone can list**, by listing it without credentials. 1.0.0-alpha.7,
+  9 January 2027.
 - <a id="check-bucket-cors-wildcard"></a>**`filelayer check` warns about bucket
   CORS open to any origin**, unless the rule allows only PUT, with a closed list
   of headers, no credentials and no exposed header but ETag. That rule is what
   signed uploads from a browser need, and check shows it as information, not as
   a problem.
-  1.1.0, 7 January 2027.
+  1.0.0-alpha.7, 9 January 2027.
 - <a id="check-public-access-block"></a>**`filelayer check` reads the bucket's
   public access block on AWS.** If the app's key may not read it, the answer is
-  "not verified", never a pass. 1.1.0, 7 January 2027.
+  "not verified", never a pass. 1.0.0-alpha.7, 9 January 2027.
 - <a id="check-old-versions"></a>**`filelayer check` warns about bucket
   versioning that keeps old versions forever.** If the app's key may not read
   the bucket's versioning and lifecycle, the answer is "not verified", never a
-  pass. 1.1.0, 7 January 2027.
-- <a id="content-type-check"></a>**An upload's type can be checked against its
-  first bytes.** With a setting on, when an upload completes and its declared
-  type is one Filelayer can recognise by its first bytes, such as PNG, JPEG,
-  PDF or ZIP, a file whose first bytes show a different kind of file is
-  refused. Other declared types are not checked. The setting is off by
-  default in 1.x, so 1.x keeps accepting what it accepts today: 1.2.0,
-  25 January 2027. Refusing by default is a breaking change and waits for
-  2.0.0, which has no date.
+  pass. 1.0.0-alpha.7, 9 January 2027.
+- <a id="content-type-check"></a>**An upload's type is checked against its
+  first bytes.** When an upload completes and its declared type is one
+  Filelayer can recognise by its first bytes, such as PNG, JPEG, PDF or ZIP, a
+  file whose first bytes show a different kind of file is refused, by default.
+  Other declared types are not checked. 1.0.0-alpha.8, 25 January 2027.
 - <a id="revoke-links-of-user"></a>**One server call revokes every link a
   person made in a workspace**, for when someone leaves an organization, with
   an audit entry for each link and without opening other members' private
-  files to admins. 1.2.0, 25 January 2027.
+  files to admins. 1.0.0-alpha.8, 25 January 2027.
 - <a id="download-url-10s"></a>**A signed download URL lives 10 seconds by
   default**, down from 60, so a URL handed out just before a link is revoked or
   a file is trashed stops sooner. `downloadUrlLifetime` still sets it.
-  1.0.0, 3 January 2027.
+  1.0.0-alpha.8, 25 January 2027.
 
 ## Filelayer Managed
 
