@@ -2170,7 +2170,7 @@ export class Core {
       const key = this.#sealKey(parts[2]!);
       json = key ? unseal(key, `${TOKEN_FORMAT}.A256GCM.${parts[2]}.${this.projectId}`, parts[3]!, parts[4]!) : null;
     }
-    // f1 (signed but readable, issued up to 1.0.0-alpha.2) was opened during the alphas and is not from 1.0.0;
+    // f1 (signed but readable, issued up to 1.0.0-alpha.3.1) was opened during the alphas and is not from 1.0.0;
     // the format of 1.0.0-alpha.0 (body.mac) was accepted through alpha.1.
     if (json === null) throw this.#notFound();
     let payload: { k: string; e: number; p?: string; r?: string };

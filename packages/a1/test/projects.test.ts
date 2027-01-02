@@ -161,7 +161,7 @@ function openF2(token: string, secret: string, project: string): Record<string, 
   }
 }
 
-/** The same claims as an f1 token (signed, readable), as alpha.2 and before issued them. */
+/** The same claims as an f1 token (signed, readable), as the alphas up to alpha.3.1 issued them. */
 function f1Of(payload: Record<string, unknown>, secret: string, project: string, kid = '0'): string {
   const signed = `f1.${kid}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
   const key = createHmac('sha256', secret).update(`filelayer-token\0${project}`).digest();
@@ -234,7 +234,7 @@ test('D097: an upload URL (/_put) is f2 too: neither the name nor the storage ke
   assert.equal((await put(p, u.json.put, new TextEncoder().encode('12345'))).status, 200);
 });
 
-test('D097: from 1.0.0, an f1 token (alpha.2 and before) is refused, even signed with the current key for this project', async () => {
+test('D097: from 1.0.0, an f1 token (alpha.3.1 and before) is refused, even signed with the current key for this project', async () => {
   const p = project(PROJECT_A);
   const { token, at } = await downloadToken(p, 'f1.txt');
   const payload = openF2(token, 'shared-signing-secret', PROJECT_A)!;

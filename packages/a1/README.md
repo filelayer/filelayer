@@ -173,9 +173,9 @@ policy, held by its test suite, and no check compares one release's behaviour
 with another's. Every change, and what to do about it, is in
 [CHANGELOG.md](https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md).
 
-The 0.x library,
-[`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core), is a
-different API, and an alpha too.
+[`@filelayer/core`](https://www.npmjs.com/package/@filelayer/core) 0.38 is the
+library that came before it, with a different API. It stays installable and
+0.38 gets security fixes.
 
 ## License
 
