@@ -198,9 +198,9 @@ await assert.rejects(
 
 That block is executed by `npm run check:docs` on every commit.
 
-`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package: [Stability](https://filelayer.dev/stability).
 
-Its successor, `filelayer` 1.0, in alpha, has workspaces instead of orgs, and
+Its successor, `filelayer` 1.0, has workspaces instead of orgs, and
 the workspace comes from your app's session on every request, never from the
 caller. The composite key is there in another form: its `grant` table, like its
 file versions and upload sessions, references the file by

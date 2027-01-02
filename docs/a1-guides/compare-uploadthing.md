@@ -20,7 +20,7 @@ Filelayer is one, for Node.js apps. We make it: it has roles per workspace and s
 
 **Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
-**Before you choose Filelayer Managed.** It is an alpha. Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
+**Before you choose Filelayer Managed.** Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
 
 ## What each leaves to your code
 
@@ -37,7 +37,7 @@ Filelayer is one, for Node.js apps. We make it: it has roles per workspace and s
 
 - **Nothing to run.** No bucket, no database tables, no storage credentials. Filelayer Managed needs none of those either, but it has just opened. Self-hosted Filelayer runs on your Postgres and your bucket.
 - **Public files.** Files are reachable by URL by default, which is what avatars and product images need.
-- **A mature, widely used service.** Filelayer is an alpha.
+- **A mature, widely used service.** Filelayer 1.0 came out on 3 January 2027.
 
 ## What Filelayer adds
 
@@ -50,7 +50,7 @@ Filelayer is one, for Node.js apps. We make it: it has roles per workspace and s
 
 **Pick UploadThing** if you want a hosted service with a longer record, your files are public or per-user, and the workspace rules are simple enough to keep in your app.
 
-**Pick Filelayer** if files belong to customer workspaces with roles, users list and share them inside the workspace, links must be revocable one by one, and you accept an alpha.
+**Pick Filelayer** if files belong to customer workspaces with roles, users list and share them inside the workspace, links must be revocable one by one, and you accept a library that reached 1.0 in January 2027.
 
 ## Access record, self-hosting and licence
 

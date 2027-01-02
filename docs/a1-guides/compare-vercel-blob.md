@@ -24,7 +24,7 @@ If your Next.js app is on Vercel, Vercel Blob is the storage already in your pla
 
 **Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app on your Postgres and your S3 or R2 bucket; Filelayer Managed runs it for you. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
-**Before you choose Filelayer Managed.** It is an alpha. Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
+**Before you choose Filelayer Managed.** Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
 
 ## Owner-only, and the next three steps
 
@@ -57,7 +57,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 
 **Pick Vercel Blob** if your app is on Vercel and the files belong to the person who uploaded them, or are public. Start from Vercel's prompt.
 
-**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you accept an alpha.
+**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you accept a library that reached 1.0 in January 2027.
 
 ## Access record, self-hosting and licence
 

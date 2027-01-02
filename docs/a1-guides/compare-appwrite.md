@@ -24,7 +24,7 @@ Use Appwrite if your app already runs on Appwrite, or you want database, auth an
 
 **Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres and the bytes in your S3 or R2 bucket. A file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
-**Before you choose Filelayer Managed.** It is an alpha. Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
+**Before you choose Filelayer Managed.** Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
 
 ## What each leaves to your code
 
@@ -44,7 +44,7 @@ Use Appwrite if your app already runs on Appwrite, or you want database, auth an
 - **Roles you name.** Permissions can name any role within a team, a single membership or a label, on each file. Filelayer's workspace roles are four and fixed.
 - **Many clients and languages.** Client SDKs for web, Flutter, React Native, Apple and Android, and server SDKs in ten languages. Filelayer is TypeScript on Node.js. ([SDKs](https://appwrite.io/docs/sdks), checked 29 Dec 2026)
 - **More done to the bytes.** Encryption and compression per bucket, and image transformations on paid plans. Filelayer has no image transformations.
-- **An open-source project since 2019.** Its repository was created in April 2019 ([appwrite/appwrite](https://github.com/appwrite/appwrite), checked 29 Dec 2026). Filelayer is an alpha.
+- **An open-source project since 2019.** Its repository was created in April 2019 ([appwrite/appwrite](https://github.com/appwrite/appwrite), checked 29 Dec 2026). Filelayer 1.0 came out on 3 January 2027.
 
 ## What Filelayer adds
 
@@ -65,7 +65,7 @@ Use Appwrite if your app already runs on Appwrite, or you want database, auth an
 - you build a B2B SaaS on Node.js that already has its auth and Postgres, and files belong to customer workspaces with roles;
 - customers share files outside the workspace, with links that expire, can carry a download cap and can be taken back one by one;
 - you want a test that proves isolation in your own app;
-- you accept an alpha.
+- you accept a library that reached 1.0 in January 2027.
 
 
 ## Access record, self-hosting and licence

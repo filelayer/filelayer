@@ -23,7 +23,7 @@ Most teams that need private user files in a SaaS app don't pick a product. They
 
 **Filelayer.** An Apache-2.0 TypeScript library for Node.js. Self-hosted, it runs inside your app, keeps its records in your Postgres (in a schema of its own, `filelayer`) and the bytes in your S3 or R2 bucket. It owns one abstraction: a file belongs to a user and a workspace, and every upload, list, download, share and delete by a signed-in user goes through one access check that takes the user, the workspace and the role from your app's session. Two paths skip the session by design: a public file is served on its public route, and a share link is redeemed with its own token.
 
-**Before you choose Filelayer Managed.** It is an alpha. Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
+**Before you choose Filelayer Managed.** Share links and public files stop opening at 80% of the plan's units on Free, and on Pro when its included units are used, until the next month ([pricing](/pricing)). Managed is for businesses and professionals, and its terms don't allow health data, other special categories of personal data, or data about criminal convictions. You choose the EU or the US for where files are stored when you create the project.
 
 ## What each leaves to your code
 
@@ -41,7 +41,7 @@ One thing stays the same on both sides: a signed download URL already handed out
 
 ## Where building it yourself wins
 
-- **Nothing new to depend on.** No library, no schema someone else designed, no project whose maintenance you are trusting. Filelayer is an alpha.
+- **Nothing new to depend on.** No library, no schema someone else designed, no project whose maintenance you are trusting. Filelayer 1.0 came out on 3 January 2027.
 - **You know every line.** When something breaks, the SQL and the signed URL tell you exactly what happened.
 - **Any language.** Filelayer is TypeScript on Node.js 22.18 or later. With a Python, Go, Ruby or PHP backend, building it yourself is the answer.
 - **Small scopes stay small.** Public files, avatars, or files only their uploader sees don't need workspaces, roles or share links. A private bucket and a presigned URL per request is the whole design.
@@ -61,13 +61,13 @@ One thing stays the same on both sides: a signed download URL already handed out
 - your files are public or belong to a single user;
 - your backend is not Node.js;
 - you need no share links that can be revoked one by one;
-- you would rather own every line than adopt an alpha library.
+- you would rather own every line than adopt a library that reached 1.0 in January 2027.
 
 **Use Filelayer** if:
 - you build a B2B SaaS on Node.js where files belong to customer workspaces with roles;
 - customers share files with people outside the workspace and need to take those links back;
 - you want one place that decides who sees which file, and a test that proves it in your app;
-- you accept an alpha and have read the [stability policy](/stability).
+- you have read the [stability policy](/stability).
 
 ## Access record, self-hosting and licence
 

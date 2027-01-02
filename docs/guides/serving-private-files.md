@@ -215,9 +215,9 @@ The `Range` handling is in the shipped routes: `deliveryHandler(fl)` is a
 complete `node:http` listener that produces every row of both tables above.
 What it does not do is multiple ranges in one request and `If-Range`; both are
 in its [LIMITATIONS](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md)
-with the reasoning. `@filelayer/core` gets security fixes; Filelayer is developed as `filelayer`, the 1.0 package, in pre-release.
+with the reasoning. `@filelayer/core` gets security fixes; Filelayer is developed as `filelayer`, the 1.0 package.
 
-Its successor, `filelayer` 1.0, in alpha, makes the other choice by default:
+Its successor, `filelayer` 1.0, makes the other choice by default:
 `delivery: "redirect"` sends a download to a signed storage URL, which keeps
 working for `downloadUrlLifetime` (60 seconds by default) even if the file is
 trashed, made private or its link revoked after the URL was issued. That is the

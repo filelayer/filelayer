@@ -300,7 +300,7 @@ The moment somebody asks "can you kill that link?", you need a row.
 [`@filelayer/core`](https://github.com/filelayer/filelayer), the previous
 Filelayer package, is this, packaged: grants as rows, revocation on the next
 request, caps that hold under concurrency, the header set above, and an audit
-trail that records the refusals as well as the reads. It is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
+trail that records the refusals as well as the reads. It is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package: [Stability](https://filelayer.dev/stability).
 
 <!-- doccheck-setup
 import { Filelayer } from '@filelayer/core';
@@ -337,7 +337,7 @@ every ancestor grant. The property is the same and it is asserted on every
 commit by `test/contention.test.ts`, against a real PostgreSQL with two backends,
 including the control that shows the naive version overshooting.
 
-Its successor, `filelayer` 1.0, in alpha, keeps the same model under other
+Its successor, `filelayer` 1.0, keeps the same model under other
 names: `fl.shares.link(fileId, { expiresIn, maxDownloads })` makes the link,
 `fl.shares.revoke(shareId)` takes it back from the very next request, and a
 download through the link counts against `maxDownloads`, which its `grant`

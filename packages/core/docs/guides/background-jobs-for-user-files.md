@@ -320,7 +320,7 @@ assert.equal(after.stale, false);
 
 That block is executed by `npm run check:docs` on every commit.
 
-Its successor, `filelayer` 1.0, in alpha, folds this work into one scheduled
+Its successor, `filelayer` 1.0, folds this work into one scheduled
 call, `fl.jobs.run()`, and has no `job_run` table or `jobStatus()`. What it
 returns instead is counts and `oldestPendingAt`: when the oldest overdue work
 still waiting fell due, or null. A value that keeps getting older is a schedule
@@ -363,7 +363,7 @@ otherwise one broken job masks three healthy ones — and the call then throws
 with the whole summary on the error, so a cron entry judged by its exit status
 reports the failure rather than swallowing it.
 
-`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package: [Stability](https://filelayer.dev/stability).
 
 ---
 

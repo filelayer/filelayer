@@ -85,9 +85,10 @@ const CLAIMS = [
   { file: 'TRUST.md', kind: 'version',
     re: /Everything in this section is about it, at\s+version ([\d.]+)\./g },
   // /stability, the 1.0 page's answer to "should you depend on this?", names
-  // the version of the earlier library (17 December 2026).
+  // the version of the earlier library (17 December 2026). Since 1.0 the page
+  // calls it "the library that came before it", the README's words.
   { file: 'docs/a1-guides/stability.md', kind: 'version',
-    re: /`@filelayer\/core`\]\([^)]*\) ([\d.]+) is\s+the earlier library/g },
+    re: /`@filelayer\/core`\]\([^)]*\) ([\d.]+) is\s+the library that came before it/g },
   // The row now says "405, of which 397 on Node 22 / 24 / 26", because 405 do
   // NOT all run on the three-Node matrix: the eight contention tests need a
   // real PostgreSQL and skip there. The gate watches the FIRST number, which is

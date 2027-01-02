@@ -439,9 +439,9 @@ await assert.rejects(
 
 That block is executed by `npm run check:docs` on every commit.
 
-`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package: [Stability](https://filelayer.dev/stability).
 
-Its successor, `filelayer` 1.0, in alpha, does not do this: it has no chains of
+Its successor, `filelayer` 1.0, does not do this: it has no chains of
 grants and no revocation that cascades down them. A share there is a link to a
 file, which `fl.shares.revoke` takes back on the next request. Sharing with
 specific people is not in this version.
