@@ -146,7 +146,7 @@ On Managed there is nothing more to deploy. Self-hosted, on one long-running ser
 - **Supabase Storage.**
   - If you are already on Supabase, you get auth, database and files in one place, and image transformations on the Pro plan and above ([Image transformations](https://supabase.com/docs/guides/storage/serving/image-transformations)).
   - What you take on: you write the access policies in SQL.
-- **A managed service with a longer record.** Filelayer Managed has just opened, and Filelayer is an alpha. UploadThing and Supabase Storage have been running for longer.
+- **A managed service with a longer record.** Filelayer Managed has just opened, and Filelayer 1.0 came out on 3 January 2027. UploadThing and Supabase Storage have been running for longer.
 
 ## Sources
 

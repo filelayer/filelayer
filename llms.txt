@@ -125,7 +125,7 @@ These pages are for the package `filelayer` (`npm i filelayer@next`), version 1.
 - [Filelayer vs Vercel Blob: when owner-only is not enough](https://filelayer.dev/compare/vercel-blob): Vercel Blob private storage and Vercel's agent prompt build an owner-only private file library. What it takes when files belong to customer workspaces, are shared and taken back, and go to a trash. Where Vercel Blob wins.
 - [Filelayer and WorkOS FGA](https://filelayer.dev/compare/workos-fga): WorkOS FGA decides whether a user may act on a resource, with hierarchies and inherited roles, across your whole app. Filelayer decides it for files and also stores, delivers, shares and trashes them. What each covers.
 - [Two sessions for prove_isolation](https://filelayer.dev/prove-isolation)
-- [Stability of filelayer 1.0.0-alpha](https://filelayer.dev/stability)
+- [Stability of filelayer 1.0](https://filelayer.dev/stability)
 <!-- a1-pages:end -->
 
 ## Runnable references

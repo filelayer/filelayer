@@ -109,7 +109,7 @@
 </table></div>
 <p>One thing stays the same on both sides: a signed download URL already handed out keeps working until it expires. With Filelayer it lives 60 seconds by default (<code>downloadUrlLifetime</code>), and never more than 5 minutes on Managed, and revoking a link stops the next request, not a URL issued a moment before.</p>
 <h2 id="where-building-it-yourself-wins">Where building it yourself wins</h2>
-<ul><li><strong>Nothing new to depend on.</strong> No library, no schema someone else designed, no project whose maintenance you are trusting. Filelayer is an alpha.</li>
+<ul><li><strong>Nothing new to depend on.</strong> No library, no schema someone else designed, no project whose maintenance you are trusting. Filelayer 1.0 came out on 3 January 2027.</li>
 <li><strong>You know every line.</strong> When something breaks, the SQL and the signed URL tell you exactly what happened.</li>
 <li><strong>Any language.</strong> Filelayer is TypeScript on Node.js 22.18 or later. With a Python, Go, Ruby or PHP backend, building it yourself is the answer.</li>
 <li><strong>Small scopes stay small.</strong> Public files, avatars, or files only their uploader sees don't need workspaces, roles or share links. A private bucket and a presigned URL per request is the whole design.</li>
@@ -125,12 +125,12 @@
 <ul><li>your files are public or belong to a single user;</li>
 <li>your backend is not Node.js;</li>
 <li>you need no share links that can be revoked one by one;</li>
-<li>you would rather own every line than adopt an alpha library.</li></ul>
+<li>you would rather own every line than adopt a library that reached 1.0 in January 2027.</li></ul>
 <p><strong>Use Filelayer</strong> if:</p>
 <ul><li>you build a B2B SaaS on Node.js where files belong to customer workspaces with roles;</li>
 <li>customers share files with people outside the workspace and need to take those links back;</li>
 <li>you want one place that decides who sees which file, and a test that proves it in your app;</li>
-<li>you accept an alpha and have read the <a href="/stability">stability policy</a>.</li></ul>
+<li>you have read the <a href="/stability">stability policy</a>.</li></ul>
 <h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>
 <p><strong>Building it yourself on S3.</strong></p>
 <ul><li>Access record: S3 can record requests in two ways. Server access logs are off by default (&quot;By default, Amazon S3 doesn't collect server access logs&quot;) and record each request with the AWS requester, not your app's user, and &quot;server logging is not meant to be a complete accounting of all requests&quot;. CloudTrail data events can record object reads; they are off by default, at an extra charge. Which of your users opened which file is a record your own code writes. (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html" rel="noopener">Server access logging</a>; <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-server-access-logging.html" rel="noopener">Enabling server access logging</a>; <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html" rel="noopener">Log format</a>; <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html" rel="noopener">CloudTrail for S3</a>; checked 18 Dec 2026)</li>

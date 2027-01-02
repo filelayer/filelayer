@@ -112,7 +112,7 @@
 <li><strong>Rules that live in the database and fail closed.</strong> With no policy, Storage refuses every file operation in a private bucket that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.</li>
 <li><strong>You may already have it.</strong> If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.</li>
 <li><strong>Many clients and languages.</strong> Supabase has client libraries for the browser, mobile and several server languages (<a href="https://supabase.com/docs/reference" rel="noopener">reference</a>: JavaScript, Flutter, C#, Swift, Kotlin, Python). Filelayer is TypeScript on Node.js.</li>
-<li><strong>A large, widely used platform</strong> with documentation and a community to match. Filelayer is an alpha.</li></ul>
+<li><strong>A large, widely used platform</strong> with documentation and a community to match. Filelayer 1.0 came out on 3 January 2027.</li></ul>
 <h2 id="what-filelayer-adds">What Filelayer adds</h2>
 <ul><li><strong>The permission is part of the file, not of its path.</strong> Owner, workspace, role, access (<code>private</code>, <code>workspace</code>, <code>public</code>), share links with per-link revocation, and trash are one model with one API. Changing who may see a file is a call, not a policy edit.</li>
 <li><strong>Isolation you can test in your own app.</strong> <code>prove_isolation</code> uploads as user A in workspace A, and as user B tries to list, get, download, trash, share, restore and change access of A's file, then checks that a revoked link stops and that a workspace named in the request is ignored. Each check comes back with the request and the answer. It checks these cases in your running app and nothing more; it is not a security audit.</li>
@@ -128,7 +128,7 @@
 <ul><li>you build a B2B SaaS on Node.js where files belong to customer workspaces with roles;</li>
 <li>customers share files outside the workspace and need to take one link back without touching the file;</li>
 <li>you want a test that proves isolation in your own app;</li>
-<li>you accept an alpha.</li></ul>
+<li>you accept a library that reached 1.0 in January 2027.</li></ul>
 <h2 id="both-together">Both together</h2>
 <p><a href="https://github.com/filelayer/nextjs-supabase-starter" rel="noopener">nextjs-supabase-starter</a> is a Next.js app on Supabase that keeps the files in Supabase Storage, and the workspaces and roles in its own Supabase tables. Filelayer decides who may open each file from the workspace and role the app gives it, and adds share links you can revoke one by one and the record of access. Sign-in is Supabase Auth, and Filelayer's records live in the same Supabase Postgres. It uses <code>filelayer@1.0.0-alpha.6</code>, and has been tried against a local <code>supabase start</code>, not against a hosted Supabase project.</p>
 <h2 id="access-record-self-hosting-and-licence">Access record, self-hosting and licence</h2>

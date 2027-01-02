@@ -43,7 +43,7 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 - **Rules that live in the database and fail closed.** With no policy, Storage refuses every file operation in a private bucket that isn't made with a secret key, and every client that connects as an ordinary role is bound by the policies.
 - **You may already have it.** If your app is on Supabase, private files are a bucket and a few policies in SQL you already write.
 - **Many clients and languages.** Supabase has client libraries for the browser, mobile and several server languages ([reference](https://supabase.com/docs/reference): JavaScript, Flutter, C#, Swift, Kotlin, Python). Filelayer is TypeScript on Node.js.
-- **A large, widely used platform** with documentation and a community to match. Filelayer is an alpha.
+- **A large, widely used platform** with documentation and a community to match. Filelayer 1.0 came out on 3 January 2027.
 
 ## What Filelayer adds
 
@@ -64,7 +64,7 @@ A signed URL already handed out keeps working until it expires on both sides. Wi
 - you build a B2B SaaS on Node.js where files belong to customer workspaces with roles;
 - customers share files outside the workspace and need to take one link back without touching the file;
 - you want a test that proves isolation in your own app;
-- you accept an alpha.
+- you accept a library that reached 1.0 in January 2027.
 
 ## Both together
 

@@ -57,7 +57,7 @@ On both sides, a signed download URL already handed out works until it expires. 
 
 **Pick Vercel Blob** if your app is on Vercel and the files belong to the person who uploaded them, or are public. Start from Vercel's prompt.
 
-**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you accept an alpha.
+**Pick Filelayer** if files belong to customer workspaces with roles, people share them and you need to take links back one by one, deleted files must be recoverable, and you accept a library that reached 1.0 in January 2027.
 
 ## Access record, self-hosting and licence
 

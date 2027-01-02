@@ -12,8 +12,8 @@
   markdown.
 -->
 
-<title>Stability of filelayer 1.0.0-alpha · Filelayer</title>
-<meta name="description" content="Until 1.0.0, any 1.0.0-alpha release may change an operation, a setting, an error code or a format. Each change, and what to do about it, is listed in CHANGELOG.md. From 1.0.0 the API…">
+<title>Stability of filelayer 1.0 · Filelayer</title>
+<meta name="description" content="From 1.0.0, filelayer follows semantic versioning: a change that breaks code written against 1.0 comes only in 2.0.0, and a minor release only adds. Each change, and what to do about…">
 
 <link rel="canonical" href="https://filelayer.dev/stability">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -23,13 +23,13 @@
 
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://filelayer.dev/stability">
-<meta property="og:title" content="Stability of filelayer 1.0.0-alpha">
-<meta property="og:description" content="Until 1.0.0, any 1.0.0-alpha release may change an operation, a setting, an error code or a format. Each change, and what to do about it, is listed in CHANGELOG.md. From 1.0.0 the API…">
+<meta property="og:title" content="Stability of filelayer 1.0">
+<meta property="og:description" content="From 1.0.0, filelayer follows semantic versioning: a change that breaks code written against 1.0 comes only in 2.0.0, and a minor release only adds. Each change, and what to do about…">
 <meta property="og:image" content="https://filelayer.dev/og.png">
 <meta property="og:image:alt" content="Filelayer: the file layer for SaaS applications">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Stability of filelayer 1.0.0-alpha">
-<meta name="twitter:description" content="Until 1.0.0, any 1.0.0-alpha release may change an operation, a setting, an error code or a format. Each change, and what to do about it, is listed in CHANGELOG.md. From 1.0.0 the API…">
+<meta name="twitter:title" content="Stability of filelayer 1.0">
+<meta name="twitter:description" content="From 1.0.0, filelayer follows semantic versioning: a change that breaks code written against 1.0 comes only in 2.0.0, and a minor release only adds. Each change, and what to do about…">
 <meta name="twitter:image" content="https://filelayer.dev/og.png">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231fd37c'/%3E%3Cpath d='M5 6.5h22v5H5zM5 13.5h9.8l-2.2 5H5zM18.6 13.5H27v5H16.4zM5 20.5h22v5H5z' fill='%230a0f0c'/%3E%3C/svg%3E">
@@ -38,8 +38,8 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Stability of filelayer 1.0.0-alpha",
-  "description": "Until 1.0.0, any 1.0.0-alpha release may change an operation, a setting, an error code or a format. Each change, and what to do about it, is listed in CHANGELOG.md. From 1.0.0 the API…",
+  "headline": "Stability of filelayer 1.0",
+  "description": "From 1.0.0, filelayer follows semantic versioning: a change that breaks code written against 1.0 comes only in 2.0.0, and a minor release only adds. Each change, and what to do about…",
   "url": "https://filelayer.dev/stability",
   "inLanguage": "en",
   "isPartOf": {
@@ -84,14 +84,21 @@
 
 <main id="main" class="wrap">
 <article class="guide">
-<h1>Stability of filelayer 1.0.0-alpha</h1>
-<p>Until 1.0.0, any <code>1.0.0-alpha</code> release may change an operation, a setting, an error code or a format. Each change, and what to do about it, is listed in <a href="https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md" rel="noopener">CHANGELOG.md</a>. From 1.0.0 the API follows semantic versioning.</p>
-<p><a href="https://www.npmjs.com/package/@filelayer/core" rel="noopener"><code>@filelayer/core</code></a> 0.38.2 is the earlier library, with a different API. It is an alpha too.</p>
+<h1>Stability of filelayer 1.0</h1>
+<p>From 1.0.0, filelayer follows semantic versioning: a change that breaks code written against 1.0 comes only in 2.0.0, and a minor release only adds. Each change, and what to do about it, is listed in <a href="https://github.com/filelayer/filelayer/blob/a1-core/packages/a1/CHANGELOG.md" rel="noopener">CHANGELOG.md</a>.</p>
+<p>Semantic versioning covers:</p>
+<ul><li>the operations, with their inputs, outputs and error codes, as the specification and REFERENCE.md give them;</li>
+<li>the settings;</li>
+<li>the routes of the mounted handler;</li>
+<li>the exports of <code>filelayer</code>, <code>filelayer/client</code> and <code>filelayer/build</code>.</li></ul>
+<p>A minor release adds only optional inputs, output fields, and new error codes with a status the operation already returned.</p>
+<p>It does not cover the text the command line prints or the descriptions of the MCP tools (their JSON is covered), or the database tables, which <code>migrate()</code> updates.</p>
+<p><a href="https://www.npmjs.com/package/@filelayer/core" rel="noopener"><code>@filelayer/core</code></a> 0.38.2 is the library that came before it, with a different API. It stays installable and gets security fixes.</p>
 <h2 id="what-is-tested-and-how-to-check-it">What is tested, and how to check it</h2>
 <p>What is tested, against what, and how to check it yourself is on <a href="/trust#filelayer-the-current-package">the trust page</a>: no runtime dependencies, a daily run against real storage, <code>npx filelayer prove_isolation</code> for your own app, signed provenance on npm, the licence and public security advisories.</p>
 <div class="table-scroll"><table>
 <thead><tr><th></th><th></th></tr></thead>
-<tbody><tr><td>Release</td><td>alpha</td></tr>
+<tbody><tr><td>Release</td><td>1.0</td></tr>
 <tr><td>Licence</td><td>Apache-2.0</td></tr>
 <tr><td>Runtime dependencies</td><td><strong>0</strong></td></tr></tbody>
 </table></div>

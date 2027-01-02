@@ -55,7 +55,7 @@ In all five, a signed download URL that was already handed out can keep working 
 - You only have public images: you need a CDN, and perhaps resizing. Filelayer has neither.
 - You want database, sign-in and files in one hosted service. Filelayer Managed covers files only, and it has just opened.
 - You need the service to keep a backup copy of your files. Filelayer Managed doesn't: keep your own copy of anything you can't afford to lose.
-- You can't accept an alpha.
+- You can't accept a library that reached 1.0 in January 2027.
 
 ## The full comparisons
 
