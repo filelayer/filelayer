@@ -34,3 +34,23 @@ history keeps it. Delete the files when the run is done.
 With Clerk, the session cookie holds a token that lives about a minute, and
 the browser renews it while the page is open. Copy both headers right before
 the run, with both pages still open.
+
+## From an agent, through MCP
+
+An agent calls `prove_isolation` with the two sessions in the call itself; it
+reads no file and no environment variable. It sends them only to this machine
+(`localhost`, a name under `.localhost`, `127.0.0.1` to `127.255.255.255` and
+`[::1]`). To let it run against another origin, such as a deployed preview of
+your app, name that origin in `FILELAYER_PROVE_ORIGINS`, comma separated, in
+the environment your MCP client gives the `npx filelayer mcp` server:
+
+```json
+{ "env": { "FILELAYER_PROVE_ORIGINS": "https://preview.example.com" } }
+```
+
+Only the scheme, host and port count, so `https://preview.example.com/` and
+`https://preview.example.com` are the same origin, and `http://` or another
+port is a different one. No call can name an origin itself, so an instruction
+injected into the agent cannot send the sessions to a host of its own. In a
+terminal, `npx filelayer prove_isolation` sends them to whatever `--baseUrl`
+you give.

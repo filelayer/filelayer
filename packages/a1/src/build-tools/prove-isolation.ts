@@ -25,6 +25,19 @@ export interface ProveOutput {
 
 interface Answer { status: number; code?: string; json: any; line: string }
 
+/**
+ * D250 (area 4, finding 1): the origin of a baseUrl that is not this machine, or null for
+ * localhost, a name under .localhost, 127.0.0.0/8 and [::1]. Through MCP, prove_isolation sends the
+ * sessions only to this machine or to an origin the person named in FILELAYER_PROVE_ORIGINS (cli.ts).
+ * Throws a TypeError for a baseUrl that is not a URL.
+ */
+export function remoteOrigin(baseUrl: string): string | null {
+  const u = new URL(baseUrl);
+  const h = u.hostname.toLowerCase();
+  const local = h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+  return local ? null : u.origin;
+}
+
 export async function proveIsolation(input: ProveInput): Promise<ProveOutput> {
   const base = (input.baseUrl ?? 'http://localhost:3000').replace(/\/+$/, '');
   const mount = (input.mount ?? '/api/filelayer').replace(/\/+$/, '');

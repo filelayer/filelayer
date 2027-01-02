@@ -18,6 +18,17 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   (U+200C, U+200D) and variation selectors are allowed: Persian, Indic
   scripts and emoji need them. What to change: remove those characters from a
   name before the upload, or show the user the error.
+- Breaking, through MCP only: `prove_isolation` called by an agent sends the
+  two sessions only to this machine (`localhost`, a name under `.localhost`,
+  `127.0.0.0/8`, `[::1]`) or to an origin named in `FILELAYER_PROVE_ORIGINS`
+  in the MCP server's environment, and answers `invalid_argument`
+  (`param: "baseUrl"`) for any other, before sending anything. In
+  1.0.0-alpha.6 an instruction injected into the agent could change `baseUrl`
+  and send two users' sessions to a host of its own. No call can name the
+  origin itself. What to change: to run it from an agent against a deployed
+  app, add that origin to `FILELAYER_PROVE_ORIGINS` in the MCP client's
+  settings for the server. `npx filelayer prove_isolation`
+  in a terminal is unchanged.
 - Files already stored keep their names. Answers now describe a name with
   `StoredFileName`, which is `FileName` without the new refusals, so a file
   uploaded before this release still lists, reads and downloads.
