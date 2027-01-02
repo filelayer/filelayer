@@ -399,7 +399,7 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   assert.deepEqual(self.files.map((f) => f.path), ['lib/filelayer.ts', 'app/api/filelayer/[...path]/route.ts', 'scripts/filelayer-migrate.mts', 'app/api/cron/filelayer-jobs/route.ts', 'package.json', '.env.example']);
   assert.equal(self.files.find((f) => f.path === 'package.json')!.diff, '+    "migrate": "node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts"');
   // A dry run says to install first: the files it would write import pg.
-  assert.equal(self.next[0], 'Install first: npm i filelayer@next pg && npm i -D @types/pg. The setup file imports pg, so install it before --apply writes it.');
+  assert.equal(self.next[0], 'Install first: npm i filelayer pg && npm i -D @types/pg. The setup file imports pg, so install it before --apply writes it.');
   assert.ok(self.next.indexOf(self.next[0]!) < self.next.findIndex((l) => l.startsWith('Nothing was written')));
   assert.match(self.files[0]!.diff ?? '', /\+  migrations: "deploy",/);
   assert.ok(self.env.some((e) => e.startsWith('CRON_SECRET')));
@@ -422,7 +422,7 @@ test('init self-hosted on Next.js writes the deploy-mode setup, the migrate scri
   assert.ok(own.next.some((l) => /already has a "migrate" script/.test(l) && l.includes('node --env-file-if-exists=.env.local scripts/filelayer-migrate.mts')));
   // JavaScript has no @types.
   const js = init({ mode: 'selfHosted' }, { cwd: project({ 'package.json': JSON.stringify({ dependencies: { express: '5.0.0' } }), 'src/index.js': '' }) });
-  assert.ok(js.next[0]!.startsWith('Install first: npm i filelayer@next pg.'), js.next.join('\n'));
+  assert.ok(js.next[0]!.startsWith('Install first: npm i filelayer pg.'), js.next.join('\n'));
 
   const managed = init({ mode: 'managed' }, { cwd: project({ 'package.json': pkg }) });
   assert.ok(!managed.files.some((f) => /cron|migrate/.test(f.path)), 'managed runs both for you');
@@ -466,13 +466,13 @@ test('the setup example is the self-hosted setup init writes, and the docs show 
       const written = out.files.find((f) => f.path.endsWith('filelayer.ts'))!;
       assert.equal(written.diff!.split('\n').map((l) => l.slice(1)).join('\n'), example.code, `${framework}/${auth}`);
       assert.match(example.code, /database: new Pool/);
-      assert.match(EXAMPLES['setup']![framework]![auth]!.find((f) => f.path === '(shell)')!.code, /^npm i filelayer@next pg\n/);
+      assert.match(EXAMPLES['setup']![framework]![auth]!.find((f) => f.path === '(shell)')!.code, /^npm i filelayer pg\n/);
       assert.doesNotMatch(EXAMPLES['setupManaged']![framework]![auth]!.find((f) => f.path.endsWith('filelayer.ts'))!.code, /database:/);
     }
   }
   const llms = readFileSync(join(import.meta.dirname, '..', 'llms-full.txt'), 'utf8');
   const nextClerk = llms.slice(llms.indexOf('### setup\n'), llms.indexOf('#### next, authjs'));
-  assert.match(nextClerk, /npm i filelayer@next pg/);
+  assert.match(nextClerk, /npm i filelayer pg/);
   assert.match(nextClerk, /storage: s3\(/);
 });
 

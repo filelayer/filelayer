@@ -16,7 +16,7 @@ Private user files per workspace: direct uploads, listing, downloads, share link
 Install the package and the Postgres driver, and run init: it writes the setup for your Postgres and S3-compatible bucket. For Managed, run `npx filelayer init --managed --apply` with `--region eu` or `--region us` instead: no database or bucket to set up. https://filelayer.dev/pricing says whether sign-ups are open.
 
 ```sh
-npm i filelayer@next pg
+npm i filelayer pg
 npx filelayer init
 ```
 

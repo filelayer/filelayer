@@ -32,9 +32,11 @@ private file is its uploader's: `adminPrivateAccess` is `none` by default, and
 admins and owners see someone else's private file only once you set it to
 `read`.
 
-**This is a pre-release.** Until 1.0.0, any alpha may change an operation, a
-setting, an error code, the schema or a format; CHANGELOG.md says what changed
-and what to do. `migrate()` updates the schema in place.
+**The API follows semantic versioning from 1.0.0, and only the API.** The
+README's Stability section lists what that covers. The database tables, the
+text the CLI prints and the format of the project archive `export` writes are
+not covered; `migrate()` updates the schema in place. No check compares one
+release's behaviour with another's: only their types.
 
 ## Sharing
 
