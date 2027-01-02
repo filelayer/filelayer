@@ -45,7 +45,7 @@ release's behaviour with another's: only their types.
 - A link's download limit counts every GET. A mail or chat service that opens
   links to check them uses a download, and a link with `maxDownloads: 1` can be
   used up before the person opens it. HEAD does not count.
-- A signed download URL keeps working for `downloadUrlLifetime` (60 seconds by
+- A signed download URL keeps working for `downloadUrlLifetime` (10 seconds by
   default) after it was issued, even if the file is trashed or the link is
   revoked in that time. Self-hosted with `delivery: "proxy"`, links,
   `files.content` and public files are streamed by the handler and checked on
@@ -75,7 +75,7 @@ release's behaviour with another's: only their types.
 - It only takes access away. It cannot give access that Filelayer's rules do
   not, and it is not a way to share with specific people.
 - A signed download URL issued while the rule allowed keeps working for
-  `downloadUrlLifetime` (60 seconds by default), even if the rule would refuse
+  `downloadUrlLifetime` (10 seconds by default), even if the rule would refuse
   by then.
 - No cache: it is asked on every access, and for every row of every page of
   `files.list`. A page can come back shorter than `limit`, or empty with a

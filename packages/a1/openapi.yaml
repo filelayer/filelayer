@@ -1,4 +1,4 @@
-# Generated from spec/filelayer.yaml (sha256 5475cf9e34ebe2e0). Do not edit: change the spec and run npm run generate.
+# Generated from spec/filelayer.yaml (sha256 fd85d21c53e2a0fa). Do not edit: change the spec and run npm run generate.
 openapi: 3.1.0
 info:
   title: Filelayer
@@ -3830,7 +3830,7 @@ components:
           default: 30d
         downloadUrlLifetime:
           $ref: "#/components/schemas/Duration"
-          default: 60s
+          default: 10s
         trashRetention:
           $ref: "#/components/schemas/Duration"
           default: 30d

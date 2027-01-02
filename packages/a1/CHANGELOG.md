@@ -12,6 +12,15 @@ Filelayer is an open source TypeScript library for the files your users upload t
 
 Since 1.0.0-alpha.6:
 
+- Breaking: a signed download URL lives 10 seconds by default, down from 60,
+  so a URL handed out just before a link is revoked or a file is trashed
+  stops sooner. `downloadUrlLifetime` still sets it. The handler checks its
+  own URLs when a request arrives: a download that started inside the
+  lifetime runs to its end, however long it takes, and a request that
+  arrives after it answers 404, a Range request to resume included. What to
+  change: nothing for a link or a button that opens the URL at once; for a
+  video or audio player that seeks with Range requests, or anything that
+  stores the URL and opens it later, set `downloadUrlLifetime` longer.
 - Breaking: a `/_get/` or `/_put/` URL in format f1, the signed but readable
   format that the alphas up to 1.0.0-alpha.3.1 issued, answers 404. The
   alphas still opened one, for URLs in flight across an upgrade; no release

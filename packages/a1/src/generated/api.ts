@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 5475cf9e34ebe2e0). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 fd85d21c53e2a0fa). Do not edit: change the spec and run npm run generate.
 // The types of the API, the settings, the errors and the route table.
 
 export type FileId = string;
@@ -271,7 +271,7 @@ export type Settings = {
   linkLifetimeDefault?: Duration;
   /** Longest lifetime a link may ask for. A link never lives forever. */
   linkLifetimeMax?: Duration;
-  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes. */
+  /** Lifetime of a signed download URL. A URL already issued keeps working for that time even if the file is then trashed, made private or its link revoked. The handler checks its own URLs when a request arrives: a download that started inside the lifetime runs to its end, and a request that arrives after it, a Range request to resume included, answers 404, so a video or audio player that seeks later needs a longer lifetime; a URL the storage signs follows the storage's rule. With delivery proxy, links, files.content and public files are streamed by the handler and checked on every request; a files.downloadUrl URL still lives this long, and a public file's cached copy (public, max-age=300 without fileAccess) up to 5 minutes. */
   downloadUrlLifetime?: Duration;
   /** How long a trashed file is kept before its bytes are removed. It can be restored until then. */
   trashRetention?: Duration;
@@ -292,7 +292,7 @@ export const SETTING_DEFAULTS = {
   "multipartThresholdBytes": 16777216,
   "linkLifetimeDefault": "7d",
   "linkLifetimeMax": "30d",
-  "downloadUrlLifetime": "60s",
+  "downloadUrlLifetime": "10s",
   "trashRetention": "30d",
   "auditRetention": null,
   "delivery": "redirect"

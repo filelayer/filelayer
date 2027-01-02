@@ -1,4 +1,4 @@
-// Generated from spec/filelayer.yaml (sha256 5475cf9e34ebe2e0). Do not edit: change the spec and run npm run generate.
+// Generated from spec/filelayer.yaml (sha256 fd85d21c53e2a0fa). Do not edit: change the spec and run npm run generate.
 
 export const SCHEMAS = {
   "$defs": {
@@ -1029,7 +1029,7 @@ export const SCHEMAS = {
         },
         "downloadUrlLifetime": {
           "$ref": "#/$defs/Duration",
-          "default": "60s"
+          "default": "10s"
         },
         "trashRetention": {
           "$ref": "#/$defs/Duration",
