@@ -2846,7 +2846,7 @@
    },
    "downloadUrlLifetime": {
     "$ref": "Duration",
-    "default": "60s"
+    "default": "10s"
    },
    "linkLifetimeDefault": {
     "$ref": "Duration",
