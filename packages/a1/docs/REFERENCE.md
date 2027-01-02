@@ -1,4 +1,4 @@
-<!-- Generated from spec/filelayer.yaml (sha256 ed46a16f942cd535). Do not edit: change the spec and run npm run generate. -->
+<!-- Generated from spec/filelayer.yaml (sha256 5df6ab2245f189e6). Do not edit: change the spec and run npm run generate. -->
 
 # Filelayer reference (API v1, slice A1)
 

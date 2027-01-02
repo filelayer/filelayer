@@ -1080,7 +1080,8 @@ export class Core {
           }
           if (missing.length) return this.#deny(p, action, new FilelayerError('upload_incomplete', undefined, { details: { missingParts: missing } }), { uploadId: u.id, fileId: u.file_id });
           await this.storage.write(key, concatParts(this.storage, key, u.part_count!), u.declared_content_type, declared);
-          for (let n = 1; n <= u.part_count!; n++) await this.storage.delete(`${key}.part-${n}`);
+          // The parts are deleted after the claim below, not here: a part PUT that lands between this
+          // write and the claim finds the upload open, and nothing would delete it after (Codex, area 3).
         }
       }
       // A single PUT may have placed its own object since #upload read the key: head the one the version
@@ -1121,6 +1122,9 @@ export class Core {
           this.#mustBeOpen({ ...u, state: now });
         }
       }
+      // Assembled and claimed: the parts go now. A part PUT still in flight checks the session again
+      // after its write and deletes its own part (receive).
+      if (claimed && !signs(this.storage) && u.strategy === 'multipart') for (let n = 1; n <= u.part_count!; n++) await this.storage.delete(`${key}.part-${n}`);
       await this.audit(p, action, 'allow', { uploadId: u.id, fileId: u.file_id });
       return this.#fileObject((await this.#file(u.file_id, p.workspaceId))!);
     },
@@ -1282,7 +1286,7 @@ export class Core {
       throw new FilelayerError('unsupported_media_type', 'The content type is not the one the upload declared.');
     }
     // A part of a multipart upload is assembled by uploads.complete into the file's key, so a part that
-    // lands late changes no completed bytes: it is written where it was, as before.
+    // lands late changes no completed bytes; it is deleted if the upload closed meanwhile (below).
     if (t.key!.includes('.part-')) {
       let w: number;
       try {
@@ -1296,6 +1300,14 @@ export class Core {
         // hides the real error (upload_size_mismatch) behind a storage_unavailable (N278).
         await withS3CleanupBudget(() => this.storage.delete(t.key!)).catch(() => {});
         throw new FilelayerError('upload_size_mismatch', undefined, { details: { declared: t.n, received: w } });
+      }
+      // The upload may have closed while the part was on its way: complete and abort delete the parts
+      // once they have claimed the session, so a part written after that would stay for good (Codex,
+      // area 3). Checked again after the write, and the part deleted if the upload is no longer open.
+      const still = await this.db.query(`SELECT 1 FROM filelayer.upload_session WHERE id = $1 AND project_id = $2 AND state = 'open' AND expires_at > now()`, [t.u, this.projectId]);
+      if (!still.rows.length) {
+        await withS3CleanupBudget(() => this.storage.delete(t.key!)).catch(() => {});
+        throw new FilelayerError('upload_closed');
       }
       return;
     }

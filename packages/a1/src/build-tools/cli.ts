@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { init, check, proveIsolation } from './index.ts';
+import { remoteOrigin } from './prove-isolation.ts';
 import { accountTool, apiUrlOf, createKeyInto, shownUrl, projectIdOrOnly, credentialsPath, login, logout, provisionManaged, readCredentials, requireRegion, type AccountOptions } from './account.ts';
 import { diagnose, lookupRequest } from './diagnose.ts';
 import { exportData, ExportFailure, sourcesFromEnvironment, type ExportInput } from './export.ts';
@@ -315,6 +316,8 @@ export async function run(tool: string | undefined, input: Record<string, unknow
       }
       const { name: _n, region: _r, live: _l, ...initInput } = input;
       const out = init(initInput as Parameters<typeof init>[0], { cwd, env: provisioned ? { ...env, FILELAYER_API_KEY: 'set' } : env });
+      const tightened = (provisioned as { permissions?: string } | null)?.permissions;
+      if (tightened) out.next.unshift(tightened);
       return { output: provisioned ? { ...out, managed: provisioned } : out, ok: true };
     }
     case 'login': {
@@ -356,6 +359,11 @@ export async function run(tool: string | undefined, input: Record<string, unknow
           return { output: { error: { code: 'invalid_argument', message: `--${side} puts a session on the command line, where the shell's history and the process list keep it. It was not read.`, fix: `Write the headers, as JSON such as {"cookie":"..."}, to a file and pass --${side}-file, or set FILELAYER_${side.toUpperCase()}_HEADERS. Delete the file when done.` } }, ok: false };
         }
       }
+      // A mount is a path on the app, never a host: "@evil.example" or "//evil.example" would send the
+      // sessions elsewhere (06, C4.1). Refused at the CLI and through MCP.
+      if (input['mount'] !== undefined && !/^\/(?!\/)/.test(String(input['mount']))) {
+        return { output: { error: { code: 'invalid_argument', message: 'mount is a path that starts with one "/", such as /api/filelayer. Nothing was sent.', param: 'mount', fix: 'Pass where the handler is mounted on the app, such as /api/filelayer, or leave mount out for that default.' } }, ok: false };
+      }
       // MCP-1 (06): through MCP only sessions given in the call itself. A file or the environment is
       // the person's way: an agent steered by an injected instruction could point it at any file,
       // such as the credentials of filelayer login, and send it to any baseUrl.
@@ -364,6 +372,18 @@ export async function run(tool: string | undefined, input: Record<string, unknow
           if (input[`${side}-file`] !== undefined || input[side] === undefined) {
             return { output: { error: { code: 'invalid_argument', message: `Through MCP, prove_isolation takes the sessions in the call (${side}.headers); it reads no file and no environment variable.`, fix: 'Pass a and b as {"headers": {...}} with the app\'s session headers of two users, or run npx filelayer prove_isolation in a terminal.' } }, ok: false };
           }
+        }
+        // D250 (area 4, finding 1): the sessions are in the call, but an instruction injected into
+        // the agent can change the host they go to. Through MCP they go to this machine only, or to an
+        // origin the person named in FILELAYER_PROVE_ORIGINS, in the server's own environment, which no
+        // call can set. The CLI is the person's own and sends them wherever baseUrl says.
+        let remote: string | null;
+        try { remote = remoteOrigin(String(input['baseUrl'] ?? 'http://localhost:3000')); } catch {
+          return { output: { error: { code: 'invalid_argument', message: 'baseUrl is not a URL. Nothing was sent.', param: 'baseUrl', fix: 'Give the URL the app is running at, such as http://localhost:3000.' } }, ok: false };
+        }
+        const named = String(env['FILELAYER_PROVE_ORIGINS'] ?? '').split(',').map((o) => { try { return new URL(o.trim()).origin; } catch { return null; } });
+        if (remote && !named.includes(remote)) {
+          return { output: { error: { code: 'invalid_argument', message: `Through MCP, prove_isolation sends the two sessions only to this machine (localhost, a name under .localhost, 127.0.0.0/8, [::1]) or to an origin named in FILELAYER_PROVE_ORIGINS, and baseUrl is ${remote}. Nothing was sent.`, param: 'baseUrl', fix: `Run the app on this machine and pass its localhost URL. If ${remote} is the person's own app, they can add it to FILELAYER_PROVE_ORIGINS in the MCP client's settings for this server, or run npx filelayer prove_isolation in a terminal.` } }, ok: false };
         }
       }
       for (const side of ['a', 'b'] as const) {

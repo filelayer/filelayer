@@ -830,3 +830,38 @@ test('an API URL is shown without its user name and password', () => {
   assert.equal(shownUrl('https://user:secret@api.example.com/'), 'https://api.example.com');
   assert.equal(shownUrl('https://api.filelayer.dev'), 'https://api.filelayer.dev');
 });
+
+// D250 (Codex area 4, finding 3; 06 triage C4.3, reproduced): an existing .env of mode 0644 kept it
+// when keys create wrote the key into it. It keeps only the owner's bits now, and the answer says so.
+test('D250 C4.3: keys create and init --managed tighten an existing .env that others can read to 0600, and say so', async () => {
+  const { chmodSync: chmod } = await import('node:fs');
+  const { env } = await signedIn('c43@example.com');
+  const project = (await run('projects_create', { region: 'eu', name: 'c43' }, { cwd: temp(), apiUrl: svc.url, env })).output as { id: string };
+  for (const [mode, after] of [[0o644, 0o600], [0o640, 0o600], [0o666, 0o600], [0o600, 0o600], [0o400, 0o400]] as const) {
+    const cwd = temp();
+    writeFileSync(join(cwd, '.gitignore'), '.env\n');
+    writeFileSync(join(cwd, '.env'), 'DATABASE_URL=postgres://x\n');
+    chmod(join(cwd, '.env'), mode);
+    const out = await run('keys_create', { projectId: project.id }, { cwd, apiUrl: svc.url, env });
+    assert.equal(out.ok, true, JSON.stringify(out.output));
+    assert.equal(statSync(join(cwd, '.env')).mode & 0o777, after, mode.toString(8));
+    const text = readFileSync(join(cwd, '.env'), 'utf8');
+    assert.match(text, /^DATABASE_URL=postgres:\/\/x$/m, 'the other lines stay');
+    const permissions = (out.output as { permissions?: string }).permissions;
+    if (after === mode) assert.equal(permissions, undefined, `${mode.toString(8)}: nothing to say`);
+    else assert.equal(permissions, `Permissions of .env tightened from 0${mode.toString(8)} to 0600: it holds the key now, so only you can read it.`);
+    const key = /^FILELAYER_API_KEY=(\S+)$/m.exec(text)![1]!;
+    assert.ok(!JSON.stringify(out.output).includes(key), 'the key is never in the answer');
+  }
+  // init --managed --apply into an existing .env of 0644, with no key in it yet.
+  const cwd = nextApp();
+  writeFileSync(join(cwd, '.gitignore'), '.env\n');
+  writeFileSync(join(cwd, '.env'), 'DATABASE_URL=postgres://x\n');
+  chmod(join(cwd, '.env'), 0o644);
+  const out = await run('init', { managed: true, apply: true, region: 'eu' }, { cwd, apiUrl: svc.url, env });
+  assert.equal(out.ok, true, JSON.stringify(out.output));
+  assert.equal(statSync(join(cwd, '.env')).mode & 0o777, 0o600);
+  const o = out.output as { next: string[]; managed: { permissions?: string } };
+  assert.match(o.managed.permissions ?? '', /tightened from 0644 to 0600/);
+  assert.equal(o.next[0], o.managed.permissions, 'the summary says it first');
+});
