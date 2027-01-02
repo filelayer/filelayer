@@ -60,14 +60,18 @@ export function current(s) {
 /** The usage estimate() reads, from a scenario's assumptions. */
 export const usageOf = (a) => ({ uploads: a.uploadsPerMonth, uploadBytes: a.avgUploadBytes, downloads: a.downloadsPerMonth, metadataCalls: a.metadataCallsPerMonth, storageGb: a.storedGb, spendingLimit: NaN });
 
-/** The first plan that carries the month without refusing it, and its estimate. */
-export function planFor(pricing, estimate, a) {
+/**
+ * The first plan that carries the month without refusing it, and its estimate.
+ * opts goes to estimate(): with extra usage closed, a month past every plan is
+ * the last plan's price, refused past what it includes.
+ */
+export function planFor(pricing, estimate, a, opts = {}) {
   const ids = Object.keys(pricing.plans);
   for (const id of ids) {
-    const e = estimate(pricing, id, usageOf(a));
+    const e = estimate(pricing, id, usageOf(a), opts);
     if (!e.refused) return e;
   }
-  return estimate(pricing, ids[ids.length - 1], usageOf(a));
+  return estimate(pricing, ids[ids.length - 1], usageOf(a), opts);
 }
 
 /** Whether the scenario keeps the load label, and why. */
@@ -133,7 +137,7 @@ export function scenarioProblems({ scenarios, baseline, references, published, w
   // The words that must be on the page, with or without JavaScript.
   if (words?.note !== NOTE) out.push(`docs/pricing/pricing.json: scenarios.note is not "${NOTE}"`);
   if (words?.loadLabel !== LOAD_LABEL) out.push(`docs/pricing/pricing.json: scenarios.loadLabel is not "${LOAD_LABEL}"`);
-  for (const k of ['estimates', 'proNotOpen', 'noBackup', 'sameFormula']) if (!words?.[k]) out.push(`docs/pricing/pricing.json: scenarios.${k} is missing`);
+  for (const k of ['estimates', 'proNotOpen', 'pastPlan', 'noBackup', 'sameFormula']) if (!words?.[k]) out.push(`docs/pricing/pricing.json: scenarios.${k} is missing`);
   if (!/\{date\}/.test(words?.underLoad ?? '') || !/not a production ceiling/.test(words?.underLoad ?? '')) out.push('docs/pricing/pricing.json: scenarios.underLoad says when the staging load test ran ({date}) and that it is not a production ceiling');
   if (/enterprise|contact (us|sales)|talk to/i.test(JSON.stringify(words ?? {}))) out.push('docs/pricing/pricing.json: the scenarios offer no Enterprise plan and no sales contact');
   return out;
@@ -191,7 +195,7 @@ export { sha };
 /** Every refusal, each on its own, on a synthetic scenario. Returns what went wrong. */
 export function selfTest() {
   const bad = [];
-  const words = { note: NOTE, loadLabel: LOAD_LABEL, estimates: 'Estimates, not quotes.', proNotOpen: 'Pro cannot be bought yet.', noBackup: 'No backup copy.', sameFormula: 'The same formula keeps applying.', underLoad: 'under what staging sustained on {date}; not a production ceiling' };
+  const words = { note: NOTE, loadLabel: LOAD_LABEL, estimates: 'Estimates, not quotes.', proNotOpen: 'Pro cannot be bought yet.', pastPlan: 'Past what Pro includes.', noBackup: 'No backup copy.', sameFormula: 'The same formula keeps applying.', underLoad: 'under what staging sustained on {date}; not a production ceiling' };
   const make = () => {
     const baseline = { date: '2030-01-01', assumptions: { activeUsers: 50, uploadsPerMonth: 300, avgUploadBytes: 200000, downloadsPerMonth: 3000, metadataCallsPerMonth: 9000, storedGb: 1 }, why: Object.fromEntries(ASSUMPTIONS.map((k) => [k, 'Because a small team works that way.'])) };
     const s = { id: 'side', order: 1, placeholder: false, size: 'Side project, 50 active users', product: 'A to-do app with attachments', baseline, history: [] };
