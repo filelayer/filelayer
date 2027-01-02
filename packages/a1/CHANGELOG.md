@@ -29,6 +29,13 @@ Filelayer is a TypeScript library that stores the files your app's users upload,
   app, add that origin to `FILELAYER_PROVE_ORIGINS` in the MCP client's
   settings for the server. `npx filelayer prove_isolation`
   in a terminal is unchanged.
+- `npx filelayer init --apply` writes only inside the project's folder. In
+  1.0.0-alpha.6, a `package.json` whose `main` was `../outside.ts` or an
+  absolute path made it edit that file, outside the project, if it called
+  `express()`; a link inside the project that led out of it (the entry, a
+  folder such as `src`, or a dangling link) was followed too. init now skips
+  such an entry, and says of any file it would have written through such a
+  path that it did not write it. Nothing to change.
 - Files already stored keep their names. Answers now describe a name with
   `StoredFileName`, which is `FileName` without the new refusals, so a file
   uploaded before this release still lists, reads and downloads.

@@ -1051,3 +1051,60 @@ test('check takes an answer whose code is named like a property of every object 
     assert.equal(f!.fix, 'Look at the app\'s server log for this request.', code);
   }
 });
+
+// D250 (Codex area 4, finding 2; 06 triage C4.2, reproduced): package.json's main was ../outside.ts,
+// and init --apply edited that file, outside the project. init reads and writes only inside it.
+import { inProject } from '../src/build-tools/init.ts';
+
+test('D250 C4.2: init --apply writes nothing outside the project: main with ../ or an absolute path, a linked entry, a linked folder, a dangling link', () => {
+  const app = 'import express from "express";\n\nexport const server = express();\nserver.use(express.json());\n';
+  const root = mkdtempSync(join(tmpdir(), 'fl-c42-'));
+  const outside = join(root, 'outside');
+  mkdirSync(outside);
+  const victim = join(outside, 'index.ts');
+  writeFileSync(victim, app);
+  const mk = (name: string, files: Record<string, string>) => {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    for (const [f, c] of Object.entries(files)) { mkdirSync(join(dir, f, '..'), { recursive: true }); writeFileSync(join(dir, f), c); }
+    return dir;
+  };
+  const pkg = (main?: string) => JSON.stringify({ ...(main ? { main } : {}), dependencies: { express: '5.0.0' }, devDependencies: { typescript: '5.9.0' } });
+
+  // main with ../ and main as an absolute path, to the outside entry.
+  for (const [name, main] of [['rel', '../outside/index.ts'], ['abs', victim]] as const) {
+    const dir = mk(name, { 'package.json': pkg(main) });
+    const out = init({ mode: 'managed', apply: true }, { cwd: dir });
+    assert.equal(readFileSync(victim, 'utf8'), app, `${name}: the outside file is unchanged`);
+    assert.ok(!out.files.some((f) => f.path.includes('outside') || f.path.startsWith('/')), `${name}: init does not plan the outside file`);
+    assert.ok(existsSync(join(dir, 'src/filelayer.ts')), `${name}: what is inside is still written`);
+  }
+  // The entry itself a link to the outside file.
+  const linked = mk('linked', { 'package.json': pkg() });
+  mkdirSync(join(linked, 'src'));
+  symlinkSync(victim, join(linked, 'src/index.ts'));
+  init({ mode: 'managed', apply: true }, { cwd: linked });
+  assert.equal(readFileSync(victim, 'utf8'), app, 'linked entry: the outside file is unchanged');
+  // src a link to an outside folder: src/filelayer.ts would land there.
+  const folder = join(root, 'elsewhere');
+  mkdirSync(folder);
+  const viaDir = mk('viadir', { 'package.json': pkg() });
+  symlinkSync(folder, join(viaDir, 'src'));
+  const dry = init({ mode: 'managed' }, { cwd: viaDir });
+  assert.ok(dry.next.some((l) => /src\/filelayer\.ts is outside this project's folder, or reached through a link that leads out of it: init does not write it/.test(l)), dry.next.join('\n'));
+  const applied = init({ mode: 'managed', apply: true }, { cwd: viaDir });
+  assert.deepEqual(readdirSync(folder), [], 'nothing was written in the outside folder');
+  assert.ok(applied.next.some((l) => /src\/filelayer\.ts is outside .*did not write it/.test(l)));
+  // A dangling link at .env.example: writeFileSync would create its target outside.
+  const dangling = mk('dangling', { 'package.json': pkg(), 'src/app.ts': app });
+  const target = join(outside, 'created-by-init');
+  symlinkSync(target, join(dangling, '.env.example'));
+  init({ mode: 'managed', apply: true }, { cwd: dangling });
+  assert.equal(existsSync(target), false, 'the dangling link was not followed');
+  assert.match(readFileSync(join(dangling, 'src/app.ts'), 'utf8'), /fl\.handlers\.express/, 'the project\'s own entry is still edited');
+
+  assert.equal(inProject(dangling, 'src/app.ts'), true);
+  assert.equal(inProject(dangling, 'src/new/dir/file.ts'), true);
+  for (const p of ['..', '../x', '../dangling/src/app.ts/../../../outside/index.ts', victim, '.', '', '.env.example']) assert.equal(inProject(dangling, p), false, p);
+  assert.equal(inProject(dangling, '..foo/x.ts'), true, 'a name that only starts with two dots is inside');
+});

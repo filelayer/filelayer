@@ -2,9 +2,9 @@
 // the route that mounts the handler. The files come from the spec's guide examples, so what init
 // writes is what the docs show, with the imports in the project's own form (its tsconfig alias,
 // where its Auth.js auth() is).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-import { dirname, join, posix, relative } from 'node:path';
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { EXAMPLES, INSTALL, PACKAGE } from '../generated/examples.ts';
 import { readAuthMiddleware } from './middleware.ts';
 
@@ -168,6 +168,15 @@ export function init(input: InitInput = {}, options: { cwd?: string; env?: Recor
     }
   }
 
+  // A path from the project's own files (package.json's main) or a link inside the project could lead
+  // out of it: init writes only inside the project's folder (inProject).
+  for (const f of planned) {
+    if (f.write && !inProject(cwd, f.path)) {
+      f.write = false;
+      next.push(`${f.path} is outside this project's folder, or reached through a link that leads out of it: init ${input.apply ? 'did not write' : 'does not write'} it.`);
+    }
+  }
+
   let applied = false;
   if (input.apply) {
     for (const f of planned.filter((x) => x.write)) {
@@ -321,11 +330,34 @@ function toJavaScript(code: string): string {
 
 const ENTRY_CANDIDATES = ['src/index.ts', 'src/app.ts', 'src/server.ts', 'src/main.ts', 'index.ts', 'app.ts', 'server.ts', 'main.ts', 'src/index.js', 'src/app.js', 'src/server.js', 'index.js', 'app.js', 'server.js', 'src/index.mts', 'src/index.cjs', 'index.cjs'];
 
+/**
+ * D250 (area 4, finding 2): a package.json whose main was ../../outside.ts made init --apply edit a
+ * file outside the project. True when path, relative to cwd, names a file inside cwd: as written, and
+ * after following every link on the way that exists, a link at the file itself included (a dangling
+ * one too, which writeFileSync would follow).
+ */
+export function inProject(cwd: string, path: string): boolean {
+  const base = resolve(cwd);
+  const lexical = relative(base, resolve(base, path));
+  if (lexical === '' || lexical === '..' || lexical.startsWith(`..${sep}`) || isAbsolute(lexical)) return false;
+  let root: string;
+  try { root = realpathSync(base); } catch { return false; }
+  let at = resolve(base, path);
+  for (;;) {
+    try { lstatSync(at); break; } catch { const up = dirname(at); if (up === at) return false; at = up; }
+  }
+  let real: string;
+  try { real = realpathSync(at); } catch { return false; }
+  const inside = relative(root, real);
+  return !(inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside));
+}
+
 /** The file that calls express(): package.json's main first, then the usual names. */
 function findExpressEntry(cwd: string): string | null {
   const pkg = readPackage(cwd) as { main?: string } | null;
   const candidates = [...(pkg?.main ? [pkg.main.replace(/^\.\//, '')] : []), ...ENTRY_CANDIDATES];
   for (const file of candidates) {
+    if (!inProject(cwd, file)) continue;
     const at = join(cwd, file);
     if (existsSync(at) && /\bexpress\s*\(\s*\)/.test(readFileSync(at, 'utf8'))) return file;
   }
