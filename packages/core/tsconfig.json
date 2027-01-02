@@ -41,7 +41,9 @@
     }
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "../../examples/**/*.ts"],
-  // Checked by tsconfig.nextjs.json instead, with the module resolution a
-  // Next.js project uses. `npm run typecheck` runs both.
-  "exclude": ["../../examples/nextjs/**"]
+  // examples/nextjs is checked by tsconfig.nextjs.json instead, with the module
+  // resolution a Next.js project uses; `npm run typecheck` runs both.
+  // examples/a1-portal is the A1 template, an app of its own: it is checked
+  // with its own tsconfig and dependencies by examples/a1-portal/verify.mjs.
+  "exclude": ["../../examples/nextjs/**", "../../examples/a1-portal/**"]
 }

@@ -91,6 +91,21 @@ and what to do. `migrate()` updates the schema in place.
 ## Files
 
 - Uploads are not scanned for malware.
+- A file name is a label, kept as the uploader sent it. Uploads refuse
+  invisible formatting characters that make a name display as another (the
+  list is in the reference, FileName), but a name can still hold characters
+  that look like others (homoglyphs) and characters that most screens do not
+  show and that can make two names look the same: the joiners (U+200C,
+  U+200D), the soft hyphen (U+00AD), U+180E, U+2065 and the variation
+  selectors. Escape a name when you display it, and decide nothing from how
+  it looks. A file uploaded before 1.0.0-alpha.7 keeps the name it was given,
+  which may hold one of the characters refused now, and its downloads carry
+  that name as stored.
+- The FileName pattern in `openapi.yaml` and the spec names the tag
+  characters as `\u{e0000}-\u{e007f}`, which only a Unicode-aware regular
+  expression engine (the `u` flag in JavaScript) reads. A client generated
+  from `openapi.yaml` by a tool that compiles patterns without it may fail to
+  compile this one or check it wrongly; the package itself always uses `u`.
 - The content type is the one the uploader declares. `allowedContentTypes`
   checks that declaration, not the bytes. Downloads served by the handler
   (delivery `"proxy"`, disk storage and the `r2()` binding) are sent with
@@ -123,6 +138,10 @@ and what to do. `migrate()` updates the schema in place.
   `migrations: 'deploy'`, when you call it. A short-lived process, such as a
   serverless function, may never run them: call `jobs.run` on a schedule. A backup of your database keeps the
   names of files purged after it was taken.
+- Two clocks decide time. The database's decides when a link, an upload,
+  the trash and a retention hold end. The clock of the server that signs them
+  decides when a signed URL (a download, an upload's PUT) and the handler's
+  own tokens stop working: keep that server's clock synchronized.
 
 ## Storage
 
@@ -163,6 +182,16 @@ and what to do. `migrate()` updates the schema in place.
   not built yet. `r2()`, the Worker binding, sets no time limit of its own on
   any call.
 
+## Setting up (`npx filelayer init`)
+
+- In an Express app, init edits the file that calls `express()` only when it
+  is TypeScript (`.ts` or `.mts`), is not CommonJS, creates the app with a
+  plain `const app = express()`, sets up any session middleware on single
+  lines and, with Clerk, already uses `clerkMiddleware()`. Otherwise, a
+  JavaScript entry included, it changes nothing there and prints the import
+  and the `app.use(fl.options.mount, fl.handlers.express)` line to add after
+  the session middleware.
+
 ## Leaving (`npx filelayer export`)
 
 - Self-hosted only. On Managed it does not run; Managed's export is not
@@ -190,3 +219,8 @@ and what to do. `migrate()` updates the schema in place.
   and audit records, are stored there; some data of every project is stored in
   the EU (https://filelayer.dev/managed/dpa, clause 6).
 - https://filelayer.dev/pricing says whether sign-ups are open.
+- `npx filelayer dashboard` only reads. Creating and revoking keys and the
+  spend limit stay in the CLI and in MCP. Its page opens with a link the
+  terminal prints, which works once and within 60 seconds; reloading the page
+  ends its session, and Enter in the terminal prints a new link. It closes
+  after an hour without use.
