@@ -240,7 +240,7 @@ filesystem adapter, which cannot sign. It is off until you pass a verbatim
 acknowledgement string and a size ceiling, because handing the data path to the
 object store is a property you give up rather than a setting you tune. With it, if
 you want `starts-with` policy conditions or a resumable upload, use the SDK
-directly. Its successor, `filelayer` 1.0, in alpha, uploads large files in
+directly. Its successor, `filelayer` 1.0, uploads large files in
 parts and can resume an upload after a page reload:
 [Add file uploads](https://filelayer.dev/guides/add-file-uploads).
 
@@ -277,7 +277,7 @@ That block is executed by `npm run check:docs` on every commit. If the sniffing
 or the headers changed, this page would fail the build rather than quietly become
 untrue.
 
-`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package, in pre-release: [Stability](https://filelayer.dev/stability).
+`@filelayer/core` is Apache-2.0, runs on your own Postgres and your own bucket, and gets security fixes: [what it does not do](https://github.com/filelayer/filelayer/blob/main/LIMITATIONS.md). Filelayer is developed as `filelayer`, the 1.0 package: [Stability](https://filelayer.dev/stability).
 
 ---
 
