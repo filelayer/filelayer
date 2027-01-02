@@ -21,9 +21,8 @@ Since 1.0.0-alpha.6:
   change: nothing for a link or a button that opens the URL at once; for a
   video or audio player that seeks with Range requests, or anything that
   stores the URL and opens it later, set `downloadUrlLifetime` longer. In
-  Filelayer Managed the new default applies only once the Managed server is
-  updated to this version; until then a download URL there lives 60 seconds,
-  unless the app sets `downloadUrlLifetime`.
+  Filelayer Managed a download URL lives 60 seconds by default, not 10, and
+  Managed does not lower it without telling its customers first.
 - Breaking: a `/_get/` or `/_put/` URL in format f1, the signed but readable
   format that the alphas up to 1.0.0-alpha.3.1 issued, answers 404. The
   alphas still opened one, for URLs in flight across an upgrade; no release
